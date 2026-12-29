@@ -12,7 +12,7 @@ require (
 	github.com/playwright-community/playwright-go v0.5700.1
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.51.0
 	gopkg.in/ini.v1 v1.68.0
 	modernc.org/sqlite v1.64.0
 )
