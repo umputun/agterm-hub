@@ -335,6 +335,7 @@ func TestLight_TheFirstInputEndsTheGreenOne(t *testing.T) {
 		assert.Equal(t, "completed", h.light(), session)
 		act()
 		p.untilHere("it is off", func() bool { return h.light() == "idle" })
+		p.rounds() // the page can still get a state from before
 		p.press("ArrowDown")
 		p.quiet()
 		assert.Len(t, h.front.posts("/api/touched"), 1, session)

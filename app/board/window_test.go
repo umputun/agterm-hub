@@ -214,6 +214,12 @@ func (b *bench) round() {
 	b.t.Helper()
 	require.NoError(b.t, b.Round(b.ctx()))
 	synctest.Wait()
+	if b.AtWork() {
+		// sqlite waits for a lock with a sleep, which in the bubble ends only once the test sleeps too. A whole second,
+		// since the record and the window round a part of one differently
+		time.Sleep(time.Second)
+		synctest.Wait()
+	}
 }
 
 // after makes the round that comes once the time has passed.

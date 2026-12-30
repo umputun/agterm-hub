@@ -20,8 +20,14 @@ func TestBroker_AnIdleClaudeWakesWithTheStoredText(t *testing.T) {
 	e := newEnv(t)
 	l := e.waits(0)
 	defer l.Close()
+	// regression: a waiter that looked between the two took the first alone
+	e.mu.Lock()
+	p := e.panes["P1"]
+	e.mu.Unlock()
+	p.hands <- struct{}{}
 	e.post("fix the build")
 	e.post("and the docs")
+	e.free(p)
 	assert.Equal(t, Reply{Code: 2, Stderr: "agterm-hub: fix the build\n\nagterm-hub: and the docs\n"}, l.reply())
 	assert.Zero(t, e.busy(), "nobody has it yet")
 	l.got()

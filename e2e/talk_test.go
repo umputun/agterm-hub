@@ -582,7 +582,7 @@ func TestReply_IsOrangeAndCountsUntilItsEndWasOnScreen(t *testing.T) {
 	p.until(oneNeeds)
 	assert.Equal(t, []string{"one Answered"}, p.each(".task.needs", "n.querySelector('h3').textContent + ' ' + n.querySelector('.phase').textContent"))
 	p.until("document.querySelector('.event .unread-answer')?.textContent === 'Answered'")
-	assert.Equal(t, "1", p.text("#done-count"))
+	p.until("document.getElementById('done-count').textContent === '1'")
 	p.press("Tab")
 	p.until("document.querySelector('.turn.result')?.textContent.includes('Every 10 minutes.')")
 	p.until("document.getElementById('attention').hidden && !document.querySelector('.task.needs') && document.querySelector('#about .phase').textContent === 'Completed'")
