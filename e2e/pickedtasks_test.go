@@ -289,8 +289,14 @@ func TestStatus_ThoseOfAPhoneStandInOneRowWithThePickedOneInView(t *testing.T) {
 			assert.Equal(t, 1, get[int](p, "new Set([...document.querySelectorAll('.status')].map((n) => Math.round(n.getBoundingClientRect().top))).size"))
 			p.tap(".status.waiting")
 			assert.Equal(t, []string{"waiting"}, p.titles())
-			assert.True(t, p.is("((r) => r.left >= 0 && r.right <= innerWidth)(document.querySelector('.status.waiting').getBoundingClientRect())"))
+			const inView = "[...document.querySelectorAll('.status[aria-pressed=true], .hide-status')].filter((n) => ((r) => r.left >= 0 && r.right <= innerWidth)(n.getBoundingClientRect())).length"
+			assert.InDelta(t, 2, p.num(inView), 0)
 			p.fitsAFinger()
+			for range p.count(".status") - 1 {
+				p.press("Shift+ArrowLeft")
+				assert.InDelta(t, 2, p.num(inView), 0, p.titles())
+			}
+			p.tap(".status.waiting")
 			assert.Positive(t, p.num(scrolled))
 			own.claude("S1").run("stage", one.stage, "on it")
 			p.until(fmt.Sprintf("document.querySelectorAll('.status').length === %d", one.then))

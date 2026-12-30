@@ -301,6 +301,115 @@ func TestStatus_NeverHidesATextThatWasNotSent(t *testing.T) {
 	h.boss.run("offer", strconv.FormatInt(h.asked("and push it").ID, 10), strconv.FormatInt(three, 10))
 	p.until("document.querySelector('.task .unsent')?.innerText.includes('and push it')")
 	assert.Equal(t, []string{"one", "three"}, p.titles())
+	p.click(".status.reviewing")
+	p.click(".status.working")
+	p.click(".hide-status")
+	assert.Equal(t, []string{"one", "three"}, p.titles())
+}
+
+func TestStatus_IsHiddenByItsEyeUntilItIsPressedAgain(t *testing.T) {
+	h := newHub(t)
+	p, _ := h.byStatus()
+	h.claude("S1").run("stage", "planning", "the next part")
+	p.waitFor(".status.planning")
+	hide := func(status string) { t.Helper(); p.click(".status." + status); p.click(".hide-status") }
+	hidden := func() []string { t.Helper(); return p.each(".status.off", "n.dataset.status") }
+	hide("reviewing")
+	assert.Equal(t, []string{"one", "two", "four"}, p.titles())
+	assert.Equal(t, []string{"Needs you2", "Planning1", "In review1"}, p.statusRow())
+	assert.Equal(t, "4", p.text("#tasks-count"))
+	p.click(".status.planning")
+	assert.Equal(t, []string{"one"}, p.titles())
+	p.click(".status.planning")
+	assert.Equal(t, []string{"one", "two", "four"}, p.titles())
+	hide("planning")
+	assert.Equal(t, []string{"two", "four"}, p.titles())
+	assert.Equal(t, []string{"planning", "reviewing"}, hidden())
+	p.press("Shift+ArrowRight")
+	assert.Equal(t, 1, p.count(".status.needs[aria-pressed=true]"))
+	p.press("Shift+ArrowRight")
+	assert.Zero(t, p.count(".status[aria-pressed=true]"))
+	p.click(".status.planning")
+	assert.Equal(t, []string{"one", "two", "four"}, p.titles())
+	h.claude("S3").run("stage", "planning", "that too")
+	p.listHas(4)
+	assert.Equal(t, []string{"Needs you2", "Planning2", "In review0"}, p.statusRow())
+	h.claude("S3").run("stage", "reviewing", "once more")
+	p.listHas(3)
+	p.reload()
+	p.listHas(4)
+	assert.Empty(t, hidden())
+}
+
+func TestStatus_AHiddenOneComesBackWithNewWorkAndWithATaskTheUserIsLedTo(t *testing.T) {
+	h := newHub(t)
+	p, _ := h.byStatus()
+	for _, status := range []string{"needs", "reviewing"} {
+		p.click(".status." + status)
+		p.click(".hide-status")
+	}
+	assert.Equal(t, "All tasks here are hidden: Needs you, In review.", p.text("#board .empty p"))
+	p.press("Tab")
+	assert.Equal(t, "two", p.title())
+	assert.Equal(t, []string{"two", "four"}, p.titles())
+	p.press("Escape")
+	h.asked("a fifth thing")
+	p.waitFor(".status.working")
+	p.click(".status.working")
+	p.click(".hide-status")
+	assert.Equal(t, 2, p.count(".status.off"))
+	p.types("a sixth thing")
+	p.press("Enter")
+	p.until("document.querySelector('.status.off.working') === null")
+	assert.Equal(t, []string{"reviewing"}, p.each(".status.off", "n.dataset.status"))
+	p.click(".status.needs")
+	p.click(".hide-status")
+	p.click(".status.working")
+	p.click(".hide-status")
+	p.click("text=Show all tasks")
+	assert.Zero(t, p.count(".status.off"))
+	assert.Subset(t, p.titles(), []string{"one", "two", "three", "four"})
+}
+
+func TestStatus_TheLastOneBesideAHiddenOneCanStillBePressed(t *testing.T) {
+	h := newHub(t)
+	p, ids := h.byStatus()
+	p.click(".status.needs")
+	p.click(".hide-status")
+	h.sql("UPDATE tasks SET archived = ? WHERE id IN (?, ?)", store.Now(), ids[1], ids[3])
+	p.until("document.querySelector('.status.needs b').textContent === '0'")
+	p.click(".status.reviewing")
+	assert.Equal(t, 1, p.count(".status.reviewing[aria-pressed=true]"))
+	p.click(".hide-status")
+	assert.Equal(t, "All tasks here are hidden: In review.", p.text("#board .empty p"))
+}
+
+func TestStatus_ShowAllTasksShowsTheHiddenOnesToo(t *testing.T) {
+	h := newHub(t)
+	p, _ := h.byStatus()
+	p.click(".status.needs")
+	p.click(".hide-status")
+	p.click(".status.reviewing")
+	for _, session := range []string{"S1", "S3"} {
+		h.claude(session).run("need", "Close it?")
+	}
+	p.waitFor("#board .empty")
+	p.click("text=Show all tasks")
+	assert.Len(t, p.titles(), 4)
+	assert.Zero(t, p.count(".status.off"))
+}
+
+func TestStatus_AProjectShownAloneKeepsWhatIsHidden(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	h.claude("S1").run("stage", "reviewing", "reading it")
+	p.waitFor(".status.reviewing")
+	p.click(".status.working")
+	p.click(".hide-status")
+	p.menu("#board h2")
+	p.choose("Show only this project")
+	assert.Equal(t, []string{"one"}, p.titles())
+	assert.Equal(t, 1, p.count(".status.working.off"))
 }
 
 func TestStatus_KeepsTheOrderThatTabGoesBy(t *testing.T) {
