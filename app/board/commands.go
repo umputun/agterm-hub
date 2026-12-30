@@ -483,7 +483,13 @@ func (w *Window) typedTo(ctx context.Context, c Call, copied string) (string, er
 func (w *Window) startsIn(folder string) (string, error) {
 	all := w.Sessions.Projects(w.last.Load().projects)
 	if !slices.Contains(all, folder) {
-		return "", refuse("PROJECT is one of these folders:\n%s", strings.Join(all, "\n"))
+		called, listed := w.called(all), slices.Clone(all)
+		for i, project := range listed {
+			if name := called[project]; name != "" {
+				listed[i] += " (called " + name + ")"
+			}
+		}
+		return "", refuse("PROJECT is one of these folders:\n%s", strings.Join(listed, "\n"))
 	}
 	return folder, nil
 }

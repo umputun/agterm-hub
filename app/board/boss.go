@@ -30,7 +30,7 @@ type overview struct {
 	Finished []taskSeen        `json:"finished"`
 	Sessions []sessionSeen     `json:"sessions"`
 	Projects []string          `json:"projects"`
-	Called   map[string]string `json:"called,omitempty"` // the name on the page of each project whose folder has another
+	Called   map[string]string `json:"called,omitempty"` // by folder
 	Open     []textSeen        `json:"open"`
 	Talk     []textSeen        `json:"talk"`
 	Chats    []chatSeen        `json:"chats"`
@@ -81,12 +81,8 @@ func (w *Window) lookAround(ctx context.Context, _ Call) (string, error) {
 	if err := w.refresh(ctx); err != nil {
 		return "", err
 	}
-	res := overview{Projects: w.Sessions.Projects(w.last.Load().projects), Called: map[string]string{}}
-	for _, project := range res.Projects {
-		if name := w.nameOf(project); name != filepath.Base(project) {
-			res.Called[project] = name
-		}
-	}
+	res := overview{Projects: w.Sessions.Projects(w.last.Load().projects)}
+	res.Called = w.called(res.Projects)
 	if err := w.seeTasks(ctx, &res); err != nil {
 		return "", err
 	}
@@ -101,6 +97,17 @@ func (w *Window) lookAround(ctx context.Context, _ Call) (string, error) {
 		return "", fmt.Errorf("write what there is: %w", err)
 	}
 	return strings.TrimSpace(out.String()), nil
+}
+
+// called are the names on the page of the projects whose folder has another, each with its workspace.
+func (w *Window) called(projects []string) map[string]string {
+	res := map[string]string{}
+	for _, project := range projects {
+		if w.nameOf(project) != filepath.Base(project) {
+			res[project] = w.placeOf(project)
+		}
+	}
+	return res
 }
 
 func (w *Window) seeTasks(ctx context.Context, res *overview) error {

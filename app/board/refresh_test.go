@@ -389,7 +389,8 @@ func TestWindow_AProjectIsCalledLikeItsSessionInTheTree(t *testing.T) {
 		}
 		assert.Equal(t, []string{"mail", "core", "parser", "closed"}, names, "a session of the user gives the name, unless one is called like the folder")
 		assert.Equal(t, []string{"libs > mail", "hub > core", "libs > parser", "closed"}, places)
-		assert.Equal(t, map[string]string{projects[0]: "mail"}, b.looks().Called, "the supervisor cannot tell this name from the path")
+		assert.Equal(t, map[string]string{projects[0]: "libs > mail"}, b.looks().Called, "the supervisor cannot tell this name from the path")
+		assert.Contains(t, b.boss("start", num(b.types(store.ViewTasks, "fix it").ID), "1", "mail", "fix it", ""), projects[0]+" (called libs > mail)\n")
 	})
 }
 
