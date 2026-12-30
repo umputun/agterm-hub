@@ -90,6 +90,7 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	p.picksIn(".task >> text=ended", "Move to Done")
 	p.until("document.querySelectorAll('#board h3').length === 1")
 	assert.NotZero(t, h.task(three).Archived)
+	p.quiet()
 	p.picksIn(row, "Ask about it in Chat")
 	assert.Equal(t, "About task 1: ", p.box())
 	assert.True(t, p.sees("#talking"))

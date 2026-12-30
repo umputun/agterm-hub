@@ -86,6 +86,7 @@ func TestReview_OpensFromItsTaskAndLeavesTheCountOnceItIsPutAside(t *testing.T) 
 	assert.Equal(t, "Put aside · 2 notes", p.attr("#ask", "data-name"))
 	assert.Zero(t, p.count(".task.needs"))
 	assert.Contains(t, p.text(".task.focus p"), "Release plan")
+	p.quiet()
 	p.press("Enter")
 	p.untilHere("the review is over the hub once more", func() bool { return h.overHub() == id })
 }

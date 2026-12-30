@@ -20,6 +20,7 @@ func TestAnswer_APromptThePageCannotAnswerLeadsToItsSession(t *testing.T) {
 	selected := func() bool { s, _ := h.app.Session("S1"); return s.Selected }
 	p.click(rowTitled("one") + " .answer-there")
 	p.untilHere("the session is selected", selected)
+	p.quiet()
 	h.app.Select("HUB")
 	p.openTask("one")
 	p.click("#inspect .answer-there")

@@ -104,6 +104,7 @@ func TestOffers_OneTheUserDealtWithGoesWithOnePress(t *testing.T) {
 	p.until("document.querySelector('.unsent') === null && document.getElementById('lines').textContent.includes('Not sent')")
 	last := get[[]string](p, lastThree)
 	assert.Equal(t, []string{"Preparing the merge", "do it nowNot sent"}, last[len(last)-2:])
+	p.quiet()
 	p.sends("stop")
 	p.until("(" + lastThree + ")[2].startsWith('stop')")
 	assert.Equal(t, last[len(last)-2:], get[[]string](p, lastThree)[:2])

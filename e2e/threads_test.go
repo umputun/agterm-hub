@@ -46,8 +46,8 @@ func TestThread_APostThatCameInOutOfSightStaysNewAndIsNotHidden(t *testing.T) {
 			id := h.found(item{number: 5, title: "as it was", thread: thread(long, "the end")})
 			p := h.attention()
 			p.openItem("as it was")
+			p.untilHere("it counts as seen", func() bool { return h.looked(id) == version })
 			p.quiet()
-			assert.Equal(t, version, h.looked(id))
 			if held {
 				p.eval("(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#thread .text p')); getSelection().removeAllRanges(); getSelection().addRange(r); })()")
 			}

@@ -333,7 +333,7 @@ func TestPilot_OpeningATaskGivesItsQuestionTheFullTime(t *testing.T) {
 	p.types("for one")
 	p.opensClocked()
 	p.until(fmt.Sprintf("%s > %f", clockEnds, first+.001))
-	assert.NotZero(t, h.front.holding("/api/draft"), "before what waits in line")
+	p.untilHere("a draft waits in line", func() bool { return h.front.holding("/api/draft") > 0 })
 	before := p.num(clockEnds)
 	opened := make(chan int, 1)
 	go func() {

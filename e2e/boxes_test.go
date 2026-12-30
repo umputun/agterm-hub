@@ -314,7 +314,7 @@ func TestBoxes_ATextOfATaskOnNoListJoinsTheOneForNewWork(t *testing.T) {
 		p.quiet()
 		h.off(one)
 		p.until(openTitle + " === '' && " + boxIs + "'a new one\\ncontinue with it' && " + boundTo + " === 'New task' && " + boxFree)
-		p.quiet()
+		p.untilHere("the joined text is saved", func() bool { return len(h.taskDrafts()) == 1 })
 		assert.Equal(t, map[int64]string{0: "a new one\ncontinue with it"}, h.taskDrafts())
 	})
 	t.Run("before the page opens", func(t *testing.T) {

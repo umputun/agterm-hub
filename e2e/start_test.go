@@ -267,6 +267,7 @@ func TestStart_AutopilotIsConfirmedOnce(t *testing.T) {
 	p.press("1")
 	p.until("document.getElementById('pilot').getAttribute('aria-pressed') === 'true'")
 	assert.False(t, p.is("document.getElementById('stopping').open"))
+	p.quiet()
 	p.click("#pilot")
 	p.until("document.getElementById('pilot').getAttribute('aria-pressed') === 'false'")
 
@@ -303,6 +304,7 @@ func TestStart_AWindowWithoutAProjectGetsOneFromTheDialogOfTheMac(t *testing.T) 
 	p.click(button)
 	picks <- ""
 	p.until("document.getElementById('said').textContent === ''")
+	p.quiet()
 	assert.Empty(t, h.config.Settings().ProjectFolders)
 
 	p.click(button)

@@ -186,6 +186,7 @@ func TestDecisions_EnterOpensTheReviewWithWhatWasPicked(t *testing.T) {
 	const name = "document.querySelector('#ask fieldset:last-of-type input[type=text]').value"
 	p.until(name + " === 'two lines'")
 	assert.Equal(t, []string{"Hold", "docs", "tests", "Your answer"}, get[[]string](p, tickedAsk))
+	p.quiet()
 	// the first press on the button did nothing, as a line over it was taller until then
 	p.click("#ask .decide")
 	assert.Equal(t, answersOf(kept), answersOf(h.submitted(id)))
@@ -658,6 +659,7 @@ func TestDecisions_ACardThatIsNotOpenFollowsItsReview(t *testing.T) {
 	p.menu(rowTitled("three"))
 	p.choose("Put it aside")
 	p.isPutAside("three")
+	p.quiet()
 	p.openTask("three")
 	p.until(cardOn)
 	p.isTicked("Hold")

@@ -301,6 +301,7 @@ func TestPhone_AnItemIsReviewedAndHiddenByATapAndLeftByBack(t *testing.T) {
 	p.until("document.querySelector('#item-about .send')?.textContent === 'Open task'")
 	assert.Equal(t, []string{"Review app PR 5"}, h.taskTitles())
 	assert.Equal(t, "BODY", p.str("document.activeElement.tagName"))
+	p.quiet()
 	p.tap("text=Hide")
 	p.until("document.getElementById('item').hidden")
 	require.Len(t, h.front.posts("/api/hide"), 1)

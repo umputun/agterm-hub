@@ -337,6 +337,7 @@ func TestSkills_TheListStaysInsideThePageOverTheBox(t *testing.T) {
 			if one.asked {
 				p.waitFor("#ask #box")
 			}
+			p.quiet()
 			p.types("/")
 			p.until(listOpen)
 			p.press("ArrowUp")

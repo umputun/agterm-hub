@@ -63,6 +63,7 @@ func TestPrefs_AListOpensWithOneEntryOnEachLine(t *testing.T) {
 	p.untilHere("the list is saved", func() bool { return len(h.config.Settings().GithubRepos) == 3 })
 	assert.Equal(t, []string{"owner/app", "owner/web", "other/cli"}, h.config.Settings().GithubRepos)
 
+	p.quiet() // the field is drawn anew with the answer
 	p.fill(lines, "owner/app\nno repo")
 	p.press("Escape")
 	p.waitFor(".setting .err")

@@ -385,6 +385,7 @@ func TestBegin_WordsStartTheTaskOfTheOpenItem(t *testing.T) {
 	assert.Equal(t, []string{"app PR 6"}, h.taskTitles())
 	assert.Equal(t, "close it as stale\n"+pullLink+"6", h.lines(h.tasks()[0].ID)[0].Text)
 	assert.Equal(t, map[int64]string{0: "over the list", one: "look at the tests"}, h.drafts(store.ViewAttention))
+	p.quiet()
 	p.press("Escape")
 	assert.Equal(t, "over the list", p.box())
 }

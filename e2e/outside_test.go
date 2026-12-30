@@ -93,9 +93,8 @@ func TestOutside_ATaskOpensFromEverywhereWithItsBoxReady(t *testing.T) {
 		p.press("Backspace")
 	}
 	p.until(boxFree)
-	p.quiet()
+	p.untilHere("the text for chat is saved", func() bool { return h.draft(store.ViewChat, 0, 0) == "for chat" })
 	assert.Equal(t, map[int64]string{two: "for two"}, h.taskDrafts())
-	assert.Equal(t, "for chat", h.draft(store.ViewChat, 0, 0))
 }
 
 func TestOutside_ATaskTakesATextOnlyWhereThereIsABox(t *testing.T) {

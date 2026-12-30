@@ -162,6 +162,7 @@ func TestForge_AHiddenItemLeavesAtOnceAndComesBackWithItsNextChange(t *testing.T
 	p.until("document.querySelector('#item-list .item h3')?.textContent === 'it changed'")
 	p.openItem("it changed")
 	p.click("text=Hide until it changes")
+	p.quiet()
 	p.click("text=Hidden 1")
 	p.openItem("it changed")
 	p.click("text=Show it again")
