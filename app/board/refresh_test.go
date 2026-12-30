@@ -363,6 +363,36 @@ func TestWindow_AProjectIsNamedWithTheWorkspaceOfItsOwnSession(t *testing.T) {
 	})
 }
 
+func TestWindow_AProjectIsCalledLikeItsSessionInTheTree(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.set.NewProjects = "hub"
+		at := func(folder string, sessions ...agtermtest.Session) string {
+			project := filepath.Join(b.dir, folder)
+			require.NoError(t, os.MkdirAll(project, 0o700))
+			for _, s := range sessions {
+				s.Cwd = project
+				b.app.AddSession(s)
+			}
+			return project
+		}
+		projects := []string{
+			at("mail/service", agtermtest.Session{Name: "opened by the hub", Workspace: "hub"}, agtermtest.Session{Name: "mail", Workspace: "libs"}),
+			at("shop/core", agtermtest.Session{Name: "opened by the hub", Workspace: "hub"}),
+			at("parser", agtermtest.Session{Name: "lexer", Workspace: "zoo"}, agtermtest.Session{Name: "parser", Workspace: "libs"}),
+			at("closed"),
+		}
+		b.round()
+		names, places := make([]string, len(projects)), make([]string, len(projects))
+		for i, project := range projects {
+			r := b.rowOf(b.ctx(), store.Task{Project: project}, nil, false)
+			names[i], places[i] = r.Name, r.Place
+		}
+		assert.Equal(t, []string{"mail", "core", "parser", "closed"}, names, "a session of the user gives the name, unless one is called like the folder")
+		assert.Equal(t, []string{"libs > mail", "hub > core", "libs > parser", "closed"}, places)
+		assert.Equal(t, map[string]string{projects[0]: "mail"}, b.looks().Called, "the supervisor cannot tell this name from the path")
+	})
+}
+
 func TestWindow_ATaskThatWasEverOnAutopilotKeepsTheMark(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"path/filepath"
 	"slices"
 
 	"github.com/umputun/agterm-hub/app/forge"
@@ -33,7 +34,7 @@ func (w *Window) refresh(ctx context.Context) error {
 	}
 	// the user can have cleared it in agterm, which forgets it over a restart too
 	w.lit.shown = l.light
-	workspaces, projects, found := w.settleProjects(ctx, l)
+	homes, projects, found := w.settleProjects(ctx, l)
 
 	now := w.now()
 	sorted := w.sorted(tasks, filed, now)
@@ -45,7 +46,7 @@ func (w *Window) refresh(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read what has facts: %w", err)
 	}
-	w.known.Store(&known{workspaces: workspaces, told: told})
+	w.known.Store(&known{homes: homes, told: told})
 	if err = w.makeRows(ctx, tasks, filed, lines, l); err != nil {
 		return err
 	}
@@ -130,10 +131,10 @@ func ids(tasks []store.Task) []int64 {
 	return res
 }
 
-// settleProjects names the workspace of each project and the projects with a session, and has the forges of the window
+// settleProjects finds the home of each project and the projects with a session, and has the forges of the window
 // found, which is also how many projects work can start in.
-func (w *Window) settleProjects(ctx context.Context, l *look) (workspaces map[string]string, projects []string, found int) {
-	workspaces = map[string]string{}
+func (w *Window) settleProjects(ctx context.Context, l *look) (homes map[string]home, projects []string, found int) {
+	homes = map[string]home{}
 	open := map[string]bool{}
 	var folders []string
 	for _, s := range w.topLevel(l) {
@@ -148,14 +149,19 @@ func (w *Window) settleProjects(ctx context.Context, l *look) (workspaces map[st
 		folders = append(folders, folder)
 		project := projectOf(folder)
 		open[project] = true
-		if _, ok := workspaces[project]; !ok {
-			workspaces[project] = s.Workspace
+		folderName, at := filepath.Base(project), home{workspace: s.Workspace, name: s.Name}
+		if s.Workspace == w.Settings().NewProjects {
+			at.name = ""
+		}
+		// the folder of a session follows its cd, so one from elsewhere must not rename a project that has its own
+		if had, ok := homes[project]; !ok || at.name == folderName && had.name != folderName {
+			homes[project] = at
 		}
 	}
 	projects = slices.Sorted(maps.Keys(open))
 	all := w.Sessions.Projects(projects)
 	w.Items.Settle(ctx, w.id, forge.View{Sessions: folders, Projects: all})
-	return workspaces, projects, len(all)
+	return homes, projects, len(all)
 }
 
 // repos are the addresses of the projects and of the repos in the settings. The page leaves the owner out of their names,

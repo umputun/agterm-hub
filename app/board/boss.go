@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,13 +26,14 @@ const (
 
 // overview is what the supervisor can see at once.
 type overview struct {
-	Tasks    []taskSeen    `json:"tasks"`
-	Finished []taskSeen    `json:"finished"`
-	Sessions []sessionSeen `json:"sessions"`
-	Projects []string      `json:"projects"`
-	Open     []textSeen    `json:"open"`
-	Talk     []textSeen    `json:"talk"`
-	Chats    []chatSeen    `json:"chats"`
+	Tasks    []taskSeen        `json:"tasks"`
+	Finished []taskSeen        `json:"finished"`
+	Sessions []sessionSeen     `json:"sessions"`
+	Projects []string          `json:"projects"`
+	Called   map[string]string `json:"called,omitempty"` // the name on the page of each project whose folder has another
+	Open     []textSeen        `json:"open"`
+	Talk     []textSeen        `json:"talk"`
+	Chats    []chatSeen        `json:"chats"`
 }
 
 type taskSeen struct {
@@ -79,7 +81,12 @@ func (w *Window) lookAround(ctx context.Context, _ Call) (string, error) {
 	if err := w.refresh(ctx); err != nil {
 		return "", err
 	}
-	res := overview{Projects: w.Sessions.Projects(w.last.Load().projects)}
+	res := overview{Projects: w.Sessions.Projects(w.last.Load().projects), Called: map[string]string{}}
+	for _, project := range res.Projects {
+		if name := w.nameOf(project); name != filepath.Base(project) {
+			res.Called[project] = name
+		}
+	}
 	if err := w.seeTasks(ctx, &res); err != nil {
 		return "", err
 	}

@@ -343,7 +343,7 @@ func (h *hub) project(name string) string {
 func (h *hub) work(session, title, project string) int64 {
 	h.t.Helper()
 	folder := h.project(project)
-	h.session(agtermtest.Session{ID: session, Name: title, Cwd: folder})
+	h.session(agtermtest.Session{ID: session, Name: filepath.Base(folder), Cwd: folder})
 	c := h.claude(session)
 	c.talk(prompt("go"))
 	var id int64

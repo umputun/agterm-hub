@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"path/filepath"
 	"slices"
 
 	log "github.com/go-pkgz/lgr"
@@ -414,7 +413,7 @@ func (w *Window) companions(ctx context.Context, t store.Task, conversation stri
 		Note: func(to, about store.Task, joins bool) (text, brief string) {
 			n := words.Neighbor{Joins: joins, Title: about.Title, Task: about.ID, Session: about.Session, Own: to.ID}
 			if to.Project != about.Project {
-				n.Project = filepath.Base(about.Project)
+				n.Project = w.nameOf(about.Project)
 			}
 			text = w.Words.Neighbor(n)
 			return text, w.Words.NeighborAgain(text)

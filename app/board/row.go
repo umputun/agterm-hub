@@ -161,7 +161,7 @@ func stands(t store.Task) string {
 
 // rowOf is the row of a task without a look at its session.
 func (w *Window) rowOf(ctx context.Context, t store.Task, lines []store.Entry, older bool) *Row {
-	res := &Row{ID: t.ID, Session: t.Session, Title: t.Title, Project: t.Project, Name: filepath.Base(t.Project), Place: w.placeOf(t.Project),
+	res := &Row{ID: t.ID, Session: t.Session, Title: t.Title, Project: t.Project, Name: w.nameOf(t.Project), Place: w.placeOf(t.Project),
 		Conversation: t.BoundTo(lines), Origin: w.Items.Address(ctx, t.Project), State: stands(t), Stage: t.Stage, Flew: t.Flew > 0,
 		Added: t.Source != "", Quiet: t.Quiet, Line: t.Line, Report: t.Line, Steps: object(t.Steps), Pace: object(t.Pace), Need: t.Need,
 		Question: t.Need, Asked: t.Asked, Result: t.Result, There: t.Session != "", Moved: moved(t), Reported: t.Reported, Created: t.Created,
@@ -242,11 +242,16 @@ func typedIn(lines []store.Entry) string {
 
 // placeOf names a project with its workspace, since several can have one of that name.
 func (w *Window) placeOf(project string) string {
-	name := filepath.Base(project)
-	if space := w.known.Load().workspaces[project]; space != "" {
+	name := w.nameOf(project)
+	if space := w.known.Load().homes[project].workspace; space != "" {
 		return space + " > " + name
 	}
 	return name
+}
+
+// nameOf is what the user calls a project in agterm's sidebar, else its folder.
+func (w *Window) nameOf(project string) string {
+	return cmp.Or(w.known.Load().homes[project].name, filepath.Base(project))
 }
 
 // row is the task as the page shows it. With sending a text is about to go, and an ended turn counts also while other

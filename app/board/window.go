@@ -250,8 +250,14 @@ type holder struct {
 
 // known is what a round found out about more than one task. It is never changed.
 type known struct {
-	workspaces map[string]string // of each project with an open session
-	told       map[int64]bool    // the results that have facts
+	homes map[string]home // of each project with an open session
+	told  map[int64]bool  // the results that have facts
+}
+
+// home is where a project stands in agterm.
+type home struct {
+	workspace string
+	name      string // "" with no session of the user there
 }
 
 // snapshot is what the page gets of a round.

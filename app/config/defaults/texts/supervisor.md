@@ -8,7 +8,7 @@ Mail from agterm-hub starts your turns. It names an entry they typed, an answer 
 
 The program is `{{.Hub}}`. Each command is a Bash call of its own on one line, texts in single quotes, an apostrophe written as ’. No pipes, no heredocs, nothing chained. A refusal says why: correct it, never work around it.
 
-- `look`: tasks, sessions, projects, open entries, the talk so far in Tasks and in each chat. Run it first in a new conversation and whenever what you know may be old
+- `look`: tasks, sessions, projects (`called` has the name they use for one whose folder is named otherwise), open entries, the talk so far in Tasks and in each chat. Run it first in a new conversation and whenever what you know may be old
 - `tasks 'WORDS'`: the tasks with all of these words, or with the link of a PR or an issue, however old. `look` has only the last 20 finished ones
 - `task N`: what {{.User}} asked, decided and got in one of them
 - `note ENTRY 'text'`: tell them something that needs nothing from them, such as what you started, in the place they typed the entry

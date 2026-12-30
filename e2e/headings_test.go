@@ -15,7 +15,7 @@ const longTitle = "wait for a page to finish loading before the files are droppe
 // flow is a session that a program opened for a review, with the title of what it reviews in its bar, and adds itself.
 func (h *hub) flow(session, title, about string) *claude {
 	h.t.Helper()
-	h.session(agtermtest.Session{ID: session, Name: "review", Cwd: h.project("app"), Context: about})
+	h.session(agtermtest.Session{ID: session, Name: "app", Cwd: h.project("app"), Context: about})
 	c := h.claude(session)
 	c.talk(prompt("/review"))
 	c.run("add", title, "--from", "nightly")

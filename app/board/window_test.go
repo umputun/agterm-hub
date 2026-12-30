@@ -90,7 +90,7 @@ func newBench(t *testing.T, app *agtermtest.App) *bench {
 	b.set = cfg.Settings()
 
 	b.hub = app.AddSession(agtermtest.Session{Name: "agterm-hub", Cwd: dir, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
-	b.home = app.AddSession(agtermtest.Session{Name: "main", Workspace: "work", Cwd: b.project})
+	b.home = app.AddSession(agtermtest.Session{Name: "app", Workspace: "work", Cwd: b.project})
 	b.runs(b.hub, "boss")
 
 	record, err := store.Open(t.Context(), filepath.Join(dir, "hub.db"), "mac")
