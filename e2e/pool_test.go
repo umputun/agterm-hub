@@ -35,6 +35,7 @@ const apart = `
 type kind struct {
 	zone  string // "" for that of this machine
 	touch bool
+	scale float64 // pixels for each point, 0 for one
 }
 
 // pool has the browsers and the pages between two tests: WebKit takes longer to open one than most tests take.
@@ -133,6 +134,9 @@ func (b *browser) page(k kind) (*tab, error) {
 	opts := playwright.BrowserNewContextOptions{IsMobile: &k.touch, HasTouch: &k.touch, ReducedMotion: playwright.ReducedMotionReduce}
 	if k.zone != "" {
 		opts.TimezoneId = &k.zone
+	}
+	if k.scale > 0 {
+		opts.DeviceScaleFactor = &k.scale
 	}
 	life, err := b.real.NewContext(opts)
 	if err != nil {

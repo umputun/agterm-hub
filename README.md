@@ -1,58 +1,223 @@
 # agterm-hub
 
-An [agterm](https://github.com/umputun/agterm) companion for working with high-level tasks.
+agterm-hub is a session in the terminal [agterm](https://github.com/umputun/agterm) where you work with tasks, and it
+takes care of the agents. You write what you want done, answer the questions that come up and read the result. The hub
+finds the project, starts Claude Code there in a session of its own, and shows how far each task is.
 
-You type what you want done on one page. Each task gets a terminal session of its own with Claude Code in it, and the
-page shows what every one of them does, asks and has done. You answer questions, permissions and reviews right there,
-and open a session only when you want to see it at work.
+The agent that leads a task is Claude Code today. Codex, Antigravity or a second Claude can work beside it, for example
+to argue about the plan and to check the result. The idea is not tied to Claude Code, and later other agents will be able
+to lead a task too.
 
-- **Tasks.** Write “the search in app is slow, find out why”. A supervisor, itself a Claude, finds the project, starts
-  the task there or passes the text on to the task it belongs to. A text typed in an open task goes to that task.
-- **Questions in one place.** A question dialog, a permission, a plan to approve or a review in agterm shows as a card
-  with its answers. “1 needs you” leads from one to the next.
-- **Chats.** Ask about your projects or tasks, and get an answer without starting work.
-- **Autopilot.** For one task or all of them: a question gets the answer the agent recommends after ten seconds, unless
-  you touch it first.
-- **GitHub and GitLab.** The PRs, issues and discussions that need you, each one press away from a task about it.
-- **A record.** What was asked, decided and done in each task stays searchable, for you and for your agents.
+The hub works only with agterm, which does much of its work behind the scenes: [what it uses](#what-it-uses-of-agterm).
 
-Everything runs on your Mac. The page is served to this Mac only, and nothing is sent anywhere but by the agents you
-already use. Once a day the hub asks GitHub whether there is a new version of it, which a [setting](docs/updates.md)
-switches off.
+![The hub in agterm: the sessions in the sidebar, the open tasks by project, and the journal of the day](docs/images/window.png)
 
-## What you need
+[Why](#why) · [Install](#install) · [The way of a task](#the-way-of-a-task) · [Autopilot](#autopilot) ·
+[Done, GitHub and Chat](#done-github-and-chat) · [How it works](#how-it-works) · [Make it yours](#make-it-yours) ·
+[Good to know](#good-to-know)
 
-- macOS with [agterm](https://github.com/umputun/agterm) 0.50.0 or later
-- [Claude Code](https://claude.com/claude-code), logged in. Codex and the Antigravity CLI can work beside it
-- `gh` or `glab`, logged in, only for the lists of GitHub and GitLab, whose tabs are not there without them
+## Why
+
+You think in tasks: fix the search, speed up the build, look at a PR. A terminal with agents shows sessions, panes and
+conversations. With one task there is no difference. With ten of them you have to remember what runs where and walk
+from session to session: one asked something and waits, one was done an hour ago, one is only running its tests.
+
+In the hub the unit of work is the task. It has a number, a title, a stage, steps, a conversation and a result. Which
+agent does it, and in which session, is a detail you can look up when you want to watch it at work.
+
+A task also outlives its session. You can come back to a finished one days later and write to it: it goes on in a new
+session, which reads what was said and decided before.
 
 ## Install
+
+You need:
+
+- macOS with [agterm](https://github.com/umputun/agterm) 0.50.0 or later
+- [Claude Code](https://claude.com/claude-code), logged in. Codex and the Antigravity CLI are optional
+- `gh` or `glab`, logged in, only for the lists of GitHub and GitLab
 
 ```sh
 brew install umputun/apps/agterm-hub
 agterm-hub open
 ```
 
-Run `open` in a terminal of agterm. The page says what is missing and what setup adds, and changes nothing before you
+Run `open` in a terminal of agterm. The hub says what is missing and what setup adds, and changes nothing before you
 press the button. `agterm-hub setup` does the same in the terminal. Setup is a plugin for Claude Code, a skill for
-Codex and Antigravity where these are installed, and in agterm a key and a hook that brings the page back after a
+Codex and Antigravity where these are installed, and in agterm a key and a hook that brings the hub back after a
 restart. Sessions of Claude that are open have to be started again, or they do not get the plugin.
+
+After that ⌘⇧H in agterm opens the hub. Another key is `agterm-hub setup --key ctrl+a>h`. When something does not
+work, `agterm-hub doctor` checks all that the hub needs and says what to do.
 
 Without Homebrew, take the binary from the [releases](https://github.com/umputun/agterm-hub/releases) or build it with
 `make build`, and put it into a folder of your `PATH` before you run `open`.
 
-After that ⌘⇧H in agterm opens the page. Another key is `agterm-hub setup --key ctrl+a>h`. When something
-does not work, `agterm-hub doctor` checks all that the hub needs and says what to do.
+## The way of a task
 
-## The first task
+**1. You write what you want.** Open a session in agterm in a git checkout of yours, or add its folder in the hub.
+Press ⌘⇧H and type, for example, “the search in app is slow, find out why”. There is no project to pick: name it in
+your words. You can paste a picture and call a skill with `/`. Enter sends it.
 
-1. Open a session in agterm in a project of yours, a git checkout, or add its folder on the page.
-2. Press ⌘⇧H and type what you want done, with the name of the project. Enter sends it.
-3. The task shows in the list with its stage, its steps and the time it takes. Click it to read along or to write to it.
-4. Its result stays on the page. Read it, and the task moves to Done.
+**2. The supervisor passes it on.** The supervisor is a router, a Claude in the session of the hub. It reads your text
+and decides where it belongs: a new task in one of your projects, a remark to a task that is there already, or a question
+it can answer. It does none of the work itself. A text you type in a task whose session is open skips it and goes
+straight to the agent there.
 
-A new task runs in a companion, a session under that of its project, which closes by itself after the result. All
-approvals stay yours: the agents ask before what your own rules or settings make them ask for.
+**3. The task gets a session.** It is a companion, which agterm lists under the session of the project. Claude Code
+starts there with your words. When the session of the project has a second agent beside it, such as Codex, the task can
+get one too.
+
+**4. The hub shows how it goes.** Tool calls, diffs and logs stay in the terminal. What reaches the hub is the stage,
+the steps, what the agent says and how much is left. Finished steps stay in the conversation.
+
+**5. When it needs you, its row turns orange.** A question comes with likely answers, one of them recommended, and with
+pictures when there is something to see. Pick one or write your own. Permissions, question dialogs and plans of Claude
+Code show in the same way, and your answer goes into the real dialog of the session. “2 need you” in the bar leads from
+one to the next.
+
+![An open task that asks how the sign-in error should look, with a picture of before and after and three answers](docs/images/question.png)
+
+**6. Larger decisions are made in the document.** An agent can open a plan, a diff or a draft in the review of agterm
+and pin its questions to the lines they are about. The hub shows that review over itself, where you answer the
+questions and add notes of your own. For a simple one the card in the hub is enough: it has the same questions, each
+with the text it belongs to.
+
+![A review over the hub: the agent looked at a PR and asks two questions, each under the paragraph it is about](docs/images/review.png)
+
+**7. The result stays, the session closes.** You read what came out, with its links, and the task moves to Done. One you
+do not open moves there after five minutes, but the answer to a question of yours waits until you have read it. The hub
+closes the session it opened, but not while it is on your screen, still at work or has a text of yours in its input.
+
+## Autopilot
+
+Much of the time you would take the answer the agent recommends. Autopilot does that for one task or for all of them.
+The agent asks as usual, and the card gets a clock of ten seconds. When it runs out, the recommended answer is sent. As
+soon as you touch the card, the task is yours again: its autopilot is off until you switch it back on. The conversation
+marks each answer autopilot gave.
+
+![A question on autopilot, which takes the recommended answer in eight seconds](docs/images/autopilot.png)
+
+**It takes whatever the agent recommends, also a merge, a push or a delete.** A review with no question in it, such as
+the draft of a comment, is submitted as it is. When the agent recommended nothing, it is told to decide by itself, which
+approves none of these. Permission prompts and plans of Claude Code always wait for you. Autopilot is off until you
+switch it on, so what protects you is where you do that.
+
+## Done, GitHub and Chat
+
+**Done** has the tasks of the last day and what came out of them, by project. All older ones are one press away and can
+be searched, by you and by your agents.
+
+**GitHub** lists the PRs, issues and discussions that need you, with the reason, and **GitLab** the issues assigned to
+you. One press on Review starts a task about an item. Pick several, and each gets a task of its own. The hub itself
+writes nothing there. [GitHub and GitLab](docs/forges.md) says how to set up the lists.
+
+![The GitHub tab: two of four items are picked, and an open PR shows its thread](docs/images/github.png)
+
+**Chat** is for questions: “what did we change in app today?”, “why does this take so long?”. The answer comes from your
+tasks, the code and the history of git, and nothing is changed for it. Ask for work there, and it becomes a task.
+
+![A chat with a question about the changes of the day and its answer](docs/images/chat.png)
+
+## How it works
+
+What you see in the hub is a web page that agterm shows over the session. The hub is one Go program: the server of that
+page, and with other arguments the command that sessions and hooks run. The work is split in three:
+
+| Part | What it does |
+|---|---|
+| The supervisor, a Claude | what needs a model: where a text belongs, what an unclear ending of an agent means |
+| The sessions, a Claude each | the work, and the reports about it |
+| The server | everything else: it keeps the record, delivers texts, opens and closes sessions, runs the clock of autopilot |
+
+**Agents report by themselves.** With its first text a session gets a short instruction with a few commands, and runs
+them as it goes:
+
+```sh
+agterm-hub stage implementing 'An index takes the place of reading every note' --left 25
+agterm-hub plan 2 'find what is slow' 'search in an index' 'keep it up to date' 'pull request'
+agterm-hub need 'Is this how it should look?' 'Yes, open the pull request (Recommended)' 'Keep the longer text'
+agterm-hub finish 'A search takes 20 ms in place of 3 s: https://github.com/owner/app/pull/45' --good
+```
+
+None of these names the task: the hub knows it by the session the command runs in. An agent that ends its turn without a
+report is not taken for done. The supervisor reads its last words and says whether they are a question, a result or a
+stop on the way.
+
+**Texts are handed over, never typed.** The input of a session can hold a half-written text or an open dialog. So the
+plugin gives Claude Code hooks that ask the hub for mail: one wakes an idle session, another one adds the text to a
+running turn. A text that could not be delivered stays in the hub as not sent, with the reason. Only permissions and
+plans are answered with keys in the session, as you would press them.
+
+**The server compares.** Every 1.5 seconds it puts together what the agents reported, what is open in agterm and what
+Claude Code wrote to its log. That is how it sees an open dialog, a closed session or a turn that ended. No model takes
+part in it. The record is in SQLite, so the hub and agterm can be restarted in the middle of the work.
+
+### What it uses of agterm
+
+The hub has no terminal, no windows and no review screen of its own. It takes all of that from agterm, over the same
+control socket that `agtermctl` uses. Nothing in agterm is made for the hub alone, so a script of yours can do the same.
+
+| In agterm | What the hub does with it |
+|---|---|
+| Companions, sessions listed under another one | each task gets one under the session of its project, and it closes after the result |
+| Panes | the second agent of a task starts in the pane beside the first |
+| A web page over a session | the hub itself, in the colors of your terminal theme, and files and links from a conversation |
+| Reviews | a plan, a diff or a draft opens over the hub, and your answers go back to the agent |
+| The list of all sessions and what runs in them | one read shows which agents are there and what is open on screen |
+| The text of a pane, and keys typed into it | a permission shows as a card, and your answer is pressed in the session |
+| The dot beside a session | the one of the hub sums up all tasks, so you see that you are needed while you work elsewhere |
+| Keys and event hooks | ⌘⇧H opens the hub, and it comes back after agterm restarts |
+
+## Make it yours
+
+It works as it comes. What you can change is of three kinds: settings, prompts and scripts. Settings and prompts are
+plain files in `~/.config/agterm-hub`, and the settings screen of the hub, ⌃, has all of them.
+
+![The settings screen with the prompts that are meant to be changed](docs/images/settings-prompts.png)
+
+**Settings** are lines of `name = value`. The file has only what differs from the built-in values. A change counts within
+seconds, and one about an agent from its next start:
+
+```ini
+claude = claude, claude-work=~/.claude-work
+peer-agent = true
+autopilot-seconds = 20
+github-repos = owner/app, owner/site
+```
+
+| What | Settings |
+|---|---|
+| Your agents: the commands that start them, several accounts of Claude, a second agent beside it, what Claude may do without asking | `claude`, `codex`, `agy`, `peer-agent`, `permission-mode` |
+| The supervisor: its command, its model and how long it thinks | `supervisor-command`, `supervisor-model`, `supervisor-effort` |
+| Where tasks can start | `project-folders`, `new-projects`, `skip-workspaces` |
+| How long autopilot waits, and when a result moves to Done | `autopilot-seconds`, `file-minutes` |
+| Which repos and servers are looked at, and who judges what needs you: Claude, Codex, Antigravity, an outside service or plain rules | `github-repos`, `gitlab-hosts`, `judge`, `judge-private`, `judge-gitlab`, `judge-models` |
+
+[Settings](docs/settings.md) explains each one. There are none for a single project, on purpose: a repo you cloned could
+then change how the hub acts.
+
+**Prompts** are all the texts the hub tells the agents. A file of the same name in `~/.config/agterm-hub/texts` takes the
+place of a built-in one. Five are meant to be changed:
+
+| Prompt | What it decides |
+|---|---|
+| `review-item.md` | what the button Review tells a new task. With `/my-review {{.Link}}` it runs a review skill of yours |
+| `work-item.md` | the same for an issue at GitLab |
+| `judge-github.md`, `judge-gitlab.md` | what counts as “needs you” in the lists. `agterm-hub judge LINK` tries it on one item |
+| `decide.md` | what autopilot says when the agent recommended nothing |
+
+You can replace the others as well, but the hub counts on what they say. When a new version has a better text than the
+one you replaced, the hub shows what is new in it. See [texts](docs/texts.md).
+
+**Scripts** connect the hub with what you have. Another program can [bring a task to the front](docs/programs.md), or put
+a session it started into the hub with `agterm-hub add`. A command of yours can run each time a session has taken your
+text. Another one can report the [weekly limits](docs/limits.md) of your accounts, and new tasks can then go to one that
+has room.
+
+You can leave all of this to an agent. Setup installs a skill, so “add my second Claude account to agterm-hub” in any
+session of Claude Code is enough: the agent finds the setting, changes it and checks the result.
+
+## Keys
 
 | Key | What it does |
 |---|---|
@@ -65,24 +230,23 @@ approvals stay yours: the agents ask before what your own rules or settings make
 | ⌃Z | snooze it |
 | ⌃, | settings |
 
-## Settings
-
-⌃, opens them all: which commands start your agents, which model the supervisor has, how long autopilot waits, which
-repos to look at, and every text the hub tells the agents. They are kept as plain files in `~/.config/agterm-hub`, see
-[settings](docs/settings.md), [texts](docs/texts.md), [updates](docs/updates.md) and
-[GitHub and GitLab](docs/forges.md). You can leave it to an agent too: with the skill that setup installs it can
-explain each setting, change it and check the result. Another program can [open a task](docs/programs.md) on the page.
-
 ## Good to know
 
-- The supervisor and each task are Claude Code sessions on your subscription. The supervisor thinks little by default
-  and only sorts what you type. Whether a PR or an issue needs you is judged by a small model, or by plain rules that
-  ask nobody: the setting `judge`. Nothing is read at GitHub or GitLab before you open its tab for the first time.
-- **Autopilot takes whatever the agent recommends**, also a merge, a push or a delete that it asks you about. It never
-  answers a permission prompt. It is off until you switch it on.
-- The page is reached with a secret in its address, on `127.0.0.1` only. A program that runs as you could read it, as it
-  could read everything else of yours.
-- The tasks are kept in `~/Library/Application Support/agterm-hub`.
+- **Cost.** The supervisor, each task and each chat run on your Claude subscription, and so do the summaries and the
+  judge of the lists. The supervisor adds little: in daily use it takes less than 3% of all tokens.
+- **Approvals.** The hub adds none and takes none away. The agents ask before what your own rules and settings make them
+  ask for, and you answer, or autopilot does where you switched it on.
+- **What leaves your Mac.** There is no service behind the hub that gets your data. Your agents send what they always
+  send. Beside them the hub starts Claude by itself for two things: to judge the threads of the lists, and to sum up
+  reviews and long commands. `judge = rules` and `summaries = false` switch these off. With `gh` and `glab` it checks that
+  you are logged in, reads the title of a PR or an issue a task is about, and reads the lists once you have opened them.
+  Once a day it asks GitHub for a new version of itself, which a [setting](docs/updates.md) switches off.
+- **Access.** The page is served on `127.0.0.1` only, with a secret in its address. A program that runs as you could
+  read it, as it could read everything else of yours.
+- **Agents.** The hub hears of a task from hooks and logs of Claude Code, so only a Claude can lead one for now. The
+  hub starts Codex, Antigravity or a second Claude beside it and shows their dialogs. Any other agent, such as pi, you
+  can run in that pane yourself, and the hub leaves it alone.
+- **Your data.** The tasks are in `~/Library/Application Support/agterm-hub`.
 
 ## Remove it
 
@@ -95,7 +259,8 @@ Your tasks and settings stay in the two folders above until you delete them.
 
 ## For developers
 
-`make test`, `make lint`, `make e2e` and `make build`. The rules of the code are in `.claude/rules`.
+`make test`, `make lint`, `make e2e` and `make build`. The rules of the code are in `.claude/rules`. The pictures here
+show made-up tasks, and `e2e/pictures.sh` takes them again.
 
 ## License
 

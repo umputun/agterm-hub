@@ -71,6 +71,7 @@ type look struct {
 	theme         []string
 	zone          string
 	touch         bool
+	scale         float64
 	again         bool // where the last page of the window was, else at a new one's place
 }
 
@@ -94,7 +95,7 @@ func (h *hub) open(looks ...look) *page {
 	if l.height == 0 {
 		l.height = 760
 	}
-	one, err := pages.take(kind{zone: cmp.Or(l.zone, midday()), touch: l.touch})
+	one, err := pages.take(kind{zone: cmp.Or(l.zone, midday()), touch: l.touch, scale: l.scale})
 	require.NoError(h.t, err)
 	p := &page{tab: one, t: h.t, h: h}
 	h.t.Cleanup(p.back)

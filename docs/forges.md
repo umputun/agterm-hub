@@ -10,7 +10,7 @@ them. What a task posts there, its agent does, by your rules.
 2. For a GitLab of your own, add its host in the settings, under “GitHub and GitLab”.
 3. Open a session in agterm in a git checkout from there. The button of the list shows in the bar within two minutes.
    With repos in `github-repos` a window with no session from GitHub or GitLab has the one of GitHub too.
-4. Open the list. Nothing is read before that. From then on the hub looks every 10 minutes, and at once when you press
+4. Open the list. No list is read before that. From then on the hub looks every 10 minutes, and at once when you press
    the time of the last check.
 
 `agterm-hub doctor` says which list is missing and why.

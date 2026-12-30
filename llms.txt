@@ -1,6 +1,6 @@
 # agterm-hub
 
-> A page inside the terminal app agterm for giving work to coding agents and following it. Each task runs in a terminal session of its own with Claude Code, and the page shows what every one does, asks and has done.
+> A session in the terminal app agterm for giving work to coding agents and following it. It shows a page of its own. Each task runs in another session with Claude Code, and the page shows what every one does, asks and has done.
 
 One program for one user on macOS: it is the server of the page, and with other arguments the command that sessions and hooks run. The page is served on 127.0.0.1 only. A supervisor, itself a Claude Code session, sorts what the user types and starts tasks.
 
@@ -26,7 +26,7 @@ Settings and texts are plain files in `~/.config/agterm-hub`, tasks are in `~/Li
 
 ## More
 
-- [README](https://raw.githubusercontent.com/umputun/agterm-hub/master/README.md): what it does, the first task, the keys, what to know about autopilot
+- [README](https://raw.githubusercontent.com/umputun/agterm-hub/master/README.md): why it is there, the way of a task, how it works, what can be changed, the keys, what to know about autopilot and privacy
 - [Programs](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/programs.md): open a task on the page from another program
 - [Limits](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/limits.md): the weekly limits of the agents
 - [Updates](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/updates.md): how the hub looks for a new version and installs it
