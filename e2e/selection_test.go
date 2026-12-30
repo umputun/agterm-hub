@@ -28,11 +28,15 @@ func (p *page) holdsDown(selector string) {
 
 func (p *page) letsGo() { p.t.Helper(); require.NoError(p.t, p.Mouse().Up()) }
 
-// marksWord selects the first word of an element with a double click.
+// marksWord selects the first word of an element with a double click. What the first press asks for is drawn before the
+// second one, or that would mark a word in a row that is about to be replaced.
 func (p *page) marksWord(selector string) {
 	p.t.Helper()
 	p.waitFor(selector)
-	require.NoError(p.t, p.Locator(selector).First().Click(playwright.LocatorClickOptions{ClickCount: new(2), Position: &playwright.Position{X: 8, Y: 8}}))
+	require.NoError(p.t, p.Locator(selector).First().Click(playwright.LocatorClickOptions{Position: &playwright.Position{X: 8, Y: 8}}))
+	p.quiet()
+	require.NoError(p.t, p.Mouse().Down(playwright.MouseDownOptions{ClickCount: new(2)}))
+	require.NoError(p.t, p.Mouse().Up(playwright.MouseUpOptions{ClickCount: new(2)}))
 }
 
 // finishes has a session end its work and its turn, after which the hub closes it.
