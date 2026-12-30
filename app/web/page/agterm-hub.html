@@ -2415,11 +2415,11 @@ code { font-family:var(--mono); font-size:.92em }
       b.append(el('b', '', String(count[status] || 0)));
       b.dataset.status = status;
       b.setAttribute('aria-pressed', status === only);
-      b.title = off ? 'Hidden. Press to show these again' : `${status === only ? 'Press again to show all tasks' : 'Show only these'}, ⇧← ⇧→ with an empty box`;
+      b.title = off ? 'Hidden. Press to show these again' : `${status === only ? 'Press again to show the others too' : 'Show only these'}, ⇧← ⇧→ with an empty box`;
       if (!canHide) return [b];
       const hide = button('tool hide-status', () => hideStatus(status, true), '');
       hide.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 16 16">${GLYPHS.hide}</svg>`);
-      hide.title = 'Hide these and show all others';
+      hide.title = 'Hide these and show the others';
       hide.setAttribute('aria-label', `Hide ${name}`);
       return [b, hide];
     }));
