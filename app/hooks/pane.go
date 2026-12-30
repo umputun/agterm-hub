@@ -29,7 +29,15 @@ const twinSeconds = 5
 // The processes of its hooks run side by side, so their events come in any order. What an event changes goes by the
 // time it has.
 type pane struct {
-	ID           string             `json:"id"`
+	ID string `json:"id"`
+	talk
+
+	waiter *waiter
+	hands  chan struct{} // full while a hook of this pane shows mail, used without the lock and so never set again
+}
+
+// talk is what a pane keeps only as long as its conversation.
+type talk struct {
 	Window       string             `json:"window"`
 	Session      string             `json:"session"`
 	Slot         string             `json:"slot"`
@@ -54,9 +62,7 @@ type pane struct {
 	ran    []ran
 	halves map[string]half // of the events with two hooks, the one that came without the other
 	cut    float64         // Busy of the turn that was last found to be cut off
-	waiter *waiter
 	held   *held
-	hands  chan struct{} // full while a hook of this pane shows mail
 }
 
 // half is one of the two hooks of an event.
@@ -95,7 +101,7 @@ func (p *pane) follows(e Event, in payload, now float64) bool {
 			return false
 		}
 		p.letGo()
-		*p = pane{ID: p.ID, Conversation: in.Conversation, Since: e.At, waiter: p.waiter, hands: p.hands}
+		p.talk = talk{Conversation: in.Conversation, Since: e.At}
 	}
 	old := before(e.At, p.seen, now)
 	if !old {
