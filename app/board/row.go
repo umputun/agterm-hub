@@ -107,6 +107,7 @@ type Row struct {
 	began      float64 // when its turn began, 0 for one that a note started
 	typed      float64 // when the user wrote there last
 	over       bool    // its turn ended and nothing says so on the page
+	still      bool    // nothing runs in its session
 	end        *ending
 }
 
@@ -463,6 +464,7 @@ func (w *Window) settleRow(ctx context.Context, t store.Task, s found, turn tran
 		}
 	}
 	works := runs(s.Session)
+	r.still = !works
 	silent, err := w.unreported(ctx, t, turn, lines, works)
 	if err != nil {
 		return err

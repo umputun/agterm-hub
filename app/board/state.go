@@ -421,6 +421,7 @@ type line struct {
 	Stage    string                     `json:"stage"`
 	Step     string                     `json:"step"`
 	Went     string                     `json:"went"`
+	Answers  bool                       `json:"answers"` // a stage that answers a text of the user
 	Took     *float64                   `json:"took"`
 	Choices  []string                   `json:"choices"`
 	About    string                     `json:"about"`
@@ -486,7 +487,7 @@ func (w *Window) lineOf(e store.Entry) line {
 	}
 	switch e.Kind {
 	case store.KindStage:
-		res.Stage = e.Context
+		res.Stage, res.Answers = e.Context, e.Reason == store.ReasonAnswer
 	case store.KindResult:
 		res.Stage = e.Context
 		if e.Reason == store.ReasonGood || e.Reason == store.ReasonBad {

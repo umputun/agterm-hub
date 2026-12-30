@@ -75,6 +75,15 @@ func TestWindow_ReportsOfASession(t *testing.T) {
 		assert.Equal(t, "ok", b.says(task, "stage", "implementing", `writes it\nthen tests`, "--left", "40"))
 		assert.Equal(t, "writes it\nthen tests", b.taskAt(task.ID).Line)
 		assert.Equal(t, "ok. "+waitingOnly, b.says(task, "stage", "waiting", "--left", "30", "for the nightly run"))
+		answers := func() bool {
+			lines, err := b.Store.Lines(b.ctx(), b.id, task.ID)
+			require.NoError(t, err)
+			return b.lineOf(lines[len(lines)-1]).Answers
+		}
+		assert.False(t, answers())
+		assert.Equal(t, "ok", b.says(task, "stage", "planning", "Yes, it does", "--answer", "--left", "30"))
+		assert.True(t, answers())
+		assert.Contains(t, b.says(task, "stage", "planning", "--answer", "--answer"), "refused: Usage: stage")
 		assert.Equal(t, "refused: A stage is one of analyzing, planning, implementing, reviewing, finalizing, waiting", b.says(task, "stage", "thinking", "x"))
 		assert.Equal(t, "refused: A text of 1 to 300 characters is needed", b.says(task, "stage", "planning", string(make([]rune, 301))))
 		for _, bad := range [][]string{{"--left"}, {"--left", "0"}, {"--left", "4m"}, {"--left=25"}, {"--left", "5", "--left"}} {

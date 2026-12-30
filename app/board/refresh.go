@@ -290,8 +290,9 @@ func (r *Row) rests() bool {
 	if r.State == store.StageStopped || r.State == store.StagePaused || r.State == rowNeeds && (r.Need == 0 || !r.Answered) {
 		return true
 	}
-	// the user's next text starts it again before the session has read it
-	return r.Result > 0 && !r.Sending
+	// a wait that nothing in the session watches is mostly for the user, who keeps it open. The user's next text starts the
+	// time again before the session has read it
+	return (r.Result > 0 || r.State == store.StageWaiting && r.still) && !r.Sending
 }
 
 // watchFiling keeps since when each row that leaves by itself has shown that it is over.

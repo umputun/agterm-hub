@@ -433,6 +433,7 @@ div.started > b { color:var(--dim) }
 .note > .md > * + * { margin-top:4px }
 .lines [data-stage] { --tone:var(--faint) }
 .lines [data-stage]::before { content:attr(data-stage); margin-right:8px; font:12px var(--mono); color:color-mix(in srgb, var(--tone) 80%, var(--ink)) }
+.lines [data-stage=Answer]::before { font-weight:700; color:oklch(from var(--blue) l .13 320) }
 .lines > [data-time]::after { content:attr(data-time); position:absolute; left:0; top:0; font:12px/21px var(--mono); color:var(--faint) }
 .lines > :is(.note, .step)::after { line-height:19.5px }
 .lines > :is(.day, .divider) { margin-top:9px }
@@ -2624,7 +2625,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (l.stage === 'moved') n.prepend(el('div', 'end', el('b', '', 'Moved')));
     // drawn by css, so a copied report is only its words
     const report = l.kind === 'stage' && PHASES[l.stage] && (n.querySelector('.md > p:first-child') || n.querySelector('.md'));
-    if (report) { report.dataset.stage = PHASES[l.stage]; report.classList.add(l.stage); }
+    if (report) { report.dataset.stage = l.answers ? 'Answer' : PHASES[l.stage]; if (!l.answers) report.classList.add(l.stage); }
     return n;
   }
   // a question stands in its block until he answers it and then over this line, whose time must not go away with that

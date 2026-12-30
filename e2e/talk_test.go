@@ -120,6 +120,10 @@ func TestTalk_ShowsWhatIsNewThePlanAndTheWordsOfTheUser(t *testing.T) {
 	c.run("plan", "2", "read", "write `a.py`", "ship")
 	p.until("document.querySelector('.plan .next')?.textContent === 'ship'")
 	assert.Equal(t, "a.py", p.text("#lines .step code"))
+	c.run("stage", "implementing", "yes, it does", "--answer")
+	p.until("document.querySelector('#lines').textContent.includes('yes, it does')")
+	assert.Equal(t, []string{"Implementing", "Answer"}, p.each("#lines [data-stage]", "n.dataset.stage"))
+	assert.Equal(t, "Implementing", p.text(".task.focus .phase"))
 }
 
 func TestTalk_ATimeStandsBesideTheFirstLineOfEachMinute(t *testing.T) {

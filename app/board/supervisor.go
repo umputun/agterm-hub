@@ -255,7 +255,7 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *look) (string, 
 			"Settle it as need only when the reply asks the user something, and as stage when you cannot tell."
 	case there && !runs(s.Session):
 		res += "\n\nNothing runs in its session that would wake it: settle it as waiting only when the reply, or its report before, names a timer or another session " +
-			"that will. A wait without one is need, and one for what the user said they will send is need with no likely answers."
+			"that will, or when the user keeps the session open and it needs nothing from them. Any other wait is need."
 	}
 	if t.Stage == store.StageWaiting {
 		res += "\n\nIt reported before that it waits:\n\n" + words.Quoted(t.Line)

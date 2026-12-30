@@ -26,8 +26,8 @@ const (
 )
 
 const (
-	waitingOnly = "Waiting is only for something outside this session, never for the user, a review or your own test run. " +
-		"For what the user said they will send, run need with one short sentence on it and no likely answers. " +
+	waitingOnly = "Waiting is only for something outside this session, or for a session the user keeps open while you need nothing from them. " +
+		"It is never for a review or your own test run. For what you need from the user, run need. " +
 		"For the others, report the stage the work is in now."
 	leftOut = "--left %d was left out: it is the minutes of work until all of the task is done, and you said %.0f with %.0f minutes of work since. " +
 		"If you meant steps, or only this phase, run this again with the minutes for all of the task. If it is right, go on."
@@ -59,7 +59,7 @@ var commandNames = []string{"stage", "plan", "need", "answered", "finish", "move
 
 func commandOf(name string) (verb, bool) {
 	res, ok := map[string]verb{
-		"stage":    {"NAME 'LINE' [--left MINUTES]", 2, 4, false, (*Window).stage},
+		"stage":    {"NAME 'LINE' [--left MINUTES] [--answer]", 2, 5, false, (*Window).stage},
 		"plan":     {"DONE [--left MINUTES] 'STEP' ...", 2, stepsMax + 2, false, (*Window).plan},
 		"need":     {"'QUESTION' ['LIKELY ANSWER' ...]", 1, 1 + choicesMax, false, (*Window).need},
 		"answered": {"QUESTION", 1, 1, false, (*Window).answeredHere},
@@ -239,14 +239,18 @@ func (w *Window) stage(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	r := store.Report{Kind: store.KindStage, Context: name, Minutes: minutes}
+	if slices.Contains(line, "--answer") {
+		line, r.Reason = slices.DeleteFunc(line, func(arg string) bool { return arg == "--answer" }), store.ReasonAnswer
+	}
 	if len(line) != 1 {
 		return "", errUsage
 	}
-	text, err := prose(line[0], lineMax)
+	r.Text, err = prose(line[0], lineMax)
 	if err != nil {
 		return "", err
 	}
-	t, err := w.Store.Report(ctx, c.Caller, store.Report{Kind: store.KindStage, Text: text, Context: name, Minutes: minutes})
+	t, err := w.Store.Report(ctx, c.Caller, r)
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}

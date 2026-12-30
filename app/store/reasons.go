@@ -15,9 +15,10 @@ const (
 
 // other reasons on a line
 const (
-	ReasonGood = "good" // a result of work that is done, merged or approved
-	ReasonBad  = "bad"  // a result of work that failed, or a review that asks for changes
-	ReasonRuns = "runs" // a turn that ended while something its session started still ran, and what was settled for it
+	ReasonGood   = "good"   // a result of work that is done, merged or approved
+	ReasonBad    = "bad"    // a result of work that failed, or a review that asks for changes
+	ReasonAnswer = "answer" // a report that answers a text of the user
+	ReasonRuns   = "runs"   // a turn that ended while something its session started still ran, and what was settled for it
 )
 
 // contexts of a line, beside those that hold a question's likely answers or a brief

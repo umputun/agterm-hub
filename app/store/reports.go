@@ -26,7 +26,7 @@ type Report struct {
 	Text    string
 	Context string // the stage, a need's likely answers as a JSON list, KindAnswer or StageMoved for a result
 	Minutes int    // the work left that a stage came with, 0 for none
-	Reason  string // ReasonGood or ReasonBad for a result
+	Reason  string // ReasonGood or ReasonBad for a result, ReasonAnswer for a stage
 }
 
 // said is a report with who made it.

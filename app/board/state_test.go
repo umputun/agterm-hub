@@ -53,7 +53,7 @@ const (
 	bRowKeys   = `id session title heading project name place conversation origin link state stage source flew told added quiet line report steps pace
 		need question free kept held asked result dialog prompt review decisions preview aside notes there again why stops parent moved closed now
 		answered snoozed reported created idle idle_since last new blink pilot clock answer unsent sending`
-	bLineKeys = "id who kind stage step went took choices about text pictures at state facts"
+	bLineKeys = "id who kind stage step went answers took choices about text pictures at state facts"
 )
 
 func TestWindow_EmptyStateHasListsAndNoNull(t *testing.T) {
