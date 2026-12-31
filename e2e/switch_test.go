@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,6 +55,7 @@ func TestSwitch_GoesThroughTheTasksSeenLastAndOpensOneAsControlIsLetGo(t *testin
 		{"one he never saw", []string{"Tab", "Tab", "Tab"}, "four", []string{"one", "three", "two", "four"}},
 		{"back a step", []string{"Tab", "Tab", "Shift+Tab"}, "one", []string{"four", "one", "three", "two"}},
 		{"round the start", []string{"Tab", "Shift+Tab", "Shift+Tab"}, "two", []string{"one", "four", "three", "two"}},
+		{"back at once", []string{"Shift+Tab"}, "three", []string{"two", "one", "four", "three"}},
 	}
 	for _, tt := range tests {
 		before := p.title()
@@ -127,8 +129,20 @@ func TestSwitch_LeavesTheKeysToAgtermUntilItIsTurnedOn(t *testing.T) {
 	p, _, _, _ := h.three()
 	p.openTask("one")
 	p.openTask("two")
-	p.holds([]string{"Tab"}, p.switchesNothing)
-	assert.False(t, p.is("tab.defaultPrevented"))
+	leaves := func(where string) {
+		for _, key := range []string{"Tab", "Shift+Tab"} {
+			p.holds([]string{key}, p.switchesNothing)
+			assert.False(t, p.is("tab.defaultPrevented"), where)
+		}
+	}
+	leaves("box")
+	p.press("Control+f")
+	leaves("search")
+	assert.True(t, p.is("document.activeElement.id === 'query'"))
+	p.press("Escape")
+	p.menu(rowTitled("three"))
+	leaves("menu")
+	p.press("Escape")
 	assert.Equal(t, "two", p.title())
 
 	p.settings("Tasks")
@@ -157,5 +171,64 @@ func TestSwitch_IsNotCoveredByAnOpenPanel(t *testing.T) {
 		assert.True(t, p.sees("#switch"))
 		p.press("Escape")
 	})
+	assert.Equal(t, "one", p.title())
+}
+
+func TestSwitch_AnAnswerThatCameInUnderTheListWasNotOnScreen(t *testing.T) {
+	tests := []struct {
+		name string
+		then func(t *testing.T, h *hub, p *page, one int64)
+	}{
+		{"he stays", func(_ *testing.T, h *hub, p *page, one int64) {
+			p.press("Escape")
+			p.readsAll(one, h.task(one).Result)
+		}},
+		{"he goes on", func(t *testing.T, h *hub, p *page, one int64) {
+			require.NoError(t, p.Keyboard().Up("Control"))
+			p.until(openTitle + " === 'two'")
+			p.quiet()
+			assert.Less(t, h.task(one).Seen, h.task(one).Result)
+			assert.Zero(t, h.task(one).Archived)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHub(t, switchTasks)
+			p, one, _, _ := h.three()
+			p.openTask("two")
+			p.openTask("one")
+			p.holds([]string{"Tab"}, func() {
+				h.claude("S1").run("finish", "All done.")
+				p.until(talkSays + ".includes('All done.')")
+				p.quiet()
+				assert.Less(t, h.task(one).Seen, h.task(one).Result)
+				tt.then(t, h, p, one)
+			})
+		})
+	}
+}
+
+func TestSwitch_EndsAsAnotherProgramOpensATask(t *testing.T) {
+	h := newHub(t, switchTasks)
+	p, _, _, three := h.three()
+	p.openTask("one")
+	p.openTask("two")
+	p.holds([]string{"Tab"}, func() {
+		assert.Equal(t, http.StatusOK, p.wished(three, false))
+		p.switchesNothing()
+	})
+	p.quiet()
+	assert.Equal(t, "three", p.title())
+}
+
+func TestSwitch_HasNoListForTheOpenTaskAlone(t *testing.T) {
+	h := newHub(t, switchTasks)
+	h.work("S1", "one", "app")
+	p := h.open(look{width: 1300})
+	p.openTask("one")
+	for _, key := range []string{"Tab", "Shift+Tab"} {
+		p.holds([]string{key}, p.switchesNothing)
+		assert.True(t, p.is("tab.defaultPrevented"), key)
+	}
 	assert.Equal(t, "one", p.title())
 }

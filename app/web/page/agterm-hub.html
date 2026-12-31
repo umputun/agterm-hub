@@ -1932,9 +1932,11 @@ code { font-family:var(--mono); font-size:.92em }
   }
   const overlaid = () => $('large').open || $('stopping').open || $('prefs').open;
   const limitsOpen = () => $('limits').matches(':popover-open'), panel = () => document.querySelector('.limits:popover-open');
-  // what is behind an enlarged picture, a dialog or the limits is not in his sight
   const dragging = () => $('splitter').matches('.held');
-  const looking = () => document.hasFocus() && !overlaid() && !panel() && !dragging();
+  // what is behind an enlarged picture, a dialog, the limits or the list of ⌃⇥ is not in his sight
+  const outOfSight = () => overlaid() || panel() || dragging() || switching;
+  const looking = () => document.hasFocus() && !outOfSight();
+  function inSightAgain() { drawJump(); markSeen(); markChats(); markItem(); }
   const WEEK = 7 * 86400;
   const on = (at) => `${day(at) === 'Today' ? 'today' : new Date(at * 1000).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${clock(at)}`;
   // the tone of an account, what the used part of its week means at this moment and when that week ends, a line each
@@ -2760,7 +2762,7 @@ code { font-family:var(--mono); font-size:.92em }
   // what he does not see from where he reads: the question at the end, or what came in under it
   function drawJump() {
     const b = $('jump-to'), ask = $('ask'), asks = ask.childElementCount > 0;
-    if (!overlaid() && !panel() && !dragging()) {
+    if (!outOfSight()) {
       const shown = askShown(), at = talk.getBoundingClientRect(), f = openForm();
       if (shown) {
         askSeen = asked;
@@ -4766,6 +4768,7 @@ code { font-family:var(--mono); font-size:.92em }
     followed = wish.id;
     letGoOfAll();
     if (menuOpen()) closeMenu(() => followTask(wish.task)); else followTask(wish.task);
+    endSwitch(false);
   }
   // a click on the row would do all three: the search lets go of a filter that hides the row, and selected text holds the details back.
   // without a selection a box that kept the focus has no caret and loses what is typed, so it gets the focus anew
@@ -4784,11 +4787,13 @@ code { font-family:var(--mono); font-size:.92em }
   const switchable = () => asGiven(state.tasks.filter((t) => !t.snoozed));
   function stepSwitch(by) {
     if (!switching) {
-      const on = switchable(), all = [...visits.map((id) => on.find((t) => t.id === id)).filter(Boolean), ...on.filter((t) => !visits.includes(t.id))].slice(0, 10), at = all[0]?.id === selected ? 1 : 0;
-      if (!all[at]) return;
+      // ten rows, as in agterm's own list, fit in any window
+      const on = switchable(), all = [...visits.map((id) => on.find((t) => t.id === id)).filter(Boolean), ...on.filter((t) => !visits.includes(t.id))].slice(0, 10);
+      const at = by < 0 ? all.length - 1 : all[0]?.id === selected ? 1 : 0;
+      if (!all[at] || all[at].id === selected) return;
+      switching = { all, at };
       // an open one would lie over the list
       panel()?.hidePopover();
-      switching = { all, at };
     } else switching.at = (switching.at + by + switching.all.length) % switching.all.length;
     $('switch').firstChild.replaceChildren(...switching.all.map((t, i) => {
       const row = el('button', i === switching.at ? 'at' : '', lamp(t), el('span', '', t.heading), drawPlace(t));
@@ -4802,12 +4807,15 @@ code { font-family:var(--mono); font-size:.92em }
   function endSwitch(opens) {
     if (!switching) return;
     const { id } = switching.all[switching.at];
-    switching = null;
     $('switch').hidden = true;
     // it can be filed or snoozed since he pressed the keys
-    if (!opens || busy || !switchable().some((t) => t.id === id)) return;
-    letGoOfAll();
-    followTask(id);
+    if (opens && !busy && switchable().some((t) => t.id === id)) {
+      letGoOfAll();
+      followTask(id);
+    }
+    // not before, or what came in under the list would count as seen as he leaves it
+    switching = null;
+    inSightAgain();
   }
   function openChat(id) {
     if (busy || id === chat) return;
@@ -5166,8 +5174,8 @@ code { font-family:var(--mono); font-size:.92em }
   splitter.onlostpointercapture = () => { splitter.classList.remove('held'); divide(listShare); fitSides(); };
   splitter.ondblclick = () => { divide(.5); fitSides(); };
   $('large').onclick = () => $('large').close();
-  for (const over of [$('large'), $('stopping')]) over.addEventListener('close', () => { focusBox(); drawJump(); markSeen(); markChats(); markItem(); });
-  $('limits').addEventListener('toggle', () => { if (limitsOpen()) readLimits(); else { drawJump(); markSeen(); markChats(); markItem(); } });
+  for (const over of [$('large'), $('stopping')]) over.addEventListener('close', () => { focusBox(); inSightAgain(); });
+  $('limits').addEventListener('toggle', () => { if (limitsOpen()) readLimits(); else inSightAgain(); });
   addEventListener('focus', () => { markSeen(); markChats(); markItem(); });
   $('send').onclick = () => submit();
   $('fresh').onclick = startNew;
@@ -5617,11 +5625,13 @@ code { font-family:var(--mono); font-size:.92em }
     state.light = '';
     post('/api/touched', {}).catch(() => {});
   }, true);
-  // agterm takes ⌃⇥ for its sessions when the page leaves it unused, so over a dialog or a menu it is used for nothing
+  // agterm takes ⌃⇥ for its sessions when the page leaves it unused. With the option off nothing here may use it, and with
+  // it on it is used for nothing over a dialog or a menu
   document.addEventListener('keydown', (e) => {
-    const steps = settings.switch && !touch && e.key === 'Tab' && e.ctrlKey && !e.altKey && !e.metaKey;
-    if (!steps && !switching || ['Control', 'Shift'].includes(e.key)) return;
+    const tab = !touch && e.key === 'Tab' && e.ctrlKey && !e.altKey && !e.metaKey, steps = tab && settings.switch;
+    if (!tab && !switching || ['Control', 'Shift'].includes(e.key)) return;
     e.stopImmediatePropagation();
+    if (tab && !steps) return;
     if (!e.metaKey) e.preventDefault();
     if (!steps) endSwitch(false);
     else if (!menuOpen() && !document.querySelector('dialog[open]')) stepSwitch(e.shiftKey ? -1 : 1);
