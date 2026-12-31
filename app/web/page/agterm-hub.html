@@ -5518,9 +5518,19 @@ code { font-family:var(--mono); font-size:.92em }
     showMenu(groups, e.clientX, e.clientY);
     about?.classList.add('menu-on');
   }
-  let closing = 0;
+  let closing = 0, fromEntry = null;
   function stayOpen() { clearTimeout(closing); closing = 0; }
-  function hideBeside() { stayOpen(); $('beside').hidden = true; }
+  function hideBeside() { stayOpen(); fromEntry = null; $('beside').hidden = true; }
+  // Extend the pointer's path from the parent entry to the near edge of the submenu.
+  function towardBeside(e) {
+    if (!fromEntry) return false;
+    const { left, right, top, bottom } = $('beside').getBoundingClientRect();
+    const edge = fromEntry.x < left ? left : right;
+    const progress = (e.clientX - fromEntry.x) / (edge - fromEntry.x);
+    if (progress <= 0 || progress > 1) return false;
+    const y = fromEntry.y + (e.clientY - fromEntry.y) / progress;
+    return y >= top && y <= bottom;
+  }
   // an entry whose act is a list of groups opens these beside it
   function fillMenu(at, groups) {
     at.replaceChildren(...groups.flatMap((group, i) => [i ? el('hr') : '', ...group.map(([glyph, name, act, key]) => {
@@ -5530,10 +5540,21 @@ code { font-family:var(--mono); font-size:.92em }
       b.setAttribute('role', 'menuitem');
       if (more) b.setAttribute('aria-haspopup', 'menu');
       const beside = () => openBeside(b, act);
-      b.onpointermove = () => {
-        if (more || at === $('beside') || $('beside').hidden) { markEntry(b); if (more) beside(); return; }
-        // the straight way to a time in the list beside it leads over the entries below
-        closing ||= setTimeout(() => { hideBeside(); markEntry($('menu').querySelector('button:hover')); }, 400);
+      b.onpointermove = (e) => {
+        if (more) {
+          markEntry(b);
+          fromEntry = { x: e.clientX, y: e.clientY };
+          beside();
+          return;
+        }
+        if (at !== $('beside') && !$('beside').hidden) {
+          if (towardBeside(e)) {
+            closing ||= setTimeout(() => { hideBeside(); markEntry($('menu').querySelector('button:hover')); }, 400);
+            return;
+          }
+          hideBeside();
+        }
+        markEntry(b);
       };
       b.onclick = (e) => { e.stopPropagation(); if (more) beside(); else closeMenu(act); };
       return b;

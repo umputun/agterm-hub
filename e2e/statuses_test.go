@@ -152,10 +152,26 @@ func TestStatus_ASnoozedTaskIsOnlyUnderItsOwnUntilItIsBroughtBack(t *testing.T) 
 	assert.Equal(t, []string{"Snooze"}, p.texts("#menu .at span"))
 	assert.Equal(t, []string{"1 hour", "4 hours", "8 hours", "1 day", "2 days", "1 week"}, p.texts("#beside button span"))
 	hover(remove)
+	assert.False(t, p.sees("#beside"))
+	assert.Equal(t, []string{"Stop…"}, p.texts("#menu .at span"))
+	// Cross Stop on the way to a time near the bottom of the submenu.
+	cross := func() {
+		t.Helper()
+		hover(snooze)
+		stop, err := p.Locator(remove).BoundingBox()
+		require.NoError(t, err)
+		times, err := p.Locator("#beside").BoundingBox()
+		require.NoError(t, err)
+		x := stop.X + stop.Width*0.9
+		if times.X < stop.X {
+			x = stop.X + stop.Width*0.1
+		}
+		require.NoError(t, p.Mouse().Move(x, stop.Y+stop.Height/2))
+	}
+	cross()
 	assert.True(t, p.sees("#beside"))
 	p.until("document.getElementById('beside').hidden && document.querySelector('#menu .at span')?.textContent === 'Stop…'")
-	hover(snooze)
-	hover(remove)
+	cross()
 	asks(one, "1w", func() { p.click("#beside >> text=1 week") })
 	assert.False(t, p.sees("#menu"))
 	p.menu(".task >> text=three")
