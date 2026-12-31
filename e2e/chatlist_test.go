@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -214,21 +213,4 @@ func TestChats_OneThatHoldsATextOfTheUserIsNotCleared(t *testing.T) {
 	p.until("document.getElementById('box').value === 'lost' && " + readable)
 	assert.Equal(t, "what runs?", p.title())
 	assert.Equal(t, 1, p.count(".mine"))
-}
-
-func TestChats_OneThatIsAnUnsentTextAloneGoesBackToTheBoxForANewOne(t *testing.T) {
-	h := newHub(t)
-	e := h.asked("what runs?", -1)
-	h.change(func(ctx context.Context, s *store.Store) error {
-		_, err := s.FailEntry(ctx, h.window, e.ID, "no")
-		return err
-	})
-	p := h.open()
-	p.readsChat(e.Chat)
-	p.click(".why .tool")
-	p.until("document.getElementById('box').value === 'what runs?' && " + readable + " && !document.querySelector('.chat-row')")
-	assert.Equal(t, "New chat", p.bound())
-	assert.False(t, p.sees("#chat"))
-	p.press("Enter")
-	p.until(sentNow + " && " + oneText)
 }

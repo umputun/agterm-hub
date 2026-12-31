@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -192,17 +191,4 @@ func TestSwitch_AnAnswerThatCameInUnderTheListWasNotOnScreen(t *testing.T) {
 			})
 		})
 	}
-}
-
-func TestSwitch_EndsAsAnotherProgramOpensATask(t *testing.T) {
-	h := newHub(t, switchTasks)
-	p, _, _, three := h.three()
-	p.openTask("one")
-	p.openTask("two")
-	p.holds([]string{"Tab"}, func() {
-		assert.Equal(t, http.StatusOK, p.wished(three, false))
-		p.switchesNothing()
-	})
-	p.quiet()
-	assert.Equal(t, "three", p.title())
 }

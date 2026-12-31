@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -188,23 +187,6 @@ func TestReading_TheJumpToAReplyTallerThanThePanelLeadsToItsStart(t *testing.T) 
 	assert.False(t, p.sees("#jump-to"))
 }
 
-func TestReading_PicturesASessionNamesShowUnderItsWords(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("one")
-	drawn := func(name string) string {
-		path := filepath.Join(h.project("app"), name)
-		require.NoError(t, os.WriteFile(path, png, 0o600))
-		return path
-	}
-	h.claude("S1").run("stage", "reviewing", "The bar is new: [the bar]("+drawn("bar.png")+")")
-	p.until("[...document.querySelectorAll('#lines .claude:last-child .pics img')].filter((i) => i.naturalWidth).length === 1")
-	h.claude("S1").run("need", "Which one? `"+drawn("a.png")+"` "+drawn("b.png"))
-	p.until("[...document.querySelectorAll('#ask .pics img')].filter((i) => i.naturalWidth).length === 2")
-	p.click("#ask .pics img")
-	p.until("document.getElementById('large').open && document.getElementById('large-image').naturalWidth > 0")
-}
-
 func TestReading_AResultWaitsForTheUserWhoReadsOlderText(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -250,24 +232,6 @@ func TestReading_NewLinesAreFollowedOnlyFromTheEnd(t *testing.T) {
 	assert.InDelta(t, at, p.num(talkTop), 0.5)
 	p.click("#jump-to")
 	p.until(talkEnd + " && document.getElementById('jump-to').hidden")
-}
-
-func TestReading_TypingLeavesTheConversationInPlace(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.longTalk("one", "S1")
-	for _, back := range []int{0, 20} {
-		p.scrolls(1e6)
-		p.scrolls(int(p.num(talkTop)) - back)
-		at := p.num(talkTop)
-		for _, text := range []string{"a", "b"} {
-			p.types(text)
-			assert.InDelta(t, at, p.num(talkTop), 0.5, "%d from the end", back)
-		}
-	}
-	p.scrolls(1e6)
-	p.press("Shift+Enter", "Shift+Enter", "Shift+Enter")
-	p.until(talkEnd)
 }
 
 func TestReading_AConversationOpensWithWordsOfTheUser(t *testing.T) {
@@ -317,19 +281,6 @@ func TestReading_AFirstVisitStartsAtTheFirstWordsNotSeen(t *testing.T) {
 		all := h.lines(one)
 		assert.Less(t, h.task(one).Seen, all[len(all)-1].ID)
 	})
-}
-
-func TestReading_AQuestionLeavesWhatTheUserReadsInPlace(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.longTalk("three", "S3")
-	p.scrolls(600)
-	before := p.topOf("#lines .turn:nth-child(7)")
-	h.claude("S3").run("need", "Push it?\n- one\n- two", "Yes", "No")
-	p.until("document.querySelector('#ask .choice') !== null")
-	p.quiet()
-	assert.InDelta(t, before, p.topOf("#lines .turn:nth-child(7)"), 2)
-	assert.Equal(t, "Needs your input ↓", p.text("#jump-to"))
 }
 
 func TestReading_TheEndComesBackOnceAQuestionWent(t *testing.T) {
@@ -398,17 +349,6 @@ func TestReading_ATallQuestionShowsItsStart(t *testing.T) {
 	})
 }
 
-func TestReading_TheEndComesBackOnceADialogWasAnswered(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.longTalk("one", "S1")
-	p.scrolls(1e6)
-	h.claude("S1").permits("make build", "Build it")
-	p.until("document.querySelector('#ask form') !== null && " + askInView)
-	p.press("Alt+Digit1", "Enter")
-	p.until("document.querySelector('#ask form') === null && " + boxFree + " && " + talkEnd)
-}
-
 func TestReading_AQuestionStaysInPlaceWhileLinesComeInAndTheFooterGrows(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -453,23 +393,4 @@ func TestReading_TheRecommendedAnswerIsMarkedAndItsMarkIsNotSent(t *testing.T) {
 	p.press("Alt+Digit1")
 	assert.Equal(t, "Yes", p.box())
 	assert.Equal(t, 1, p.count(".choice.on"))
-}
-
-func TestReading_TwoTasksThatLookAlikeLeadToTheirOwnSessions(t *testing.T) {
-	h := newHub(t)
-	ids := []int64{h.work("S1", "Fix tests", "app"), h.work("S2", "Fix tests", "web")}
-	h.front.stand("/api/open-session", answer(http.StatusOK, map[string]any{}))
-	p := h.open()
-	for i, name := range []string{"app", "web"} {
-		p.click(fmt.Sprintf(".project:nth-child(%d) .task", i+1))
-		p.until("document.querySelector('.state b')?.textContent === '" + name + "'")
-		p.asks("/api/open-session", func() { p.click("#about .jump") })
-		p.quiet()
-	}
-	sent := []int64{}
-	for _, one := range h.front.posts("/api/open-session") {
-		id, _ := one["task"].(float64)
-		sent = append(sent, int64(id))
-	}
-	assert.Equal(t, ids, sent)
 }

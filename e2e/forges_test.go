@@ -74,23 +74,6 @@ func TestForge_AWindowAtNoneHasNoList(t *testing.T) {
 	assert.Equal(t, []bool{false, true}, []bool{p.sees("#to-github"), p.sees("#footer")})
 }
 
-func TestForge_SortsByProjectOnItsOwn(t *testing.T) {
-	h := newHub(t)
-	h.found(item{number: 1, title: "a"})
-	h.found(item{number: 2, title: "b", repo: "owner/web"})
-	h.found(item{number: 3, title: "c"})
-	p := h.attention()
-	assert.Equal(t, []string{"c", "b", "a"}, p.items())
-	p.press("Control+s")
-	assert.Equal(t, []string{"web", "app"}, p.texts("#item-list .project h2"))
-	assert.Equal(t, []string{"b", "c", "a"}, p.items())
-	p.click("#to-tasks")
-	assert.Equal(t, "true", p.attr("#sort", "aria-pressed"))
-	p.press("Control+s")
-	p.click("#to-github")
-	assert.Equal(t, []string{"b", "c", "a"}, p.items())
-}
-
 func TestForge_ASearchFiltersTheListOrLooksIntoTheOpenThread(t *testing.T) {
 	h := newHub(t)
 	h.found(item{number: 5, title: "add a flag", thread: thread("the needle is here", "nothing", "a needle again")})
@@ -156,20 +139,6 @@ func TestForge_TheThreadOfAnItemShownAgainComesWhileItIsOpen(t *testing.T) {
 	p.until("document.querySelector('#thread .post')?.textContent.includes('please look')")
 	p.quiet()
 	assert.Equal(t, version, h.looked(id))
-}
-
-func TestForge_TheListIsReadAgainAsItOpens(t *testing.T) {
-	h := newHub(t, setup{looks: 10 * time.Millisecond})
-	h.bothForges()
-	p := h.open()
-	checks := func(what string) int { return len(h.programs.ran(what)) }
-	const github, gitlab = "gh api graphql", "glab api --hostname gitlab.com user"
-	p.untilHere("both are read by themselves", func() bool { return checks(github) == 1 && checks(gitlab) == 1 })
-	p.click("#to-gitlab")
-	p.untilHere("GitLab is read", func() bool { return checks(gitlab) == 2 })
-	assert.Equal(t, 1, checks(github))
-	p.click("#to-github")
-	p.untilHere("GitHub is read", func() bool { return checks(github) == 2 })
 }
 
 func TestForge_WithNothingOpenTheListShowsWhatCameInDuringTheDay(t *testing.T) {

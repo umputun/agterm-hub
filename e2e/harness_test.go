@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"context"
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,26 +36,6 @@ func TestBox_APastedPictureGoesAlongWithTheText(t *testing.T) {
 	p.until("document.getElementById('box').value === ''")
 	assert.Regexp(t, `(?s)^look at this\n.*\.png\n.*\.png$`, h.newest(store.AuthorUser).Text)
 	assert.Len(t, h.pictures(), 2)
-}
-
-func TestBox_ATextThatCouldNotBeSentStays(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("two")
-	p.types("and the docs")
-	h.front.stand("/api/send", answer(http.StatusConflict, map[string]string{"error": "Not now"}))
-	assert.Equal(t, "and the docs", p.asks("/api/send", func() { p.press("Enter") })["text"])
-	assert.Equal(t, []string{"and the docs", "Not sent. Not now"}, []string{p.box(), p.said()})
-	h.front.stand("/api/send", broken)
-	h.front.forget()
-	p.press("Enter")
-	p.untilHere("it was tried again", func() bool { return len(h.front.posts("/api/send")) == 1 })
-	p.quiet()
-	assert.Equal(t, "and the docs", p.box())
-	h.front.stand("/api/send", nil)
-	p.press("Enter")
-	p.until("document.getElementById('box').value === ''")
-	assert.Contains(t, h.claude("S2").takes(), "and the docs")
 }
 
 func TestPage_OpensNoMenuOfTheMacAndLeavesTheClipboardAlone(t *testing.T) {

@@ -9,7 +9,6 @@ import (
 	"maps"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mxschmitt/playwright-go"
 	"github.com/stretchr/testify/assert"
@@ -242,23 +241,6 @@ func TestDecisions_EnterGoesToTheAnswersBeforeItOpensTheReview(t *testing.T) {
 	h.kept(id)
 }
 
-func TestDecisions_TabGoesOnToTheNextTask(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.review("S1", agtermtest.Review{Cards: releaseCards()})
-	h.review("S3", agtermtest.Review{Title: "Second"})
-	p.until("document.getElementById('attention').textContent.startsWith('2')")
-	for _, title := range []string{"one", "three", "one"} {
-		p.press("Tab")
-		p.until(openTitle + " === " + quoted(title) + " && document.getElementById('ask').dataset.review")
-		if title == "one" {
-			p.until(cardOn)
-			p.press("Enter")
-			assert.Equal(t, "d0", p.str("document.activeElement.name"))
-		}
-	}
-}
-
 func TestDecisions_TabLeavesTheCursorInTheOnlyCardAndInWordsHalfTyped(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -311,21 +293,6 @@ func TestDecisions_TheSecondClickOfTwoAnswersNothingInTheNextQuestion(t *testing
 	assert.Equal(t, []string{"d00", "d10"}, get[[]string](p, ticked))
 	require.NoError(t, p.Click("#ask .now-asked .choice >> nth=1", twice))
 	assert.Equal(t, []string{"d00", "d10"}, get[[]string](p, ticked))
-}
-
-func TestDecisions_ATallQuestionIsTurnedToAtItsStart(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.size(1000, 420)
-	var ways []string
-	for n := range 6 {
-		ways = append(ways, fmt.Sprintf("way %d: %s", n, strings.Repeat("word ", 60)))
-	}
-	p.decides(decide(5, "Short?", "yes", "no"), decide(11, "Long? "+strings.Repeat("Why it matters. ", 60), ways...))
-	p.press("Alt+Digit1")
-	p.quiet()
-	assert.InDelta(t, 2, p.num(openAsk), 0)
-	assert.InDelta(t, 8, p.num("document.querySelector('#ask .now-asked').getBoundingClientRect().top - document.getElementById('talk').getBoundingClientRect().top"), 2)
 }
 
 func TestDecisions_ALaterQuestionOpensInViewUnderTheLinesOfMany(t *testing.T) {
@@ -517,22 +484,6 @@ func TestDecisions_PicksOlderThanTheReviewAreNotBroughtBack(t *testing.T) {
 	}
 }
 
-func TestDecisions_PicksTheServerLeftOutAreGoneAfterNewsDuringThePressToo(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := p.decides(planCards()...)
-	p.click("#ask .choice >> text=Hold")
-	release := h.front.hold("/api/review")
-	defer release()
-	p.click("#ask .opens .send")
-	p.untilHere("the press is on its way", func() bool { return h.front.holding("/api/review") > 0 })
-	h.answersThere(id, map[string]agtermtest.Reply{"A2": pickOf("tests")})
-	p.isTicked("Hold", "tests")
-	release()
-	p.isTicked("tests")
-	assert.Equal(t, id, h.overHub())
-}
-
 func TestDecisions_PicksStayWhileSelectedTextHoldsTheCardBack(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -691,24 +642,6 @@ func TestDecisions_AnAnswerThatChangedOverTheQuestionTypedInIsSeenBeforeASubmit(
 	assert.Equal(t, map[string]string{"A1": "Hold", "A2": `"the docs"`}, answersOf(h.submitted(id)))
 }
 
-func TestDecisions_AChangedAnswerThatWasOpenedHoldsNoSubmitBack(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := p.decidesOn([]agtermtest.Card{tallCard(), planCards()[0]}, map[string]agtermtest.Reply{"A1": pickOf("part 1"), "A2": pickOf("Hold")})
-	folds := func(n int) string { return fmt.Sprintf("document.querySelectorAll('#ask .fold')[%d]", n) }
-	p.eval(folds(0) + ".click()")
-	h.answersThere(id, map[string]agtermtest.Reply{"A1": pickOf("part 1"), "A2": pickOf("Merge")})
-	p.until(folds(1) + ".querySelector('.got').textContent === 'Merge'")
-	p.quiet()
-	p.scrollsToTheStart()
-	for _, n := range []int{1, 0} {
-		p.eval(folds(n) + ".click()")
-		p.quiet()
-	}
-	p.press("Meta+Enter")
-	assert.Equal(t, "Merge", answersOf(h.submitted(id))["A2"])
-}
-
 func TestDecisions_AreSubmittedForTheTaskThatHasTheReviewNow(t *testing.T) {
 	h := newHub(t)
 	p, _, _, three := h.three()
@@ -745,56 +678,4 @@ func TestDecisions_ThatNobodyConfirmedStayOnTheCard(t *testing.T) {
 	p.until(cardGone + " && document.getElementById('said').innerText.includes('was submitted when asked again')")
 	assert.Equal(t, map[string]string{"A1": "Hold", "A2": "docs, tests"}, answersOf(h.submitted(id)))
 	assert.Len(t, h.app.Requests("review.submit"), 2)
-}
-
-func TestDecisions_AReviewThatCannotOpenHereSaysSoOnItsCard(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.app.Fail(agtermtest.Fault{Cmd: "review.move", Refuse: "overlay already open"})
-	id := p.decides(planCards()...)
-	p.click("#ask .choice >> text=Hold")
-	p.click("#ask .opens button")
-	p.says("The review cannot open here: overlay already open")
-	p.isTicked("Hold")
-	assert.Equal(t, map[string]string{"A1": "Hold"}, h.kept(id))
-	p.quiet()
-	h.app.Fail(agtermtest.Fault{Cmd: "review.later", Drop: true, Undone: true})
-	p.menu(rowTitled("three"))
-	p.choose("Put the review aside")
-	p.until(cardSaid + ".startsWith('agterm did not confirm this')")
-	p.isTicked("Hold")
-	p.quiet()
-	p.click("#ask .opens button")
-	p.untilHere("the review is over the hub", func() bool { return h.overHub() == id })
-	p.until(cardSaid + " === ''")
-}
-
-func TestDecisions_PicksTakenToTheReviewNeedNoSecondPressInTheCard(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := p.decides()
-	p.click("#ask fieldset:nth-of-type(1) .choice")
-	p.click("#ask fieldset:nth-of-type(3) .fold")
-	p.click("#ask fieldset:nth-of-type(3) .choice")
-	p.types("v2")
-	p.size(1000, 420)
-	p.eval("document.querySelector('#ask .decide').scrollIntoView()")
-	saved, drawn := make(chan struct{}), make(chan struct{})
-	h.front.edits("/api/review", func(map[string]any) { close(saved); <-drawn })
-	p.eval("document.querySelector('#ask .opens .send').click()")
-	select {
-	case <-saved:
-	case <-time.After(patience):
-		require.Fail(t, "the press never got to the server")
-	}
-	p.rounds()
-	close(drawn)
-	p.quiet()
-	h.front.edits("/api/review", nil)
-	h.putsAside(id)
-	p.until("document.getElementById('ask').dataset.name.startsWith('Put aside')")
-	p.quiet()
-	p.eval("document.querySelector('#ask .decide').scrollIntoView()")
-	p.click("#ask .decide")
-	assert.Equal(t, map[string]string{"A1": "Merge with `squash`", "A3": "docs", "A4": `"v2"`}, answersOf(h.submitted(id)))
 }

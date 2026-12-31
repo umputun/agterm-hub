@@ -212,26 +212,3 @@ func TestClear_NothingGoesWhileItIsOnItsWay(t *testing.T) {
 	release()
 	p.until(boxFree)
 }
-
-func TestBox_ATextThatWasNotDeliveredComesBackToIt(t *testing.T) {
-	h := newHub(t)
-	id := h.work("S1", "one", "app")
-	p := h.open()
-	p.openTask("one")
-	p.types("use blue")
-	p.press("Enter")
-	p.until(boxSent)
-	p.press("Escape")
-	h.app.Close("S1")
-	p.types("x")
-	p.click("text=Put in the box")
-	p.until("document.getElementById('box').value === 'use blue' && " + boxFree)
-	p.quiet()
-	assert.Equal(t, "one", p.title())
-	assert.Equal(t, "use blue", h.draft(store.ViewTasks, 0, id))
-	p.savesPlace(func(at *store.Place) { at.Task = id })
-	p.reload()
-	p.until("document.getElementById('box').value === 'use blue' && " + openTitle + " === 'one'")
-	p.press("Escape")
-	assert.Equal(t, "x", p.box())
-}

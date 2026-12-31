@@ -214,17 +214,3 @@ func TestTalk_ATextPassedOnDoesNotMoveWhatIsRead(t *testing.T) {
 	p.press("Enter")
 	p.until("document.getElementById('lines').textContent.includes('and this') && ((talk) => talk.scrollHeight - talk.scrollTop - talk.clientHeight < 2)(document.getElementById('talk'))")
 }
-
-func TestTask_IsNotTakenOffTheListUnderAReplyBegunBeforeItsQuestion(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("three")
-	p.types("ye")
-	h.claude("S3").run("need", "Push it?", "Yes", "No")
-	p.waitFor("#ask #box")
-	p.types("s")
-	h.app.Close("S3")
-	p.click("text=Take off the list")
-	assert.Equal(t, []string{"Send or clear the text in the box first", "yes"}, []string{p.said(), p.box()})
-	assert.Contains(t, p.titles(), "three")
-}

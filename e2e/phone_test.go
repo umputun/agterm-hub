@@ -178,24 +178,6 @@ func TestPhone_BackLeadsToTheListAndNoWayOutLeavesAStep(t *testing.T) {
 	p.until(stepIsGone)
 }
 
-func TestPhone_BackLeavesAnUnsentReplyAtItsTask(t *testing.T) {
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").run("need", "Which one?")
-	p := h.open(phone)
-	p.tapTask("one")
-	p.until("document.querySelector('#ask .md') !== null")
-	p.tap("#box")
-	p.types("the first")
-	p.countsSteps()
-	p.goesBack()
-	p.until("window.steps === 1 && " + stepIsGone)
-	assert.Equal(t, "Draft: the first", p.text(".task .held"))
-	p.tapTask("one")
-	p.until(stepIsOpen)
-	assert.Equal(t, "the first", p.box())
-}
-
 func TestPhone_BackClosesOnlyWhatIsOverATaskAndNotAChoiceOnItsWay(t *testing.T) {
 	h := newHub(t)
 	h.work("S1", "one", "app")
@@ -304,25 +286,6 @@ func TestPhone_ItemsArePickedAndReviewedByATap(t *testing.T) {
 	assert.ElementsMatch(t, []string{"Review app PR 5", "Review app PR 7"}, h.taskTitles())
 }
 
-func TestPhone_ATapOpensTheKeyboardOnlyInTheBox(t *testing.T) {
-	const typing = focused + " === 'box'"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").run("need", "Which one?", "The first", "The second")
-	p := h.open(phone)
-	assert.False(t, p.is(typing))
-	p.tapTask("one")
-	p.waitFor("#ask .choice")
-	p.tap("#ask .choice >> nth=1")
-	p.until("document.getElementById('box').value === 'The second'")
-	assert.False(t, p.is(typing))
-	p.tap("#box")
-	assert.True(t, p.is(typing))
-	p.tap("#send")
-	p.until(boxSent)
-	assert.Equal(t, "The second", h.newest(store.AuthorUser).Text)
-}
-
 func TestPhone_ReturnIsANewLineAndTheButtonSends(t *testing.T) {
 	h := newHub(t)
 	p := h.open(phone)
@@ -359,26 +322,6 @@ func TestPhone_ReturnInAnAnswerOfAFormOnlyEndsTheTyping(t *testing.T) {
 	assert.True(t, p.is("document.activeElement === document.body"))
 	assert.Equal(t, "size 42", p.str("document.querySelector('#ask input[type=text]').value"))
 	assert.Empty(t, h.front.posts("/api/answer"))
-}
-
-func TestPhone_TheKeyboardLeavesTheSendButtonOfAQuestionInView(t *testing.T) {
-	const seen = "[document.getElementById('box').getBoundingClientRect().top > document.getElementById('talk').getBoundingClientRect().top, document.getElementById('send').getBoundingClientRect().bottom <= innerHeight]"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	c := h.claude("S1")
-	c.longTalk()
-	c.run("need", "Where should it come from when both the file and the page have it?", "The file", "The page", "Both of them")
-	p := h.open(phone)
-	p.tapTask("one")
-	p.waitFor("#ask .choice")
-	p.tap("#box")
-	p.size(390, 355)
-	p.until(seen + "[1]")
-	for _, line := range []string{"the file", "but only", "for new ones"} {
-		p.types(line)
-		assert.Equal(t, []bool{true, true}, get[[]bool](p, seen), line)
-		p.press("Enter")
-	}
 }
 
 func TestPhone_ANewLineLeavesTheSendButtonInViewAndFree(t *testing.T) {

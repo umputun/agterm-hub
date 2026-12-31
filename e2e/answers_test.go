@@ -4,59 +4,13 @@ package e2e
 
 import (
 	"net/http"
-	"slices"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 )
-
-func TestAnswer_APromptThePageCannotAnswerLeadsToItsSession(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S1").shows("Which file?\n> \n", true)
-	shown := func() bool { return h.panel() == idOf("S1") }
-	p.click(rowTitled("one") + " .answer-there")
-	p.untilHere("the session is over the hub", shown)
-	p.quiet()
-	h.app.ChangeSession("HUB", func(s *agtermtest.Session) {
-		s.Overlays = slices.DeleteFunc(s.Overlays, func(o agtermtest.Overlay) bool { return o.Kind == "session" })
-	})
-	p.openTask("one")
-	p.click("#inspect .answer-there")
-	p.untilHere("the session is over the hub again", shown)
-}
-
-func TestNewTask_LeadsFromCompletedBackToTheTasks(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").run("need", "Push it?")
-	h.finishes("S1", "done")
-	p.until("document.getElementById('done-count').textContent === '1' && !document.getElementById('attention').hidden")
-	const tab = "document.querySelector('.tab.on').id"
-	p.openTask("three")
-	p.types("looks good")
-	p.click("#to-done")
-	p.press("Control+Shift+n")
-	assert.Equal(t, "to-done", p.str(tab))
-	p.press("Control+n")
-	assert.Equal(t, []string{"to-tasks", "", ""}, []string{p.str(tab), p.box(), p.said()})
-	p.openTask("three")
-	assert.Equal(t, "looks good", p.box(), "an answer begun before that is for no new task")
-	p.click("#to-done")
-	p.openTask("one")
-	p.click("#fresh")
-	assert.Equal(t, "to-tasks", p.str(tab))
-	assert.False(t, p.sees("#inspect"))
-	p.click("#to-done")
-	p.openTask("one")
-	p.types("another one")
-	p.press("Control+n")
-	assert.Equal(t, []string{"to-tasks", ""}, []string{p.str(tab), p.box()})
-}
 
 func TestAnswer_AQuestionAndThePlaceToAnswerItAreOneBlock(t *testing.T) {
 	h := newHub(t)

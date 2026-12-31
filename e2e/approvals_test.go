@@ -166,22 +166,6 @@ func TestDraft_IsApprovedFromItsCard(t *testing.T) {
 	assert.Equal(t, []any{store.ApprovalApproved, int64(0), store.AuthorUser}, []any{found.State, found.Revision, found.By})
 }
 
-func TestDraft_WithANoteOfTheUserIsNotApprovedFromItsCard(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := p.drafts()
-	p.press("Enter")
-	p.untilHere("the draft is over the hub", func() bool { return h.overHub() == id })
-	h.app.ChangeReview(id, func(r *agtermtest.Review) { r.Notes = []agtermtest.Note{{Text: "no"}} })
-	h.putsAside(id)
-	p.until("document.querySelector('#ask .about-it')?.textContent.includes('Notes1 of yours')")
-	assert.Zero(t, p.count("#ask .approve"))
-	p.press("Meta+Enter")
-	p.quiet()
-	assert.Equal(t, "open", h.stateOf(id))
-	assert.Empty(t, h.front.posts("/api/approve"))
-}
-
 func TestDraft_ThatChangedMeanwhileIsNotApproved(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()

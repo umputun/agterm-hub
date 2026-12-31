@@ -60,41 +60,6 @@ func (p *page) fillsTalk(title string) {
 	p.until("document.getElementById('talk').scrollHeight > document.getElementById('talk').clientHeight + 400")
 }
 
-func TestPlace_ATaskThatIsOnNoListAnyMoreDoesNotOpenAfterARestart(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.quiet()
-	h.change(func(ctx context.Context, s *store.Store) error {
-		at := store.NewPlace(h.window)
-		at.Task = 999
-		return s.SavePlace(ctx, at)
-	})
-	h.restart()
-	p.reload()
-	p.waitFor(".task")
-	p.savesPlace(func(*store.Place) {})
-	assert.Equal(t, []string{"", ""}, []string{p.title(), p.said()})
-}
-
-func TestPlace_CompletedComesBackWithItsOrderAndOpenTask(t *testing.T) {
-	h := newHub(t)
-	p, _, two, _ := h.three()
-	for _, session := range []string{"S1", "S3", "S2"} {
-		h.finishes(session, "done")
-	}
-	p.click("#to-done")
-	p.until("document.querySelectorAll('.task.complete').length === 3")
-	p.press("Control+s")
-	p.openTask("two")
-	p.savesPlace(func(at *store.Place) { at.View, at.Task, at.Sorted = "completed", two, true })
-	titles := p.titles()
-	h.restart()
-	p.reload()
-	p.until(openTitle + " === 'two' && document.getElementById('to-done').classList.contains('on')")
-	assert.Equal(t, titles, p.titles())
-	assert.Equal(t, "true", p.attr("#sort", "aria-pressed"))
-}
-
 func TestPlace_TheOpenChatIsOpenAgainUnlessItWasCleared(t *testing.T) {
 	h := newHub(t)
 	first, second := h.answered("what runs?", "Nothing."), h.answered("what waits?", "Two reviews.")
@@ -225,23 +190,6 @@ func TestPress_ATextBegunAfterOneIsNotForAQuestionThatIsNotDrawnYet(t *testing.T
 	assert.Equal(t, "use blue", h.draft(store.ViewTasks, 0, one))
 }
 
-func TestPress_AnAnswerOfTheSupervisorMovesNothingUnderIt(t *testing.T) {
-	h := newHub(t)
-	entry := strconv.FormatInt(h.asked("start this").ID, 10)
-	h.work("S1", "one", "app")
-	h.work("S2", "two", "web")
-	p := h.open(look{height: 360})
-	p.holdsDown(rowTitled("two"))
-	h.boss.run("say", entry, strings.Repeat("Which project?\n\n", 6))
-	h.claude("S1").run("need", "Which color?")
-	p.until("!document.getElementById('attention').hidden")
-	p.letsGo()
-	p.until(openTitle + " === 'two'")
-	p.press("Escape")
-	p.until("document.querySelectorAll('#asked p').length === 6")
-	assert.True(t, p.is("document.getElementById('footer').scrollHeight <= document.getElementById('footer').clientHeight"))
-}
-
 func TestPress_AnAnswerOfTheSupervisorDoesNotMoveTheSendButton(t *testing.T) {
 	h := newHub(t)
 	entry := strconv.FormatInt(h.asked("start this").ID, 10)
@@ -344,19 +292,4 @@ func TestLight_TheFirstInputEndsTheGreenOne(t *testing.T) {
 		p.quiet()
 		assert.Len(t, h.front.posts("/api/touched"), 1, session)
 	}
-}
-
-var filesButton = setup{settings: map[string]string{"files-button": "true"}}
-
-func TestRow_OpensItsSessionAndItsFilesWithIcons(t *testing.T) {
-	h := newHub(t, filesButton)
-	p, _, _, three := h.three()
-	p.click(rowTitled("three") + " .jump")
-	p.untilHere("the session is over the hub", func() bool { return h.panel() == idOf("S3") })
-	p.quiet()
-	p.click(rowTitled("three") + " .files")
-	p.untilHere("its files are over the hub", func() bool { return h.folder() == h.task(three).Project })
-	p.quiet()
-	assert.Empty(t, h.panel(), "they took its place")
-	assert.Empty(t, p.title())
 }

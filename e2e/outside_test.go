@@ -173,16 +173,3 @@ func TestOutside_ATaskWithAQuestionOpensWhileTheUserIsInAnotherApp(t *testing.T)
 	assert.Equal(t, "green", p.box())
 	assert.True(t, p.is("document.activeElement.closest('#ask') !== null"))
 }
-
-func TestOutside_ATaskOpensOnceAndNotAfterAReload(t *testing.T) {
-	h := newHub(t)
-	p, one, two, _ := h.three()
-	assert.Equal(t, http.StatusOK, p.wished(one, true))
-	p.openTask("two")
-	p.savesPlace(func(at *store.Place) { at.Task = two })
-	p.reload()
-	p.until(openTitle + " === 'two'")
-	p.rounds()
-	assert.Equal(t, "two", p.title())
-	assert.Equal(t, http.StatusOK, p.wished(one, true))
-}

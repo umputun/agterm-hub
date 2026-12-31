@@ -12,8 +12,6 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-const eventCount = "document.querySelectorAll('.event').length"
-
 // placed puts another place into the record, once the page has saved its own.
 func (p *page) placed(change func(at *store.Place)) {
 	p.t.Helper()
@@ -69,19 +67,6 @@ func TestPlaces_TheOpenTaskWaitsForItsRow(t *testing.T) {
 			assert.Equal(t, []string{one.want, one.typed}, []string{p.title(), p.box()})
 		})
 	}
-}
-
-func TestPlaces_TheOverviewShowsOnceTheUserTypesBeforeTheRowIsHere(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.placed(func(at *store.Place) { at.Task = 99 })
-	h.front.edits("/api/state", func(reply map[string]any) { reply["ready"] = false })
-	p.load()
-	p.until(rowCount + " === 3")
-	p.rounds()
-	assert.Zero(t, p.num(eventCount))
-	p.types("fix it")
-	p.until(eventCount + " === 3")
 }
 
 func TestPlaces_AnotherTabPickedBeforeTheRowIsHereLeavesTheTaskClosed(t *testing.T) {

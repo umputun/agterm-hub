@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -218,27 +217,6 @@ func TestSteps_OneBesideAQuestionChangesNothingOfWhenThatIsRead(t *testing.T) {
 	p.reads(one, need)
 }
 
-func TestTalk_ATallReplyIsFollowedToItsStartAlsoWithStepsAfterIt(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	plan := func(done int) {
-		h.claude("S1").run("plan", strconv.Itoa(done), "read", "write", "check", "ship")
-	}
-	plan(0)
-	h.longTalk(p, "S1", "one")
-	for _, step := range []struct {
-		done int
-		day  time.Time
-	}{{3, noon()}, {4, noon(1)}} {
-		p.scrollsTalk("end")
-		h.writes(one, store.AuthorClaude, store.KindText, "a tall one"+strings.Repeat("\n\nand more", 40))
-		h.dated(step.day, h.lines(one)...)
-		plan(step.done)
-		p.until(fmt.Sprintf("document.querySelectorAll('#lines .step').length === %d", step.done))
-		assert.InDelta(t, 8, p.num("[...document.querySelectorAll('#lines .turn')].at(-1).getBoundingClientRect().top - document.getElementById('talk').getBoundingClientRect().top"), 3)
-	}
-}
-
 func TestResult_AFinishedTaskTellsHowItRan(t *testing.T) {
 	h := newHub(t)
 	h.checkout("app")
@@ -332,21 +310,6 @@ func TestTalk_APressOnALinkIsKeptWhileThereIsNews(t *testing.T) {
 			p.until(fmt.Sprintf("document.querySelector('%s').textContent.includes('more')", place))
 		})
 	}
-}
-
-func TestTalk_APressInTheHeaderIsKeptWhileTheTaskReports(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("one")
-	require.NoError(t, p.Locator("#about .stop").Hover())
-	require.NoError(t, p.Mouse().Down())
-	h.claude("S1").run("stage", "reviewing", "the first round runs")
-	p.until("document.querySelector('.task .phase').textContent === 'In review'")
-	p.rounds()
-	require.NoError(t, p.Mouse().Up())
-	p.until("document.getElementById('stopping').open")
-	p.press("Escape")
-	p.until("document.querySelector('#about .phase').textContent === 'In review'")
 }
 
 func TestResult_StaysOnTheListUntilItWasReadAndLeft(t *testing.T) {

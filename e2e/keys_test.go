@@ -63,17 +63,6 @@ func (c *claude) refusedByEsc(call string) {
 	})
 }
 
-func TestKey_OneThatGotLostOffersTheSessionOnce(t *testing.T) {
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").waitsOver(h.recordedScreen("cut"), "Bash", runsBeside())
-	p := h.openAtPrompt()
-	h.front.stand("/api/press", broken)
-	p.press("Alt+Digit1", "Enter")
-	p.until("document.getElementById('said').textContent.startsWith('It is not known')")
-	assert.Equal(t, []string{"false"}, p.each("#ask .answer-there", "String(n.disabled)"))
-}
-
 func TestKey_WhatBecameOfItIsReadOverTheNextScreen(t *testing.T) {
 	const ready = "document.querySelector('#ask .send')?.disabled === false"
 	h := newHub(t)

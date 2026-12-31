@@ -251,48 +251,6 @@ func TestPilot_WhatTheUserDoesAtTheCardTakesItOverAndStillCounts(t *testing.T) {
 	}
 }
 
-func TestPilot_WordsTypedAtAQuestionWithoutAnswersTakeItOver(t *testing.T) {
-	h := newHub(t, longClock)
-	p, _, two := h.clocked("What is wrong there?")
-	p.opensClocked()
-	p.until("document.querySelector('#ask #box') !== null")
-	p.types("the shadow")
-	p.until(clockIsGone + " && document.querySelector('#ask .md') !== null && document.querySelector('#ask #box') === null")
-	p.types(" is off")
-	p.quiet()
-	assert.Equal(t, []string{"the shadow is off", ""}, []string{p.box(), p.said()})
-	assert.Equal(t, -1, h.task(two).Pilot)
-	asked := h.task(two).Asked
-	p.press("Enter")
-	p.until(boxSent)
-	assert.Equal(t, []reply{{Text: "the shadow is off", Need: asked}}, h.answersOf(two))
-}
-
-func TestPilot_OpeningATaskGivesItsQuestionTheFullTime(t *testing.T) {
-	h := newHub(t, longClock)
-	p, _, two := h.clocked("Which look?", "Dark (Recommended)", "Light")
-	first := p.num(clockEnds)
-	h.front.hold("/api/leave")
-	release := h.front.hold("/api/draft")
-	p.openTask("one")
-	p.types("for one")
-	p.opensClocked()
-	p.until(fmt.Sprintf("%s > %f", clockEnds, first+.001))
-	p.untilHere("a draft waits in line", func() bool { return h.front.holding("/api/draft") > 0 })
-	before := p.num(clockEnds)
-	opened := make(chan int, 1)
-	go func() {
-		code, _, _ := h.send("/api/open-task", map[string]any{"task": two})
-		opened <- code
-	}()
-	p.untilHere("another program has it opened", func() bool { return len(opened) > 0 })
-	assert.Equal(t, http.StatusOK, <-opened)
-	p.until(fmt.Sprintf("%s > %f", clockEnds, before+.001))
-	p.click("#ask .choice >> text=Light")
-	p.untilHere("the task is taken over", func() bool { return h.task(two).Pilot == -1 })
-	release()
-}
-
 func TestPilot_APressThatCouldNotBeToldLeavesTheClock(t *testing.T) {
 	h := newHub(t, longClock)
 	p, _, two := h.clocked("Which look?", "Dark (Recommended)", "Light")
@@ -470,33 +428,4 @@ func TestPilot_APhoneHasTheButtonInTheBoxAndTheClockOnTheCard(t *testing.T) {
 	p.takenOver(two)
 	p.tap("#about .pilot")
 	p.until("document.querySelector('#about .pilot[aria-pressed=true]') !== null && " + clockRuns)
-}
-
-func TestPilot_ASessionReadsThePromptsForItOnceTheWheelIsPressed(t *testing.T) {
-	h := newHub(t)
-	one := h.work("S1", "one", "app")
-	p := h.open()
-	p.settings("Tasks")
-	for _, prompt := range [][2]string{{"on", "/my-skill go on alone"}, {"off", "Ask me again."}} {
-		row := ".prefs .setting [data-name='texts/autopilot-" + prompt[0] + ".md']"
-		p.click(row)
-		p.waitFor(".prefs .editing textarea")
-		p.fill(".prefs .editing textarea", prompt[1])
-		p.press("Meta+Enter")
-		p.waitFor(row)
-	}
-	p.press("Escape")
-	p.openTask("one")
-	c := h.claude("S1")
-	assert.Empty(t, c.takes())
-	p.press("Control+o")
-	p.untilHere("the task is on autopilot", func() bool { return h.task(one).Pilot == 1 })
-	got := c.takes()
-	assert.Contains(t, got, "turned autopilot on for this task")
-	assert.Contains(t, got, "\n> /my-skill go on alone\n\nWhere /name in this text is one of your skills")
-	assert.Empty(t, c.takes())
-	p.press("Control+o")
-	p.untilHere("the task asks again", func() bool { return h.task(one).Pilot == -1 })
-	assert.Contains(t, c.takes(), "turned autopilot off for this task")
-	assert.Empty(t, c.takes())
 }

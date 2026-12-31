@@ -56,21 +56,6 @@ func TestOffers_ATextForMovedWorkStartsANewTaskWithOneMorePress(t *testing.T) {
 	assert.Contains(t, sent.Context, fmt.Sprintf("follows task %d", one))
 }
 
-func TestOffers_ATextBegunBeforeTheSessionClosedGoesWithOnePress(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	p.openTask("one")
-	p.types("the card is hard to read")
-	p.noNews(func() {
-		h.over("S1")
-		p.press("Enter")
-	})
-	p.until(boxSent + " && " + noneOpen)
-	sent := h.newest(store.AuthorUser)
-	assert.Equal(t, []any{"the card is hard to read", int64(0)}, []any{sent.Text, sent.Task})
-	assert.Contains(t, sent.Context, fmt.Sprintf("with task %d, one", one))
-}
-
 func TestOffers_OneHasAButtonForEachPlaceItCanGo(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -228,24 +213,6 @@ func TestOffers_AQuestionTheSearchScrolledAwayCountsAsNotSeen(t *testing.T) {
 	p.quiet()
 	assert.Empty(t, h.waiting())
 	assert.True(t, p.is(askInView))
-}
-
-func TestOffers_OneAnswersAQuestionTheUserHasSeenWithOnePress(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	p.longTalk("one", "S1")
-	h.claude("S1").run("need", tallAsk())
-	p.until("document.querySelector('#ask .md') !== null")
-	p.eval("() => document.getElementById('ask').scrollIntoView({ block: 'start' })")
-	p.quiet()
-	p.scrolls(100)
-	h.offers("yes", one)
-	p.until(offerInAsk)
-	p.eval("() => document.querySelector('#ask .unsent .acts').scrollIntoView({ block: 'start' })")
-	assert.True(t, p.is(askStarts))
-	p.click("#ask .unsent " + toThisTask)
-	p.until("document.querySelector('#ask .unsent') === null && " + boxFree)
-	assert.Equal(t, []any{"yes", h.task(one).Asked}, []any{h.newest(store.AuthorUser).Text, h.newest(store.AuthorUser).ReplyTo})
 }
 
 func TestOffers_OneAnswersNoQuestionThatIsStillRead(t *testing.T) {

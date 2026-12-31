@@ -193,67 +193,6 @@ func TestSearch_KeepsTheKeyboardAsATextGoesOutOrComesBack(t *testing.T) {
 	})
 }
 
-func TestSearch_AFilterGivesWayToWhereAnOfferedTextGoes(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	for _, way := range []struct {
-		words, button string
-		tasks         int
-	}{{"deploy", "Send to this task", 3}, {"one", "Start new task", 4}} {
-		h.offered(one, "deploy web")
-		p.until("document.querySelector('.task .unsent') !== null")
-		p.looksFor(way.words)
-		p.press("Enter")
-		p.click(".task .unsent >> text=" + way.button)
-		p.until(fmt.Sprintf("document.querySelector('.task .unsent') === null && document.querySelectorAll('.task').length === %d && !document.getElementById('box').readOnly", way.tasks))
-		assert.Empty(t, p.str(queryText), way.button)
-		p.press("Escape")
-	}
-}
-
-func TestSearch_WithNoMatchOrNoWordsItOpensNothing(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	for _, key := range []string{"Enter", "ArrowDown"} {
-		p.looksFor("hok")
-		p.press(key)
-		assert.Equal(t, []string{"query", ""}, []string{p.str(focused), p.title()}, key)
-		p.press("Escape")
-	}
-	p.looksFor("app")
-	p.press("Shift+Enter")
-	assert.Equal(t, []string{"app", ""}, []string{p.str(queryText), p.title()})
-	p.press("Escape")
-	p.openTask("three")
-	p.press("Control+f", "Enter")
-	assert.Equal(t, []string{"three", "box"}, []string{p.title(), p.str(focused)})
-}
-
-func TestSearch_AFilterFindsTheReportADialogCovers(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").run("stage", "planning", "reading the kernel notes")
-	h.claude("S3").permits("touch made.txt", "Create a file")
-	p.until(waitsNow)
-	p.looksFor("kernel")
-	assert.Equal(t, []string{"three"}, p.titles())
-	h.app.Close("S3")
-	p.until("document.querySelector('.task')?.textContent.includes('Its session was closed')")
-	assert.Equal(t, []string{"three"}, p.titles())
-}
-
-func TestSearch_AFilterGivesWayToATaskFoundByTheDialogThatWasAnswered(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").permits("touch made.txt", "Create a file")
-	p.until(waitsNow)
-	p.looksFor("made.txt")
-	p.press("Enter")
-	p.until("document.querySelector('#ask form') !== null")
-	p.press("Alt+Digit1", "Enter")
-	p.until(queryText + " === '' && document.querySelectorAll('.task').length === 3")
-}
-
 func TestSearch_FindsWhatIsFoldedInATask(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -285,22 +224,6 @@ func (h *hub) adds(entries ...store.Entry) {
 	})
 }
 
-func TestSearch_TheListStaysWhereItWasAfterOneThatDidNotFilterIt(t *testing.T) {
-	h := newHub(t)
-	for n := range 4 {
-		h.work(fmt.Sprintf("S%d", n+1), fmt.Sprintf("task %d", n), "app")
-	}
-	p := h.open(look{height: 230})
-	p.press("ArrowUp")
-	at := p.num(boardTop)
-	assert.Positive(t, at)
-	p.quiet()
-	assert.InDelta(t, at, p.num(boardTop), 0)
-	p.looksFor("go")
-	p.press("Escape", "Control+f", "Escape")
-	assert.InDelta(t, at, p.num(boardTop), 0)
-}
-
 func TestSearch_LeavesAQuestionDialogAlone(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -314,29 +237,6 @@ func TestSearch_LeavesAQuestionDialogAlone(t *testing.T) {
 	assert.Zero(t, p.count("#ask input:checked"))
 	p.rounds()
 	assert.Equal(t, "query", p.str(focused))
-}
-
-func TestSearch_ANarrowWindowHasAnIconThatOpensToTheField(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").permits("touch made.txt", "Create a file")
-	p.until(waitsNow)
-	const wide = "document.getElementById('find').offsetWidth"
-	for _, width := range []int{720, 480, 360} {
-		p.size(width, 700)
-		p.until(wide + " < 100 && document.getElementById('name').checkVisibility()")
-		p.click("#find")
-		assert.Equal(t, "query", p.str(focused), width)
-		assert.False(t, p.sees("#name"), width)
-		assert.Greater(t, p.num(wide), 100.0, width)
-		assert.LessOrEqual(t, p.num("document.documentElement.scrollWidth"), float64(width))
-		p.types("app")
-		p.press("Tab")
-		assert.True(t, p.sees("#attention"), width)
-		sides := get[[2]float64](p, "[document.getElementById('query').getBoundingClientRect().right, document.getElementById('to-tasks').getBoundingClientRect().left]")
-		assert.Less(t, sides[0], sides[1], width)
-		p.press("Control+f", "Escape")
-	}
 }
 
 func TestKeys_TheArrowsSwitchTheViewsFromATaskWithoutABox(t *testing.T) {

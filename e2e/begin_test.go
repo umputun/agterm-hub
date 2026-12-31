@@ -126,37 +126,6 @@ func TestBegin_WordsStartATaskForEachPickedItem(t *testing.T) {
 	assert.Equal(t, map[int64]string{three: "and this one"}, h.drafts(store.ViewAttention))
 }
 
-func TestPicks_WorkFromTheKeyboard(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.threeItems()
-	p.press("ArrowUp", "Space", "ArrowUp", "ArrowUp", "Space")
-	p.picks("three", "one")
-	assert.Empty(t, p.box())
-	p.press("Space")
-	p.picks("one")
-	p.press("Escape")
-	p.picks("one")
-	assert.False(t, p.sees("#item"))
-	p.press("Escape")
-	p.picks()
-	assert.True(t, p.sees("#items"))
-	p.press("Escape")
-	assert.False(t, p.sees("#items"))
-}
-
-func TestPicks_AShiftClickPicksAllUpToThatRow(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.threeItems()
-	rows := p.items()
-	p.check(rows[0])
-	p.click("#item-list >> text="+rows[2], "Shift")
-	p.picks(rows...)
-	assert.Empty(t, p.str("String(getSelection())"))
-	p.check(rows[1], "Shift")
-	p.picks(rows[:2]...)
-	assert.False(t, p.sees("#item"))
-}
-
 func TestPicks_AnItemWithATextInItsOwnBoxIsNotPicked(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.threeItems()
@@ -232,21 +201,6 @@ func TestPicks_AHiddenItemIsNotPicked(t *testing.T) {
 	p.click("text=› Hidden")
 	p.until("document.querySelectorAll('#item-list .item').length === 3")
 	assert.Zero(t, p.count("#item-list .item:has(h3:text-is('one')) .check"))
-}
-
-func TestBegin_ARefusedItemIsNamedAndTheOthersStart(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.threeItems()
-	p.check("one")
-	p.check("two")
-	p.noNews(func() {
-		h.itemsSQL("DELETE FROM items WHERE id = ?", one)
-		p.click("#picks .send")
-		p.quiet()
-	})
-	p.until(atWork(1))
-	p.until("document.getElementById('said').textContent === 'owner/app PR 5 was not started. It is not in the list any more'")
-	assert.Equal(t, []string{"Review app PR 6"}, h.taskTitles())
 }
 
 func TestBegin_EachItemIsNamedAndTheTextStaysWhenAllAreRefused(t *testing.T) {

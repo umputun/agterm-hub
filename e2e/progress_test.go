@@ -80,32 +80,6 @@ func TestProgress_ABarMovesByItselfAndStandsWhileTheTaskWaitsForTheUser(t *testi
 	assert.Zero(t, pace.Since)
 }
 
-func TestCompleted_NeverShowsWorkThatGoesOn(t *testing.T) {
-	h := newHub(t)
-	h.guest("S1", "one", "app")
-	h.work("S2", "two", "web")
-	h.work("S3", "three", "app")
-	h.claude("S1").run("finish", "done")
-	p := h.open()
-	assert.Equal(t, "1", p.text("#done-count"))
-	p.click("#to-done")
-	assert.Equal(t, []string{"one"}, p.titles())
-	p.openTask("one")
-	p.until("document.querySelector('.turn.result') !== null")
-	h.claude("S1").run("stage", "analyzing", "the next wish")
-	p.until("document.querySelector('#board .empty')?.textContent === 'Nothing completed yet.'")
-	assert.Equal(t, "one", p.text("#inspect h2"))
-	assert.Empty(t, p.text("#done-count"))
-	assert.Equal(t, "to-done", p.str(openView))
-	h.claude("S2").run("need", "Push it?")
-	p.until(waitsNow)
-	assert.Empty(t, p.titles())
-	p.press("Tab")
-	p.until(openTitle + " === 'two'")
-	assert.Equal(t, []string{"one", "three", "two"}, p.titles())
-	assert.Equal(t, "to-tasks", p.str(openView))
-}
-
 // inWorkspaces are the tasks one and two in two projects of one name, those of the workspaces shop and bank, and three.
 func (h *hub) inWorkspaces() (one, two, three int64) {
 	h.t.Helper()

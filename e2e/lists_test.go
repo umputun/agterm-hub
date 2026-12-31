@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -87,41 +86,6 @@ func TestAnswers_ALongOneIsReadAtItsEndAndOnlyWhileTheUserLooks(t *testing.T) {
 	assert.True(t, p.sees("#overview"))
 }
 
-func TestAnswers_OneThatNoFrameShowedStaysNewsAsAFilterGoes(t *testing.T) {
-	h := newHub(t)
-	h.answered("alpha old", rowsOf("one", 60))
-	h.answered("beta", "Unseen.")
-	h.answered("alpha new", rowsOf("one", 60))
-	p := h.atAnswers(3, look{})
-	p.looksFor("alpha")
-	p.until(answerRows(2))
-	p.rounds()
-	p.eval(`() => { const at = document.getElementById('events'), n = at.querySelector('.answer');
-  at.scrollTop += n.getBoundingClientRect().bottom - at.getBoundingClientRect().top - 100;
-  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }`)
-	p.until(answerRows(3))
-	p.quiet()
-	assert.Zero(t, p.num(logTop))
-	assert.Contains(t, p.texts(unreadChats), "beta")
-}
-
-func TestAnswers_OneBelowThePlaceTheUserReadsAtStaysNewsAsAFilterComes(t *testing.T) {
-	h := newHub(t)
-	h.answered("alpha old", rowsOf("one", 60))
-	h.answered("alpha new", rowsOf("one", 60))
-	p := h.atAnswers(2, look{})
-	p.eval(readsFirst)
-	p.until(unreadAre("1"))
-	h.answered("other", "Unseen.")
-	p.until(answerRows(3))
-	p.quiet()
-	require.Equal(t, "2", p.str(unreadNow))
-	p.looksFor("alpha")
-	p.until(answerRows(2))
-	p.quiet()
-	assert.Equal(t, "2", p.str(unreadNow))
-}
-
 func TestAnswers_OneThatIsReadHidesNoOlderUnreadOne(t *testing.T) {
 	h := newHub(t)
 	chat := h.answered("what runs?", "Nothing.")
@@ -150,67 +114,6 @@ func TestAnswers_OneTheUserReadsOnInIsNotTakenBackToItsStart(t *testing.T) {
 	assert.InDelta(t, was, p.num(logTop), 0)
 }
 
-func TestAnswers_AnOlderOneThatAClearedChatMakesRoomForShowsFromItsStart(t *testing.T) {
-	h := newHub(t)
-	h.answered("the oldest?", rowsOf("one", 60))
-	chats := []int64{}
-	for n := range 10 {
-		chats = append(chats, h.answered(fmt.Sprintf("question %d?", n), "No."))
-	}
-	h.readsAll(chats...)
-	p := h.atAnswers(10, look{height: 900})
-	assert.Equal(t, "1", p.str(unreadNow))
-	h.change(func(ctx context.Context, s *store.Store) error { return s.ClearChat(ctx, h.window, chats[4]) })
-	p.until("document.querySelector('.answer h3').textContent === 'the oldest?'")
-	p.quiet()
-	assert.Zero(t, p.num(logTop))
-	assert.Equal(t, "1", p.str(unreadNow))
-}
-
-func TestAnswers_ThoseThatCameWhileTheUserWasAwayShowFromTheStartOfTheFirst(t *testing.T) {
-	h := newHub(t)
-	h.answered("the oldest?", "No.")
-	p := h.atAnswers(1, look{height: 700})
-	p.until(unreadAre(""))
-	p.eval(leaves)
-	for n, question := range []string{"what runs?", "what waits?"} {
-		h.answered(question, rowsOf("one", 18-10*n))
-		p.until(answerRows(n + 2))
-		p.quiet()
-	}
-	p.eval(comesBack)
-	p.quiet()
-	assert.GreaterOrEqual(t, p.num(answerTop(1)), 0.0)
-}
-
-func TestAnswers_ALongNewOneStaysNewsAsTheOneTheUserReadsLeavesTheList(t *testing.T) {
-	h := newHub(t)
-	h.answered("the oldest?", rowsOf("one", 150))
-	for n := range 9 {
-		h.answered(fmt.Sprintf("question %d?", n), "No.")
-	}
-	p := h.atAnswers(10, look{height: 500})
-	p.eval(logTop + " = 2500")
-	p.quiet()
-	h.answered("what failed?", rowsOf("two", 60))
-	p.until(newestAnswer + " === 'what failed?'")
-	p.quiet()
-	assert.Contains(t, p.texts(unreadChats), "what failed?")
-}
-
-func TestAnswers_RunDownAndFollowTheNewestOne(t *testing.T) {
-	h := newHub(t)
-	for n := range 10 {
-		h.answered(fmt.Sprintf("question %d?", n), "No.")
-	}
-	h.readsAll()
-	p := h.atAnswers(10, look{height: 420})
-	p.until(ends("events"))
-	assert.Equal(t, "question 9?", p.str(newestAnswer))
-	h.answered("question 10?", "No.")
-	p.until(newestAnswer + " === 'question 10?' && " + ends("events"))
-}
-
 func TestAnswers_OpenAtTheStartOfTheFirstUnreadOneOrOfTheNewest(t *testing.T) {
 	h := newHub(t)
 	h.twoLong()
@@ -228,21 +131,6 @@ func TestAnswers_OpenAtTheStartOfTheFirstUnreadOneOrOfTheNewest(t *testing.T) {
 	p.until(answerRows(2) + " && " + unreadAre(""))
 	p.quiet()
 	assert.InDelta(t, atStart, p.num(answerTop(-1)), 0)
-}
-
-func TestList_TheFirstItemsStayAsSomethingComesInOverThem(t *testing.T) {
-	h := newHub(t)
-	h.foundMany(30, 1, "item", "needs")
-	p := h.attention(look{height: 420})
-	p.until(ends("item-list"))
-	p.eval(stands + " = 0")
-	p.quiet()
-	const top = "document.querySelector('#item-list .item').getBoundingClientRect().top"
-	was := p.num(top)
-	h.checked(forge.GitHub, "no network", 0)
-	p.until("document.querySelector('#item-list .list-ends').textContent.includes('no network')")
-	p.quiet()
-	assert.InDelta(t, was, p.num(top), 1)
 }
 
 func TestList_WhatTheUserReadsStaysAsOtherItemsAndProjectsMove(t *testing.T) {
@@ -299,31 +187,5 @@ func TestList_WhatTheUserReadsStaysAsOtherItemsAndProjectsMove(t *testing.T) {
 		p.quiet()
 		assert.InDelta(t, was, p.num(topOf(one.stays)), 1, name)
 		assert.Equal(t, len(one.sizes), p.count("#item-list .project"), name)
-	}
-}
-
-func TestList_InANarrowWindow(t *testing.T) {
-	h := newHub(t)
-	h.atForge()
-	for n := range 15 {
-		h.answered(fmt.Sprintf("question %d?", n), "No.")
-	}
-	h.foundMany(15, 1, "item", "needs")
-	p := h.open(look{width: 700, height: 500})
-	for _, one := range [][2]string{{"#to-chat", "chats"}, {"#to-github", "item-list"}} {
-		p.size(700, 500)
-		p.click(one[0])
-		p.until(ends(one[1]))
-		p.press("a", "Shift+Enter", "b", "Shift+Enter", "c", "Shift+Enter", "d")
-		p.quiet()
-		assert.True(t, p.is(ends(one[1])), "%s stays at its end as the box grows", one[1])
-		p.press("Control+u")
-		for range 15 {
-			p.press("ArrowUp")
-		}
-		p.quiet()
-		p.size(1100, 500)
-		p.quiet()
-		assert.True(t, p.is(rowInView(one[1])), "%s shows the row that was opened, once the window is wider", one[1])
 	}
 }

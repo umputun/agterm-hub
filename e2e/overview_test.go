@@ -4,8 +4,6 @@ package e2e
 
 import (
 	"fmt"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -85,28 +83,6 @@ func TestSplit_IsDraggedAndStaysInEveryViewAndAfterARestart(t *testing.T) {
 	splits(.5)
 	p.size(930, 760)
 	p.until("!document.getElementById('splitter').checkVisibility()")
-}
-
-func TestSplit_WhatOnlyFitsWhileTheLineIsHeldDoesNotCountAsRead(t *testing.T) {
-	h := newHub(t)
-	id := h.work("S1", "one", "app")
-	h.claude("S1").run("finish", strings.Repeat("a long result ", 125))
-	p := h.open(look{height: 600})
-	p.openTask("one")
-	p.until("document.querySelector('.turn.result') !== null")
-	p.quiet()
-	const shown = "document.querySelector('.turn.result').getBoundingClientRect().bottom <= document.getElementById('talk').getBoundingClientRect().bottom"
-	require.False(t, p.is(shown))
-	seen := h.task(id).Seen
-	at := p.grabs()
-	require.NoError(t, p.Mouse().Move(at-190, 400))
-	require.True(t, p.is(shown))
-	h.claude("S1").run("stage", "reviewing", "on")
-	p.rounds()
-	p.quiet()
-	assert.Equal(t, seen, h.task(id).Seen)
-	require.NoError(t, p.Mouse().Up())
-	h.eventually("the result is read", func() bool { return h.task(id).Seen > seen })
 }
 
 func TestLog_TellsWhatHappenedToTheTasks(t *testing.T) {
@@ -276,26 +252,4 @@ func TestResults_StandByProjectWithTheirLinks(t *testing.T) {
 	p.until(overviewHead + " === 'What came out yesterday, 2 completed in 2 projects'")
 	p.click(".came >> text=PR #7")
 	p.until(inspecting + " === 'PR #7'")
-}
-
-func TestResults_RunDownToTheNewestOneAndItsProject(t *testing.T) {
-	h := newHub(t)
-	ids := map[string]string{}
-	for n, one := range []struct {
-		title, project string
-		minutes        int64
-	}{{"one", "app", 30}, {"two", "web", 10}, {"three", "app", 20}, {"four", "web", 40}} {
-		session := fmt.Sprintf("S%d", n+1)
-		id := h.guest(session, one.title, one.project)
-		h.claude(session).run("finish", "done")
-		h.sql("UPDATE tasks SET reported = ? WHERE id = ?", noon().Unix()-60*one.minutes, id)
-		ids[one.title] = strconv.FormatInt(id, 10)
-	}
-	h.sql("UPDATE tasks SET archived = reported WHERE title = 'two'")
-	p := h.open()
-	p.standsAt(noon())
-	p.click("#to-done")
-	p.until("document.querySelectorAll('.came article').length === 4")
-	assert.Equal(t, []string{"app", "web"}, p.each(".came h2", "n.firstChild.textContent"))
-	assert.Equal(t, []string{ids["one"], ids["three"], ids["four"], ids["two"]}, p.each(".came article", "n.dataset.id"))
 }

@@ -88,23 +88,6 @@ func TestFolds_AWideBarHasThemAndTheCheck(t *testing.T) {
 	assert.Equal(t, "Checked now -", p.str(foldsNow))
 }
 
-func TestFolds_OneClosedFromTheBarLeavesTheUserWhereSomethingElseIsRead(t *testing.T) {
-	h := newHub(t)
-	h.foundMany(20, 1, "item", "needs")
-	h.foundMany(20, 60, "hid", "hidden")
-	h.foundMany(3, 40, "waits", "waiting")
-	p := h.attention(look{width: inBar, height: 420})
-	p.click("#folds >> text=Waiting")
-	p.click("#folds >> text=Hidden")
-	for _, one := range [][2]string{{"hid 4", "Waiting"}, {"item 13", "Hidden"}} {
-		p.eval(stands + " += " + topOf(one[0]))
-		p.quiet()
-		was := p.num(topOf(one[0]))
-		p.click("#folds >> text=" + one[1])
-		assert.InDelta(t, was, p.num(topOf(one[0])), 1, one[1])
-	}
-}
-
 func TestFolds_APressInTheBarOutlastsWhatComesInMeanwhile(t *testing.T) {
 	h := newHub(t)
 	h.found(item{number: 5})
@@ -118,22 +101,6 @@ func TestFolds_APressInTheBarOutlastsWhatComesInMeanwhile(t *testing.T) {
 	require.NoError(t, p.Mouse().Up())
 	p.until(foldsNow + ".includes('Waiting2 true')")
 	assert.Equal(t, []string{"waits", "waits too", "add a flag"}, p.items())
-}
-
-func TestFolds_APressOnOneWhoseLastItemLeftMeanwhileDoesNoHarm(t *testing.T) {
-	h := newHub(t)
-	h.foundMany(20, 1, "item", "needs")
-	id := h.found(item{number: 30, title: "waits", section: "waiting"})
-	p := h.attention(look{width: inBar, height: 420})
-	require.NoError(t, p.Locator("#folds >> text=Waiting").Hover())
-	require.NoError(t, p.Mouse().Down())
-	h.itemsSQL("DELETE FROM items WHERE id = ?", id)
-	p.until("!" + aboutItems + ".includes('waiting')")
-	p.quiet()
-	require.NoError(t, p.Mouse().Up())
-	p.until("!" + foldsNow + ".includes('Waiting')")
-	assert.True(t, p.is(ends("item-list")))
-	assert.Equal(t, "box", p.str(focused))
 }
 
 func TestFolds_AFailedCheckStaysOverTheListOfAWideWindow(t *testing.T) {

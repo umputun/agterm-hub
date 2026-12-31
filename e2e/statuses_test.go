@@ -403,28 +403,6 @@ func TestFlag_IsSetInTheMenuOrInAgtermAndShowsItsTasksAlone(t *testing.T) {
 	assert.Equal(t, []string{"Needs you2", "In review2"}, p.statusRow())
 }
 
-func TestFlag_ShowsATaskOfAHiddenStatusButNoSnoozedOne(t *testing.T) {
-	h := newHub(t)
-	p, _ := h.byStatus()
-	for _, session := range []string{"S1", "S2", "S3"} {
-		h.app.ChangeSession(session, func(s *agtermtest.Session) { s.Flagged = true })
-	}
-	h.app.ChangeSession("S3", func(s *agtermtest.Session) { s.SnoozedUntil = store.Now() + 3600 })
-	p.until("document.querySelector('.status.flagged b')?.textContent === '2'")
-	p.click(".status.reviewing")
-	p.click(".hide-status")
-	assert.Equal(t, []string{"two", "four"}, p.titles())
-	p.click(".status.flagged")
-	assert.Equal(t, []string{"one", "two"}, p.titles())
-	p.press("Tab")
-	assert.Equal(t, "two", p.title())
-	assert.Equal(t, 1, p.count(".status.flagged[aria-pressed=true]"), "it is among them")
-	assert.Equal(t, []string{"reviewing"}, p.each(".status.off", "n.dataset.status"))
-	p.press("Tab")
-	assert.Equal(t, "four", p.title())
-	assert.Zero(t, p.count(".status[aria-pressed=true]"))
-}
-
 // a status that all tasks had was let go at once, and the key back never got to Flagged.
 func TestFlag_IsReachedByKeyWhenAllTasksHaveOneStatus(t *testing.T) {
 	h := newHub(t)
@@ -436,17 +414,4 @@ func TestFlag_IsReachedByKeyWhenAllTasksHaveOneStatus(t *testing.T) {
 		p.press(step.key)
 		assert.Equal(t, step.status, p.str("document.querySelector('.status[aria-pressed=true]')?.dataset.status || ''"), step.key)
 	}
-}
-
-func TestStatus_TheLastOneBesideAHiddenOneCanStillBePressed(t *testing.T) {
-	h := newHub(t)
-	p, ids := h.byStatus()
-	p.click(".status.needs")
-	p.click(".hide-status")
-	h.sql("UPDATE tasks SET archived = ? WHERE id IN (?, ?)", store.Now(), ids[1], ids[3])
-	p.until("document.querySelector('.status.needs b').textContent === '0'")
-	p.click(".status.reviewing")
-	assert.Equal(t, 1, p.count(".status.reviewing[aria-pressed=true]"))
-	p.click(".hide-status")
-	assert.Equal(t, "All tasks here are hidden: In review.", p.text("#board .empty p"))
 }

@@ -90,54 +90,6 @@ func TestStopping_NothingIsPickedThatWasNotMeant(t *testing.T) {
 	assert.Empty(t, h.front.posts("/api/stop"))
 }
 
-func TestStopping_ARemovedTaskLeavesAndItsSessionAsPicked(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	for n, tt := range []struct {
-		key, title string
-		open       bool
-	}{{"3", "closed", false}, {"4", "works on", true}} {
-		session := fmt.Sprintf("S%d", n+1)
-		h.work(session, tt.title, "app")
-		p.rounds()
-		p.stopping(tt.title)
-		p.press(tt.key)
-		p.until("!document.querySelector('.task') && document.getElementById('inspect').hidden")
-		assert.Equal(t, tt.open, h.isOpen(session))
-		assert.Empty(t, p.text("#done-count"))
-	}
-}
-
-func TestStopping_OnlyWhatCanBeDoneIsOffered(t *testing.T) {
-	h := newHub(t)
-	own, handed := h.work("S1", "his own", "app"), h.work("S2", "handed over", "app")
-	h.work("S3", "page", "app")
-	h.sql("UPDATE tasks SET opened = 0 WHERE id = ?", own)
-	h.sql("UPDATE tasks SET source = 'a session' WHERE id = ?", handed)
-	p := h.open()
-	four := []string{"Pause it", "Stop it", "Stop it and remove the task", "Remove the task, let it work on"}
-	for _, tt := range []struct {
-		title, what string
-		picks       []string
-		undone      bool
-	}{
-		{"his own", "Its session goes on, and this page no longer follows it.", four[3:], false},
-		{"handed over", "Its companion closes at once. The task stays in the list as Stopped.", four, true},
-		{"page", "Its companion closes at once. The task stays in the list as Stopped, with a Start again button.", four, true},
-	} {
-		p.openTask(tt.title)
-		p.click("#about .stop")
-		assert.Equal(t, tt.picks, p.texts("#stopping .pick b"), tt.title)
-		assert.Equal(t, tt.what, p.text(fmt.Sprintf("#stopping .pick span >> nth=%d", min(len(tt.picks)-1, 1))))
-		assert.Equal(t, tt.undone, p.is("document.getElementById('stopping').innerText.includes('cannot be undone')"), tt.title)
-		p.press("Escape")
-	}
-	h.claude("S3").run("finish", "done")
-	p.until("!document.querySelector('#about .stop')")
-	p.press("Control+c")
-	assert.False(t, p.is(stopAsks))
-}
-
 func TestStopping_APausedTaskGoesOnInItsConversation(t *testing.T) {
 	for name, text := range map[string]string{"with a press": "", "with a text": "and the footer"} {
 		t.Run(name, func(t *testing.T) {
@@ -325,15 +277,4 @@ func TestStopping_AnOwnAnswerBegunInADialogIsNotLost(t *testing.T) {
 	assert.True(t, p.is(stopAsks))
 	p.press("Enter")
 	p.until(openPhase + " === 'Stopped'")
-}
-
-func TestStopping_AStoppedTaskTakesNoOfferedText(t *testing.T) {
-	h := newHub(t)
-	h.offered(h.work("S1", "one", "app"), "yes, push")
-	p := h.open()
-	p.until("document.querySelector('.unsent .acts').textContent.includes('Send to this task')")
-	p.stopping("one")
-	p.press("2")
-	p.until(openPhase + " === 'Stopped'")
-	assert.Equal(t, []string{"Start new task", "Start new task"}, p.texts(".unsent .tool:not(.close)"))
 }

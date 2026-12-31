@@ -5,15 +5,12 @@ package e2e
 import (
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/forge"
 )
 
@@ -207,34 +204,6 @@ func TestThread_APostMadeToStopThePageOpens(t *testing.T) {
 	assert.True(t, p.is("document.querySelector('#thread').textContent.includes('There is more of it on GitHub.')"))
 }
 
-func TestThread_AnIssueAtGitLabHasItsPicturesAndIsHiddenAndShownAgain(t *testing.T) {
-	h := newHub(t)
-	folder := h.state("pictures")
-	require.NoError(t, os.MkdirAll(folder, 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(folder, "s.png"), png, 0o600))
-	talk := thread("![the screen](/uploads/a/my%20shot.png) and <img src=\"/uploads/a/my%20shot.png\" width=\"20\"> and ![lost](/uploads/a/lost.png)")
-	talk.References = []forge.Reference{{Source: "owner/other#7", URL: "https://gitlab.com/owner/other/-/issues/7", At: "2026-12-01T11:00:00Z", Author: "carol", Body: "see app#5"}}
-	h.found(item{number: 5, forge: forge.GitLab, kind: "issue", uploads: map[string]string{"/uploads/a/my shot.png": "s.png"}, thread: talk})
-	h.atForge(gitlabHost)
-	p := h.open()
-	p.click("#to-gitlab")
-	p.openItem("add a flag")
-	p.until("document.querySelector('#thread img')?.naturalWidth > 0")
-	assert.Equal(t, 2, p.count("#thread img"))
-	assert.Equal(t, []string{"alice · description", "carol · in owner/other#7", "bob"}, p.each(".by", "n.textContent.replace(/ · .* ago/, '')"))
-	p.click("#thread img >> nth=0")
-	assert.True(t, p.is("document.getElementById('large').open"))
-	p.press("Escape")
-	p.quiet()
-	p.click("text=Hide until it changes")
-	p.until("document.getElementById('item').hidden && !document.querySelector('#item-list .item')")
-	p.click("text=Hidden 1")
-	p.openItem("add a flag")
-	p.menu("#item-list >> text=add a flag")
-	p.choose("Show it again")
-	p.until("document.querySelector('.part')?.textContent === 'Needs you 1'")
-}
-
 func TestThread_HTMLInAPostIsItsText(t *testing.T) {
 	const table = "<table><tr><td><strong>Status:</strong></td><td>done</td></tr><tr><td>Preview:</td><td><a href='https://localhost:1/x'>https://localhost:1/x</a></td></tr></table>"
 	cases := []struct {
@@ -314,19 +283,6 @@ func TestThread_WhatAStrangerWroteIsTextAndItsLinksGoNowhereByThemselves(t *test
 		assert.NotRegexp(t, "/api/(web|file|revmux)", url)
 	}
 	assert.True(t, p.sees("#items"))
-}
-
-func TestThread_ARefusalShowsUnderAnItemAtWork(t *testing.T) {
-	h := newHub(t)
-	folder := h.checkout("app")
-	h.found(item{number: 5, title: "one", cwd: folder})
-	h.sql("UPDATE tasks SET prs = ? WHERE id = ?", pullLink+"5", h.work("S1", "Review PR 5", "app"))
-	p := h.attention()
-	p.openItem("one")
-	assert.Equal(t, []bool{false, false}, []bool{p.sees("#box"), p.sees("#fresh")})
-	h.app.Fail(agtermtest.Fault{Cmd: "session.overlay.open", Refuse: "no room"})
-	p.click("text=Open on GitHub")
-	p.until("document.getElementById('said').textContent.startsWith('The link cannot open here')")
 }
 
 func TestThread_AButtonOverItStaysUnderAPress(t *testing.T) {

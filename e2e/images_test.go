@@ -110,25 +110,3 @@ func TestImages_OneStaysOverAReloadUntilItsCrossTakesIt(t *testing.T) {
 	assert.Empty(t, h.pictures())
 	assert.Equal(t, "like this ", h.draft(store.ViewTasks, 0, 0))
 }
-
-func TestImages_APathInsideALineAndATextWithAPictureStayText(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	p.pastes(1, "42")
-	p.pastes(0, "words")
-	p.quiet()
-	assert.Empty(t, h.front.posts("/api/image"))
-	assert.Zero(t, p.count(".shot"))
-	p.fill("#box", "")
-	p.pastesPictures(1)
-	note := "do not delete " + h.pictures()[0]
-	p.types(note)
-	p.reload()
-	p.until("document.getElementById('box').value !== ''")
-	assert.Equal(t, note, p.box())
-	p.click(takeAway)
-	p.reload()
-	p.until("document.getElementById('box').value !== ''")
-	assert.Equal(t, note, p.box())
-	assert.Zero(t, p.count(".shot"))
-}

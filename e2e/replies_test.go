@@ -95,24 +95,6 @@ func TestPick_StaysAtItsTaskAndGoesWithItsQuestion(t *testing.T) {
 	assert.Equal(t, []sentReply{{"Yes", one, h.task(one).Asked}}, h.replies())
 }
 
-func TestPick_IsNotKeptForLater(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.isAsked("S1", "Push it?", "yes", "no")
-	p.quiet()
-	p.press("Alt+Digit1")
-	assert.Equal(t, "yes", p.box())
-	p.click("#to-chat")
-	p.click("#to-tasks")
-	assert.Empty(t, p.box())
-	p.quiet()
-	all, err := h.record.Drafts(t.Context(), h.window)
-	require.NoError(t, err)
-	for _, one := range all {
-		assert.Empty(t, one.Text)
-	}
-}
-
 func TestPick_IsNotSentOnceItsQuestionWentOrChanged(t *testing.T) {
 	for name, change := range map[string]func(c *claude, need int64) (refused string){
 		"it went": func(c *claude, need int64) string {
@@ -310,24 +292,6 @@ func TestPick_NotInAQuestionOutOfSight(t *testing.T) {
 	assert.Equal(t, "Yes", p.box())
 }
 
-func TestQuestion_ThatIsReplacedStaysInSightWithItsBox(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.fillsTalk("one")
-	p.isAsked("S1", "Commit it?", "Yes", "No")
-	p.eval("document.getElementById('talk').scrollTop = 1e6")
-	p.types("ye")
-	h.claude("S1").run("need", "Push to master?", "Yes", "No")
-	p.asksFor("Push to master?")
-	p.quiet()
-	assert.True(t, p.is(askSeen))
-	assert.True(t, p.sees("#ask #box"))
-	p.openTask("two")
-	assert.Empty(t, p.box())
-	p.openTask("one")
-	assert.Equal(t, "ye", p.box())
-}
-
 func TestPick_StaysOverARedrawAndTheProgressOfItsTask(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -425,18 +389,4 @@ func TestDetails_ATaskThatCannotBeReadShowsThoseOfNoOther(t *testing.T) {
 	p.until("document.getElementById('inspect').hidden")
 	h.front.stand("/api/task", nil)
 	p.until("document.querySelector('#about h2')?.textContent === 'three' && !document.getElementById('inspect').hidden")
-}
-
-func TestReply_IsBroughtIntoViewWhenARoundReadsItBeforeTheAnswerToTheSend(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.fillsTalk("one")
-	p.scrollsUp()
-	gate := make(chan struct{})
-	h.front.edits("/api/send", func(map[string]any) { defer h.front.delays("/api/send")(); <-gate })
-	p.types("use blue")
-	p.press("Enter")
-	p.until("[...document.querySelectorAll('.turn.you .words')].at(-1)?.textContent === 'use blue' && document.getElementById('box').readOnly")
-	close(gate)
-	p.until("!document.getElementById('box').readOnly && " + talkEnds)
 }

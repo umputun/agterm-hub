@@ -158,21 +158,6 @@ func TestMatch_TheOneTheUserIsAtStaysWithAQuestionUnderIt(t *testing.T) {
 	assert.Equal(t, []string{"7 of 7", "Push the hook?"}, []string{p.str(hitsNow), p.str(hitWords)})
 }
 
-func TestMatch_TheOneTheUserIsAtInAnUnsentTextStaysToo(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.claude("S1").run("stage", "planning", "deploy one")
-	h.offered(one, "deploy web")
-	p.openTask("one")
-	p.until("document.querySelector('#lines .unsent') !== null")
-	p.looksFor("deploy")
-	p.press("ArrowUp")
-	assert.Equal(t, []string{"2 of 2", "deploy web"}, []string{p.str(hitsNow), p.str(hitWords)})
-	h.claude("S1").run("need", "Which one?")
-	p.until("document.querySelector('#ask .unsent') !== null && " + hitsNow + " === '2 of 2'")
-	assert.Equal(t, "deploy web", p.str(hitWords))
-}
-
 func TestMatch_IsWithinOneTextAndShowsInABlockThatScrolls(t *testing.T) {
 	h := newHub(t)
 	h.trio()

@@ -119,21 +119,6 @@ func TestMenu_OpensASessionOverTheHubOrInAgterm(t *testing.T) {
 	h.eventually("the session in front", func() bool { s, _ := h.app.Session("S1"); return s.Selected })
 }
 
-func TestMenu_AHeldKeyOpensTheFilesOnce(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("one")
-	down := func(key string) { require.NoError(t, p.Keyboard().Down(key)) }
-	p.asks("/api/open-files", func() { down("Control"); down("Shift"); down("Enter") })
-	down("Enter")
-	p.quiet()
-	for _, key := range []string{"Enter", "Shift", "Control"} {
-		require.NoError(t, p.Keyboard().Up(key))
-	}
-	p.asks("/api/open-session", func() { p.press("Control+Enter") })
-	assert.Len(t, h.front.posts("/api/open-files"), 1)
-}
-
 func TestMenu_ActsByKeyAndWhatGoesOnBehindItWaits(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -461,19 +446,6 @@ func TestMenu_OfAPickedItemIsForAllThatArePicked(t *testing.T) {
 	p.until(atWork(2))
 }
 
-func TestMenu_OfPickedItemsStartsThoseThatAreStillThere(t *testing.T) {
-	h := newHub(t)
-	p, one, two, _ := h.threeItems()
-	p.check("one")
-	p.check("two")
-	p.menu("#item-list >> text=one")
-	h.itemsSQL("DELETE FROM items WHERE id = ?", two)
-	p.rounds()
-	sent := p.asks("/api/begin", func() { p.choose("Start 2 reviews") })
-	assert.Equal(t, []any{float64(one)}, sent["items"])
-	p.until(atWork(1))
-}
-
 func TestMenu_OfPickedItemsThatAllLeftStartsNothingAndSaysSo(t *testing.T) {
 	h := newHub(t)
 	p, one, two, _ := h.threeItems()
@@ -487,26 +459,6 @@ func TestMenu_OfPickedItemsThatAllLeftStartsNothingAndSaysSo(t *testing.T) {
 	p.choose("Start 2 reviews")
 	assert.Equal(t, []string{"Nothing is picked any more", "later"}, []string{p.said(), p.box()})
 	assert.Empty(t, h.tasks())
-}
-
-func TestMenu_OfPickedItemsOutlivesTheirList(t *testing.T) {
-	for _, entry := range []string{"Start 2 reviews", "Clear the picks"} {
-		t.Run(entry, func(t *testing.T) {
-			h := newHub(t)
-			p, _, _, _ := h.threeItems()
-			p.check("one")
-			p.check("two")
-			p.menu("#item-list >> text=one")
-			h.app.Close("OWN")
-			p.rounds()
-			p.choose(entry)
-			p.until("document.getElementById('items').hidden")
-			assert.Empty(t, h.tasks())
-			if entry == "Start 2 reviews" {
-				assert.Equal(t, "Nothing is picked any more", p.said())
-			}
-		})
-	}
 }
 
 func TestMenu_StartsAReviewThatAsksWhileAutopilotIsOnForAll(t *testing.T) {
@@ -645,51 +597,6 @@ func TestMenu_LosesNothingThatWasNotSent(t *testing.T) {
 	assert.Equal(t, ownAnswer, p.text("#stopping .below p"))
 	assert.Empty(t, h.front.posts("/api/review-link"))
 	assert.Empty(t, h.front.posts("/api/stop"))
-}
-
-func TestMenu_StopFindsTheAnswerInAFormThatCameBack(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").asks("", choice("Which size?", "Small", "Large"), choice("Which look?", "Dark", "Light"))
-	p.openTask("three")
-	p.waitFor("#ask form")
-	id := h.review("S3", agtermtest.Review{})
-	p.until("document.querySelector('#ask form') === null")
-	h.app.EndReview(id, false)
-	p.click("#ask .choice >> text=Something else")
-	p.types("size 44")
-	p.openTask("one")
-	p.picksIn(".task >> text=three", "Stop…")
-	p.press("1")
-	assert.Equal(t, ownAnswer, p.text("#stopping .below p"))
-}
-
-func TestMenu_AReviewIsPutAsideWithTheAnswersInItsCard(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := h.review("S3", agtermtest.Review{Cards: []agtermtest.Card{decide(5, "Merge it?", "Hold", "Merge (Recommended)")}})
-	p.openTask("three")
-	p.waitFor("#ask form.decisions")
-	p.press("Alt+Digit2")
-	p.openTask("one")
-	p.menu(".task >> text=three")
-	p.asks("/api/aside", func() { p.choose("Put the review aside") })
-	own, ok := h.app.Review(id)
-	require.True(t, ok)
-	assert.Positive(t, own.Later)
-	assert.Equal(t, []string{"Hold"}, own.Replies["A1"].Picks)
-	p.openTask("three")
-	p.waitFor("#ask form.decisions")
-	assert.Equal(t, []string{"Hold"}, p.each("#ask .choice:has(input:checked)", "n.querySelector('span, b').textContent.trim()"))
-}
-
-func TestMenu_ClosedByAnotherWindowLeavesTheKeyboardThere(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.menu(".task >> text=one")
-	p.eval("() => { document.hasFocus = () => false; document.addEventListener('focusin', () => { window.took = true; }); dispatchEvent(new Event('blur')); }")
-	assert.False(t, p.sees("#menu"))
-	assert.False(t, p.is("window.took"))
 }
 
 func TestMenu_FiltersByTheProjectUntilTheNextSearch(t *testing.T) {

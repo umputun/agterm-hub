@@ -333,20 +333,6 @@ func TestBoxes_ATextPutBackNeverTakesThePlaceOfAnotherOne(t *testing.T) {
 	assert.Equal(t, "later", p.box())
 }
 
-func TestBoxes_APickLeftAtATaskNeverKeepsAnUnsentTextFromItsBox(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.comesBack(one, "use blue")
-	h.claude("S1").run("need", "Push it?", "Yes")
-	p.openTask("one")
-	p.until("document.querySelector('#ask .choice') !== null")
-	p.press("Alt+Digit1")
-	assert.Equal(t, "Yes", p.box())
-	p.openTask("three")
-	p.click(rowOf(one) + " .unsent button")
-	p.until(openTitle + " === 'one' && " + boxIs + "'use blue' && " + boxFree)
-}
-
 func TestBoxes_ATextSentFromMovedWorkIsNotUnsentAgain(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()

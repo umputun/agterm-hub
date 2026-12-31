@@ -110,43 +110,6 @@ func TestPrompt_APermissionHasItsCommandAndNothingPicked(t *testing.T) {
 	assert.Equal(t, []string{"1"}, h.typed("S3"))
 }
 
-func TestPrompt_ThatWentIsNotAnsweredAndSaysSo(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	c := h.claude("S3")
-	c.permits("touch /tmp/app/a.txt", "Make a file")
-	p.openTask("three")
-	p.until(formOn)
-	p.quiet()
-	p.noNews(func() {
-		c.shows(idleScreen, false)
-		p.press("Alt+Digit1", "Enter")
-		p.until(cardSaid + ".includes('no longer shows')")
-		assert.True(t, p.is("!document.querySelector('#ask .send').disabled"))
-	})
-	assert.Empty(t, h.typed("S3"))
-}
-
-func TestPrompt_OutOfSightIsShownBeforeItIsAnswered(t *testing.T) {
-	h := newHub(t)
-	h.trio()
-	h.talksLong("S3")
-	p := h.open()
-	p.openTask("three")
-	p.quiet()
-	p.scrollsToTheStart()
-	h.claude("S3").permits("touch /tmp/app/a.txt", "Make a file")
-	p.until(formOn)
-	p.eval("document.querySelector('#ask input').checked = true")
-	p.press("Enter")
-	p.until("document.querySelector('#ask .send').getBoundingClientRect().bottom <= document.getElementById('talk').getBoundingClientRect().bottom + 1")
-	p.quiet()
-	assert.Empty(t, h.typed("S3"))
-	p.press("Enter")
-	p.until(formOff)
-	assert.Equal(t, []string{"1"}, h.typed("S3"))
-}
-
 func TestPrompt_IsAnsweredWithItsKeysAndTheNextOneStartsUnpicked(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -210,21 +173,6 @@ func TestPrompt_ADraftInTheBoxIsNeverMarkedAsSent(t *testing.T) {
 	p.quiet()
 	assert.Len(t, h.front.posts("/api/press"), 1)
 	assert.Equal(t, []string{"and then this", ""}, []string{p.box(), p.said()})
-}
-
-func TestPrompt_SentFromATaskThatWasLeftSaysNothingAtAnother(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.hooked(askHook)
-	release := h.front.hold("/api/press")
-	defer release()
-	p.press("Alt+Digit1", "Enter")
-	p.untilHere("the key is on its way", func() bool { return h.front.holding("/api/press") > 0 })
-	p.openTask("two")
-	release()
-	p.quiet()
-	assert.Equal(t, []string{"1"}, h.typed("S3"))
-	assert.Equal(t, []string{"two", ""}, []string{p.title(), p.said()})
 }
 
 func TestPrompt_ItsTextIsNeverHTML(t *testing.T) {

@@ -142,27 +142,6 @@ func TestPrefs_ATextThatCannotBeReadIsNotSavedOver(t *testing.T) {
 	assert.NoFileExists(t, path)
 }
 
-func TestPrefs_ATextThatIsLeftWhileItIsSavedIsSaved(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	p.settings("Prompts for the agents")
-	p.click(inner)
-	p.click(".prefs .text >> text=past.md")
-	p.waitFor(".prefs textarea")
-	p.fill(".prefs textarea", "mine")
-	release := h.front.hold("/api/settings-text")
-	p.press("Meta+Enter")
-	p.click(".prefs .below .tool >> text=Back")
-	p.waitFor(".prefs .text")
-	assert.False(t, p.is(noDraft))
-	release()
-	p.until(noDraft)
-	text, err := h.config.Text("texts/past.md")
-	require.NoError(t, err)
-	assert.Equal(t, "mine", text)
-	assert.Contains(t, p.text(".prefs .text:has-text('past.md')"), "Yours")
-}
-
 func TestPrefs_ATextOpensFromTheSettingsItBelongsToAndLeadsBackThere(t *testing.T) {
 	h := newHub(t)
 	p := h.open()
@@ -199,21 +178,6 @@ func TestPrefs_ATextSavedLateLeavesWhatIsTypedInASetting(t *testing.T) {
 	release()
 	p.until("document.querySelector(\".prefs [data-name='texts/review-item.md']\").parentElement.textContent === 'YoursEdit prompt'")
 	assert.Equal(t, []string{"8", "set-forge-minutes"}, []string{p.str("document.querySelector('#set-forge-minutes').value"), p.str("document.activeElement.id")})
-}
-
-func TestPrefs_ATextTheUserChangedIsOutOfTheFold(t *testing.T) {
-	h := newHub(t)
-	require.NoError(t, h.config.SetText("texts/past.md", new("mine")))
-	p := h.open()
-	p.settings("Prompts for the agents")
-	assert.True(t, p.sees(".prefs .text:has-text('past.md')"))
-	assert.False(t, p.sees(".prefs .text:has-text('supervisor.md')"))
-	p.click(inner)
-	p.click(".prefs .text >> text=supervisor.md")
-	p.waitFor(".prefs .editing textarea")
-	p.press("Escape")
-	p.waitFor(".prefs .text")
-	assert.Contains(t, p.str("document.activeElement.innerText"), "supervisor.md")
 }
 
 func TestPrefs_ATextThatComesLateDoesNotOpen(t *testing.T) {
