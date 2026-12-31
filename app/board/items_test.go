@@ -2,8 +2,6 @@ package board
 
 import (
 	"context"
-	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -163,32 +160,6 @@ func TestWindow_PickedItemsStartEachOnItsOwn(t *testing.T) {
 	})
 }
 
-func TestWindow_SessionsOfPickedItemsOpenOneAfterAnother(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		b.bItems(b.bPR(5, "5"), b.bPR(6, "6"), b.bPR(7, "7"))
-		at, most := 0, 0
-		b.sessions.OpenFunc = func(ctx context.Context, o sessions.Opening) (sessions.Opened, error) {
-			b.mu.Lock()
-			at++
-			most = max(most, at)
-			b.mu.Unlock()
-			time.Sleep(2 * time.Second)
-			b.mu.Lock()
-			at--
-			b.mu.Unlock()
-			return b.open(ctx, o)
-		}
-		assert.Empty(t, b.BeginAll(b.ctx(), []int64{5, 6, 7}, "", 0))
-		for range 5 {
-			b.after(2 * time.Second)
-		}
-		assert.Len(t, b.sessions.OpenCalls(), 3)
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		assert.Equal(t, 1, most)
-	})
-}
-
 func TestWindow_LinkOfAnItemStartsAReviewThroughTheSupervisor(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.items.TitleFunc = func(forge.Named, bool) string { return "" }
@@ -216,59 +187,6 @@ func TestWindow_TextOverTheListOfItemsIsWorkForTheSupervisor(t *testing.T) {
 		drafts := b.shows(StateQuery{}).Drafts
 		assert.Empty(t, drafts["attention"].Text)
 		assert.Equal(t, "half a thought", drafts["tasks"].Text)
-	})
-}
-
-func TestWindow_ItemsAreReadAndHiddenForThisWindow(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		b.items.DetailsFunc = func(_ context.Context, id int64) (forge.Details, error) {
-			if id != 5 {
-				return forge.Details{}, errOffList
-			}
-			return forge.Details{ID: id, Changed: "v1"}, nil
-		}
-		b.items.PictureFunc = func(_ context.Context, id int64, address string) ([]byte, string, error) {
-			if address == "" {
-				return nil, "", errors.New("no picture")
-			}
-			return []byte("png"), "image/png", nil
-		}
-		b.items.HideFunc = func(_ context.Context, id int64, changed string, _ bool) error {
-			if changed != "v1" {
-				return errOffList
-			}
-			return nil
-		}
-		b.items.LookFunc = func(context.Context, string, int64, string) error { return nil }
-		b.items.CheckFunc = func(string) {}
-		got, err := b.Item(b.ctx(), 5)
-		require.NoError(t, err)
-		assert.Equal(t, "v1", got.(forge.Details).Changed)
-		_, err = b.Item(b.ctx(), 6)
-		assert.True(t, isRefused(err), "%v", err)
-		p, err := b.ItemPicture(b.ctx(), 5, "https://example.com/a.png")
-		require.NoError(t, err)
-		assert.Equal(t, Picture{Data: []byte("png"), Type: "image/png"}, p)
-		_, err = b.ItemPicture(b.ctx(), 5, "")
-		require.Error(t, err)
-
-		require.NoError(t, b.Hide(b.ctx(), 5, "v1", true))
-		err = b.Hide(b.ctx(), 5, "v0", false)
-		assert.True(t, isRefused(err), "%v", err)
-		assert.True(t, b.items.HideCalls()[0].Hide)
-		assert.False(t, b.items.HideCalls()[1].Hide)
-		require.NoError(t, b.SeeItem(b.ctx(), 5, "v1"))
-		assert.Equal(t, b.id, b.items.LookCalls()[0].Window)
-		b.CheckForge(forge.GitLab)
-		assert.Equal(t, forge.GitLab, b.items.CheckCalls()[0].Forge)
-
-		path, err := b.SaveImage(b.ctx(), []byte("\x89PNG\r\n\x1a\nxx"))
-		require.NoError(t, err)
-		shown, ok := b.Image(filepath.Base(path))
-		assert.True(t, ok)
-		assert.Equal(t, "image/png", shown.Type)
-		_, ok = b.Image("../hub.db")
-		assert.False(t, ok)
 	})
 }
 

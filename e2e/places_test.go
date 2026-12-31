@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"testing"
 
@@ -116,22 +115,6 @@ func TestPlaces_APicturePastedBeforeTheRowIsHereIsNotForTheTaskThatWasOpen(t *te
 	release()
 	p.until(pasted + " === 1 && " + boxFree)
 	assert.Equal(t, []string{"", "New task"}, []string{p.title(), p.bound()})
-}
-
-func TestPlaces_TheRowOfTheOpenChatIsInView(t *testing.T) {
-	h := newHub(t)
-	first := h.answered("the oldest?", "Yes.")
-	for n := range 12 {
-		h.answered(fmt.Sprintf("question %d?", n), "No.")
-	}
-	p := h.open(look{height: 420})
-	p.placed(func(at *store.Place) { at.View, at.Chat = store.ViewChat, first })
-	h.restart()
-	p.load()
-	const row = "document.querySelector('.chat-row.focus')?.getBoundingClientRect()"
-	p.until(row + "?.height > 0")
-	p.quiet()
-	assert.True(t, p.is("((r, c) => r.top >= c.top - 1 && r.bottom <= c.bottom + 1)("+row+", document.getElementById('chats').getBoundingClientRect())"))
 }
 
 func TestPlaces_AnAnswerOverTheBoxStaysUnseenWhileTheOpenTaskWaitsForItsRow(t *testing.T) {

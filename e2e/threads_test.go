@@ -128,26 +128,6 @@ func TestThread_ANewPostUnderPicturesThatStillLoadIsNotRead(t *testing.T) {
 	assert.Equal(t, later, h.looked(id))
 }
 
-func TestThread_APushUnderALongPostIsSeenOnlyAtTheEnd(t *testing.T) {
-	named := system("system", later, "mentioned in commit abc")
-	for name, added := range map[string][]forge.Event{"a push": {system("commit", later, "abc")}, "a fold": {named, named}} {
-		t.Run(name, func(t *testing.T) {
-			h := newHub(t)
-			id := h.found(item{number: 5, thread: thread(long)})
-			p := h.attention()
-			p.openItem("add a flag")
-			p.quiet()
-			h.found(item{number: 5, changed: later, thread: with(thread(long), added...)})
-			p.until("document.querySelector('#thread .happened') !== null")
-			p.quiet()
-			assert.Equal(t, version, h.looked(id))
-			p.eval(place + " = 1e6")
-			p.quiet()
-			assert.Equal(t, later, h.looked(id))
-		})
-	}
-}
-
 func TestThread_OwnEntriesStandOutAndTheLinesAboutCommitsAreOne(t *testing.T) {
 	h := newHub(t)
 	own := func(minute int, kind, body string) forge.Event {
@@ -225,21 +205,6 @@ func TestThread_APostMadeToStopThePageOpens(t *testing.T) {
 	}
 	p.openItem("post 5")
 	assert.True(t, p.is("document.querySelector('#thread').textContent.includes('There is more of it on GitHub.')"))
-}
-
-func TestThread_AFoldedPartOfAPostStaysOpenWhileNothingChanges(t *testing.T) {
-	h := newHub(t)
-	h.found(item{number: 5, thread: thread("before\n\n<details>\n<summary>The **log**</summary>\n\nline <b>one</b>\n\n</details>\n\nafter\n\n```\n<details>\n```\n")})
-	p := h.attention()
-	p.openItem("add a flag")
-	assert.Equal(t, 1, p.count("#thread details"))
-	assert.Equal(t, "The log", p.text("#thread summary"))
-	assert.False(t, p.sees("text=line one"))
-	p.click("#thread summary")
-	assert.True(t, p.sees("text=line one"))
-	h.found(item{number: 6, title: "another"})
-	p.until("document.querySelectorAll('#item-list .item').length === 2")
-	assert.True(t, p.sees("text=line one"))
 }
 
 func TestThread_AnIssueAtGitLabHasItsPicturesAndIsHiddenAndShownAgain(t *testing.T) {

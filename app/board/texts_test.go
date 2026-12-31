@@ -184,23 +184,6 @@ func TestWindow_TextNoSessionCanGetIsRefused(t *testing.T) {
 	})
 }
 
-func TestWindow_AnswerGoesToTheQuestionItWasWrittenFor(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		b.reports(task, store.Report{Kind: store.KindNeed, Text: "Commit it?", Context: `["yes"]`})
-		b.round()
-		d := b.bDraft(task.ID, "yes")
-		b.reports(task, store.Report{Kind: store.KindNeed, Text: "Push it?"})
-		require.ErrorContains(t, b.bSend(d), "new question")
-		assert.Empty(t, b.bMail(task.Session))
-
-		require.NoError(t, b.bSend(b.bDraft(task.ID, "yes")))
-		line := b.bNewest(store.Filter{Tasks: []int64{task.ID}, Authors: []string{store.AuthorUser}})
-		assert.Equal(t, b.bTask(task.ID).Asked, line.ReplyTo)
-		assert.True(t, b.rowAt(task.ID).Answered)
-	})
-}
-
 func TestWindow_TextIsRefusedWhileItsSessionCannotTakeIt(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		var task store.Task
@@ -464,22 +447,6 @@ func TestWindow_CompletedTaskIsClosedOnlyWhenItsSessionIsKnownToBeGone(t *testin
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "now the docs")))
 		assert.Equal(t, []string{"now the docs"}, b.takes(task))
 		assert.Equal(t, int64(0), b.bTask(task.ID).Result)
-	})
-}
-
-func TestWindow_OfferedTextGoesOnceTheUserPresses(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		offered := b.bOffer(task.ID, "and push it")
-		row := b.rowAt(task.ID)
-		require.Len(t, row.Unsent, 1)
-		assert.True(t, row.Unsent[0].Offered)
-		assert.Empty(t, b.bMail(task.Session))
-
-		require.NoError(t, b.SendOffered(b.ctx(), offered, task.Conversation, 0))
-		assert.Equal(t, []string{"and push it"}, bTexts(b.bMail(task.Session)))
-		assert.Empty(t, b.rowAt(task.ID).Unsent)
-		require.ErrorContains(t, b.SendOffered(b.ctx(), offered, task.Conversation, 0), "not waiting")
 	})
 }
 

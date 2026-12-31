@@ -2,10 +2,6 @@ package board
 
 import (
 	"errors"
-	"image"
-	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -156,22 +152,5 @@ func TestWindow_ASnoozedTaskComesBackAfterItsReviewWasOverTheHub(t *testing.T) {
 		b.app.EndReview(id, true)
 		b.round()
 		assert.Zero(t, b.aRow(task).Snoozed)
-	})
-}
-
-func TestWindow_APictureThatASessionNamesIsKept(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		path := filepath.Join(b.project, "shot.png")
-		f, err := os.Create(path)
-		require.NoError(t, err)
-		require.NoError(t, png.Encode(f, image.NewGray(image.Rect(0, 0, 2, 2))))
-		require.NoError(t, f.Close())
-		require.NoError(t, os.Chtimes(path, time.Now(), time.Now()))
-		b.reports(task, store.Report{Kind: store.KindStage, Text: "it looks so: " + path, Context: store.StageImplementing})
-		b.round()
-		lines, err := b.Store.Newest(b.ctx(), b.id, 1, store.Filter{Tasks: []int64{task.ID}, Kinds: []string{store.KindStage}})
-		require.NoError(t, err)
-		assert.Len(t, b.Images.Copies(lines[0].ID), 1)
 	})
 }

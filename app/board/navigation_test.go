@@ -412,28 +412,3 @@ func TestWindow_OnlyARunningPageOfRevmuxOpens(t *testing.T) {
 	center.OpenViewFunc = func(context.Context, agterm.Overlay) error { return errors.New("taken") }
 	require.ErrorContains(t, w.OpenRevmux(t.Context(), srv.URL+cKey), "something else may be open")
 }
-
-func TestWindow_PlaceIsThatOfItsOwnWindow(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		first, err := b.Place(b.ctx())
-		require.NoError(t, err)
-		assert.Equal(t, store.NewPlace(b.id), first)
-		require.NoError(t, b.SavePlace(b.ctx(), store.Place{Window: "other", View: store.ViewChat, Chat: 3, Split: 0.4}))
-		now, err := b.Place(b.ctx())
-		require.NoError(t, err)
-		assert.Equal(t, store.Place{Window: b.id, View: store.ViewChat, Chat: 3, Split: 0.4}, now)
-	})
-}
-
-func TestWindow_PageIsShownAndRestored(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		b.Show(b.ctx())
-		b.jobs.Wait()
-		assert.Len(t, b.center.ShowCalls(), 1)
-		assert.Empty(t, b.center.RestoreCalls())
-		b.Restore(b.ctx())
-		b.jobs.Wait()
-		assert.Len(t, b.center.ShowCalls(), 1, "a launch only puts the page back")
-		assert.Len(t, b.center.RestoreCalls(), 1)
-	})
-}

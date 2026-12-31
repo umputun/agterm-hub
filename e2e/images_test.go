@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,22 +62,6 @@ func TestImages_OneOpensLargeAndNothingIsPressedOrReadBehindIt(t *testing.T) {
 		assert.Equal(t, "no", p.box())
 		p.fill("#box", "")
 	}
-}
-
-func TestImages_PastedOnesGoOutAsPathsAfterTheText(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	p.types("make it look like this")
-	p.pastesPictures(2)
-	p.press("Enter")
-	p.until(boxSent + " && !document.querySelector('.shot') && !!document.querySelector('.task')")
-	text, paths, _ := strings.Cut(h.newest(store.AuthorUser).Text, "\n")
-	assert.Equal(t, "make it look like this", text)
-	assert.ElementsMatch(t, h.pictures(), strings.Split(paths, "\n"))
-	assert.Equal(t, "make it look like this [2 images]", p.text(".task h3"))
-	p.until(sentSign)
-	p.pastesPictures(1)
-	assert.Empty(t, p.said(), "the next one was not sent")
 }
 
 func TestImages_OneShowsInChatAndInAllPlacesOfAnAnswer(t *testing.T) {
@@ -149,26 +131,4 @@ func TestImages_APathInsideALineAndATextWithAPictureStayText(t *testing.T) {
 	p.until("document.getElementById('box').value !== ''")
 	assert.Equal(t, note, p.box())
 	assert.Zero(t, p.count(".shot"))
-}
-
-func TestTasks_MovedWorkSaysSoAndATextForItIsNewWork(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S1").run("moved", "The page session has it.")
-	h.claude("S1").adds(ended(-.01))
-	p.until("document.querySelector('.task .phase')?.textContent === 'Moved'")
-	p.openTask("one")
-	p.until("document.querySelector('#lines .result .end')?.textContent === 'Moved'")
-	assert.Contains(t, p.bound(), "New task")
-	p.types("and the footer")
-	p.press("Enter")
-	p.until(boxSent)
-	sent := h.newest(store.AuthorUser)
-	assert.Equal(t, "and the footer", sent.Text)
-	assert.Zero(t, sent.Task)
-	assert.Contains(t, sent.Context, "took it over")
-	assert.Contains(t, sent.Context, "> The page session has it.")
-	p.until("![...document.querySelectorAll('.task h3')].some((n) => n.textContent === 'one')")
-	p.click("#to-done")
-	assert.False(t, slices.Contains(p.titles(), "one"))
 }

@@ -364,9 +364,7 @@ func (b *bench) bGoesOn() {
 	b.t.Helper()
 	for range 4 {
 		time.Sleep(goneAfter / 2)
-		if err := b.Round(b.ctx()); err != nil {
-			assert.False(b.t, errors.As(err, new(staleError)), "%v", err)
-		}
+		assert.NotErrorAs(b.t, b.Round(b.ctx()), new(staleError))
 		synctest.Wait()
 	}
 }

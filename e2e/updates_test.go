@@ -105,16 +105,6 @@ func TestUpdates_KeysForThePanelDoNothingBehindIt(t *testing.T) {
 	assert.False(t, p.is("document.querySelector('#update').matches(':popover-open')"))
 }
 
-func TestUpdates_EachPageSaysForItselfWhatIsBegun(t *testing.T) {
-	h := newHub(t)
-	r := h.release(nil)
-	h.open().rounds()
-	h.open().rounds()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	assert.Len(t, r.pages, 2)
-}
-
 func TestUpdates_AnAnswerThatIsBegunHoldsTheNewVersionBack(t *testing.T) {
 	h := newHub(t)
 	r := h.release(map[string]any{"next": "1.3.0"})

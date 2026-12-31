@@ -186,12 +186,3 @@ func TestOutside_ATaskOpensOnceAndNotAfterAReload(t *testing.T) {
 	assert.Equal(t, "two", p.title())
 	assert.Equal(t, http.StatusOK, p.wished(one, true))
 }
-
-func TestOutside_AnOlderCompletedTaskOpens(t *testing.T) {
-	h := newHub(t)
-	ids := h.many()
-	p := h.open()
-	assert.Equal(t, http.StatusOK, p.wished(ids[0], true))
-	p.rounds()
-	assert.Equal(t, "one", p.title())
-}

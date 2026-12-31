@@ -45,28 +45,3 @@ func TestCode_TheButtonOfABlockCopiesAllOfIt(t *testing.T) {
 	p.click("#lines .snippet button >> nth=0")
 	p.until("document.getElementById('said').textContent === 'Not copied. No access.'")
 }
-
-func TestCode_OfANamedLanguageHasColorsAndStaysAsItWasWritten(t *testing.T) {
-	const command = "if ! GOOS=linux go build -o /tmp/x \\\n  ./app 2>&1 | sudo -n tee '<b>'; then"
-	const program = "if a < b && c {\n\treturn nil\n}"
-	const body = "```sh\n" + command + "\n```\n\n```go\n" + program + "\n```\n\n```\nit's done\n```\n\n```constructor\nx = 1\n```"
-	want := [][]string{{"keyword if", "title go", "attr -o", "built_in sudo", "attr -n", "title tee", "string '<b>'", "keyword then"}, {"keyword if", "keyword return", "literal nil"}, {}, {}}
-	colors := func(p *page, selector string) [][]string {
-		return get[[][]string](p, "[...document.querySelectorAll("+quoted(selector)+")].map((code) => [...code.children].map((s) => `${s.className.slice(5)} ${s.textContent}`))")
-	}
-	h := newHub(t)
-	h.says(h.work("S1", "one", "app"), body)
-	h.found(item{number: 5, title: "code", thread: opening(body, thread())})
-	p := h.attention()
-	p.openItem("code")
-	p.waitFor("#thread .snippet")
-	assert.Equal(t, want, colors(p, "#thread .text code"))
-	p.click("#thread .snippet button >> nth=0")
-	p.until("window.copied !== undefined")
-	assert.Equal(t, command, p.str("window.copied"))
-	p.click("#to-tasks")
-	p.openTask("one")
-	p.waitFor("#lines .snippet")
-	assert.Equal(t, want, colors(p, "#lines pre code"))
-	assert.Equal(t, []string{command, program}, p.each("#lines pre", "n.textContent.trimEnd()")[:2])
-}

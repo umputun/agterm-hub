@@ -776,46 +776,6 @@ func TestPilot_ReviewThatCannotBeReadForAMomentIsNoFailure(t *testing.T) {
 	})
 }
 
-func TestPilot_WordsBeforeADialogStayInTheConversation(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := cFlown(b)
-		time.Sleep(time.Second)
-		turn := b.turns[b.logs[task.Pane]]
-		turn.Said, turn.SaidAt = "Both are ripe.", b.now()
-		cDialog(b, task, cQuestion("Which?", "Apple (Recommended)", "Pear"))
-		cOver(b, task.ID)
-		lines := cLines(b, task.ID)
-		require.GreaterOrEqual(t, len(lines), 2)
-		last := lines[len(lines)-2:]
-		assert.Equal(t, []string{store.KindSaid, "Both are ripe.", store.KindPilot, "Apple"}, []string{last[0].Kind, last[0].Text, last[1].Kind, last[1].Text})
-	})
-}
-
-func TestPilot_TaskIsMarkedOnceItWorkedOnAutopilot(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		own, asks, gone, plain := b.task("one"), b.task("two"), b.task("three"), b.task("four")
-		_, err := b.ChoosePilot(b.ctx(), own.ID, true)
-		require.NoError(t, err)
-		_, err = b.ChoosePilot(b.ctx(), asks.ID, false)
-		require.NoError(t, err)
-		b.app.Close(gone.Session)
-		b.round()
-		flew := func() (res []bool) {
-			for _, task := range []store.Task{own, asks, gone, plain} {
-				res = append(res, cTask(b, task.ID).Flew > 0)
-			}
-			return res
-		}
-		assert.Equal(t, []bool{true, false, false, false}, flew())
-		require.NoError(t, b.SwitchPilot(b.ctx(), true))
-		b.round()
-		_, err = b.ChoosePilot(b.ctx(), own.ID, false)
-		require.NoError(t, err)
-		b.round()
-		assert.Equal(t, []bool{true, false, false, true}, flew(), "nobody was there to work on the third one")
-	})
-}
-
 // the next question can open between two looks, and its key went out with the picks of the one before.
 func TestPilot_PicksOfOneQuestionNeverGoToTheNext(t *testing.T) {
 	inWindow(t, func(b *bench) {

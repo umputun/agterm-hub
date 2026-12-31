@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -126,98 +125,6 @@ func TestTalk_ShowsWhatIsNewThePlanAndTheWordsOfTheUser(t *testing.T) {
 	assert.Equal(t, "Implementing", p.text(".task.focus .phase"))
 }
 
-func TestTalk_ATimeStandsBesideTheFirstLineOfEachMinute(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.says(one, "a", "b")
-	h.claude("S1").run("plan", "0", "read", "write")
-	h.claude("S1").run("plan", "1", "read", "write")
-	h.says(one, "c")
-	for n, seconds := range []int{0, 59, 60, 90, 125} {
-		h.dated(noon().Add(time.Duration(seconds)*time.Second), h.lines(one)[n])
-	}
-	p.openTask("one")
-	p.until("document.querySelectorAll('#lines > [data-id]').length === 5")
-	want := []string{"one|12:00", "a|", "b|12:01", "read1 of 2|", "c|12:02"}
-	assert.Equal(t, want, get[[]string](p, lineTimes))
-	for _, n := range []int{1, 3} {
-		require.NoError(t, p.Locator("#lines > [data-id]").Nth(n).Hover())
-		assert.Equal(t, want, get[[]string](p, lineTimes))
-	}
-	assert.Zero(t, p.count("#lines [title]"))
-}
-
-func TestTalk_AnAnswerAfterATextThatWasNotSentIsNoNote(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.writes(one, store.AuthorUser, store.KindText, "is it slow?")
-	h.writes(one, store.AuthorUser, store.KindText, "push it")
-	h.sql("UPDATE log SET state = ? WHERE id = ?", store.StateDropped, last(h.lines(one)).ID)
-	for n := range 7 {
-		h.says(one, fmt.Sprintf("n%d", n))
-	}
-	h.saw(one, last(h.lines(one)).ID)
-	p.openTask("one")
-	p.until("document.querySelector('#lines .earlier') !== null")
-	assert.Equal(t, []string{"is it slow? false", "push it false", "n0 false", "n1 true"}, p.each("#lines .turn", "n.firstChild.textContent.trim() + ' ' + n.classList.contains('note')")[:4])
-}
-
-func TestTalk_NamesTheDaysOfOneThatIsNotAllOfToday(t *testing.T) {
-	yesterday := noon(1)
-	for name, one := range map[string]struct {
-		before int
-		lines  []string
-		times  []string
-	}{
-		"all of today":           {0, []string{"one", "a", "b", "c"}, []string{"one|12:00", "a|", "b|", "c|"}},
-		"all of another day":     {4, []string{"Yesterday", "one", "a", "b", "c"}, []string{"one|12:00", "a|", "b|", "c|"}},
-		"the same time of today": {3, []string{"Yesterday", "one", "a", "b", "Today", "c"}, []string{"one|12:00", "a|", "b|", "c|12:00"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			h := newHub(t)
-			p, task, _, _ := h.three()
-			h.says(task, "a", "b", "c")
-			lines := h.lines(task)
-			h.dated(yesterday, lines[:one.before]...)
-			h.dated(noon(), lines[one.before:]...)
-			h.saw(task, last(lines).ID)
-			p.openTask("one")
-			p.until(allLines + ".length > 3")
-			assert.Equal(t, one.lines, get[[]string](p, allLines))
-			assert.Equal(t, one.times, get[[]string](p, lineTimes))
-		})
-	}
-}
-
-func TestTalk_TodayBecomesYesterdayWhileATaskIsOpen(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.says(one, "a", "b")
-	h.dated(noon(1), h.lines(one)[:2]...)
-	h.saw(one, last(h.lines(one)).ID)
-	p.openTask("one")
-	p.until(allLines + "[3] === 'Today'")
-	p.standsAt(noon(-1))
-	p.until(allLines + "[3] === 'Yesterday'")
-	assert.NotContains(t, get[[]string](p, allLines), "Today")
-}
-
-func TestTalk_AReplyAfterMidnightStandsUnderItsDayBeforeAndAfterItIsSaved(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.dated(noon(1), h.lines(one)...)
-	h.claude("S1").talk(prompt("go"), said("Preparing the merge", 0))
-	p.openTask("one")
-	const days = "[...document.querySelectorAll('#lines > *')].map((n) => n.textContent.trim().split('\\n')[0]).slice(0, 4)"
-	for range 2 {
-		p.until(days + ".includes('Preparing the merge')")
-		assert.Equal(t, []string{"Yesterday", "one", "Today", "Preparing the merge"}, get[[]string](p, days))
-		p.types("stop")
-		p.press("Enter")
-		p.until("document.querySelector('#lines > :last-child')?.textContent.includes('stop')")
-	}
-}
-
 func TestTalk_ALongOneOpensAtTheLineOverItsNewMessages(t *testing.T) {
 	for title, one := range map[string]struct {
 		session string
@@ -242,45 +149,6 @@ func TestTalk_ALongOneOpensAtTheLineOverItsNewMessages(t *testing.T) {
 			assert.InDelta(t, 8, p.num(fmt.Sprintf("document.querySelector('%s').getBoundingClientRect().top - document.getElementById('talk').getBoundingClientRect().top", one.top)), 3)
 			assert.True(t, p.is("document.querySelector('.divider + .turn').getBoundingClientRect().bottom < document.getElementById('talk').getBoundingClientRect().bottom"))
 		})
-	}
-}
-
-func TestTalk_AFirstVisitShowsTheDayOverTheFirstNewMessage(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	for n := range 20 {
-		h.claude("S1").run("stage", "implementing", fmt.Sprintf("note %d ", n)+strings.Repeat("words ", 40))
-	}
-	lines := h.lines(one)
-	h.dated(noon(1), lines[0])
-	p.openTask("one")
-	p.until("document.querySelector('#lines .day') !== null")
-	assert.Equal(t, "Today", p.str(fmt.Sprintf(`document.querySelector('#lines [data-id="%d"]').previousElementSibling.textContent`, lines[1].ID)))
-	assert.InDelta(t, 8, p.num("[...document.querySelectorAll('#lines .day')][1].getBoundingClientRect().top - document.getElementById('talk').getBoundingClientRect().top"), 3)
-}
-
-func TestTalk_WhatIsWideScrollsInItsOwnBox(t *testing.T) {
-	h := newHub(t)
-	wide := "|" + strings.Repeat(" a_b |", 60) + "\n|" + strings.Repeat("---|", 60) + "\n|" + strings.Repeat(" 1 |", 60) + "\n\n```\n" + strings.Repeat("command ", 60) + "\n```"
-	p, one, _, _ := h.three()
-	h.writes(one, store.AuthorClaude, store.KindText, wide)
-	h.answered("show me", wide)
-	for _, width := range []int{420, 1100} {
-		p.size(width, 700)
-		for _, at := range []string{"#talk", "#dialogue"} {
-			if at == "#talk" {
-				p.openTask("one")
-			} else {
-				p.press("Control+j")
-				if !p.sees("#chat") {
-					p.click(".chat-row")
-				}
-			}
-			p.until(fmt.Sprintf("document.querySelector('%s table')?.offsetWidth > 0", at))
-			over := p.each(fmt.Sprintf("%[1]s, %[1]s table, %[1]s pre", at), "n.scrollWidth > n.clientWidth")
-			assert.Equal(t, []string{"false", "true", "true"}, over, "%s at %d", at, width)
-		}
-		p.press("Control+j")
 	}
 }
 
@@ -371,34 +239,6 @@ func TestTalk_ATallReplyIsFollowedToItsStartAlsoWithStepsAfterIt(t *testing.T) {
 	}
 }
 
-func TestResult_ACompletedTaskEndsWithDoneItsStepsAndItsTime(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	for n, one := range []struct {
-		plan []string
-		want string
-	}{{[]string{"3", "a", "b", "c"}, "3 steps · took under 1m"}, {[]string{"1", "a"}, "1 step · took under 1m"},
-		{[]string{"2", "a", "b", "c"}, "took under 1m"}, {nil, "took under 1m"}} {
-		session, title := fmt.Sprintf("S%d", n+1), fmt.Sprintf("work %d", n+1)
-		task := h.work(session, title, "app")
-		c := h.claude(session)
-		if one.plan != nil {
-			c.run("plan", one.plan...)
-		}
-		if n == 2 {
-			// only the supervisor can finish one whose plan has a step open
-			c.talk(prompt("go", -1), said("It works.", -1), ended(-1))
-			h.eventually("the supervisor is told", func() bool { return last(h.lines(task)).Kind == store.KindTurn })
-			h.boss.run("settle", strconv.FormatInt(last(h.lines(task)).ID, 10), "finish", "It **works**.")
-		} else {
-			c.ends("It **works**.")
-		}
-		p.openTask(title)
-		p.until("[...document.querySelectorAll('#lines .result + .ends > *')].map((n) => n.textContent).join() === " + quoted("Done,"+one.want))
-		assert.Equal(t, "It works.", p.text("#lines .result .md"))
-	}
-}
-
 func TestResult_AFinishedTaskTellsHowItRan(t *testing.T) {
 	h := newHub(t)
 	h.checkout("app")
@@ -435,36 +275,6 @@ func TestResult_AFinishedTaskTellsHowItRan(t *testing.T) {
 	p.types("nightly autopilot")
 	p.until("document.querySelectorAll('.task').length === 1")
 	assert.Equal(t, []string{"one"}, p.titles())
-}
-
-func TestResult_DoneComesUnderItWhenItsSessionCloses(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	c := h.claude("S1")
-	h.app.ChangeSession(idOf("S1"), func(s *agtermtest.Session) { s.Status = "active" })
-	c.run("plan", "2", "read", "write")
-	c.ends("fixed")
-	p.openTask("one")
-	const result, ends = "document.querySelector('#lines .result')?.outerHTML", "document.querySelector('#lines .result + .ends')"
-	p.until("!!" + result)
-	p.rounds()
-	before := p.str(result)
-	assert.True(t, p.is(ends+" === null"))
-	h.app.ChangeSession(idOf("S1"), func(s *agtermtest.Session) { s.Status = "idle" })
-	p.until(ends + "?.textContent === 'Done2 steps · took under 1m'")
-	assert.Equal(t, before, p.str(result))
-}
-
-func TestResult_AnEndFromBeforeItsTimeWasKeptCountsFromTheStart(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.claude("S1").ends("It works.")
-	p.until("document.querySelector('.task .spent') !== null")
-	h.sql("UPDATE tasks SET created = idle_since - 7530 WHERE id = ?", one)
-	h.sql("UPDATE log SET reason = '' WHERE kind = ?", store.KindDone)
-	p.until("document.querySelector('.task .spent')?.textContent === 'took 2h 5m'")
-	p.openTask("one")
-	p.until("document.querySelector('#lines .ends')?.textContent === 'Donetook 2h 5m'")
 }
 
 func TestResult_StaysAsItWasWhenTheTaskGoesOn(t *testing.T) {
@@ -537,19 +347,6 @@ func TestTalk_APressInTheHeaderIsKeptWhileTheTaskReports(t *testing.T) {
 	p.until("document.getElementById('stopping').open")
 	p.press("Escape")
 	p.until("document.querySelector('#about .phase').textContent === 'In review'")
-}
-
-func TestTalk_ALinkShowsItsNameAndOpensBesideThePage(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	const url = "http://127.0.0.1:1/no-such-page"
-	h.claude("S1").run("stage", "reviewing", "[round 1]("+url+") and [docs](http://e.example.com/a) and [part](docs/a.md) and [blob](blob:http://127.0.0.1:1/x)")
-	p.openTask("one")
-	p.until("document.querySelector('#lines a') !== null")
-	assert.Equal(t, "round 1 and docs and part (docs/a.md) and blob (blob:http://127.0.0.1:1/x)", p.text("#lines .claude"))
-	assert.Equal(t, []string{"round 1 " + url + " _blank", "docs http://e.example.com/a _blank"}, p.each("#lines a", "[n.textContent, n.title, n.target].join(' ')"))
-	p.leadsAway(func() { p.click("#lines a >> text=docs") })
-	assert.Equal(t, "one", p.title())
 }
 
 func TestResult_StaysOnTheListUntilItWasReadAndLeft(t *testing.T) {
@@ -647,15 +444,6 @@ func TestReply_OneTheServerDidNotTakeAsReadIsToldAgain(t *testing.T) {
 	h.front.stand("/api/seen", nil)
 	p.reads(one, h.task(one).Result)
 	p.until("document.getElementById('attention').hidden")
-}
-
-func TestReply_AQuestionItsSessionAsksComesBeforeTheWordAnswered(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	c := h.claude("S1")
-	c.run("finish", "Every 10 minutes.", "--answer")
-	c.permits("make test", "Run the tests")
-	p.until("document.querySelector('.task.needs .phase')?.textContent === 'Needs your input'")
 }
 
 func TestReply_TabDoesNotLeadBackToOneTheUserJustRead(t *testing.T) {

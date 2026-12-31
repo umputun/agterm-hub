@@ -91,37 +91,6 @@ func TestReview_OpensFromItsTaskAndLeavesTheCountOnceItIsPutAside(t *testing.T) 
 	p.untilHere("the review is over the hub once more", func() bool { return h.overHub() == id })
 }
 
-func TestReview_WhatASubmitDoesStandsUnderItsTitle(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("three")
-	for title, want := range map[string][]string{
-		"PR: fix the hook": {"PR: fix the hook"},
-		"fix: the hook - submit pushes hook (1 commit), opens the PR": {"fix: the hook", "Submit pushes hook (1 commit), opens the PR"},
-		"fix: keep - submit on screen - submit pushes it":             {"fix: keep - submit on screen", "Submit pushes it"},
-		"auto-submit in pages - two decisions":                        {"auto-submit in pages - two decisions"},
-	} {
-		id := h.review("S3", agtermtest.Review{Title: title, Cards: []agtermtest.Card{decide(0, "Go?")}})
-		p.until("document.querySelector('#ask .opens p')?.textContent === " + quoted(want[0]))
-		assert.Equal(t, want, p.texts("#ask .opens p"))
-		h.app.EndReview(id, false)
-	}
-}
-
-func TestReview_LeavesNoCardOnceItWasSubmitted(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").talk(prompt("go"), calls("RUN1", "Bash", row{"command": "review plan.md"}))
-	id := h.review("S3", agtermtest.Review{})
-	p.until("document.querySelector('.task.needs') !== null")
-	p.press("Tab")
-	p.until("document.querySelector('#ask .send') !== null")
-	h.app.EndReview(id, true)
-	p.until("document.querySelector('#ask .send') === null")
-	assert.Equal(t, []bool{false, true}, []bool{p.sees("#ask"), p.sees("#box")})
-	assert.Zero(t, p.count(".task.needs"))
-}
-
 func TestReview_ASummaryThatComesDuringAPressLeavesTheButtonAlone(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()

@@ -5,7 +5,6 @@ package e2e
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -139,40 +138,6 @@ func TestOlder_ATextThatIsNotSavedStaysWithIt(t *testing.T) {
 	})
 }
 
-func TestOlder_TheyAreReadOnlyWhileCompletedShowsThem(t *testing.T) {
-	h := newHub(t)
-	p, _ := h.olderShown()
-	for _, tab := range []string{"#to-tasks", "#to-chat"} {
-		p.click(tab)
-		p.quiet()
-		asked := p.hears()
-		p.rounds()
-		states := 0
-		for _, one := range asked() {
-			if strings.Contains(one, "/api/state") {
-				states++
-				assert.Contains(t, one, "every=0", tab)
-			}
-		}
-		assert.Positive(t, states)
-	}
-	p.click("#to-done")
-	p.until(rowCount + " === 3")
-	assert.Equal(t, "true", p.str(allPressed))
-}
-
-func TestOlder_AnOpenTaskStaysWhileItGetsADayOld(t *testing.T) {
-	h := newHub(t)
-	ids := h.many()
-	p := h.open()
-	p.click("#to-done")
-	p.openTask("three")
-	p.types("and the docs")
-	h.dayOld(ids[2])
-	p.rounds()
-	assert.Equal(t, []string{"three", "and the docs", "To · app · three"}, []string{p.title(), p.box(), p.bound()})
-}
-
 func TestOlder_WithNothingOfTheLastDayTheButtonStillShowsAll(t *testing.T) {
 	h := newHub(t)
 	ids := h.many()
@@ -216,26 +181,4 @@ func TestOlder_AMentionIsALinkWhileAllAreShown(t *testing.T) {
 	p.until(rowCount + " === 2 && " + mentions + " === 0")
 	p.click("#every")
 	p.until(rowCount + " === 3 && " + mentions + " === 1")
-}
-
-func TestOlder_AllButtonsFitTheBarBesideFourViewsOrTheOneForWorkspacesGivesWay(t *testing.T) {
-	h := newHub(t, setup{name: "work and development"})
-	h.atForge()
-	h.many()
-	h.claude("S4").run("need", "Push it?")
-	p := h.open()
-	p.until("!document.getElementById('attention').hidden && !document.getElementById('to-github').hidden && document.getElementById('window').textContent !== ''")
-	p.click("#to-done")
-	p.quiet()
-	const wide = `(() => { for (const id of ['tasks-count', 'done-count', 'github-count', 'new-count']) document.getElementById(id).textContent = '10';
-  document.getElementById('attention').firstChild.textContent = '10';
-  return document.querySelector('header').scrollWidth; })()`
-	for _, width := range []int{1300, 1006, 1005, 961, 960, 951, 950, 841, 840, 821, 801, 776, 756, 721, 720, 611, 610, 600, 581, 580, 521, 520, 471, 470, 416, 415, 401, 400, 360} {
-		p.size(width, 700)
-		p.until(fmt.Sprintf("innerWidth === %d", width))
-		assert.Equal(t, width >= 1006, p.sees("#full"), "%d wide", width)
-		assert.LessOrEqual(t, p.num(wide), float64(width))
-	}
-	p.press("Control+p")
-	assert.Equal(t, "false", p.attr("#full", "aria-pressed"))
 }

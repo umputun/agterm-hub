@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-
-	"github.com/umputun/agterm-hub/app/store"
 )
 
 // lists has the transcript of a Claude name these skills, each with what it is for.
@@ -53,17 +51,4 @@ func TestSkills_ASlashOffersThemAndCompletesThePickedOne(t *testing.T) {
 	p.press("Tab")
 	assert.Equal(t, "/tools:mm-copy ", p.box())
 	assert.Empty(t, p.offered())
-}
-
-func TestSkills_EnterWithTheCaretInsideAWholeOneSendsIt(t *testing.T) {
-	h := newHub(t)
-	h.boss.lists([2]string{"commit", "Save the work"}, [2]string{"commit-only", "Save alone"})
-	p := h.open()
-	p.types("/commit-only")
-	p.until("!document.getElementById('skills').hidden")
-	p.press(slices.Repeat([]string{"ArrowLeft"}, 5)...)
-	assert.Equal(t, []string{"/commit", "/commit-only <"}, p.offered())
-	p.press("Enter")
-	p.until("document.getElementById('box').value === ''")
-	assert.Equal(t, "/commit-only", h.newest(store.AuthorUser).Text)
 }

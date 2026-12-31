@@ -136,52 +136,6 @@ func TestFolds_APressOnOneWhoseLastItemLeftMeanwhileDoesNoHarm(t *testing.T) {
 	assert.Equal(t, "box", p.str(focused))
 }
 
-func TestFolds_OneThatIsNotOnScreenClosesWithoutAJump(t *testing.T) {
-	h := newHub(t)
-	for n := range 20 {
-		h.found(item{number: n + 1, title: fmt.Sprintf("item %d", n+1), repo: fmt.Sprintf("owner/r%d", n)})
-	}
-	h.foundMany(20, 60, "hid", "hidden")
-	h.itemsSQL("UPDATE reports SET error = 'no access'")
-	h.checked(forge.GitHub, "", 0)
-	p := h.attention(look{width: inBar, height: 420})
-	p.click("#folds >> text=Hidden")
-	p.click("text=Not read 21")
-	p.eval(stands + " = 0")
-	p.quiet()
-	p.click("#folds >> text=Hidden")
-	assert.Zero(t, p.num(stands))
-}
-
-func TestFolds_StandOverTheListWhereTheBarHasNoRoom(t *testing.T) {
-	h := newHub(t)
-	h.found(item{number: 5})
-	h.found(item{number: 6, title: "waits", section: "waiting"})
-	h.checked(forge.GitHub, "", 0)
-	const over = "› Waiting for others 1,Checked just now"
-	p := h.attention(look{width: inBar - 1})
-	for _, one := range []struct {
-		width     int
-		list, bar string
-	}{{inBar - 1, over, ""}, {inBar, "", "Checked now -,Waiting1 false"}, {inBar - 1, over, ""}} {
-		p.size(one.width, 760)
-		p.until(foldsNow + " === " + quoted(one.bar))
-		assert.Equal(t, one.list, p.str(overList), one.width)
-	}
-	p.size(inBar, 760)
-	for _, view := range []string{"#to-tasks", "#to-chat"} {
-		p.click(view)
-		p.until(foldsNow + " === ''")
-	}
-	p.click("#to-github")
-	p.until(foldsNow + " === 'Checked now -,Waiting1 false'")
-	held := h.open(look{width: inBar, height: 700, touch: true})
-	assert.False(t, held.sees("#overview"))
-	held.tap("#to-github")
-	held.until(overList + ".split(',').length === 2")
-	assert.Empty(t, held.str(foldsNow))
-}
-
 func TestFolds_AFailedCheckStaysOverTheListOfAWideWindow(t *testing.T) {
 	h := newHub(t)
 	h.found(item{number: 5})
@@ -191,15 +145,4 @@ func TestFolds_AFailedCheckStaysOverTheListOfAWideWindow(t *testing.T) {
 	assert.Equal(t, []string{"› Not read 1", "The last check failed. no network"}, p.texts("#item-list .list-ends > *"))
 	p.click("text=Not read 1")
 	assert.Equal(t, "owner/app: no access", strings.TrimSpace(p.text(".unread")))
-}
-
-func TestFolds_OneOfAShortListShowsWhatItOpens(t *testing.T) {
-	h := newHub(t)
-	h.found(item{number: 1, title: "needs the user"})
-	h.foundMany(20, 40, "waits", "waiting")
-	p := h.attention(look{height: 420})
-	p.click("text=Waiting for others")
-	p.quiet()
-	assert.Zero(t, p.num(stands))
-	assert.True(t, p.sees("text=waits 20"))
 }

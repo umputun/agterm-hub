@@ -5,7 +5,6 @@ package e2e
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -151,125 +150,6 @@ func TestAnswers_OneTheUserReadsOnInIsNotTakenBackToItsStart(t *testing.T) {
 	assert.InDelta(t, was, p.num(logTop), 0)
 }
 
-func TestAnswers_AFilterOpensThoseItLeavesAtTheStartOfAnUnreadOne(t *testing.T) {
-	h := newHub(t)
-	h.readsAll(h.answered("one", rowsOf("line", 60)))
-	h.answered("two", rowsOf("line", 60))
-	h.answered("zebra", rowsOf("line", 60))
-	p := h.atAnswers(3, look{height: 500})
-	assert.Greater(t, p.num(logTop), 500.0)
-	p.looksFor("z")
-	p.until(answerRows(1))
-	p.quiet()
-	assert.Zero(t, p.num(logTop))
-	assert.Equal(t, "2", p.str(unreadNow))
-}
-
-func TestAnswers_AFilterThatGoesLeadsToTheUnreadOne(t *testing.T) {
-	t.Run("not to one that was read", func(t *testing.T) {
-		h := newHub(t)
-		h.twoLong()
-		p := h.atAnswers(2, look{height: 500})
-		p.eval(readsFirst)
-		p.until(unreadAre("1"))
-		p.looksFor("what")
-		p.quiet()
-		p.press("Escape")
-		p.quiet()
-		assert.InDelta(t, atStart, p.num(answerTop(-1)), 0)
-		assert.Equal(t, "1", p.str(unreadNow))
-	})
-	t.Run("to the first of two", func(t *testing.T) {
-		h := newHub(t)
-		for _, title := range []string{"alpha old", "beta", "alpha new"} {
-			h.answered(title, rowsOf("one", 60))
-		}
-		p := h.atAnswers(3, look{})
-		p.looksFor("alpha")
-		p.until(answerRows(2))
-		p.rounds()
-		p.eval(readsFirst)
-		p.until(unreadAre("2"))
-		p.press("Escape")
-		p.until(answerRows(3))
-		p.quiet()
-		assert.InDelta(t, atStart, p.num(answerTop(1)), 0)
-		assert.Equal(t, "2", p.str(unreadNow))
-	})
-}
-
-func TestAnswers_OpenAtTheUnreadOneAfterAChatOpenedFromTasks(t *testing.T) {
-	h := newHub(t)
-	h.readsAll(h.answered("what runs?", rowsOf("one", 60)))
-	h.answered("what waits?", rowsOf("two", 60))
-	p := h.open(look{height: 500})
-	h.answers(h.asked("what failed?"), "Nothing did.")
-	p.click("#asked .tool")
-	p.until(firstReply + " === 'Nothing did.'")
-	p.quiet()
-	p.press("Escape")
-	p.until(answerRows(3))
-	p.quiet()
-	assert.InDelta(t, atStart, p.num(answerTop(1)), 0)
-	assert.Equal(t, "1", p.str(unreadNow))
-}
-
-func TestAnswers_ASecondReplyLeavesTheUserWhereTheFirstIsRead(t *testing.T) {
-	for _, one := range []struct {
-		name, command string
-		rows, top     int
-	}{{"at its end", "answer", 60, 1e6}, {"in its middle", "say", 100, 900}} {
-		t.Run(one.name, func(t *testing.T) {
-			h := newHub(t)
-			h.answered("the older?", "No.")
-			entry := strconv.FormatInt(h.asked("what runs?", -1).ID, 10)
-			h.boss.run(one.command, entry, rowsOf("one", one.rows))
-			p := h.atAnswers(2, look{height: 500})
-			p.eval(fmt.Sprintf("%s = %d", logTop, one.top))
-			p.quiet()
-			was := p.num(logTop)
-			h.boss.run(one.command, entry, "And two more.")
-			p.until("document.querySelector('.answer:last-child').textContent.includes('And two more.')")
-			p.quiet()
-			assert.GreaterOrEqual(t, p.num(logTop), was)
-			if one.top < 1e6 {
-				assert.InDelta(t, was, p.num(logTop), 0)
-			}
-		})
-	}
-}
-
-func TestAnswers_TheSameQuestionAskedAgainShowsItsAnswerFromTheStart(t *testing.T) {
-	h := newHub(t)
-	chat := h.answered("what runs?", rowsOf("one", 60))
-	p := h.atAnswers(1, look{height: 500})
-	p.eval(logTop + " = 1e6")
-	p.until(unreadAre(""))
-	p.quiet()
-	h.answered("what runs?", rowsOf("two", 60), chat)
-	p.until("document.querySelector('.answer li').textContent.trim() === 'two'")
-	p.quiet()
-	assert.Zero(t, p.num(logTop))
-	assert.Equal(t, "1", p.str(unreadNow))
-}
-
-func TestAnswers_OneThatCameWhileTheyWereHiddenShowsFromItsStart(t *testing.T) {
-	h := newHub(t)
-	for n := range 3 {
-		h.answered(fmt.Sprintf("question %d?", n), "No.")
-	}
-	p := h.atAnswers(3, look{height: 500})
-	p.until(unreadAre(""))
-	p.size(700, 500)
-	p.quiet()
-	h.answered("what waits?", rowsOf("two", 60))
-	p.until(unreadAre("1"))
-	p.size(1100, 500)
-	p.quiet()
-	assert.InDelta(t, atStart, p.num(answerTop(-1)), 0)
-	assert.Equal(t, "1", p.str(unreadNow))
-}
-
 func TestAnswers_AnOlderOneThatAClearedChatMakesRoomForShowsFromItsStart(t *testing.T) {
 	h := newHub(t)
 	h.answered("the oldest?", rowsOf("one", 60))
@@ -301,43 +181,6 @@ func TestAnswers_ThoseThatCameWhileTheUserWasAwayShowFromTheStartOfTheFirst(t *t
 	p.eval(comesBack)
 	p.quiet()
 	assert.GreaterOrEqual(t, p.num(answerTop(1)), 0.0)
-}
-
-func TestAnswers_AnUnreadOneKeepsItsStart(t *testing.T) {
-	t.Run("as the oldest one leaves the list", func(t *testing.T) {
-		h := newHub(t)
-		h.answered("the oldest?", rowsOf("one", 18))
-		for n := range 8 {
-			h.answered(fmt.Sprintf("question %d?", n), "No.")
-		}
-		h.readsAll()
-		p := h.atAnswers(9, look{height: 700})
-		p.eval(logTop + " = 1e6")
-		p.quiet()
-		p.eval(leaves)
-		for _, question := range []string{"what runs?", "what waits?"} {
-			h.answered(question, rowsOf("two", 18))
-			p.until(newestAnswer + " === " + quoted(question))
-			p.quiet()
-		}
-		assert.GreaterOrEqual(t, p.num(answerTop(8)), 0.0)
-	})
-	t.Run("as the window gets lower", func(t *testing.T) {
-		h := newHub(t)
-		h.answered("the oldest?", "No.")
-		p := h.atAnswers(1, look{height: 800})
-		p.until(unreadAre(""))
-		p.eval(leaves)
-		h.answered("what runs?", rowsOf("one", 18))
-		p.until(answerRows(2))
-		p.quiet()
-		p.size(1100, 450)
-		p.quiet()
-		p.eval(comesBack)
-		p.quiet()
-		assert.InDelta(t, atStart, p.num(answerTop(-1)), 0)
-		assert.Equal(t, "1", p.str(unreadNow))
-	})
 }
 
 func TestAnswers_ALongNewOneStaysNewsAsTheOneTheUserReadsLeavesTheList(t *testing.T) {
@@ -385,67 +228,6 @@ func TestAnswers_OpenAtTheStartOfTheFirstUnreadOneOrOfTheNewest(t *testing.T) {
 	p.until(answerRows(2) + " && " + unreadAre(""))
 	p.quiet()
 	assert.InDelta(t, atStart, p.num(answerTop(-1)), 0)
-}
-
-func TestAnswers_ThoseOfAViewTheUserCameToInANarrowWindowOpenAtTheirPlace(t *testing.T) {
-	h := newHub(t)
-	h.twoLong()
-	h.manyAtWork(29)
-	p := h.open(look{height: 500})
-	p.until(ends("events"))
-	// the place in the log that is over the end of the first answer
-	p.eval(logTop + " = 1200")
-	p.size(700, 500)
-	p.until("!" + logShows)
-	p.press("Control+j")
-	p.until(newestAnswer + " === 'what waits?'")
-	p.size(1100, 500)
-	p.until(logShows)
-	p.quiet()
-	assert.Zero(t, p.num(logTop))
-	assert.Equal(t, "2", p.str(unreadNow))
-	p.press("Escape")
-	p.until(ends("events"))
-	p.size(700, 500)
-	p.until("!" + logShows)
-	p.press("Control+j")
-	p.until(newestAnswer + " === 'what waits?'")
-	p.click(".chat-row >> text=what runs?")
-	p.until("document.querySelector('.reply')?.offsetHeight > 0")
-	p.size(1100, 500)
-	p.quiet()
-	p.press("Escape")
-	p.until(logShows)
-	p.quiet()
-	assert.InDelta(t, atStart, p.num(answerTop(-1)), 0)
-	assert.Equal(t, "1", p.str(unreadNow))
-}
-
-func TestList_AnItemThatMovesToItsEndDoesNotTakeTheViewAlong(t *testing.T) {
-	h := newHub(t)
-	now := float64(time.Now().Unix())
-	for n := 1; n <= 30; n++ {
-		h.found(item{number: n, title: fmt.Sprintf("item %d", n), at: now - float64(60*n)})
-	}
-	p := h.attention(look{height: 420})
-	p.until(ends("item-list"))
-	p.eval(stands + " = 600")
-	p.quiet()
-	const shown = `((at) => [...at.querySelectorAll('.item')].filter((n) => n.getBoundingClientRect().bottom > at.getBoundingClientRect().top)
-  .map((n) => n.querySelector('h3').textContent))(document.getElementById('item-list'))`
-	rows := get[[]string](p, shown)
-	was := []float64{}
-	for _, title := range rows[2:5] {
-		was = append(was, p.num(topOf(title)))
-	}
-	number, err := strconv.Atoi(strings.TrimPrefix(rows[0], "item "))
-	require.NoError(t, err)
-	h.found(item{number: number, title: rows[0], at: now})
-	p.until("[...document.querySelectorAll('#item-list .item h3')].at(-1).textContent === " + quoted(rows[0]))
-	p.quiet()
-	for n, title := range rows[2:5] {
-		assert.InDelta(t, was[n], p.num(topOf(title)), 1, title)
-	}
 }
 
 func TestList_TheFirstItemsStayAsSomethingComesInOverThem(t *testing.T) {

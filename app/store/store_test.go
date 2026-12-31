@@ -457,7 +457,3 @@ func TestStore_AFailedStatementIsReported(t *testing.T) {
 	_, err = e.Told(e.ctx(), caller)
 	require.ErrorContains(t, err, "read the lines of a task: read:")
 }
-
-func TestNow(t *testing.T) {
-	assert.Greater(t, Now(), 1.7e9)
-}

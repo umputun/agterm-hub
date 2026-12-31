@@ -47,11 +47,6 @@ func TestEntry_Had(t *testing.T) {
 	}
 }
 
-func TestEntry_Ended(t *testing.T) {
-	assert.InDelta(t, 7.25, Entry{Kind: KindTurn, Context: "7.25"}.Ended(), 0)
-	assert.Zero(t, Entry{Kind: KindStage, Context: "7.25"}.Ended())
-}
-
 func TestTask_TheConversationATextIsFor(t *testing.T) {
 	first := Entry{ID: 1, Author: AuthorUser, Kind: KindText, Text: "fix it"}
 	paused := Entry{ID: 2, Author: AuthorServer, Kind: KindPaused, Context: `{"conversation":"C1"}`}

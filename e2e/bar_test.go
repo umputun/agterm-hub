@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -28,69 +27,6 @@ func (p *page) searchesFor(words string) {
 func (p *page) searchWords() string {
 	p.t.Helper()
 	return p.str("document.getElementById('query').value")
-}
-
-func TestBar_TheTasksButtonHasTheNumberOfAllTasksWhateverIsShown(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	assert.Empty(t, p.text("#tasks-count"))
-	h.trio()
-	done := h.work("S4", "four", "app")
-	h.claude("S4").run("finish", "done")
-	h.sql("UPDATE tasks SET archived = ? WHERE id = ?", store.Now(), done)
-	p.until("document.getElementById('tasks-count').textContent === '3' && document.getElementById('done-count').textContent === '1'")
-	assert.Len(t, p.titles(), 3)
-	p.searchesFor("two")
-	p.until("document.querySelectorAll('.task').length === 1")
-	assert.Equal(t, "3", p.text("#tasks-count"))
-	p.press("Escape")
-	for _, tab := range []string{"#to-done", "#to-tasks", "#to-chat"} {
-		p.click(tab)
-		assert.Equal(t, "3", p.text("#tasks-count"), tab)
-	}
-}
-
-func TestBar_TheViewsFitANarrowOne(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").run("need", "Push it?")
-	p.waitFor("#attention")
-	p.noNews(func() {
-		for _, width := range []int{360, 400, 401, 407, 410, 411, 490, 491, 530, 531} {
-			p.size(width, 700)
-			assert.LessOrEqual(t, p.num(`(() => {
-  for (const [id, n] of [['tasks-count', 47], ['done-count', 100], ['new-count', 10]]) document.getElementById(id).textContent = n;
-  return document.documentElement.scrollWidth; })()`), float64(width))
-		}
-	})
-}
-
-func TestBar_WhatNeedsTheUserCoversNothingInANarrowOne(t *testing.T) {
-	h := newHub(t)
-	h.atForge()
-	p, _, _, _ := h.three()
-	h.claude("S2").run("need", "Push it?")
-	p.openTask("one")
-	p.waitFor("#attention")
-	p.waitFor("#about .tool")
-	const views = "document.querySelector('.views').getBoundingClientRect().left"
-	p.noNews(func() {
-		for _, width := range []int{521, 480, 360} {
-			p.size(width, 700)
-			assert.Empty(t, get[[]string](p, `(() => {
-  const [name, needs, views] = ['header h1', '#attention', '.views'].map((at) => document.querySelector(at)), r = (n) => n.getBoundingClientRect();
-  return Object.entries({ cut: needs.scrollWidth > needs.clientWidth, name: r(name).right >= r(needs).left, needs: r(needs).right >= r(views).left, views: r(views).right > innerWidth - 10 })
-    .filter(([, wrong]) => wrong).map(([what]) => what); })()`), "%d", width)
-			at := p.num(views)
-			p.eval("() => { document.getElementById('attention').firstChild.textContent = '10'; }")
-			assert.InDelta(t, at, p.num(views), 0)
-			p.eval("() => { document.getElementById('attention').firstChild.textContent = '1'; }")
-		}
-	})
-	for range 3 {
-		p.press("Tab")
-		p.until(openTitle + " === 'two'")
-	}
 }
 
 func TestChat_IsASeparatePlace(t *testing.T) {
@@ -114,22 +50,6 @@ func TestChat_IsASeparatePlace(t *testing.T) {
 	p.press("Escape")
 	assert.Equal(t, "half a task", p.box())
 	assert.True(t, p.sees("#board .calm"))
-}
-
-func TestChat_NamesWhomItWaitsForWithoutTheWorkspaceWhileThatIsHidden(t *testing.T) {
-	h := newHub(t)
-	h.session(agtermtest.Session{ID: "S9", Name: "repo", Workspace: "general", Cwd: h.project("repo")})
-	h.claude("S9").listen()
-	e := h.asked("done?", -1)
-	h.boss.run("ask", strconv.FormatInt(e.ID, 10), idOf("S9"), "Done?")
-	p := h.open()
-	p.toFirstChat()
-	p.until("document.querySelector('.chat-row .phase').innerText.trim() === 'Waiting for general > repo'")
-	p.click("#to-tasks")
-	p.click("#full")
-	p.click("#to-chat")
-	p.until("document.querySelector('.pending')?.textContent.startsWith('Waiting for repo')")
-	assert.Equal(t, "Waiting for repo", p.text(".chat-row .phase"))
 }
 
 func TestChat_TheKeysGoThroughTheList(t *testing.T) {

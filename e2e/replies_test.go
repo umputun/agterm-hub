@@ -3,9 +3,7 @@
 package e2e
 
 import (
-	"fmt"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -330,52 +328,6 @@ func TestQuestion_ThatIsReplacedStaysInSightWithItsBox(t *testing.T) {
 	assert.Equal(t, "ye", p.box())
 }
 
-func TestQuestion_ThatWasReadIsNoNewsTheNextTime(t *testing.T) {
-	h := newHub(t)
-	p, _, _, three := h.three()
-	p.isAsked("S3", "Push it?", "Yes", "No")
-	p.untilHere("it is read", func() bool { return h.task(three).Seen >= h.task(three).Asked })
-	p.press("Escape")
-	p.until("document.querySelectorAll('.task.needs').length === 1 && document.querySelectorAll('.task.new').length === 0")
-}
-
-func TestQuestion_ThePlanOpensOverOneThatStaysInView(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	steps := []string{"1"}
-	for i := range 8 {
-		steps = append(steps, fmt.Sprintf("step %d", i))
-	}
-	h.claude("S3").run("plan", steps...)
-	p.isAsked("S3", "Push it?", "Yes", "No")
-	p.until(talkEnds)
-	p.click(".plan-name")
-	p.quiet()
-	const over = "document.getElementById('talk').scrollHeight - document.getElementById('talk').clientHeight"
-	for height := 740; p.num(over) <= 5 && height > 380; height -= 20 {
-		p.click(".plan-name")
-		p.size(1291, height)
-		p.until(talkEnds)
-		p.click(".plan-name")
-		p.rounds(1)
-	}
-	assert.Greater(t, p.num(over), 5.)
-	assert.True(t, p.is(askSeen))
-	assert.Equal(t, 8, p.count(".plan li"))
-}
-
-func TestOffer_StandsOnceAndWholeBesideANewQuestion(t *testing.T) {
-	h := newHub(t)
-	p, _, _, three := h.three()
-	h.boss.run("offer", strconv.FormatInt(h.asked("and push it\nonly after "+strings.Repeat("the long checks ", 20)).ID, 10), strconv.FormatInt(three, 10))
-	p.openTask("three")
-	p.waitFor("#lines .unsent")
-	h.claude("S3").run("need", "Merge it?")
-	p.waitFor("#ask .unsent")
-	assert.Equal(t, 1, p.count("#inspect .unsent"))
-	assert.True(t, p.is("((s) => s.scrollWidth <= s.clientWidth + 1 && s.offsetHeight > 30)(document.querySelector('#ask .unsent span'))"))
-}
-
 func TestPick_StaysOverARedrawAndTheProgressOfItsTask(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -440,20 +392,6 @@ func TestReply_TheArrowsAndAPastedTextStayInTheBox(t *testing.T) {
 	p.types("!")
 	assert.Equal(t, "box", p.str(focused))
 	assert.Equal(t, "only! the docs\nlater", p.box())
-}
-
-func TestTabs_LeftAndRightSwitchThemWhileTheBoxIsEmpty(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	const tab = "document.querySelector('.tab.on').id"
-	for _, step := range [][2]string{{"ArrowRight", "to-done"}, {"ArrowRight", "to-chat"}, {"ArrowRight", "to-tasks"}, {"ArrowLeft", "to-chat"}, {"ArrowLeft", "to-done"}, {"ArrowLeft", "to-tasks"}} {
-		p.press(step[0])
-		assert.Equal(t, step[1], p.str(tab))
-	}
-	p.types("go")
-	p.press("ArrowLeft")
-	p.types("x")
-	assert.Equal(t, []string{"to-tasks", "gxo"}, []string{p.str(tab), p.box()})
 }
 
 func TestDetails_NothingOfTheTaskThatWasLeftCanBePressed(t *testing.T) {

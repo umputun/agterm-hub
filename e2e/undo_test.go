@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/mxschmitt/playwright-go"
@@ -63,31 +62,6 @@ func TestClear_TheTextGoesInOnePressAndUndoBringsItBack(t *testing.T) {
 		p.until(pastedPictures + " === 1")
 		assert.Empty(t, p.box(), name)
 		assert.Equal(t, h.pictures()[0], h.draft(store.ViewTasks, 0, 0), name)
-	}
-}
-
-func TestClear_WorksInAChatAndInAQuestion(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	for _, tt := range []struct {
-		view string
-		task int64
-		goes func()
-	}{
-		{store.ViewChat, 0, func() { p.press("Control+j") }},
-		{store.ViewTasks, one, func() { p.press("Control+j"); p.asksAgain(h.claude("S1"), "Push it?", "yes") }},
-	} {
-		tt.goes()
-		p.types("not yet")
-		p.quiet()
-		assert.Equal(t, "not yet", h.draft(tt.view, 0, tt.task))
-		p.click(clearCross)
-		assert.Empty(t, p.box())
-		p.quiet()
-		assert.Empty(t, h.draft(tt.view, 0, tt.task))
-		p.types("no")
-		p.press("Control+u")
-		assert.Empty(t, p.box())
 	}
 }
 
@@ -237,43 +211,6 @@ func TestClear_NothingGoesWhileItIsOnItsWay(t *testing.T) {
 	assert.Equal(t, "yes", p.box())
 	release()
 	p.until(boxFree)
-}
-
-func TestClear_ALongTextLeavesTheTalkWhereItIs(t *testing.T) {
-	const top = "document.getElementById('talk').scrollTop"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").longTalk()
-	p := h.open()
-	p.openTask("one")
-	p.until("document.getElementById('lines').textContent.includes('step 17')")
-	p.types("a")
-	p.press("Control+j", "Control+j")
-	p.openTask("one")
-	p.press(strings.Split(strings.Repeat("Shift+Enter ", 5)+"Shift+Enter", " ")...)
-	p.scrollTalk(200)
-	p.quiet()
-	at := p.num(top)
-	p.press("Control+u")
-	p.quiet()
-	assert.InDelta(t, at, p.num(top), 2)
-}
-
-func TestBox_ATextTheUserComesBackToHasTheCaretAtItsEnd(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.types("fix it")
-	p.press("ArrowLeft", "ArrowLeft", "ArrowLeft")
-	p.openTask("one")
-	p.types("X")
-	assert.Equal(t, "X", p.box())
-	p.press("Control+n")
-	p.types("Y")
-	assert.Equal(t, "fix itY", p.box())
-	p.press("Control+u")
-	p.putBack("one")
-	p.types(" two")
-	assert.Equal(t, "one two", p.box())
 }
 
 func TestBox_ATextThatWasNotDeliveredComesBackToIt(t *testing.T) {

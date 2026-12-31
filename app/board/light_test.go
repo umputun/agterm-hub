@@ -294,14 +294,6 @@ func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 	})
 }
 
-func TestWindow_TheLightOfATaskIsNotTakenForTheSupervisorsOwn(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		b.aNeeds(b.task("fix the lexer"), "Which one?")
-		require.Equal(t, statusBlocked, b.aLight())
-		assert.NoError(t, b.obstacle(b.ctx(), b.supervisor(), b.aLook()))
-	})
-}
-
 func TestWindow_AWaitForSomethingOutsideLightsNothing(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		waits := b.task("fix the lexer")

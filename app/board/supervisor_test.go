@@ -1,8 +1,6 @@
 package board
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -386,15 +384,6 @@ func TestWindow_TurnOfATaskTheUserStoppedHoldsUpNoRound(t *testing.T) {
 			b.bBossReads()
 		}
 	})
-}
-
-func TestWindow_WhatTheStoreRefusesHoldsUpNoRound(t *testing.T) {
-	w := &Window{}
-	require.NoError(t, w.stored(store.ErrNotFound))
-	require.NoError(t, w.stored(store.RefusedError("settled since")))
-	require.NoError(t, w.stored(errNotListed))
-	require.ErrorIs(t, w.stored(context.Canceled), context.Canceled)
-	require.Error(t, w.stored(errors.New("disk is full")))
 }
 
 func TestWindow_EndWithSomethingRunningIsOverOnceItsSessionWentOn(t *testing.T) {

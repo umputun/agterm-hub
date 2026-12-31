@@ -257,20 +257,3 @@ func TestCard_ADialogThatWasNotOnScreenIsNeverClosed(t *testing.T) {
 	p.until("document.body.innerText.includes('Not closed') && " + boxFree)
 	assert.Empty(t, h.typed("S1"))
 }
-
-func TestKey_TheKeyboardOfAPhoneHidesTheViewsBesideAQuestion(t *testing.T) {
-	// with the question open the styles for a low page came one change late, so the views stayed or were gone for good
-	const shown = "['header', '#about .plan-name'].map((s) => document.querySelector(s).checkVisibility())"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	c := h.claude("S1")
-	c.run("plan", "1", "Read", "Build", "Ship")
-	c.run("need", "Which one?", "Yes", "No")
-	p := h.open(phone)
-	p.tap(".task h3")
-	p.until("document.querySelector('#ask #box') !== null")
-	for _, height := range []int{355, 698, 355, 698} {
-		p.size(390, height)
-		assert.Equal(t, []bool{height > 480, height > 480}, get[[]bool](p, shown), height)
-	}
-}

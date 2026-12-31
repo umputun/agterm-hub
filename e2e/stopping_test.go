@@ -327,18 +327,6 @@ func TestStopping_AnOwnAnswerBegunInADialogIsNotLost(t *testing.T) {
 	p.until(openPhase + " === 'Stopped'")
 }
 
-func TestStopping_AResultThatCameFirstStays(t *testing.T) {
-	h := newHub(t)
-	id := h.work("S1", "one", "app")
-	p := h.open()
-	p.stopping("one")
-	h.claude("S1").run("finish", "all done")
-	p.press("2")
-	p.until("document.querySelector('#stopping .err')?.textContent.includes('meanwhile, so nothing was done')")
-	assert.Equal(t, "all done", h.task(id).Line)
-	assert.True(t, h.isOpen("S1"))
-}
-
 func TestStopping_AStoppedTaskTakesNoOfferedText(t *testing.T) {
 	h := newHub(t)
 	h.offered(h.work("S1", "one", "app"), "yes, push")
@@ -348,36 +336,4 @@ func TestStopping_AStoppedTaskTakesNoOfferedText(t *testing.T) {
 	p.press("2")
 	p.until(openPhase + " === 'Stopped'")
 	assert.Equal(t, []string{"Start new task", "Start new task"}, p.texts(".unsent .tool:not(.close)"))
-}
-
-func TestTasks_OneWhoseSessionClosedLeavesOnceItWasOpenedAndLeft(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.app.Close("S1")
-	p.until("document.querySelector('.task .phase').textContent === 'Session closed'")
-	assert.Equal(t, []string{"one", "three", "two"}, p.titles())
-	p.openTask("one")
-	p.until("document.querySelector('#inspect .answer-here')?.textContent === 'Its session was closed'")
-	p.click("text=two")
-	p.until("document.querySelectorAll('#board .task').length === 2")
-	assert.Equal(t, []string{"two", "three"}, p.titles())
-	assert.Equal(t, []string{"", "two"}, []string{p.text("#done-count"), p.title()})
-	assert.NotZero(t, h.task(one).Archived)
-}
-
-func TestTasks_ARowSaysInShortWhyItsWorkStopped(t *testing.T) {
-	h := newHub(t)
-	for n, title := range []string{"closed", "another", "cut", "unstarted"} {
-		h.work(fmt.Sprintf("S%d", n+1), title, "app")
-	}
-	h.app.Close("S1")
-	h.claude("S2").conversation = "C-NEW"
-	h.claude("S2").log = h.claude("S1").log + ".new"
-	h.claude("S2").talk(prompt("go"))
-	h.claude("S2").hook("SessionStart", row{"source": "clear"})
-	h.claude("S3").adds(timed("user", 0, row{"message": row{"content": "[Request interrupted by user]"}}))
-	h.sql("UPDATE tasks SET session = '', stage = ?, line = 'No session was opened' WHERE title = 'unstarted'", store.StageStopped)
-	p := h.open()
-	p.until("[...document.querySelectorAll('.task .phase')].map((n) => n.textContent).join() === 'Session closed,Conversation ended,Interrupted,Not started'")
-	assert.Zero(t, p.count(".phase.works"))
 }

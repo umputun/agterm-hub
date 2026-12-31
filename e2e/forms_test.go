@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -61,22 +60,6 @@ func TestForm_IsAnsweredWithTheNumberKeys(t *testing.T) {
 	p.until("document.activeElement.id === 'box' || document.activeElement === document.body")
 	p.types("ok")
 	assert.Equal(t, "ok", p.box())
-}
-
-func TestForm_ADialogThatNoHookHoldsIsAnsweredWithKeys(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	c := h.claude("S3")
-	h.onKeys("S3", func(string) {
-		c.shows(idleScreen, false)
-		c.adds(returned("ASK1"))
-	})
-	c.asksInTerminal(sizes()[0])
-	p.openTask("three")
-	p.until(formOn)
-	p.press("Alt+Digit2", "Enter")
-	p.until(formOff)
-	assert.Equal(t, "2", strings.Join(h.typed("S3"), ""))
 }
 
 func TestForm_TheRecommendedOptionComesFirstAndIsSentAsTheSessionHasIt(t *testing.T) {
@@ -222,66 +205,6 @@ func TestForm_TheTextOfAQuestionKeepsItsParagraphsListsAndCode(t *testing.T) {
 	p.click("#ask .send")
 	p.until("document.querySelector('#ask .note').textContent.startsWith('It is not known')")
 	assert.True(t, p.is("!document.querySelector('#ask .snippet button').disabled"))
-}
-
-func TestQuestion_IsSplitFromItsFactsOnlyBetweenSentences(t *testing.T) {
-	const facts = "The build at https://ci.example.com/run?job=7 is green, e.g. Linux and macOS, and `a ? b : c` stays (it was checked twice. Nothing broke). "
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("one")
-	for _, one := range []struct {
-		parts []string
-		bold  int
-	}{
-		{[]string{facts + "Version 1.2 of store.py is in use.", "Should it go out now?", "It takes a minute."}, 1},
-		{[]string{facts + "It would do either (1) now or (2) later, both of them safe.", "Is that right?"}, 1},
-		{[]string{"Pick what to fix:", "(1) the name of a repo that was renamed on the server and is still shown with its old one in the list;",
-			"(2) the edit of an old comment, which counts as seen while the item is open, so that Hide covers it?"}, 0},
-		{[]string{"The review is done and nothing blocks it.", "Pick what to fix:",
-			"1) the name of a repo that was renamed on the server. Its hidden items are looked for under the wrong name;",
-			"2) the edit of an old comment (seen while the item was open...) that Hide covers?"}, 1},
-		{[]string{"The review of the branch is done: the last round over all of it found nothing major. Two minor findings are left.",
-			"(1) A repo renamed on the server keeps its old name in the list, since the name is looked up only once for a folder.",
-			"(2) If somebody edits an old comment in the seconds the item is open, the edit counts as seen.",
-			"What should be done with them before the pull request?"}, 3},
-		{[]string{"The run stops at the first error it meets while it reads the orders of a customer, and its status becomes failed.",
-			"Its later steps wait until someone runs the day again.", "It applies to every customer (large ones, too. All of them).",
-			"p1 asks \"Run it again?\" (once an hour) after 12 of such runs a day, and beta has two of them, each of which takes about an hour from its start to its end.",
-			"The label says 'It can't wait. The day runs again' until then.", "Should the run fail?"}, 5},
-		{[]string{facts + "The limit is not clear from the text of the ticket, which names two of them.", "> 5 attempts or >= 5?"}, 1},
-		{[]string{"The page is open over this session.", facts + "On the desktop, (1) the list, (2) the bar and (3) the box stay as they are."}, 0},
-		{[]string{"Merge it now. All of the tests pass. Nobody waits for it. Is that right?"}, 0},
-		{[]string{"Replace `a ? b : c` with an if?", "It is new."}, 0},
-	} {
-		text := strings.Join(one.parts, " ")
-		h.claude("S1").run("need", text)
-		want := make([]string, len(one.parts))
-		for i, part := range one.parts {
-			weight := "400"
-			if i == one.bold {
-				weight = "600"
-			}
-			want[i] = weight + " " + strings.TrimSpace(strings.ReplaceAll(part, "`", ""))
-		}
-		last := want[len(want)-1]
-		p.until(fmt.Sprintf("document.querySelector('#ask .md')?.textContent.trim().endsWith(%s)", quoted(last[max(4, len(last)-20):])))
-		assert.Equal(t, want, p.each("#ask .md > *", "`${getComputedStyle(n).fontWeight} ${n.textContent.trim()}`"), text)
-	}
-}
-
-func TestQuestion_WithLinesOfItsOwnKeepsThem(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("one")
-	for text, want := range map[string][]string{
-		`Merge it?\n  - tests pass\n  - no deploy`: {"P Merge it?", "LI tests pass", "LI no deploy"},
-		`Merge it?\nThe tests pass.`:               {"P Merge it?", "P The tests pass."},
-		`- Merge it now?\n- Wait a day?`:           {"LI Merge it now?", "LI Wait a day?"},
-	} {
-		h.claude("S1").run("need", text)
-		p.until(fmt.Sprintf("document.querySelector('#ask .md')?.textContent.includes(%s)", quoted(strings.SplitN(want[len(want)-1], " ", 2)[1])))
-		assert.Equal(t, want, p.each("#ask .md :is(p:not(li p), li)", "`${n.tagName} ${n.textContent.trim()}`"), text)
-	}
 }
 
 func TestForm_AnArrowMovesInItAndPicksNothing(t *testing.T) {

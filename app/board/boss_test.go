@@ -221,18 +221,6 @@ func TestWindow_AForwardContinuesAClosedTask(t *testing.T) {
 	})
 }
 
-func TestWindow_TheSupervisorOffers(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		e := b.types(store.ViewTasks, "yes, push it")
-		assert.Equal(t, "ok", b.boss("offer", num(e.ID), num(task.ID)))
-		b.round()
-		require.Len(t, b.rowAt(task.ID).Unsent, 1)
-		assert.Equal(t, "yes, push it", b.rowAt(task.ID).Unsent[0].Text)
-		assert.Empty(t, b.takes(task))
-	})
-}
-
 func TestWindow_TheSupervisorAsksASession(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")

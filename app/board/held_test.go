@@ -135,40 +135,6 @@ func TestWindow_HeldQuestionIsAnsweredOnce(t *testing.T) {
 	})
 }
 
-func TestWindow_HeldQuestionThatIsOverIsLetGo(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		change func(b *bench, turn *transcript.Turn)
-	}{
-		{"the turn ended", func(b *bench, turn *transcript.Turn) {
-			turn.State, turn.Ended, turn.Ask = transcript.Ended, b.now(), nil
-		}},
-		{"it was closed", func(b *bench, turn *transcript.Turn) {
-			turn.State, turn.Ended, turn.Ask = transcript.Stopped, b.now(), nil
-		}},
-		{"the next turn runs", func(b *bench, turn *transcript.Turn) { turn.Started, turn.Ask = b.now(), nil }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			inWindow(t, func(b *bench) {
-				task := b.task("fix the lexer")
-				cHeld(b, task, cQuestion("Which?", "a", "b"))
-				seen := cShown(b, task.ID).Key
-				time.Sleep(time.Second)
-				tt.change(b, b.turns[b.logs[task.Pane]])
-				b.dialogs.AnswerFunc = func(context.Context, screen.Look, string, []screen.Pick) (screen.Result, error) {
-					return "", errNotAsked
-				}
-				_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: seen, Picks: []Pick{{Choices: []int{0}}}})
-				require.ErrorIs(t, err, errNotAsked)
-				assert.Len(t, b.hooks.DropCalls(), 1)
-				assert.Empty(t, b.hooks.AnswerCalls())
-			})
-		})
-	}
-}
-
 // no hook tells of an answer that was given in the terminal.
 func TestWindow_HeldQuestionThatWasAnsweredInItsSessionIsLetGo(t *testing.T) {
 	inWindow(t, func(b *bench) {

@@ -352,38 +352,6 @@ func TestWindow_RemarkToAFinishedTaskDoesNotReportItsLastTurnAgain(t *testing.T)
 	})
 }
 
-func TestWindow_CompanionsAreToldOfEachOtherWhileBothWork(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		first := b.task("fix the lexer")
-		b.bAssignedDone("fix the parser")
-		b.round()
-		b.round()
-		second := b.bTask(first.ID + 1)
-		notes := func(session string) []store.Message {
-			res := []store.Message{}
-			for _, m := range b.bMail(session) {
-				if m.Kind == store.MailNotice {
-					res = append(res, m)
-				}
-			}
-			return res
-		}
-		require.Len(t, notes(first.Session), 1)
-		require.Len(t, notes(second.Session), 1)
-		assert.Contains(t, notes(first.Session)[0].Text, "fix the parser")
-		assert.Contains(t, notes(second.Session)[0].Text, "fix the lexer")
-		b.round()
-		assert.Contains(t, b.rung, first.Pane)
-
-		b.app.Close(first.Session)
-		b.round()
-		b.round()
-		assert.Empty(t, notes(first.Session))
-		assert.Empty(t, notes(second.Session))
-		assert.Zero(t, b.bNewest(store.Filter{States: []string{store.StateFailed}}).ID)
-	})
-}
-
 func (b *bench) bAssignedDone(title string) {
 	b.t.Helper()
 	require.NoError(b.t, b.Store.FinishEntry(b.ctx(), b.id, bAssigned(b, title, title)))

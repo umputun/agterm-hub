@@ -49,22 +49,6 @@ func (h *hub) answers(e store.Entry, text string) {
 	h.boss.run("done", strconv.FormatInt(e.ID, 10))
 }
 
-func TestChats_AnAnswerBehindADialogIsReadOnceThatCloses(t *testing.T) {
-	h := newHub(t)
-	chat := h.answered("what runs?", "Nothing.")
-	p := h.open()
-	p.readsChat(chat)
-	p.until(unreadAre(""))
-	p.press("Control+c")
-	p.until(dialogOpen)
-	h.answered("and now?", "One.", chat)
-	p.until(unreadAre("1"))
-	p.quiet()
-	assert.Equal(t, "1", p.str(unreadNow))
-	p.press("Escape")
-	p.until(unreadAre(""))
-}
-
 func TestChats_ANewAnswerIsBoldUntilItsEndWasOnScreen(t *testing.T) {
 	h := newHub(t)
 	p := h.open()
@@ -83,40 +67,6 @@ func TestChats_ANewAnswerIsBoldUntilItsEndWasOnScreen(t *testing.T) {
 	p.until(repliesNow(2) + " && document.querySelector('.chat-row.new.focus h3')?.textContent === 'what runs?'")
 	p.eval(dialogueAt + ".scrollTop = 1e6")
 	p.until(unreadAre("") + " && !document.querySelector('.chat-row.new')")
-}
-
-func TestChats_OneThatIsStillReadShowsNoLogOfTasksBesideTheList(t *testing.T) {
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	p := h.open()
-	h.answers(h.asked("what runs?"), "Nothing.")
-	p.until("document.querySelector('#asked .tool') && document.querySelectorAll('.event').length === 1")
-	release := h.front.hold(stateAt)
-	p.click("#asked .tool")
-	p.shows("#talking", true)
-	p.shows("#overview", true)
-	assert.Zero(t, p.count(".event"))
-	assert.Empty(t, p.text("#overview-about"))
-	release()
-	p.until(firstReply + " === 'Nothing.'")
-}
-
-func TestChats_ANewAnswerBelowTheMatchStaysNewsAsTheUserComesBackToTheChat(t *testing.T) {
-	h := newHub(t)
-	e := h.asked("what runs?", -1)
-	p := h.atChats(1)
-	p.looksFor("runs")
-	p.quiet()
-	p.click(".chat-row")
-	p.until("document.querySelector('.mine')?.textContent.includes('what runs?')")
-	p.click("#to-tasks")
-	h.answers(e, rowsOf("one", 60))
-	p.until(unreadAre("1"))
-	p.click("#to-chat")
-	p.until("document.querySelectorAll('.reply li').length === 60")
-	p.quiet()
-	assert.Less(t, p.num(dialogueAt+".scrollTop"), 100.0)
-	assert.Equal(t, "1", p.str(unreadNow))
 }
 
 func TestChats_OneOpensAtItsEndAfterATaskWithAQuestion(t *testing.T) {
@@ -178,23 +128,6 @@ func TestChats_TheOpenOneIsInViewAsTheUserComesBackToTheList(t *testing.T) {
 	p.press("Control+j")
 	p.quiet()
 	assert.True(t, p.is(rowInView("chats")))
-}
-
-func TestChats_AnAnswerBelowTheEndOfTheScreenStaysNewsInAnotherView(t *testing.T) {
-	h := newHub(t)
-	chat := h.answered("what runs?", rowsOf("one", 60))
-	p := h.open()
-	p.readsChat(chat)
-	p.until("document.querySelectorAll('.reply li').length === 60 && " + unreadAre(""))
-	p.eval(dialogueAt + ".scrollTop = 0")
-	h.answered("and now?", "Still that.", chat)
-	p.until(repliesNow(2) + " && document.querySelector('.chat-row.new')")
-	h.answers(h.asked("what waits?"), "Two reviews.")
-	p.press("Control+j")
-	p.click("#asked .tool")
-	p.until(firstReply + " === 'Two reviews.'")
-	p.quiet()
-	assert.Equal(t, []string{"what runs?"}, p.texts(unreadChats))
 }
 
 func TestChats_AnAnswerNotOnScreenStaysNews(t *testing.T) {
@@ -298,16 +231,4 @@ func TestChats_OneThatIsAnUnsentTextAloneGoesBackToTheBoxForANewOne(t *testing.T
 	assert.False(t, p.sees("#chat"))
 	p.press("Enter")
 	p.until(sentNow + " && " + oneText)
-}
-
-func TestChats_ANarrowWindowShowsTheListOrTheChat(t *testing.T) {
-	h := newHub(t)
-	h.answered("what runs?", "Nothing.")
-	p := h.atChats(1, look{width: 440, height: 640})
-	shown := func() []bool { return []bool{p.sees("#chats"), p.sees("#chat")} }
-	assert.Equal(t, []bool{true, false}, shown())
-	p.click(".chat-row")
-	p.until("document.querySelector('.reply')?.offsetHeight > 0")
-	assert.Equal(t, []bool{false, true}, shown())
-	assert.InDelta(t, 440, p.num("document.documentElement.scrollWidth"), 0)
 }

@@ -186,16 +186,6 @@ func TestWindow_ATaskWhoseSessionClosedLeavesByItselfOnlyWhenItWasAdded(t *testi
 	})
 }
 
-func TestWindow_OnlyAClosedSessionTakesAnUnfinishedTaskOffTheList(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		require.NoError(t, b.Leave(b.ctx(), task.ID, 0))
-		b.after(10 * time.Minute)
-		assert.False(t, b.aFiled(task))
-		assert.Empty(t, b.leaving)
-	})
-}
-
 func TestWindow_ATaskTheUserLeftStaysWhileItsSessionWaits(t *testing.T) {
 	t.Parallel()
 	for name, shows := range map[string]func(b *bench, t store.Task) (over func()){

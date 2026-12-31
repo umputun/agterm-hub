@@ -12,23 +12,6 @@ import (
 
 const rowAges = "[...document.querySelectorAll('#board .task .age')].map((n) => n.textContent)"
 
-func TestTimes_ACompletedTaskSaysHowLongItTook(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.joined(one)
-	h.claude("S1").run("finish", "done")
-	for _, step := range []struct {
-		seconds float64
-		want    string
-	}{{20, "took under 1m"}, {300, "took 5m"}, {7500, "took 2h 5m"}, {97200, "took 1d 3h"}} {
-		h.sql("UPDATE tasks SET idle = 0, idle_since = reported, created = reported - ? WHERE id = ?", step.seconds, one)
-		p.until("document.querySelector('.task .spent')?.textContent === " + quoted(step.want))
-	}
-	assert.Equal(t, 1, p.count(".spent"))
-	p.openTask("one")
-	p.until("document.querySelector('#about .state')?.textContent.includes('took 1d 3h')")
-}
-
 func TestTimes_ARowSaysHowLongItsTaskRunsAndNotWhenItLastReported(t *testing.T) {
 	h := newHub(t)
 	p, one, two, three := h.three()

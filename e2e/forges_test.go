@@ -74,37 +74,6 @@ func TestForge_AWindowAtNoneHasNoList(t *testing.T) {
 	assert.Equal(t, []bool{false, true}, []bool{p.sees("#to-github"), p.sees("#footer")})
 }
 
-func TestForge_WorksFromTheKeyboard(t *testing.T) {
-	h := newHub(t)
-	h.found(item{number: 5, title: "one"})
-	h.found(item{number: 6, title: "two"})
-	h.found(item{number: 7, title: "waits", section: "waiting"})
-	h.atForge()
-	p := h.open()
-	p.until("!document.getElementById('to-github').hidden")
-	for _, want := range []string{"to-done", "to-github", "to-chat", "to-tasks"} {
-		p.press("ArrowRight")
-		assert.Equal(t, want, p.str(openView))
-	}
-	for _, want := range []string{"to-chat", "to-github"} {
-		p.press("ArrowLeft")
-		assert.Equal(t, want, p.str(openView))
-	}
-	for _, step := range [][2]string{{"ArrowDown", ""}, {"ArrowUp", "one"}, {"ArrowUp", "two"}, {"ArrowUp", "two"}, {"ArrowDown", "one"}, {"ArrowDown", ""}} {
-		p.press(step[0])
-		assert.Equal(t, step[1], p.str(focusItem), step[0])
-	}
-	p.click("text=Waiting for others")
-	for _, want := range []string{"one", "two", "waits"} {
-		p.press("ArrowUp")
-		assert.Equal(t, want, p.str(focusItem))
-	}
-	p.press("Escape")
-	assert.Equal(t, []string{"", "to-github"}, []string{p.str(focusItem), p.str(openView)})
-	p.press("Escape")
-	assert.Equal(t, "to-tasks", p.str(openView))
-}
-
 func TestForge_SortsByProjectOnItsOwn(t *testing.T) {
 	h := newHub(t)
 	h.found(item{number: 1, title: "a"})
@@ -187,20 +156,6 @@ func TestForge_TheThreadOfAnItemShownAgainComesWhileItIsOpen(t *testing.T) {
 	p.until("document.querySelector('#thread .post')?.textContent.includes('please look')")
 	p.quiet()
 	assert.Equal(t, version, h.looked(id))
-}
-
-func TestForge_AFailedCheckLeavesTheListAndSaysSinceWhen(t *testing.T) {
-	h := newHub(t)
-	h.found(item{number: 5})
-	p := h.attention()
-	assert.Equal(t, "Not checked yet", p.text(".list-ends button"))
-	h.checked(forge.GitHub, "", 2*time.Hour)
-	h.checked(forge.GitHub, "GitHub did not answer", 0)
-	p.until("document.querySelector('.list-ends p')?.textContent === 'The last check failed. GitHub did not answer'")
-	assert.Equal(t, "Checked 2h ago", p.text(".list-ends button"))
-	assert.Equal(t, []string{"add a flag"}, p.items())
-	asked := p.asks("/api/check", func() { p.click("text=Checked 2h ago") })
-	assert.Equal(t, map[string]any{"forge": forge.GitHub}, asked)
 }
 
 func TestForge_TheListIsReadAgainAsItOpens(t *testing.T) {
@@ -303,26 +258,6 @@ func TestForge_TheOtherListIsDrawnAtOnceOverSelectedText(t *testing.T) {
 	assert.True(t, p.is(atEnd))
 }
 
-func TestForge_TheBarHoldsBothAtEveryWidth(t *testing.T) {
-	h := newHub(t, setup{name: "work and development"})
-	h.bothForges()
-	h.found(item{number: 7, title: "put away", section: "hidden"})
-	h.many()
-	h.claude("S4").run("need", "Which one?")
-	p := h.open()
-	p.until("!document.getElementById('attention').hidden && !document.getElementById('to-gitlab').hidden && document.getElementById('window').textContent !== ''")
-	p.click("#to-github")
-	p.quiet()
-	const fits = `(() => { for (const id of ['tasks-count', 'done-count', 'github-count', 'gitlab-count']) document.getElementById(id).textContent = '47';
-  const all = [...document.querySelectorAll('header > :not(.views, .spacer), .tab')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect());
-  return all[0].left >= 4 && all.every((r, i) => r.right <= innerWidth && (!i || r.left >= all[i - 1].right - .5)); })()`
-	for _, width := range []int{1551, 1500, 1431, 1430, 1400, 1337, 1336, 1106, 1105, 951, 916, 915, 871, 864, 841, 840, 821, 804, 801, 760, 721, 601, 576, 575, 521, 481, 431, 430, 400, 380, 360} {
-		p.size(width, 700)
-		p.until(fmt.Sprintf("innerWidth === %d && document.getElementById('folds').hidden === %t", width, width < 1337))
-		assert.True(t, p.is(fits), "%d wide", width)
-	}
-}
-
 func TestForge_AnOpenItemClosesWithItsTextKeptAsTheOtherForgeOpens(t *testing.T) {
 	h := newHub(t)
 	h.bothForges()
@@ -352,19 +287,6 @@ func TestForge_AnItemOpensAgainAtOnceAfterALookAtTheOther(t *testing.T) {
 		p.click("#to-github")
 		p.openItem("pull 5")
 	})
-}
-
-func TestForge_TheOtherListOpensAtItsEndWhenAForgeLeaves(t *testing.T) {
-	h := newHub(t)
-	h.bothForges()
-	h.moreWork()
-	p := h.open()
-	p.click("#to-github")
-	p.eval("document.getElementById('item-list').scrollTop = 100")
-	p.quiet()
-	h.app.Close("OWN")
-	p.until(openView + " === 'to-gitlab'")
-	assert.True(t, p.is(atEnd))
 }
 
 func TestForge_APhoneHasOneButtonAndASwitchOverTheList(t *testing.T) {

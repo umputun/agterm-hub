@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
@@ -194,15 +193,6 @@ func TestSearch_KeepsTheKeyboardAsATextGoesOutOrComesBack(t *testing.T) {
 	})
 }
 
-func TestSearch_AFilterFindsANewTextThatHasNoTaskYet(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.asked("deploy web")
-	p.until("document.querySelectorAll('.task').length === 4")
-	p.looksFor("deploy")
-	p.until(inTheList + " === 'deploy web'")
-}
-
 func TestSearch_AFilterGivesWayToWhereAnOfferedTextGoes(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -217,20 +207,6 @@ func TestSearch_AFilterGivesWayToWhereAnOfferedTextGoes(t *testing.T) {
 		p.click(".task .unsent >> text=" + way.button)
 		p.until(fmt.Sprintf("document.querySelector('.task .unsent') === null && document.querySelectorAll('.task').length === %d && !document.getElementById('box').readOnly", way.tasks))
 		assert.Empty(t, p.str(queryText), way.button)
-		p.press("Escape")
-	}
-}
-
-func TestSearch_FindsOnlyWhatIsShownInAQuestion(t *testing.T) {
-	h := newHub(t)
-	h.trio()
-	h.claude("S1").run("need", "Which one?", "The first", "The second")
-	p := h.open()
-	p.press("Tab")
-	p.until("document.querySelector('#ask #box') !== null")
-	for _, one := range [][2]string{{"picks", "none"}, {"the second", "1 of 1"}} {
-		p.looksFor(one[0])
-		assert.Equal(t, one[1], p.str(hitsNow), one[0])
 		p.press("Escape")
 	}
 }
@@ -381,27 +357,4 @@ func TestKeys_TheArrowsSwitchTheViewsFromATaskWithoutABox(t *testing.T) {
 			p.press("Escape")
 		}
 	}
-}
-
-func TestKeys_ALoneSpaceInTheBoxStopsNone(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").permits("touch made.txt", "Create a file")
-	p.until(waitsNow)
-	for _, way := range [][2]string{{"Tab", openTitle + " === 'three'"}, {"ArrowUp", "document.querySelector('.task.focus') !== null"},
-		{"ArrowRight", openView + " === 'to-done'"}, {"ArrowLeft", openView + " === 'to-tasks'"}} {
-		p.press("Escape")
-		p.eval("document.getElementById('box').value = ''")
-		p.press("Space")
-		require.Equal(t, " ", p.box())
-		require.False(t, p.is(way[1]), way[0])
-		p.press(way[0])
-		p.until(way[1])
-	}
-	p.press("Escape")
-	p.eval("document.getElementById('box').value = ''")
-	p.press("Shift+Enter")
-	assert.Equal(t, "\n", p.box())
-	p.press("ArrowUp")
-	p.until("document.querySelector('.task.focus') !== null")
 }

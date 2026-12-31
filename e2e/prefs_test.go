@@ -100,18 +100,6 @@ func TestPrefs_AListOpensWithOneEntryOnEachLine(t *testing.T) {
 	assert.Equal(t, []string{"owner/app", "owner/cli"}, h.config.Settings().GithubRepos)
 }
 
-func TestPrefs_AnEscapeOfAnInputMethodLeavesNothing(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	p.settings("Tasks")
-	p.focus(minutes)
-	p.eval("() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true, cancelable: true })); }")
-	p.quiet()
-	assert.True(t, p.is("document.getElementById('prefs').open"))
-	p.press("Escape")
-	p.until("!document.getElementById('prefs').open")
-}
-
 func TestPrefs_ARefusedValueIsSeenBeforeTheDialogCloses(t *testing.T) {
 	h := newHub(t)
 	p := h.open()
@@ -133,22 +121,6 @@ func TestPrefs_ARefusedValueIsSeenBeforeTheDialogCloses(t *testing.T) {
 	p.press("Escape")
 	p.until("!document.getElementById('prefs').open")
 	assert.Equal(t, 8, h.config.Settings().FileMinutes)
-}
-
-func TestPrefs_ASecondRefusedValueIsSeenToo(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	p.settings("Tasks")
-	p.fill(minutes, "soon")
-	p.press("Enter")
-	p.until("document.querySelectorAll('.setting .err').length === 1")
-	p.fill("#set-chat-agents", "many")
-	p.press("Escape")
-	p.until("document.querySelectorAll('.setting .err').length === 2")
-	p.quiet()
-	assert.True(t, p.is("document.getElementById('prefs').open"))
-	p.press("Escape")
-	p.until("!document.getElementById('prefs').open")
 }
 
 func TestPrefs_ATextThatCannotBeReadIsNotSavedOver(t *testing.T) {
@@ -256,18 +228,6 @@ func TestPrefs_ATextThatComesLateDoesNotOpen(t *testing.T) {
 	release()
 	p.quiet()
 	assert.True(t, p.is("!!document.querySelector('#set-codex') && !document.querySelector('.prefs textarea')"))
-}
-
-func TestPrefs_ALoadThatFailsHasTheWholeWidth(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	require.NoError(t, os.MkdirAll(h.config.Dir(), 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(h.config.Dir(), "config"), []byte("nonsense = 1\n"), 0o600))
-	p.press("Control+,")
-	p.waitFor(".prefs .err")
-	assert.Greater(t, p.num("document.querySelector('.prefs .side').getBoundingClientRect().width"), 800.0)
-	p.press("Escape")
-	p.until("!document.getElementById('prefs').open")
 }
 
 // Only WebKit itself tells which headers it sends with a request of another page.

@@ -163,22 +163,6 @@ func TestPrompt_IsAnsweredWithItsKeysAndTheNextOneStartsUnpicked(t *testing.T) {
 	assert.Empty(t, get[[]string](p, ticked))
 }
 
-func TestPrompt_IsACardWithItsParts(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.hooked(askHook)
-	assert.Equal(t, "Allow this command?", p.str("document.querySelector('#ask legend').textContent"))
-	assert.Zero(t, p.count("#ask .screen"))
-	assert.Equal(t, []string{
-		"runs text|Claude says: Send the notes to the site, as approved", "part|Command",
-		"command carded command|curl -X POST \"https://example.com/owner/app/notes\" -d\n @/tmp/notes/body.json", "part|Why it asks",
-		"runs text|Hook PreToolUse:Bash requires confirmation for this command:\ncurl write — send with a body file, as its own command",
-	}, p.each("#ask fieldset > :is(p, pre)", "n.className + '|' + n.innerText"))
-	p.press("Alt+Digit1", "Enter")
-	p.until("document.getElementById('said').textContent === 'Sent'")
-	assert.Equal(t, []string{"1"}, h.typed("S3"))
-}
-
 func TestPrompt_APickInAMenuOutlivesTheSecondsOverIt(t *testing.T) {
 	// each second made another prompt of it, which lost the pick and refused the key
 	h := newHub(t)

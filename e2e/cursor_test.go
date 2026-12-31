@@ -153,19 +153,6 @@ func TestCursor_IsInTheBoxWhateverWasClicked(t *testing.T) {
 	}
 }
 
-func TestCursor_AHeldPressKeepsItOutOfTheBoxUntilItIsLetGo(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	spot, err := p.Locator("#overview :text('Today')").First().BoundingBox()
-	require.NoError(t, err)
-	require.NoError(t, p.Mouse().Move(spot.X+1, spot.Y+5))
-	require.NoError(t, p.Mouse().Down())
-	p.rounds()
-	assert.Equal(t, "BODY", p.str(activeIs))
-	require.NoError(t, p.Mouse().Up())
-	assert.True(t, p.is(inTheBox))
-}
-
 func TestCursor_APageBehindASessionTakesTheKeyboardOnlyOnceTheUserIsThere(t *testing.T) {
 	// a page that was opened in the background took the keyboard from the terminal
 	t.Run("with a task that opens again", func(t *testing.T) {

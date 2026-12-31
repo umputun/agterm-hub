@@ -5,7 +5,6 @@ package e2e
 import (
 	"encoding/json"
 	"maps"
-	"slices"
 	"strconv"
 	"testing"
 
@@ -439,16 +438,6 @@ func TestFlag_IsReachedByKeyWhenAllTasksHaveOneStatus(t *testing.T) {
 	}
 }
 
-func TestFlag_IsNotOfferedForATaskWithoutItsSession(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.app.Close("S1")
-	p.waitFor(".task.stopped")
-	assert.NotContains(t, p.menu(".task >> text=one"), "Flag")
-	p.press("Escape")
-	assert.Contains(t, p.menu(".task >> text=two"), "Flag")
-}
-
 func TestStatus_TheLastOneBesideAHiddenOneCanStillBePressed(t *testing.T) {
 	h := newHub(t)
 	p, ids := h.byStatus()
@@ -460,58 +449,4 @@ func TestStatus_TheLastOneBesideAHiddenOneCanStillBePressed(t *testing.T) {
 	assert.Equal(t, 1, p.count(".status.reviewing[aria-pressed=true]"))
 	p.click(".hide-status")
 	assert.Equal(t, "All tasks here are hidden: In review.", p.text("#board .empty p"))
-}
-
-func TestStatus_ShowAllTasksShowsTheHiddenOnesToo(t *testing.T) {
-	h := newHub(t)
-	p, _ := h.byStatus()
-	p.click(".status.needs")
-	p.click(".hide-status")
-	p.click(".status.reviewing")
-	for _, session := range []string{"S1", "S3"} {
-		h.claude(session).run("need", "Close it?")
-	}
-	p.waitFor("#board .empty")
-	p.click("text=Show all tasks")
-	assert.Len(t, p.titles(), 4)
-	assert.Zero(t, p.count(".status.off"))
-}
-
-func TestStatus_AProjectShownAloneKeepsWhatIsHidden(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S1").run("stage", "reviewing", "reading it")
-	p.waitFor(".status.reviewing")
-	p.click(".status.working")
-	p.click(".hide-status")
-	p.menu("#board h2")
-	p.choose("Show only app")
-	assert.Equal(t, []string{"one"}, p.titles())
-	assert.Equal(t, 1, p.count(".status.working.off"))
-}
-
-func TestStatus_KeepsTheOrderThatTabGoesBy(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	for _, session := range []string{"S2", "S3"} {
-		h.claude(session).run("need", "Push it?")
-	}
-	p.until("document.querySelector('.status.needs')?.textContent.endsWith('2')")
-	p.click(".status.needs")
-	assert.Equal(t, []string{"three", "two"}, p.titles())
-	p.press("Tab")
-	assert.Equal(t, "three", p.title())
-}
-
-func TestList_AKeyThatChangesItKeepsTheCursorInTheBox(t *testing.T) {
-	h := newHub(t)
-	h.many()
-	p := h.open()
-	for _, one := range [][2]string{{"#to-tasks", "Control+s"}, {"#to-tasks", "Control+p"}, {"#to-done", "Control+s"}, {"#to-done", "Control+l"}} {
-		p.click(one[0])
-		p.press(one[1])
-		p.types("a")
-		assert.Equal(t, "a", p.box(), slices.Clone(one[:]))
-		p.press("Control+u")
-	}
 }

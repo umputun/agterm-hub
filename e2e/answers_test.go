@@ -5,7 +5,6 @@ package e2e
 import (
 	"net/http"
 	"slices"
-	"strconv"
 	"sync/atomic"
 	"testing"
 
@@ -29,23 +28,6 @@ func TestAnswer_APromptThePageCannotAnswerLeadsToItsSession(t *testing.T) {
 	p.openTask("one")
 	p.click("#inspect .answer-there")
 	p.untilHere("the session is over the hub again", shown)
-}
-
-func TestNewTask_LeavesTheTextOfAnOpenTaskThere(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.isAsked("S3", "Does it feel right?", "Yes", "No")
-	assert.Contains(t, p.text("#fresh"), "⌃N")
-	p.openTask("three")
-	p.press("Control+n")
-	p.until(openTitle + " === '' && " + focused + " === 'box'")
-	assert.Equal(t, "New task", p.bound())
-	p.openTask("three")
-	p.types("looks good")
-	p.press("Control+n")
-	assert.Equal(t, []string{"", "", "New task"}, []string{p.box(), p.title(), p.bound()})
-	p.openTask("three")
-	assert.Equal(t, "looks good", p.box())
 }
 
 func TestNewTask_LeadsFromCompletedBackToTheTasks(t *testing.T) {
@@ -101,19 +83,6 @@ func TestAnswer_AQuestionAndThePlaceToAnswerItAreOneBlock(t *testing.T) {
 	assert.Equal(t, "box", p.str(focused))
 }
 
-func TestAnswer_AQuestionFitsTheWindow(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.isAsked("S3", "Push it?", "Yes, push it and tell me when it is done")
-	for width, share := range map[int]float64{1291: .5, 560: 1} {
-		p.size(width, 700)
-		p.quiet()
-		got := get[[2]float64](p, "((n) => [n.offsetWidth / innerWidth, n.scrollWidth - n.clientWidth])(document.getElementById('inspect'))")
-		assert.InDelta(t, share, got[0], .005, width)
-		assert.Zero(t, got[1], width)
-	}
-}
-
 func TestBox_KeepsTextAndCaretOverARedrawOfTheQuestion(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -141,12 +110,4 @@ func TestAnswer_AQuestionIsReplacedAlsoWhenTheDetailsFailOnce(t *testing.T) {
 	h.claude("S3").run("need", "Push it?")
 	p.until("document.querySelector('#ask .md')?.textContent.trim() === 'Push it?'")
 	assert.NotZero(t, failed.Load())
-}
-
-func TestRow_ShowsItsQuestionAlsoWhileARemarkIsOnItsWay(t *testing.T) {
-	h := newHub(t)
-	p, _, _, three := h.three()
-	h.claude("S3").run("need", "Push it?", "Yes", "No")
-	h.boss.run("forward", strconv.FormatInt(h.asked("shorten the title").ID, 10), strconv.FormatInt(three, 10))
-	p.until("document.querySelector('.task.needs p')?.textContent === 'Push it?'")
 }

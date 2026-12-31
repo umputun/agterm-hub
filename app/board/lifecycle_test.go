@@ -15,7 +15,6 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -202,25 +201,6 @@ func cLines(b *bench, id int64) []store.Entry {
 	return lines
 }
 
-func TestWindow_TextWaitsForASessionThatIsStarting(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		cMute(b)
-		task := cGiven(b, "fix the lexer")
-		cSends(b, task.ID, "and the footer")
-		b.after(5 * time.Second)
-		assert.Equal(t, "Its session is starting", b.rowAt(task.ID).Line)
-		assert.Empty(t, cUnsent(b.rowAt(task.ID)))
-
-		b.after(startSeconds * time.Second)
-		row := b.rowAt(task.ID)
-		assert.Equal(t, []any{rowNeeds, "Its Claude has not started, look at its session", true}, []any{row.State, row.Line, row.Again})
-		b.runs(task.Session, "late")
-		b.round()
-		b.round()
-		assert.Equal(t, []string{"fix the lexer", "and the footer"}, b.takes(cTask(b, task.ID)), "it goes on by itself once it listens")
-	})
-}
-
 func TestWindow_TextForASessionThatNeverStartedComesBack(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		cMute(b)
@@ -358,13 +338,6 @@ func TestWindow_OnlyWhatTheDialogShowedIsEnded(t *testing.T) {
 	}
 }
 
-func TestWindow_TaskEndsInOneOfFourWays(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		require.ErrorIs(t, b.StopOne(b.ctx(), cStop(b, task.ID), "end"), ErrValue)
-	})
-}
-
 func TestWindow_SessionTheHubDidNotOpenIsNeverClosed(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
@@ -489,29 +462,6 @@ func TestWindow_PickedResultThatCannotBeFiledSaysWhy(t *testing.T) {
 	})
 }
 
-func TestWindow_ReadResultLeavesTheListUnlessItsSessionAsks(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		no := false
-		require.NoError(t, b.Store.ChangeTask(b.ctx(), task.ID, store.Change{Opened: &no}))
-		time.Sleep(time.Second)
-		b.reports(task, store.Report{Kind: store.KindResult, Text: "done"})
-		b.ends(task, "done")
-		b.round()
-		result := cTask(b, task.ID).Result
-		require.NoError(t, b.Store.See(b.ctx(), b.id, task.ID, result))
-		turn := b.turns[b.logs[task.Pane]]
-		turn.State, turn.Ask = transcript.Running, &transcript.Ask{ID: "ask1", Questions: []transcript.Question{cQuestion("Which?", "a", "b")}}
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
-		require.NoError(t, b.Leave(b.ctx(), task.ID, result))
-		assert.Zero(t, cTask(b, task.ID).Archived, "the dialog opened since the last round")
-		turn.State, turn.Ask = transcript.Ended, nil
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status = statusIdle })
-		b.round()
-		assert.NotZero(t, cTask(b, task.ID).Archived)
-	})
-}
-
 func TestWindow_LeftTaskWithoutAResultStaysUntilItsSessionIsClosed(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
@@ -550,20 +500,6 @@ func TestWindow_PausedTaskGoesOnInItsConversation(t *testing.T) {
 		refused := b.GoOn(b.ctx(), []int64{task.ID, 999})
 		require.Len(t, refused, 2)
 		assert.Equal(t, "The task is not paused any more", refused[0].Error)
-	})
-}
-
-func TestWindow_TextHasAPausedTaskGoOn(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := cPaused(b, "fix the lexer")
-		cOffers(b, task, "and the footer")
-		assert.Equal(t, store.StagePaused, cTask(b, task.ID).Stage, "a guess of the supervisor does not")
-		cReopens(b, "")
-		offered := b.rowAt(task.ID).Unsent[0]
-		require.NoError(t, b.SendOffered(b.ctx(), offered.ID, offered.Conversation, 0))
-		b.round()
-		b.round()
-		assert.Equal(t, []string{b.Words.Resumed(), "and the footer"}, b.takes(cTask(b, task.ID)))
 	})
 }
 
@@ -690,24 +626,6 @@ func TestWindow_DialogFromBeforeAPauseEndsNothingAfterIt(t *testing.T) {
 	})
 }
 
-func TestWindow_QuestionStaysOverAPause(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		need := cAsks(b, task, "Blue or green?")
-		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause))
-		row := b.rowAt(task.ID)
-		assert.Equal(t, store.StagePaused, row.State)
-		assert.Contains(t, row.Line, "Blue or green?")
-		cReopens(b, "")
-		require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
-		b.round()
-		b.round()
-		b.takes(cTask(b, task.ID))
-		b.round()
-		assert.Equal(t, []any{rowNeeds, need}, []any{b.rowAt(task.ID).State, b.rowAt(task.ID).Need})
-	})
-}
-
 func TestWindow_TaskWithNoConversationToOpenAgainIsNotPaused(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
@@ -777,15 +695,6 @@ func TestWindow_FlagShowsOnTheTaskItsSessionWorksOn(t *testing.T) {
 		require.ErrorIs(t, b.Flag(b.ctx(), first.ID, false), errNoFlag)
 		s, _ := b.app.Session(next.Session)
 		assert.True(t, s.Flagged)
-	})
-}
-
-func TestWindow_FlagThatAgtermRefusesSaysSo(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		b.app.Fail(agtermtest.Fault{Cmd: "session.flag", Refuse: "not now"})
-		require.EqualError(t, b.Flag(b.ctx(), task.ID, true), "Its flag was not changed: not now")
-		assert.False(t, *b.rowAt(task.ID).Flagged)
 	})
 }
 

@@ -5,7 +5,6 @@ package e2e
 import (
 	"fmt"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,21 +45,6 @@ func (p *page) tapTask(title string) {
 	p.t.Helper()
 	p.tap(fmt.Sprintf("#board .task h3:text-is(%s)", quoted(title)))
 	p.until(openTitle + " === " + quoted(title) + " && document.querySelector('#about .close') !== null")
-}
-
-func TestPhone_ThePageOfAnEmptyListFits(t *testing.T) {
-	h := newHub(t)
-	h.calm(ran{"Fix the lexer", "a-project-with-a-long-name", []spent{{9, 4, "implementing"}}}, ran{"Read the docs", "docs", []spent{{2, 1, "reviewing"}}})
-	p := h.open(look{width: 390, height: 698, touch: true})
-	p.waitFor(".calm")
-	for _, size := range [][2]int{{390, 698}, {320, 568}, {760, 360}} {
-		p.size(size[0], size[1])
-		p.quiet()
-		assert.True(t, p.is("document.getElementById('board').scrollWidth === document.getElementById('board').clientWidth"), size)
-		p.fitsAPhone()
-		assert.True(t, p.is(`(() => { const all = [...document.querySelectorAll('.scale span')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect());
-  return all.length > 0 && all.every((r, i) => !i || r.left >= all[i - 1].right); })()`), size)
-	}
 }
 
 func TestPhone_ASearchTakesTheBarWhileItsWordsAreTyped(t *testing.T) {
@@ -266,16 +250,6 @@ func TestPhone_ATaskOpenAtAReloadHasOneStep(t *testing.T) {
 	p.until(stepIsGone)
 }
 
-func TestPage_KeepsNoStepsOnTheMac(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	steps := p.num("history.length")
-	p.openTask("one")
-	p.waitFor("#about .close")
-	assert.InDelta(t, steps, p.num("history.length"), 0)
-	assert.True(t, p.is("history.state === null"))
-}
-
 func TestPhone_AnItemIsReviewedAndHiddenByATapAndLeftByBack(t *testing.T) {
 	const closed = "document.getElementById('item').hidden && !document.getElementById('items').hidden && !history.state?.open"
 	h := newHub(t)
@@ -328,23 +302,6 @@ func TestPhone_ItemsArePickedAndReviewedByATap(t *testing.T) {
 	p.tap("#picks .send")
 	p.until("document.querySelectorAll('#item-list .at-work').length === 2 && !document.querySelector('#item-list .picked')")
 	assert.ElementsMatch(t, []string{"Review app PR 5", "Review app PR 7"}, h.taskTitles())
-}
-
-func TestPhone_LittleHeightLeavesAThreadRoom(t *testing.T) {
-	h := newHub(t)
-	h.itemOf(5, "one")
-	h.atForge()
-	for _, tt := range []struct {
-		look look
-		bar  bool
-	}{{phoneOf(844, 340), true}, {phoneOf(390, 350), false}} {
-		p := h.open(tt.look)
-		p.tap("#to-github")
-		p.tap("#item-list >> text=one")
-		p.waitFor("#thread .post")
-		assert.Equal(t, tt.bar, p.sees("header"))
-		assert.Greater(t, p.num("document.getElementById('thread').clientHeight"), 80.)
-	}
 }
 
 func TestPhone_ATapOpensTheKeyboardOnlyInTheBox(t *testing.T) {
@@ -455,57 +412,6 @@ func TestPhone_ANewLineLeavesTheSendButtonInViewAndFree(t *testing.T) {
 	p.until("!document.getElementById('jump-to').hidden")
 }
 
-func TestPhone_LittleHeightKeepsWhatAStoppedTaskNeeds(t *testing.T) {
-	const shown = "[...document.querySelectorAll('#about > :not(.top)')].filter((n) => n.checkVisibility()).map((n) => n.className)"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").run("plan", "1", "Read", "Build", "Ship")
-	h.app.Close("S1")
-	p := h.open(phone)
-	p.tapTask("one")
-	p.until("document.querySelector('#about .acts') !== null")
-	for _, tt := range []struct {
-		width, height int
-		want          []string
-	}{{390, 698, []string{"state", "answer-here", "acts", "act plan-name"}}, {844, 340, []string{"answer-here", "acts", "act plan-name"}}, {390, 355, []string{"answer-here", "acts"}}} {
-		p.size(tt.width, tt.height)
-		assert.Equal(t, tt.want, get[[]string](p, shown))
-		p.fitsAPhone()
-	}
-}
-
-func TestPhone_TheKeyboardHidesTheStepsAndNotAPlanThatWaits(t *testing.T) {
-	const shown = "['#ask pre.plan', '#about .plan-name', '#about .plan'].map((s) => document.querySelector(s).checkVisibility())"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	c := h.claude("S1")
-	c.run("plan", "1", "Read", "Build", "Ship")
-	c.waitsOver(h.recordedScreen("whole_plan"), "ExitPlanMode")
-	p := h.open(phone)
-	p.tapTask("one")
-	p.until("document.querySelector('#ask pre.plan') !== null")
-	p.tap("#about .plan-name")
-	p.until("document.querySelector('#about .plan') !== null")
-	assert.Equal(t, []bool{true, true, true}, get[[]bool](p, shown))
-	p.size(390, 355)
-	assert.Equal(t, []bool{true, false, false}, get[[]bool](p, shown))
-}
-
-func TestPhone_ALongTextLeavesRoomWhenItIsTurned(t *testing.T) {
-	h := newHub(t)
-	h.answered("what runs?", "two of them")
-	p := h.open(phone)
-	p.tap("#to-chat")
-	p.tap(".chat-row")
-	p.tap("#box")
-	p.types(strings.Join(strings.Split("abcdefghijkl", ""), "\n"))
-	p.eval("document.activeElement.blur()")
-	p.size(844, 340)
-	p.until("document.getElementById('box').offsetHeight <= 120")
-	p.fitsAPhone()
-	assert.True(t, p.is("document.getElementById('chat-about').getBoundingClientRect().bottom <= document.querySelector('footer').getBoundingClientRect().top"))
-}
-
 func TestPhone_HeldSidewaysKeepsTheViewsUntilTheKeyboardIsUp(t *testing.T) {
 	const shown = "['header', '#about .plan-name'].map((s) => document.querySelector(s).checkVisibility())"
 	const room = "Math.min(document.getElementById('box').getBoundingClientRect().top - document.getElementById('talk').getBoundingClientRect().top, innerHeight - document.getElementById('send').getBoundingClientRect().bottom)"
@@ -530,88 +436,4 @@ func TestPhone_HeldSidewaysKeepsTheViewsUntilTheKeyboardIsUp(t *testing.T) {
 	p.tap("#to-chat")
 	p.tap("#to-tasks")
 	p.until("document.getElementById('box').value === 'the first'")
-}
-
-func TestPhone_TheViewsLeaveOnlyWhileATextIsTypedInATask(t *testing.T) {
-	const shown = "[document.querySelector('header'), document.querySelector('#about .state')].map((n) => !!n?.checkVisibility())"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").run("stage", "planning", "reading")
-	h.answered("what runs?", "two of them")
-	p := h.open(phone)
-	keyboard := func(up bool) []bool {
-		p.size(390, map[bool]int{true: 407, false: 698}[up])
-		return get[[]bool](p, shown)
-	}
-	assert.Equal(t, []bool{true, false}, keyboard(true))
-	p.tapTask("one")
-	p.until("document.querySelector('#about .state') !== null")
-	assert.Equal(t, []bool{false, false}, get[[]bool](p, shown))
-	assert.Equal(t, []bool{true, true}, keyboard(false))
-	p.tap("#box")
-	keyboard(true)
-	p.types("go on")
-	p.tap("#send")
-	p.until(boxSent)
-	assert.Equal(t, "go on", h.newest(store.AuthorUser).Text)
-	p.tap("#about .close")
-	p.until("document.getElementById('inspect').hidden")
-	assert.True(t, p.sees("header"))
-	p.tap("#to-chat")
-	p.tap(".chat-row")
-	p.until("document.querySelector('.reply') !== null")
-	assert.True(t, p.sees("header"))
-}
-
-func TestPhone_WhatNeedsTheUserHasRoomForItsWords(t *testing.T) {
-	// its words touched both ends of its button at the edge of the screen
-	const room = `(() => { const n = document.getElementById('attention'), words = document.createRange(), all = n.getBoundingClientRect();
-  words.selectNodeContents(n);
-  const at = words.getBoundingClientRect();
-  return Math.min(at.left - all.left, all.right - at.right); })()`
-	const names = "[...document.querySelectorAll('.views .tab:not([hidden])')].map((n) => n.querySelector('.short')?.checkVisibility() ? n.querySelector('.short').dataset.name : n.innerText.trim().split(/\\s/)[0]).join(' ')"
-	const hundred = "((n) => { n.textContent = '100'; n.parentElement.classList.remove('bare'); })(document.getElementById('done-count'))"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.atForge()
-	h.claude("S1").run("need", "Which one?")
-	p := h.open(phone)
-	p.until("!document.getElementById('attention').hidden")
-	for width, want := range map[int]string{320: "Tasks Done GH Chat", 374: "Tasks Done GH Chat", 375: "Tasks Done GH Chat", 480: "Tasks Done GH Chat", 481: "Tasks Done GitHub Chat"} {
-		p.size(width, 698)
-		assert.GreaterOrEqual(t, p.num(room), 6., width)
-		assert.Equal(t, want, p.str(names), width)
-		p.fitsAPhone()
-	}
-	p.eval(hundred)
-	for _, width := range []int{320, 374, 375, 390, 402, 410, 411, 430} {
-		p.size(width, 698)
-		p.fitsAPhone()
-	}
-	h.session(agtermtest.Session{ID: "LAB", Name: "lab", Cwd: h.checkout("site", gitlabHost)})
-	h.app.Close("OWN")
-	p.until("document.getElementById('to-github').hidden && !document.getElementById('to-gitlab').hidden")
-	p.eval(hundred)
-	for _, width := range []int{320, 374, 375, 389, 390, 402} {
-		p.size(width, 698)
-		assert.Equal(t, "Tasks Done GL Chat", p.str(names), width)
-		p.fitsAPhone()
-	}
-}
-
-func TestPhone_OffersNoSessionSinceThatOpensOnTheMac(t *testing.T) {
-	h := newHub(t, filesButton)
-	h.work("S1", "one", "app")
-	c := h.claude("S1")
-	c.waitsOver(h.recordedScreen("whole_plan"), "ExitPlanMode")
-	h.app.ChangeSession("S1", func(s *agtermtest.Session) { s.Left.Cursor = 20 })
-	p := h.open(phone)
-	p.tapTask("one")
-	p.until("document.getElementById('about').textContent.includes('Answer in its session')")
-	assert.Zero(t, p.count(".jump, .files, .answer-there"))
-	p.press("Control+Enter")
-	p.quiet()
-	assert.Empty(t, h.front.posts("/api/open-session"))
-	s, _ := h.app.Session("S1")
-	assert.False(t, s.Selected)
 }

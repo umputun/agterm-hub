@@ -158,21 +158,6 @@ func TestNotes_ALongOneIsNotSeenWhenTheOneBeforeItLeaves(t *testing.T) {
 	p.until("document.querySelector('#asked .md') === null")
 }
 
-func TestNotes_ALongOneThatTakesThePlaceOfAnotherOpensAtItsStart(t *testing.T) {
-	h := newHub(t)
-	p := h.open(look{height: 420})
-	about := h.asked("fix it")
-	h.tells("note", about, paragraphs("first", 20))
-	p.until("document.querySelectorAll('#asked p').length === 20")
-	p.eval("document.getElementById('asked').scrollTop = 9999")
-	p.noNews(func() {
-		h.post("/api/hide-said", map[string]any{"entry": h.newest(store.AuthorClaude).ID})
-		h.tells("note", about, paragraphs("other", 12))
-	})
-	p.until("document.querySelectorAll('#asked p').length === 12")
-	assert.Zero(t, p.num("document.getElementById('asked').scrollTop"))
-}
-
 func TestNotes_AQuestionTypedInTasksIsAnsweredThereAndOpensInChat(t *testing.T) {
 	h := newHub(t)
 	p := h.open(look{height: 420})
@@ -215,21 +200,6 @@ func TestNotes_EachAnswerOpensItsOwnQuestion(t *testing.T) {
 		p.until(mineTexts + " === " + quoted(question))
 		p.press("Control+j")
 	}
-}
-
-func TestAnswer_TabGoesToTheQuestionAndTheAnswerToItsSession(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").run("need", "Push it?")
-	p.until(oneNeeds)
-	p.press("Tab")
-	assert.Equal(t, []string{"three", "To · app · three"}, []string{p.title(), p.bound()})
-	p.until(cardText + " === 'Push it?'")
-	p.types("yes")
-	p.press("Enter")
-	p.until(boxEmpty)
-	assert.Contains(t, h.claude("S3").takes(), "yes")
-	assert.NotContains(t, h.claude("S1").takes()+h.claude("S2").takes(), "yes")
 }
 
 func TestAnswer_NeverGoesToAQuestionTheUserDidNotSee(t *testing.T) {

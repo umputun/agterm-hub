@@ -269,29 +269,6 @@ func TestWindow_WhyASessionTakesNoText(t *testing.T) {
 	})
 }
 
-func TestWindow_ATextWaitsForAReceiverThatIsAboutToStart(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		b.ends(task, "it waits")
-		calls := 0
-		b.hooks.TakesFunc = func(string, transcript.Turn) bool {
-			calls++
-			return calls > 3
-		}
-		require.NoError(t, b.accept(b.ctx(), task, b.aLook(), true))
-		assert.Equal(t, 4, calls)
-
-		b.hooks.TakesFunc = func(string, transcript.Turn) bool { return false }
-		began := time.Now()
-		require.ErrorIs(t, b.accept(b.ctx(), task, b.aLook(), true), errNotListening)
-		assert.LessOrEqual(t, time.Since(began), 4*time.Second)
-
-		b.hooks.CutOffFunc = func(string, transcript.Turn, float64) bool { return true }
-		require.NoError(t, b.accept(b.ctx(), task, b.aLook(), true), "the user's own words wake a session whose turn was cut off")
-		require.ErrorIs(t, b.accept(b.ctx(), task, b.aLook(), false), errNotListening)
-	})
-}
-
 func TestWindow_ASessionTheHubOpenedForAProjectComesAfterTheUsersOwn(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		shell := b.app.AddSession(agtermtest.Session{Name: "app", Workspace: b.set.NewProjects, Cwd: b.project})

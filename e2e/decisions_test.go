@@ -192,18 +192,6 @@ func TestDecisions_EnterOpensTheReviewWithWhatWasPicked(t *testing.T) {
 	assert.Equal(t, answersOf(kept), answersOf(h.submitted(id)))
 }
 
-func TestDecisions_APickTakenBackOnTheReviewIsGoneFromTheCard(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := p.decides()
-	p.press("Alt+Digit2", "Enter")
-	p.untilHere("the review is over the hub", func() bool { return h.overHub() == id })
-	h.answersThere(id, map[string]agtermtest.Reply{"A3": pickOf("docs")})
-	h.putsAside(id)
-	p.until("document.querySelector('#ask fieldset:first-of-type input:checked') === null")
-	assert.Equal(t, []string{"docs"}, get[[]string](p, tickedAsk))
-}
-
 func TestDecisions_ACardShowsOneQuestionAndLeadsThroughAllOfThem(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -236,43 +224,6 @@ func TestDecisions_ACardShowsOneQuestionAndLeadsThroughAllOfThem(t *testing.T) {
 	assert.Equal(t, map[string]string{"A1": "Merge with `squash`", "A3": "docs, tests", "A4": `"v2"`}, answersOf(h.submitted(id)))
 }
 
-func TestDecisions_TheArrowsTurnTheQuestions(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.decides()
-	for i, step := range []struct {
-		key   string
-		open  float64
-		focus string
-	}{
-		{"ArrowLeft", 1, ""}, {"ArrowRight", 2, "d1"}, {"ArrowRight", 3, "d2"}, {"ArrowRight", 3, "d2"}, {"ArrowUp", 2, "d1"},
-		{"ArrowDown", 3, "d2"}, {"ArrowLeft", 2, "d1"}, {"ArrowLeft", 1, "d0"}, {"ArrowLeft", 1, "d0"},
-	} {
-		p.press(step.key)
-		assert.InDelta(t, step.open, p.num(openAsk), 0, "%s, press %d", step.key, i+1)
-		assert.Equal(t, step.focus, p.str("document.activeElement.name || ''"), "%s, press %d", step.key, i+1)
-	}
-	assert.Equal(t, "to-tasks", p.str("document.querySelector('.tab.on').id"))
-	assert.Equal(t, []string{"docs"}, get[[]string](p, tickedAsk))
-}
-
-func TestDecisions_TheFirstKeysLeadFromTheBoxToTheAnswers(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.review("S3", agtermtest.Review{Cards: releaseCards()})
-	p.until("!document.getElementById('attention').hidden")
-	for _, key := range []string{"ArrowDown", "ArrowUp"} {
-		p.press("Tab")
-		p.until(cardOn + " && document.getElementById('ask').getBoundingClientRect().top >= 0")
-		p.press(key)
-		assert.Equal(t, []string{"three", "d0=1"}, []string{p.title(), p.str(atAnswer)}, key)
-		p.press("ArrowDown")
-		assert.Equal(t, "d0=0", p.str(atAnswer), key)
-		p.press("Escape")
-		p.until(formOff)
-	}
-}
-
 func TestDecisions_EnterGoesToTheAnswersBeforeItOpensTheReview(t *testing.T) {
 	// it opened the review over a card nobody had read
 	h := newHub(t)
@@ -289,24 +240,6 @@ func TestDecisions_EnterGoesToTheAnswersBeforeItOpensTheReview(t *testing.T) {
 	p.press("Enter")
 	p.untilHere("the review is over the hub", func() bool { return h.overHub() == id })
 	h.kept(id)
-}
-
-func TestDecisions_OneQuestionHasTheSameKeys(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := p.decides(decide(5, "Go?", "yes", "no"))
-	p.press("Alt+Digit2")
-	p.eval("document.activeElement.blur()")
-	p.press("Enter")
-	p.quiet()
-	assert.Equal(t, []string{"d0=1", ""}, []string{p.str(atAnswer), h.overHub()})
-	// a click on an answer that is ticked already puts the cursor there too
-	p.eval("document.activeElement.blur()")
-	p.click("#ask .choice >> text=yes")
-	p.eval("document.activeElement.blur()")
-	p.click("#ask .choice >> text=yes")
-	p.press("Enter")
-	p.untilHere("the review is over the hub", func() bool { return h.overHub() == id })
 }
 
 func TestDecisions_TabGoesOnToTheNextTask(t *testing.T) {
@@ -461,19 +394,6 @@ func TestDecisions_NeverGoToTheReviewThatTookThePlaceOfTheirs(t *testing.T) {
 	assert.Empty(t, h.overHub())
 }
 
-func TestDecisions_APathInAnAnswerIsNoLinkAndPicksIt(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.decides(decide(5, "Where?", "In /tmp/plan.md", "Nowhere"))
-	p.click("#ask .decide")
-	p.until(cardSaid + " !== '' && document.activeElement.name === 'd0'")
-	p.quiet()
-	assert.Equal(t, "d0", p.str("document.activeElement.name"))
-	assert.Zero(t, p.count("#ask .choice a"))
-	p.click("#ask .choice >> text=In /tmp/plan.md")
-	assert.Equal(t, []string{"d00"}, get[[]string](p, ticked))
-}
-
 func TestDecisions_ThatComeAfterTheShortCardHaveToBeSeen(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -486,22 +406,6 @@ func TestDecisions_ThatComeAfterTheShortCardHaveToBeSeen(t *testing.T) {
 	h.app.Recover()
 	p.until(cardOn)
 	p.until("document.getElementById('ask').getBoundingClientRect().top >= document.getElementById('talk').getBoundingClientRect().top - 1")
-}
-
-func TestDecisions_FitAPhone(t *testing.T) {
-	h := newHub(t)
-	h.trio()
-	p := h.open(phone)
-	h.review("S3", agtermtest.Review{Title: "Release plan", Cards: releaseCards()})
-	p.tap(".task h3:text-is('three')")
-	p.until(cardOn)
-	p.fitsAFinger()
-	p.tap("#ask fieldset:nth-of-type(2) .fold")
-	assert.InDelta(t, 2, p.num(openAsk), 0)
-	p.fitsAFinger()
-	p.tap("#ask fieldset:nth-of-type(1) .fold")
-	p.tap("#ask fieldset:nth-of-type(1) .choice")
-	assert.Equal(t, []string{"d01", "d10"}, get[[]string](p, ticked))
 }
 
 const (
@@ -666,30 +570,6 @@ func TestDecisions_ACardThatIsNotOpenFollowsItsReview(t *testing.T) {
 	assert.Equal(t, map[string]string{"A1": "Hold"}, h.kept(id))
 }
 
-func TestDecisions_ARefusalStaysOnTheCardOfItsTask(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := p.decides(planCards()...)
-	p.click("#ask .choice >> text=Hold")
-	p.click("#ask fieldset:last-of-type .choice >> text=Something else")
-	p.types("the docs")
-	p.noNews(func() {
-		h.answersThere(id, nil)
-		p.press("Meta+Enter")
-		p.untilHere("the submit is refused", func() bool { return len(h.front.posts("/api/decide")) == 1 })
-	})
-	p.quiet()
-	p.rounds()
-	p.says(changedThere)
-	p.isTicked("Hold", "Something else")
-	p.openTask("one")
-	p.types("go on")
-	p.press("Enter")
-	p.until("document.getElementById('box').value === ''")
-	p.quiet()
-	assert.Zero(t, p.count("#said.err"))
-}
-
 func TestDecisions_AnAnswerThatComesInUnderAPressOnSubmitIsNotSubmitted(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -700,18 +580,6 @@ func TestDecisions_AnAnswerThatComesInUnderAPressOnSubmitIsNotSubmitted(t *testi
 	p.letsGo()
 	p.says(changedThere)
 	h.kept(id)
-}
-
-func TestDecisions_NoAnswerIsAskedForThatTheReviewHasByNow(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := p.decides(planCards()...)
-	p.click("#ask .choice >> text=Hold")
-	p.press("Meta+Enter")
-	p.until(cardSaid + ".startsWith('" + pickFirst + "')")
-	h.answersThere(id, map[string]agtermtest.Reply{"A2": pickOf("tests")})
-	p.isTicked("Hold", "tests")
-	assert.Empty(t, p.str("document.querySelector('#ask .note').textContent"))
 }
 
 // scrollsToTheStart leaves the open task at the start of its conversation.

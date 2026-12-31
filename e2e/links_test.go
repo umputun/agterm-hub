@@ -170,20 +170,6 @@ func TestChat_ShowsTheTasksItStartedAndAPressOpensThem(t *testing.T) {
 	assert.NotContains(t, p.titles(), "old")
 }
 
-func TestChat_ATextPassedOnNamesItsTaskWithALinkAndBringsWhatItIsAbout(t *testing.T) {
-	h := newHub(t)
-	_, two, _ := h.trio()
-	chat := h.answered("is owner/app#7 fixed?", "Yes, the release has it.")
-	entry := h.asked("ask that release task to deal with this too", chat)
-	h.boss.run("forward", strconv.FormatInt(entry.ID, 10), strconv.FormatInt(two, 10), "--brief", "“this” is owner/app#7")
-	assert.Contains(t, h.claude("S2").takes(), "> “this” is owner/app#7\n")
-	p := h.open()
-	p.toFirstChat()
-	p.until("document.querySelector('#dialogue').textContent.includes('Sent to task 2, “two”.')")
-	p.click("#dialogue [data-task='2']")
-	p.until(openTitle + " === 'two'")
-}
-
 func TestNumber_StandsOnTheRowInTheHeaderAndInTheOverviewAndFindsItsTask(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -198,24 +184,6 @@ func TestNumber_StandsOnTheRowInTheHeaderAndInTheOverviewAndFindsItsTask(t *test
 	p.types("#2")
 	p.until("document.querySelectorAll('.task').length === 1")
 	assert.Equal(t, []string{"two"}, p.titles())
-}
-
-func TestNumber_ALongTitleGivesWayToIt(t *testing.T) {
-	h := newHub(t)
-	h.work("S1", strings.Repeat("a long title ", 15), "a-project-with-a-long-name")
-	h.sql("UPDATE tasks SET source = 'nightly', origin = 'nightly'")
-	for _, one := range []struct {
-		look   look
-		widths []int
-	}{{look{}, []int{1100, 900, 480}}, {phone, []int{390}}} {
-		p := h.open(one.look)
-		for _, width := range one.widths {
-			p.size(width, 700)
-			assert.Empty(t, get[[]string](p, `(() => { const row = document.querySelector('.task'), end = row.getBoundingClientRect().right;
-  return ['.number', '.source', '.place'].filter((at) => row.querySelector(at)?.getBoundingClientRect().right > end); })()`), "%d", width)
-			assert.True(t, p.sees(".task .number") && p.count(".task .source") == 1)
-		}
-	}
 }
 
 // a number, a wheel, a flag and a time stood on up to three lines

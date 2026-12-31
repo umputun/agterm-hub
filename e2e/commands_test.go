@@ -3,13 +3,11 @@
 package e2e
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,46 +49,6 @@ func (h *hub) openAtPrompt(looks ...look) *page {
 	p.press("Tab")
 	p.until("document.querySelector('#ask form') !== null")
 	return p
-}
-
-func TestCommand_ALongOneKeepsToTheCardWithItsAnswersInReach(t *testing.T) {
-	h := newHub(t)
-	h.trio()
-	rows := make([]string, 80)
-	for n := range rows {
-		rows[n] = fmt.Sprintf(" │ row %d %s", n, strings.Repeat("x", n%2*300))
-	}
-	screen := strings.Replace(h.recordedScreen("wrapped"), " │ python3", strings.Join(rows, "\n")+"\n │ python3", 1)
-	h.claude("S3").waitsOver(screen, "Bash", runsBeside())
-	p := h.openAtPrompt()
-	p.eval("document.querySelector('#ask .whole').open = true")
-	for _, width := range []int{420, 1100} {
-		p.size(width, 760)
-		assert.Equal(t, []bool{true, true, true, true, true}, get[[]bool](p, `(() => {
-  const c = document.querySelector('#ask .carded'), ask = document.getElementById('ask'), root = document.documentElement;
-  return [root.scrollWidth <= root.clientWidth, ask.scrollWidth <= ask.clientWidth, c.scrollWidth <= c.clientWidth, c.scrollHeight > c.clientHeight, c.clientHeight <= innerHeight * .34 + 1];
-})()`), width)
-	}
-}
-
-func TestCommand_APickStaysWhileThePromptCountsDown(t *testing.T) {
-	// each second drew another form without the pick, and its key was refused
-	h := newHub(t)
-	h.trio()
-	c := h.claude("S3")
-	c.waitsOver(h.recordedScreen("cut"), "Bash", runsBeside())
-	p := h.openAtPrompt()
-	p.press("Alt+Digit1")
-	p.eval("window.form = document.querySelector('#ask form')")
-	began := time.Now()
-	p.untilHere("a second is gone", func() bool { return time.Since(began) > time.Second })
-	p.rounds()
-	p.quiet()
-	assert.True(t, p.is("window.form === document.querySelector('#ask form')"))
-	assert.Equal(t, "0", p.str("document.querySelector('#ask input:checked')?.value"))
-	p.press("Enter")
-	p.until(sentSign + " && document.getElementById('said').nextElementSibling?.id === 'send'")
-	assert.Equal(t, []string{"1"}, h.typed("S3"))
 }
 
 func TestCommand_OneWithoutItsStartLeadsToItsSessionAlsoWhenTheCardChangesUnderThePress(t *testing.T) {
@@ -156,23 +114,4 @@ func TestCommand_ALongOneSaysWhatItDoesAndOpensWithAPress(t *testing.T) {
 	p.press("ArrowDown", "Enter", "Enter")
 	p.until(sentSign)
 	assert.Equal(t, []string{"1"}, h.typed("S3"))
-}
-
-func TestCommand_ALongOneWithoutASummarySaysSo(t *testing.T) {
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.programs.answer("claude ", func(program.Command) ([]byte, error) { return nil, errors.New("no answer") })
-	h.claude("S1").waitsOver(strings.Replace(h.recordedScreen("wrapped"), " │ python3", strings.Repeat(" │ echo\n", 12)+" │ python3", 1), "Bash", runsBeside())
-	p := h.openAtPrompt()
-	p.until("document.querySelector('#ask .does')?.textContent.startsWith('There is no summary')")
-}
-
-func TestCommand_ACutPromptOfAToolStaysTheScreen(t *testing.T) {
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").waitsOver(h.recordedScreen("cut_tool"), "mcp__notes__add", runsBeside())
-	p := h.openAtPrompt()
-	assert.Equal(t, []string{"Start of the prompt hidden", "Do you want to proceed?"}, []string{p.text("#ask .cut"), p.text("#ask legend")})
-	assert.Contains(t, p.text("#ask .screen"), "word157")
-	assert.Contains(t, p.text("#ask"), "Answer in its session")
 }

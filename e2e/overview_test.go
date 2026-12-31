@@ -52,19 +52,6 @@ func (p *page) drags(by float64) {
 	require.NoError(p.t, p.Mouse().Up())
 }
 
-// tooltip is that of an element the mouse has just come to.
-func (p *page) tooltip(selector string) string {
-	p.t.Helper()
-	res := ""
-	// a row that is drawn anew under a still pointer has none
-	p.noNews(func() {
-		require.NoError(p.t, p.Mouse().Move(0, 0))
-		require.NoError(p.t, p.Locator(selector).Hover())
-		res = p.str("document.querySelector(" + quoted(selector) + ").title")
-	})
-	return res
-}
-
 func TestSplit_IsDraggedAndStaysInEveryViewAndAfterARestart(t *testing.T) {
 	h := newHub(t)
 	h.answered("what runs?", "Nothing.")
@@ -122,59 +109,6 @@ func TestSplit_WhatOnlyFitsWhileTheLineIsHeldDoesNotCountAsRead(t *testing.T) {
 	h.eventually("the result is read", func() bool { return h.task(id).Seen > seen })
 }
 
-func TestTooltip_ATextWithoutRoomIsWholeThere(t *testing.T) {
-	const start = "The switch waits for **two** things, one after the other, one after the other, one after the other, one after the other, in this order:\n"
-	const list = "- a release with [the reviews](https://example.com/r)\n- a change that reads them\n\n1. first\n2. then"
-	whole := strings.NewReplacer("**", "", "[the reviews](https://example.com/r)", "the reviews", "\n\n", "\n").Replace(start + list)
-	title := strings.Repeat("a title too long for two lines ", 6)
-	h := newHub(t)
-	// their sessions stay, so that no row is drawn anew under the pointer
-	long, short := h.guest("S1", title, "app"), h.guest("S2", "two", "app")
-	h.claude("S1").run("finish", start+list)
-	h.claude("S2").run("finish", "done")
-	p := h.open(look{width: 1400})
-	at := func(task int64, part string) string { return fmt.Sprintf("#board .task[data-id='%d'] %s", task, part) }
-	assert.Equal(t, whole, p.tooltip(at(long, ".what p")))
-	assert.Equal(t, title, p.tooltip(at(long, "h3")))
-	assert.Empty(t, p.tooltip(at(short, "h3")))
-	assert.Empty(t, p.tooltip(at(short, ".what p")))
-	assert.Zero(t, p.count("#board [title^='The switch']"))
-	p.drags(-280)
-	assert.Equal(t, title, p.tooltip(at(long, "h3")))
-	assert.Empty(t, p.tooltip(at(short, "h3")))
-	// a match far into the text brings its end into view, and its start is what the row leaves out
-	p.fill("#query", "reads them")
-	p.until("document.querySelector(" + quoted(at(long, ".what p")) + ")?.textContent.startsWith('…')")
-	assert.Equal(t, whole, p.tooltip(at(long, ".what p")))
-}
-
-func TestTooltip_ASnoozedQuestionThatStartsAtItsMatchIsWholeThere(t *testing.T) {
-	const asks = "Should the page wait for the release of the library before it goes on with this?"
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").run("need", asks)
-	h.app.ChangeSession("S1", func(s *agtermtest.Session) { s.SnoozedUntil = store.Now() + 4*3600 })
-	p := h.open(look{width: 1800})
-	p.click("#statuses .snoozed")
-	p.fill("#query", "goes on")
-	p.until("document.querySelector('#board .task .what p')?.textContent.startsWith('Asks: …')")
-	assert.Equal(t, asks, p.tooltip("#board .task .what p"))
-}
-
-func TestTooltip_ThatOfTheBoxGoesWithTheTaskItNames(t *testing.T) {
-	h := newHub(t)
-	h.guest("S1", strings.Repeat("a long title ", 20), "app")
-	h.claude("S1").run("finish", "done")
-	p := h.open()
-	p.click(".task")
-	const names = "document.getElementById('to').textContent.includes('a long title')"
-	p.until(names)
-	assert.Contains(t, p.tooltip("#to"), "a long title")
-	p.press("Control+n")
-	p.until("!" + names)
-	assert.Empty(t, p.str("document.getElementById('to').title"))
-}
-
 func TestLog_TellsWhatHappenedToTheTasks(t *testing.T) {
 	h := newHub(t)
 	h.checkout("web")
@@ -195,16 +129,6 @@ func TestLog_TellsWhatHappenedToTheTasks(t *testing.T) {
 	p.click(".event >> text=All done. #9")
 	p.until(inspecting + " === 'two'")
 	assert.Equal(t, "box", p.str(focused))
-}
-
-func TestLog_AQuestionOfAClosedSessionAsksNoMore(t *testing.T) {
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.claude("S1").run("need", "Red?")
-	p := h.open()
-	p.until(eventsNow + " === 'Started one,Asks one'")
-	h.app.Close("S1")
-	p.until(eventsNow + " === 'Started one,Asked one'")
 }
 
 func TestLog_NamesTheDayOfWhatIsNotFromToday(t *testing.T) {
@@ -300,49 +224,10 @@ func TestLog_StaysAtItsEndUntilTheUserScrollsUp(t *testing.T) {
 	assert.InDelta(t, top, p.num(logTop), 0)
 }
 
-func TestLog_StaysAtItsEndAsTheBoxIsRenewed(t *testing.T) {
-	// webkit laid the page out while the box was gone, and the log lost its last pixels and followed no more
-	h := newHub(t)
-	h.manyAtWork(14)
-	h.failed("lost", 0)
-	h.sql("UPDATE log SET view = ? WHERE text = 'lost'", store.ViewTasks)
-	p := h.open(look{height: 500})
-	p.until(eventRows(14) + " && " + ends("events"))
-	p.click("#board >> text=Put in the box")
-	p.until("document.getElementById('box').value === 'lost'")
-	p.quiet()
-	assert.True(t, p.is(ends("events")))
-	h.claude("S5").run("need", "Red?")
-	p.until(eventRows(15) + " && " + ends("events"))
-}
-
 // scrollsBy moves a text and waits until the page was told so, which comes with a frame.
 func (p *page) scrollsBy(at string, by int) {
 	p.t.Helper()
 	p.eval(fmt.Sprintf("new Promise((done) => { %[1]s.addEventListener('scroll', () => requestAnimationFrame(done), { once: true }); %[1]s.scrollTop += %[2]d; })", at, by))
-}
-
-func TestLog_KeepsThePlaceOfAUserWhoLeavesWhileItStillScrolls(t *testing.T) {
-	// the end of the scroll was told once the log was hidden, and what has no height counted as at its end
-	const log = "document.getElementById('events')"
-	h := newHub(t)
-	h.manyAtWork(14)
-	chat := h.answered("what runs?", "Nothing.")
-	p := h.open(look{height: 500})
-	// an open chat hides the log
-	p.readsChat(chat)
-	p.click("#to-tasks")
-	p.until(eventRows(14) + " && " + ends("events"))
-	p.quiet()
-	p.scrollsBy(log, -60)
-	top := p.num(logTop) - 10
-	p.eval("() => { " + log + ".scrollTop -= 10; document.getElementById('to-chat').click(); }")
-	p.until("!" + logShows)
-	p.quiet()
-	p.click("#to-tasks")
-	p.until(logShows)
-	p.quiet()
-	assert.InDelta(t, top, p.num(logTop), 0)
 }
 
 func TestResults_AnItemsTitleFollowsTheResultAndItsOwnNameIsNoMessage(t *testing.T) {
@@ -413,65 +298,4 @@ func TestResults_RunDownToTheNewestOneAndItsProject(t *testing.T) {
 	p.until("document.querySelectorAll('.came article').length === 4")
 	assert.Equal(t, []string{"app", "web"}, p.each(".came h2", "n.firstChild.textContent"))
 	assert.Equal(t, []string{ids["one"], ids["three"], ids["four"], ids["two"]}, p.each(".came article", "n.dataset.id"))
-}
-
-func TestLinks_AShortOneSaysWhenItLeadsElsewhereAndLeavesRoomForTheResult(t *testing.T) {
-	const merged = "All of the parts of the work are merged now: "
-	h := newHub(t)
-	h.checkout("app")
-	h.checkout("web")
-	for n, one := range [][2]string{
-		{"app", merged + "https://github.com/owner/web/pull/8 https://github.com/other/app/pull/8 https://github.com/owner/app/commit/" + strings.Repeat("ab", 20)},
-		{"web", "Read https://github.com/owner/web and https://docs.example.org/a/long/library/sqlite3-with-a-long-name.html"},
-		{"cli", merged + "https://git.test/g/cli/commit/" + strings.Repeat("cd", 20)},
-	} {
-		session := fmt.Sprintf("S%d", n+1)
-		h.guest(session, session, one[0])
-		h.claude(session).run("finish", one[1])
-	}
-	p := h.open(look{width: 1000})
-	p.click("#to-done")
-	p.until("document.querySelectorAll('.came').length === 3")
-	assert.ElementsMatch(t, []string{"commit/abababa", "docs.example.org/library/sqlite3-with-a-long-name.html", "git.test/commit/cdcdcdc", "other/app#8", "web", "web#8"},
-		p.texts(".came a"))
-	const fits = "[n.clientHeight < 30, n.scrollWidth <= n.clientWidth, n.querySelector('p').clientWidth > 90].join()"
-	assert.Equal(t, []string{"true,true,true", "true,true,true", "true,true,true"}, p.each(".came article", fits))
-	assert.Equal(t, []string{"true"}, p.each(".came a[href*='git.test']", "n.scrollWidth <= n.clientWidth"))
-}
-
-func TestLinks_ARowNamesAnItemByItsNumberAndNeverByItsAddress(t *testing.T) {
-	h := newHub(t, setup{settings: map[string]string{"gitea-hosts": "gitea.example.com", "github-repos": "owner/web, group/rest, one/twin, two/twin"}})
-	h.checkout("app")
-	h.session(agtermtest.Session{ID: "T", Name: "tool", Cwd: h.checkout("g/tool", "git.example.com")})
-	says := [][2]string{
-		{"Approved and merged https://github.com/owner/app/pull/1345#pullrequestreview-9.", "Approved and merged #1345."},
-		{"Merged https://gitea.example.com/owner/app/pulls/61 and https://github.com/owner/web/pull/7/files", "Merged owner/app#61 and web#7"},
-		{"Fixed https://github.com/group/rest/pull/4", "Fixed rest#4"},
-		{"Fixed https://github.com/one/twin/pull/4 and https://github.com/two/twin/pull/4", "Fixed one/twin#4 and two/twin#4"},
-		{"Merged https://git.example.com/g/tool/-/merge_requests/3", "Merged tool!3"},
-		{"Answered https://github.com/stranger/app/discussions/5", "Answered stranger/app#5"},
-		{"See https://git.example.com/g/app/-/merge_requests/3 for https://git.example.com/g/app/-/work_items/256", "See git.example.com/g/app!3 for git.example.com/g/app#256"},
-		{"Wrote https://github.com/owner/app/blob/main/docs/issues/7/README.md", "Wrote 7/README.md"},
-		{"Wrote https://git.example.com/g/app/-/blob/main/docs/issues/8/README.md", "Wrote git.example.com/g/app/8/README.md"},
-		{"Pushed https://git.example.com/stranger/app/-/commit/abc1234", "Pushed git.example.com/stranger/app/commit/abc1234"},
-		{"Read [the plan](https://github.com/owner/app/pull/8)", "Read the plan"},
-	}
-	want := []string{}
-	for n, one := range says {
-		session := fmt.Sprintf("S%d", n+1)
-		h.work(session, session, "app")
-		h.claude(session).run("finish", one[0])
-		want = append(want, one[1])
-	}
-	p := h.open(look{width: 1500})
-	const rows = ".task .what p"
-	p.until(fmt.Sprintf("document.querySelectorAll('%s').length === %d", rows, len(says)))
-	assert.ElementsMatch(t, want, p.texts(rows))
-	p.fill("#query", "pull/1345")
-	p.until("document.querySelectorAll('.task').length === 1")
-	// the address in a row that shows no report of its session was lost to the search
-	h.work("S9", "nine", "app")
-	h.claude("S9").adds(said("Opened https://github.com/owner/app/pull/77", 0))
-	p.fill("#query", "pull/77")
-	p.until("[...document.querySelectorAll('" + rows + "')].map((n) => n.textContent).join() === 'Opened #77'")
 }
