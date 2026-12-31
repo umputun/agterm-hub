@@ -72,7 +72,7 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	h.claude("S3").ends("It is **done**.")
 	p := h.open()
 	const row = ".task >> text=Review PR 5"
-	assert.Equal(t, []string{"Open session", "Open files", "Show in agterm", "Open PR 5 on GitHub", "Flag", "Turn autopilot on", "Snooze", "Copy link to PR 5", "Ask about it in Chat", "Show only app", "Remove…"}, p.menu(row))
+	assert.Equal(t, []string{"Open session", "Open files", "Show in agterm", "Open PR 5 on GitHub", "Turn autopilot on", "Flag", "Snooze", "Copy link to PR 5", "Ask about it in Chat", "Show only app", "Remove…"}, p.menu(row))
 	p.choose("Copy link to PR 5")
 	assert.Equal(t, "https://github.com/owner/app/pull/5", p.str("window.copied"))
 	for _, want := range []string{"on", "off"} {
