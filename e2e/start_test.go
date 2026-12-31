@@ -317,6 +317,21 @@ func TestStart_AWindowWithoutAProjectGetsOneFromTheDialogOfTheMac(t *testing.T) 
 	}
 }
 
+// regression: a redraw under a press took the button out of the notice, and what stands below it moved away from the mouse
+func TestStart_TheNoticeOfNoProjectStaysWholeUnderAPress(t *testing.T) {
+	h := newHub(t)
+	h.commits(nil)
+	ids := h.calm(building("Fix the hook", "app", 3, 2))
+	p := h.open()
+	p.waitFor(".no-project")
+	p.holdsDown(".hours .runs i")
+	h.sql("UPDATE tasks SET title = ? WHERE id = ?", "Mend the hook", ids[0])
+	p.rounds()
+	assert.True(t, p.is("document.querySelector('.no-project button') !== null"))
+	p.letsGo()
+	p.until(taskOpened + " === 'Mend the hook'")
+}
+
 func TestStart_AFolderIsAddedAtItsSetting(t *testing.T) {
 	h := newHub(t)
 	app, web := h.repo("app"), h.repo("web")

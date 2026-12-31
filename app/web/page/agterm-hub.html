@@ -2497,6 +2497,9 @@ code { font-family:var(--mono); font-size:.92em }
     without.delete(t ? statusOf(t) : 'working');
   }
   function drawBoard() {
+    const at = $('board');
+    // asked before anything is built: the button for a folder is one element, and a new board takes it out of the old one
+    if (isHeld(at)) { drawn = ''; return; }
     const quiet = allQuiet(), parts = quiet ? [drawCalm()] : byTime() ? rows().map(drawTask)
       : (showDone ? cameIn(listed()) : [...projects(listed()).values()]).map((tasks) => colored(el('section', 'project', el('h2', '', nameOf(tasks[0])), ...tasks.map(drawTask)), tasks[0]));
     const given = showDone ? [] : unsettled().filter((g) => shows('working') || g.state === 'failed');
@@ -2505,12 +2508,12 @@ code { font-family:var(--mono); font-size:.92em }
     const there = statusesOf(inSearch(), unsettled()), away = showDone || only ? [] : [...without].filter((status) => there.includes(status));
     if (!parts.length && away.length) parts.push(el('div', 'empty', el('p', '', `All tasks here are hidden: ${away.map(statusName).join(', ')}.`), button('tool', showAll, 'Show all tasks')));
     if (!parts.length) parts.push(el('p', 'empty', filters() ? nothing(!showDone ? 'No task' : state.older && !every ? 'No task completed in the last 24 hours' : 'No completed task') : showDone ? state.older ? 'Nothing completed in the last 24 hours.' : 'Nothing completed yet.' : state.tasks.length ? 'All tasks are snoozed.' : ''));
-    const at = $('board'), visible = at.clientHeight > 0;
+    const visible = at.clientHeight > 0;
     // he can have scrolled up just now, before the scroll event says so
     if (visible && boardEnded && at.scrollTop < boardStood) boardEnded = atEndOf(at);
     const another = at.dataset.of !== list(), toEnd = showDone && (another || boardEnded || filterWords() !== filtered);
     const left = boardDue ?? (visible ? at.scrollTop : boardStood), stay = holdPlace(at), came = quiet && !at.querySelector('.calm');
-    if (!keepScroll(at, parts)) return;
+    keepScroll(at, parts);
     fitCalm();
     if (another && showDone) tasksTop = left;
     // beside an open task a narrow window hides the list, and webkit gives it its old place back once it shows again
@@ -2554,9 +2557,10 @@ code { font-family:var(--mono); font-size:.92em }
     }
     if (were.size) for (const [key, n] of all()) if (were.has(key)) n[kept(n)] = were.get(key);
   }
+  // text being selected to copy stays until it is let go, and a pressed row would lose its click; the next poll draws what is new
+  const isHeld = (at) => picking(at) || at.contains(pressed);
   function keepScroll(at, parts, toEnd) {
-    // text being selected to copy stays until it is let go, and a pressed row would lose its click; the next poll draws what is new
-    if (picking(at) || at.contains(pressed)) { drawn = ''; return false; }
+    if (isHeld(at)) { drawn = ''; return false; }
     const top = at.scrollTop, atEnd = at.scrollHeight - top - at.clientHeight < 2;
     renew(at, parts);
     at.scrollTop = toEnd && atEnd ? at.scrollHeight : top;
