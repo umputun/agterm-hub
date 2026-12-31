@@ -79,7 +79,7 @@ delays an answer in a handler of its own says so with `h.front.delays(path)`, el
 
 A test that passes on a fast Mac can still fail on a slow machine. `-late` finds it here: a run with 60 ms, 200 ms and
 400 ms has to pass as one without. It takes one to four minutes, so it is for a change of the helpers and for a failure
-at GitHub, not for each change.
+at GitHub, not for each change. Its tests mostly sleep, so here `-pages 14 -browsers 4` is right.
 
 - `p.until(js)` waits until the expression is true, `p.untilHere` for something outside of the page, `p.waitFor` for an
   element. While they wait the server looks at everything all the time, so a change needs no `h.round()` before them.
