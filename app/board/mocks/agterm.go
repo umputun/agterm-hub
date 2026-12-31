@@ -29,6 +29,9 @@ import (
 //			CloseUndoableFunc: func(ctx context.Context, window string, session string) error {
 //				panic("mock out the CloseUndoable method")
 //			},
+//			FlagSessionFunc: func(ctx context.Context, window string, session string, on bool) error {
+//				panic("mock out the FlagSession method")
+//			},
 //			FocusPaneFunc: func(ctx context.Context, window string, session string, pane string) error {
 //				panic("mock out the FocusPane method")
 //			},
@@ -89,6 +92,9 @@ type AgtermMock struct {
 
 	// CloseUndoableFunc mocks the CloseUndoable method.
 	CloseUndoableFunc func(ctx context.Context, window string, session string) error
+
+	// FlagSessionFunc mocks the FlagSession method.
+	FlagSessionFunc func(ctx context.Context, window string, session string, on bool) error
 
 	// FocusPaneFunc mocks the FocusPane method.
 	FocusPaneFunc func(ctx context.Context, window string, session string, pane string) error
@@ -171,6 +177,17 @@ type AgtermMock struct {
 			Window string
 			// Session is the session argument value.
 			Session string
+		}
+		// FlagSession holds details about calls to the FlagSession method.
+		FlagSession []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Window is the window argument value.
+			Window string
+			// Session is the session argument value.
+			Session string
+			// On is the on argument value.
+			On bool
 		}
 		// FocusPane holds details about calls to the FocusPane method.
 		FocusPane []struct {
@@ -301,6 +318,7 @@ type AgtermMock struct {
 	lockCloseChecked   sync.RWMutex
 	lockCloseSession   sync.RWMutex
 	lockCloseUndoable  sync.RWMutex
+	lockFlagSession    sync.RWMutex
 	lockFocusPane      sync.RWMutex
 	lockHideOverlay    sync.RWMutex
 	lockMoveReview     sync.RWMutex
@@ -478,6 +496,50 @@ func (mock *AgtermMock) CloseUndoableCalls() []struct {
 	mock.lockCloseUndoable.RLock()
 	calls = mock.calls.CloseUndoable
 	mock.lockCloseUndoable.RUnlock()
+	return calls
+}
+
+// FlagSession calls FlagSessionFunc.
+func (mock *AgtermMock) FlagSession(ctx context.Context, window string, session string, on bool) error {
+	if mock.FlagSessionFunc == nil {
+		panic("AgtermMock.FlagSessionFunc: method is nil but Agterm.FlagSession was just called")
+	}
+	callInfo := struct {
+		Ctx     context.Context
+		Window  string
+		Session string
+		On      bool
+	}{
+		Ctx:     ctx,
+		Window:  window,
+		Session: session,
+		On:      on,
+	}
+	mock.lockFlagSession.Lock()
+	mock.calls.FlagSession = append(mock.calls.FlagSession, callInfo)
+	mock.lockFlagSession.Unlock()
+	return mock.FlagSessionFunc(ctx, window, session, on)
+}
+
+// FlagSessionCalls gets all the calls that were made to FlagSession.
+// Check the length with:
+//
+//	len(mockedAgterm.FlagSessionCalls())
+func (mock *AgtermMock) FlagSessionCalls() []struct {
+	Ctx     context.Context
+	Window  string
+	Session string
+	On      bool
+} {
+	var calls []struct {
+		Ctx     context.Context
+		Window  string
+		Session string
+		On      bool
+	}
+	mock.lockFlagSession.RLock()
+	calls = mock.calls.FlagSession
+	mock.lockFlagSession.RUnlock()
 	return calls
 }
 

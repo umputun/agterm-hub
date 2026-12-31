@@ -279,6 +279,16 @@ func (c *Client) Unsnooze(ctx context.Context, window, session string) error {
 	return err
 }
 
+// FlagSession marks a session for the flagged ones of the sidebar, or takes the mark off.
+func (c *Client) FlagSession(ctx context.Context, window, session string, on bool) error {
+	mode := "off"
+	if on {
+		mode = "on"
+	}
+	_, err := c.on(ctx, "session.flag", window, session, args{Mode: mode})
+	return err
+}
+
 // Notify tells the user something.
 func (c *Client) Notify(ctx context.Context, n Notice) error {
 	_, err := c.on(ctx, "notify", n.Window, n.Session, args{Title: n.Title, Body: n.Body})

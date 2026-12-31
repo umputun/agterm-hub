@@ -239,6 +239,7 @@ func (w *Window) fullRow(ctx context.Context, t store.Task, l *look, lines []sto
 	r.Stops = w.stops(t, l, briefed)
 	if !passed {
 		r.Snoozed = w.snoozed(t, l)
+		r.Flagged = w.flagged(t, l)
 	}
 	if s := l.sessions[t.Session]; s != nil {
 		r.Parent = s.Parent

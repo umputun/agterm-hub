@@ -272,6 +272,7 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 		StopFunc: func(context.Context, []board.Stop, string) []board.Refusal {
 			return []board.Refusal{{Task: 2, Error: "no"}}
 		},
+		FlagFunc:         func(context.Context, int64, bool) error { return nil },
 		ChoosePilotFunc:  func(context.Context, int64, bool) (bool, error) { return true, nil },
 		ChoosePilotsFunc: func(context.Context, []int64, bool) []board.Refusal { return nil },
 		BeginFunc:        func(context.Context, int64, string, int) error { return nil },
@@ -285,6 +286,7 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 		{"/api/again", `{"tasks":[1,2]}`, `{"refused":[]}`},
 		{"/api/stop", `{"task":1,"pick":"stop","session":"S","conversation":"C","parent":"P"}`, `{"ok":true}`},
 		{"/api/stop", `{"tasks":[{"task":2}],"pick":"pause"}`, `{"refused":[{"task":2,"error":"no"}]}`},
+		{"/api/flag", `{"task":3,"on":true}`, `{"ok":true}`},
 		{"/api/pilot", `{"task":1,"on":false}`, `{"late":true}`},
 		{"/api/pilot", `{"tasks":[],"on":true}`, `{"refused":[]}`},
 		{"/api/begin", `{"item":5,"text":""}`, `{"ok":true}`},
@@ -296,6 +298,8 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 		assert.JSONEq(t, tt.want, w.Body.String(), tt.path)
 	}
 	assert.Equal(t, board.Stop{Task: 1, Session: "S", Conversation: "C", Parent: "P"}, win.StopOneCalls()[0].Task)
+	require.Len(t, win.FlagCalls(), 1)
+	assert.True(t, win.FlagCalls()[0].Task == 3 && win.FlagCalls()[0].On)
 }
 
 func TestServer_AnAnswerTakesTheTaskOverFirst(t *testing.T) {

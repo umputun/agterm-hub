@@ -19,7 +19,7 @@ func TestClient_TreeHasEverythingThatIsOpen(t *testing.T) {
 		Right: &agtermtest.Pane{Shell: "fish", Lead: "follower", Device: "phone", Mail: make([]agtermtest.Mail, 1)}, Mirrors: 1,
 		Status: "active", StatusPane: "right", StatusBlink: true, StatusChangedAt: 7, ActivePanes: []string{"right"}})
 	child := app.AddSession(agtermtest.Session{Workspace: "dev", Name: "fix", Parent: parent, Context: "app#5",
-		SnoozedUntil: 9, SnoozeShowing: true})
+		SnoozedUntil: 9, SnoozeShowing: true, Flagged: true})
 	outside := app.AddSession(agtermtest.Session{Name: "notes", RemoteHost: "example.com"})
 
 	tree, err := New(app.Socket()).Tree(t.Context(), window)
@@ -50,6 +50,7 @@ func TestClient_TreeHasEverythingThatIsOpen(t *testing.T) {
 	assert.Equal(t, "app#5", under.Context)
 	assert.InDelta(t, 9, under.SnoozedUntil, 0)
 	assert.True(t, under.SnoozeShowing)
+	assert.True(t, under.Flagged && !got.Flagged)
 	assert.False(t, under.TopLevel())
 	assert.Empty(t, tree.Companions(""))
 

@@ -371,6 +371,7 @@ var commands = map[string]handler{
 	"session.status":        command((*App).sessionStatus),
 	"session.snooze":        command((*App).sessionSnooze),
 	"session.unsnooze":      command((*App).sessionUnsnooze),
+	"session.flag":          command((*App).sessionFlag),
 	"session.hud.open":      command((*App).hudOpen),
 	"session.hud.close":     command((*App).hudClose),
 	"notify":                command((*App).notify),

@@ -138,6 +138,10 @@ func TestClient_Requests(t *testing.T) {
 		}, "session.snooze", rowID, `{` + at + `,"until":1798560000.5,"wake":"never"}`},
 		{"unsnooze", func(ctx context.Context, c *Client) error { return c.Unsnooze(ctx, windowID, rowID) },
 			"session.unsnooze", rowID, `{` + at + `}`},
+		{"flag", func(ctx context.Context, c *Client) error { return c.FlagSession(ctx, windowID, rowID, true) },
+			"session.flag", rowID, `{` + at + `,"mode":"on"}`},
+		{"unflag", func(ctx context.Context, c *Client) error { return c.FlagSession(ctx, windowID, rowID, false) },
+			"session.flag", rowID, `{` + at + `,"mode":"off"}`},
 		{"notify", func(ctx context.Context, c *Client) error {
 			return c.Notify(ctx, Notice{Window: windowID, Session: rowID, Title: "hub", Body: "it failed"})
 		}, "notify", rowID, `{` + at + `,"title":"hub","body":"it failed"}`},

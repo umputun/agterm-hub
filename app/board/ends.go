@@ -346,6 +346,14 @@ func (w *Window) snoozed(t store.Task, l *look) float64 {
 	return s.SnoozedUntil
 }
 
+// flagged is whether the user flagged the task's session, here or in agterm, nil once that session is not the task's.
+func (w *Window) flagged(t store.Task, l *look) *bool {
+	if w.left(t, l) {
+		return nil
+	}
+	return &l.sessions[t.Session].Flagged
+}
+
 // how a task at work can end from the page
 const (
 	stopsClose  = "close"  // its session may be closed

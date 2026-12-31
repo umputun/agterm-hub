@@ -72,6 +72,8 @@ header h1, .window { overflow:hidden; text-overflow:ellipsis }
 .pilot[aria-pressed=true] { --blue:var(--on); background:var(--fill); color:var(--on) }
 .wheel { flex:none; color:var(--blue) }
 .pilot .wheel { color:inherit }
+.flag { flex:none; color:color-mix(in srgb, var(--slot-1) 80%, var(--ink)) }
+.flag svg { display:block; width:14px; height:14px; fill:currentColor; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round }
 .wheel svg { display:block; width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round }
 .attention { background:var(--blocked-fill); color:var(--on); font-weight:700 }
 .attention:hover { color:var(--on); filter:brightness(1.1) }
@@ -293,7 +295,8 @@ div.code { --names:108px; display:grid; grid-template-columns:var(--names) auto 
 .source { flex:none; font:12px var(--mono); color:var(--faint) }
 .title { display:flex; align-items:baseline; gap:10px }
 .title h3 { min-width:0 }
-:is(.title, .at-work) .wheel { align-self:center }
+:is(.title, .at-work) .wheel, .title .flag { align-self:center }
+.title .flag { margin:0 -4px 0 -3px }
 .number { flex:none; align-self:center; padding:3px 6px; border-radius:5px; background:color-mix(in srgb, var(--ink) 9%, transparent); font:11px/1 var(--mono); color:var(--dim) }
 .place { flex:none; display:flex; max-width:40%; margin-left:auto; font:700 12px var(--mono); color:var(--project) }
 .place span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:pre }
@@ -892,7 +895,7 @@ code { font-family:var(--mono); font-size:.92em }
       .task > .check { margin-block:-7px }
       .task h3 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; margin-block:.075em; font-size:13px; line-height:1.2; white-space:normal; overflow-wrap:anywhere }
       .task .title { align-items:flex-start }
-      .task .title > :is(.number, .wheel, .place) { align-self:flex-start }
+      .task .title > :is(.number, .wheel, .flag, .place) { align-self:flex-start }
       .task .title > .place { margin-top:1px }
       .task.item .age { align-self:start }
       .task .track.long { margin-top:4px }
@@ -1530,15 +1533,18 @@ code { font-family:var(--mono); font-size:.92em }
   // a filed task that is open keeps its row in the normal list while another task is there; the filter makes no exception, not even for the open one
   // ordered before a status is picked out, or the projects would stand in another order than Tab goes through them.
   // a text that was not sent shows under each status, or he would take it for sent
-  const listed = () => showDone ? completed().sort((a, b) => a.reported - b.reported || a.result - b.result).filter(matches) : asGiven(inSearch()).filter((t) => shows(statusOf(t)) || t.unsent.length);
+  const listed = () => showDone ? completed().sort((a, b) => a.reported - b.reported || a.result - b.result).filter(matches) : asGiven(inSearch()).filter((t) => inFilter(t) || t.unsent.length);
   const inTasks = () => [...state.tasks, ...state.completed.filter((t) => t.id === selected)];
   const inSearch = () => inTasks().filter(matches);
   const unsettled = () => state.given.filter((g) => g.state !== 'settled' && (!filters() || has(shown(g.text))));
-  // the one status Tasks shows, all of them when empty. not kept over a load, or it would hide tasks from him the next day
+  // the one status Tasks shows, or 'flagged' for the flagged ones of every status, all of them when empty. not kept over a load, or it would hide tasks from him the next day
   let only = '';
   // those he hid. each keeps its button, also with no task left, so he sees that something is hidden
   const without = new Set();
   const shows = (status) => only ? status === only : status !== 'snoozed' && !without.has(status);
+  // a flag stands beside the status of a task, so its button counts what another one counts too. one he snoozed is away here as well
+  const isFlagged = (t) => !!t.flagged && !t.snoozed;
+  const inFilter = (t) => only === 'flagged' ? isFlagged(t) : shows(statusOf(t));
   // the server has the newest first, and every list here runs down to the newest
   const listedChats = () => state.chats.filter((c) => !filters() || !state.find || c.found).reverse();
   // tasks by project, each project where its first task put it
@@ -1633,9 +1639,9 @@ code { font-family:var(--mono); font-size:.92em }
   const putAside = (t) => `Put aside${t.notes ? ` · ${t.notes} note${t.notes === 1 ? '' : 's'}` : ''}`;
   const PHASES = { assigning: 'Assigning', working: 'Working', analyzing: 'Analyzing', planning: 'Planning', implementing: 'Implementing',
     reviewing: 'In review', finalizing: 'Finalizing', waiting: 'Waiting', paused: 'Paused', needs: 'Needs your input', completed: 'Completed', moved: 'Moved', stopped: 'Stopped', unknown: 'Not known' };
-  const STATUSES = ['needs', 'aside', 'working', 'analyzing', 'planning', 'implementing', 'reviewing', 'finalizing', 'waiting', 'paused', 'completed', 'ended', 'snoozed'];
-  const statusName = (status) => ({ needs: 'Needs you', aside: 'Put aside', ended: 'Ended', snoozed: 'Snoozed' })[status] || PHASES[status];
-  // every row has one of STATUSES, or a filter would hide it under all of them
+  const STATUSES = ['flagged', 'needs', 'aside', 'working', 'analyzing', 'planning', 'implementing', 'reviewing', 'finalizing', 'waiting', 'paused', 'completed', 'ended', 'snoozed'];
+  const statusName = (status) => ({ flagged: 'Flagged', needs: 'Needs you', aside: 'Put aside', ended: 'Ended', snoozed: 'Snoozed' })[status] || PHASES[status];
+  // every row has one of STATUSES beside the flag, or a filter would hide it under all of them
   const statusOf = (t) => t.snoozed ? 'snoozed' : calls(t) ? 'needs' : t.aside ? 'aside' : isCompleted(t) ? 'completed' : ['moved', 'stopped', 'unknown'].includes(t.state) ? 'ended'
     : goesOn(t) || ['needs', 'assigning', 'completed'].includes(t.state) ? 'working' : t.state;
   // a task he did not stop himself says what became of its work instead
@@ -2178,12 +2184,23 @@ code { font-family:var(--mono); font-size:.92em }
   }
   // what a row and an open header were drawn from, since a selection holds them back while newer rows come in
   const drawnOf = new WeakMap();
+  function flag() {
+    const n = el('span', 'flag');
+    n.innerHTML = `<svg viewBox="0 0 16 16">${GLYPHS.flag}</svg>`;
+    return n;
+  }
+  function drawFlag(t) {
+    if (!t.flagged) return '';
+    const n = flag();
+    n.title = 'Flagged';
+    return n;
+  }
   const drawNumber = (t) => el('span', 'number', `#${t.id}`);
   function drawTask(t) {
     const cls = ['task', canChoose(t) && chosen.has(t.id) && 'picked', t.id === selected && 'focus', t.new && t.id !== selected && 'new', calls(t) && (freely(t) ? 'needs-words' : 'needs'), running(t) && 'counting',
       (isCompleted(t) || t.state === 'moved') && 'complete', t.state === 'stopped' && 'stopped'].filter(Boolean).join(' ');
     const draft = t.id !== selected && draftOf(t.id);
-    const row = el('article', cls, lamp(t), el('div', 'what', el('div', 'title', el('h3', '', t.heading), drawNumber(t), drawWheel(t), t.source ? el('span', 'source', t.source) : '', byTime() ? drawPlace(t) : ''), cutLine(el('p', '', t.snoozed && waits(t) && !goesOn(t) ? el('b', 'asks-you', t.state === 'needs' ? 'Asks: ' : 'Answered: ') : '', near(about(t))), () => about(t, inLines))),
+    const row = el('article', cls, lamp(t), el('div', 'what', el('div', 'title', drawFlag(t), el('h3', '', t.heading), drawNumber(t), drawWheel(t), t.source ? el('span', 'source', t.source) : '', byTime() ? drawPlace(t) : ''), cutLine(el('p', '', t.snoozed && waits(t) && !goesOn(t) ? el('b', 'asks-you', t.state === 'needs' ? 'Asks: ' : 'Answered: ') : '', near(about(t))), () => about(t, inLines))),
       // every row of Completed would say it
       el('div', 'stage', ...phase(t).filter((n) => !showDone || n.textContent !== PHASES.completed)), rowTime(t), opens(t) ? openButton(t, 'act', terminal()) : '');
     if (canChoose(t)) row.append(tick('check over', `Pick ${t.title}`, chosen.has(t.id), () => chooseTask(t), () => chooseTo(t)));
@@ -2405,13 +2422,15 @@ code { font-family:var(--mono); font-size:.92em }
     // the row that comes or goes would move a pressed task from under the pointer
     if (at.contains(pressed) || $('board').contains(pressed)) { drawn = ''; return; }
     for (const status of statusesOf(inSearch(), unsettled())) count[status] = (count[status] || 0) + 1;
+    count.flagged = inSearch().filter(isFlagged).length;
     const shown = STATUSES.filter((status) => count[status] || status === only || without.has(status));
     // with one status for all of them a press would change nothing, unless it is Snoozed, which the list leaves out. One he picked shows under a search too
     at.hidden = showDone || !state.tasks.length || !only && !without.size && shown.length < 2 && shown[0] !== 'snoozed' || !$('chosen').hidden;
     const drew = put(at, [only, [...without], count], () => shown.flatMap((status) => {
-      const name = statusName(status), off = without.has(status), canHide = status === only && status !== 'snoozed';
+      const name = statusName(status), off = without.has(status), canHide = status === only && !['flagged', 'snoozed'].includes(status);
       const press = () => off ? hideStatus(status, false) : showOnly(status === only ? '' : status);
       const b = button(`tool status ${status}${off ? ' off' : ''}`, press, name);
+      if (status === 'flagged') b.prepend(flag());
       b.append(el('b', '', String(count[status] || 0)));
       b.dataset.status = status;
       b.setAttribute('aria-pressed', status === only);
@@ -2447,9 +2466,9 @@ code { font-family:var(--mono); font-size:.92em }
   // new work, and a task he is led to, are never hidden. one he answers can be: he goes on with the others of its status
   function unhideStatus(t) {
     if (t?.snoozed && !showDone) { only = 'snoozed'; return; }
-    const status = t ? statusOf(t) : 'working';
-    if (only && (!t || status !== only)) only = '';
-    without.delete(status);
+    if (only && t && inFilter(t)) return;
+    only = '';
+    without.delete(t ? statusOf(t) : 'working');
   }
   function drawBoard() {
     const quiet = allQuiet(), parts = quiet ? [drawCalm()] : byTime() ? rows().map(drawTask)
@@ -2599,8 +2618,8 @@ code { font-family:var(--mono); font-size:.92em }
   const awaited = (t) => t.need > 0 && waits(t) && !covered(t) && askNeed !== t.need && !(detail && detail.lines.some((l) => l.id === t.need));
   function drawAbout(t, asks) {
     const items = (detail.steps && detail.steps.items) || [], done = detail.steps.done;
-    put($('about'), [t.id, olderShown(), nameOf(t), t.added, t.heading, t.state, unreadAnswer(t), t.clock, pilots(t) && byItself(t.pilot), t.kept, t.blink, t.answered, t.line, t.again, t.why, t.stops, t.snoozed, t.dialog, t.prompt, t.review, t.aside, t.notes, t.there, !!asks, detail.steps, t.steps, t.stage, t.reported && took(t.reported), spent(t), planOpen, state.style], () => {
-      const line = el('div', 'state', colored(el('b', '', nameOf(t)), t), drawNumber(t), ...(asks || t.review || t.prompt ? [] : [phase(t, lamp(t))[0]]), t.reported && !quietState(t) ? el('span', '', `reported ${took(t.reported)}`) : '',
+    put($('about'), [t.id, olderShown(), nameOf(t), t.added, t.heading, t.state, unreadAnswer(t), t.clock, pilots(t) && byItself(t.pilot), t.kept, t.blink, t.answered, t.line, t.again, t.why, t.stops, t.snoozed, t.flagged, t.dialog, t.prompt, t.review, t.aside, t.notes, t.there, !!asks, detail.steps, t.steps, t.stage, t.reported && took(t.reported), spent(t), planOpen, state.style], () => {
+      const line = el('div', 'state', colored(el('b', '', nameOf(t)), t), drawNumber(t), drawFlag(t), ...(asks || t.review || t.prompt ? [] : [phase(t, lamp(t))[0]]), t.reported && !quietState(t) ? el('span', '', `reported ${took(t.reported)}`) : '',
         spent(t) ? el('span', '', spent(t)) : '',
         t.kept ? el('span', '', `its companion ${t.kept}`) : '');
       const parts = [el('div', 'top', linked(el('h2', '', t.heading)), opens(t) ? openButton(t, 'tool', terminal(), 'Open session') : '', pilots(t) ? pilotButton(t) : '', t.stops ? stopButton(t) : '', crossButton('Close, Esc', () => select(null))), line];
@@ -4482,7 +4501,7 @@ code { font-family:var(--mono); font-size:.92em }
     keepStep();
     // the buttons are away then, and a task that comes or changes would be hidden unseen
     if (!state.tasks.length) without.clear();
-    if (!state.tasks.length || only !== 'snoozed' && !without.size && statusesOf(inTasks(), state.given).every((status) => status === only)) only = '';
+    if (!state.tasks.length || only !== 'snoozed' && !without.size && !inTasks().some(isFlagged) && statusesOf(inTasks(), state.given).every((status) => status === only)) only = '';
     if (within && within !== opened()) { within = ''; $('query').value = ''; }
     $('query').placeholder = `${opened() ? `Search in this ${{ chat: 'chat', attention: 'thread' }[view] || 'task'}` : view === 'chat' ? 'Search chats' : view === 'attention' ? state.attention ? `Search ${forge()}` : 'Search' : showDone ? 'Search completed' : 'Search tasks'}${touch ? '' : ' ⌃F'}`;
     $('query').setAttribute('aria-label', $('query').placeholder);
@@ -5207,6 +5226,7 @@ code { font-family:var(--mono); font-size:.92em }
   // a right click on the Mac opens a menu of what can be done with what is under the pointer. Shift + right click, a field he types in and
   // what has no menu here keep the one of the browser. An entry does what the button for it does, to the row as it is drawn, so the server refuses what he has not seen
   const GLYPHS = {
+    flag: '<path d="M4 14V2.500M4 3h8.500l-2 3 2 3H4"/>',
     moon: '<path d="M13.2 9.700A5.700 5.700 0 1 1 6.300 2.800 4.500 4.500 0 0 0 13.200 9.700z"/>',
     page: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>', clock: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.6"/>',
     copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2A1.4 1.4 0 0 0 9.3 2.5H4A1.5 1.5 0 0 0 2.5 4v5.3a1.4 1.4 0 0 0 .7 1.2"/>',
@@ -5295,6 +5315,7 @@ code { font-family:var(--mono); font-size:.92em }
     return [
       [t.review && ['page', 'Open review', () => openReview(t)], t.review && !t.aside && ['clock', 'Put it aside', () => toReview('/api/aside', t)]],
       [over && ['copy', 'Copy the result', () => copy(t.report)], opens(t) && ['terminal', 'Open session', () => openSession(t.id), key('⌃↵')], opens(t) && ['out', 'Open in agterm', () => jump(t.id)],
+        typeof t.flagged === 'boolean' && ['flag', t.flagged ? 'Unflag' : 'Flag', () => change('/api/flag', { task: t.id, on: !t.flagged })],
         pilots(t) && ['wheel', `Turn autopilot ${on ? 'on' : 'off'}`, () => setPilot(t, on), key('⌃O')]],
       about && [['out', `Open ${about.name} on ${forgeOf(t.link)}`, () => web(t.link)], ['link', 'Copy its link', () => copy(t.link)]],
       [['filter', `Show only ${nameOf(t)}`, () => showProject(t)], ['chat', 'Ask about it in Chat', () => { if (toNew('chat')) write(`About task ${t.id}: `, true); }]],

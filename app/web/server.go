@@ -91,6 +91,7 @@ type tasks interface {
 	See(ctx context.Context, task, line int64) error
 	Leave(ctx context.Context, task, result int64) error
 	Snooze(ctx context.Context, tasks []int64, length string) []board.Refusal
+	Flag(ctx context.Context, task int64, on bool) error
 	ShowTask(ctx context.Context, task int64) error
 	OpenSession(ctx context.Context, task int64) error
 	Jump(ctx context.Context, task int64) error

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -369,6 +370,83 @@ func TestStatus_AHiddenOneComesBackWithNewWorkAndWithATaskTheUserIsLedTo(t *test
 	p.click("text=Show all tasks")
 	assert.Zero(t, p.count(".status.off"))
 	assert.Subset(t, p.titles(), []string{"one", "two", "three", "four"})
+}
+
+// flagged are the titles of the rows with a flag.
+func (p *page) flagged() []string { p.t.Helper(); return p.texts(".task:has(.title .flag) h3") }
+
+func TestFlag_IsSetInTheMenuOrInAgtermAndShowsItsTasksAlone(t *testing.T) {
+	h := newHub(t)
+	p, ids := h.byStatus()
+	sent := p.asks("/api/flag", func() { p.picksIn(".task >> text=one", "Flag") })
+	assert.Equal(t, map[string]any{"task": float64(ids[0]), "on": true}, sent)
+	s, _ := h.app.Session("S1")
+	assert.True(t, s.Flagged)
+	h.app.ChangeSession("S2", func(s *agtermtest.Session) { s.Flagged = true })
+	p.until("document.querySelector('.status.flagged b')?.textContent === '2'")
+	assert.Equal(t, []string{"one", "two"}, p.flagged())
+	assert.Equal(t, []string{"Flagged2", "Needs you2", "In review2"}, p.statusRow())
+
+	p.click(".status.flagged")
+	assert.Equal(t, []string{"one", "two"}, p.titles())
+	assert.Zero(t, p.count(".hide-status"))
+	p.openTask("one")
+	p.waitFor("#about .flag")
+	p.picksIn("#about h2", "Unflag")
+	p.listHas(1)
+	assert.Zero(t, p.count("#about .flag"))
+	p.press("Escape")
+	h.app.ChangeSession("S2", func(s *agtermtest.Session) { s.Flagged = false })
+	p.waitFor("#board .empty")
+	assert.Equal(t, "No task under “Flagged” now.", p.text("#board .empty p"))
+	p.click("text=Show all tasks")
+	assert.Len(t, p.titles(), 4)
+	assert.Equal(t, []string{"Needs you2", "In review2"}, p.statusRow())
+}
+
+func TestFlag_ShowsATaskOfAHiddenStatusButNoSnoozedOne(t *testing.T) {
+	h := newHub(t)
+	p, _ := h.byStatus()
+	for _, session := range []string{"S1", "S2", "S3"} {
+		h.app.ChangeSession(session, func(s *agtermtest.Session) { s.Flagged = true })
+	}
+	h.app.ChangeSession("S3", func(s *agtermtest.Session) { s.SnoozedUntil = store.Now() + 3600 })
+	p.until("document.querySelector('.status.flagged b')?.textContent === '2'")
+	p.click(".status.reviewing")
+	p.click(".hide-status")
+	assert.Equal(t, []string{"two", "four"}, p.titles())
+	p.click(".status.flagged")
+	assert.Equal(t, []string{"one", "two"}, p.titles())
+	p.press("Tab")
+	assert.Equal(t, "two", p.title())
+	assert.Equal(t, 1, p.count(".status.flagged[aria-pressed=true]"), "it is among them")
+	assert.Equal(t, []string{"reviewing"}, p.each(".status.off", "n.dataset.status"))
+	p.press("Tab")
+	assert.Equal(t, "four", p.title())
+	assert.Zero(t, p.count(".status[aria-pressed=true]"))
+}
+
+// a status that all tasks had was let go at once, and the key back never got to Flagged.
+func TestFlag_IsReachedByKeyWhenAllTasksHaveOneStatus(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	h.app.ChangeSession("S1", func(s *agtermtest.Session) { s.Flagged = true })
+	p.waitFor(".status.flagged")
+	for _, step := range []struct{ key, status string }{{"Shift+ArrowLeft", "working"}, {"Shift+ArrowLeft", "flagged"}, {"Shift+ArrowLeft", ""},
+		{"Shift+ArrowRight", "flagged"}, {"Shift+ArrowRight", "working"}, {"Shift+ArrowRight", ""}} {
+		p.press(step.key)
+		assert.Equal(t, step.status, p.str("document.querySelector('.status[aria-pressed=true]')?.dataset.status || ''"), step.key)
+	}
+}
+
+func TestFlag_IsNotOfferedForATaskWithoutItsSession(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	h.app.Close("S1")
+	p.waitFor(".task.stopped")
+	assert.NotContains(t, p.menu(".task >> text=one"), "Flag")
+	p.press("Escape")
+	assert.Contains(t, p.menu(".task >> text=two"), "Flag")
 }
 
 func TestStatus_TheLastOneBesideAHiddenOneCanStillBePressed(t *testing.T) {

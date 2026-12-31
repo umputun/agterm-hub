@@ -89,6 +89,7 @@ type Row struct {
 	Now       *Said             `json:"now"`
 	Answered  bool              `json:"answered"`
 	Snoozed   float64           `json:"snoozed"`
+	Flagged   *bool             `json:"flagged"` // nil for a filed task, and while no session of its own can have the flag
 	Reported  float64           `json:"reported"`
 	Created   float64           `json:"created"`
 	Idle      float64           `json:"idle"`

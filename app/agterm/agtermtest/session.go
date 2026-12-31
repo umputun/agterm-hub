@@ -511,6 +511,21 @@ func (a *App) sessionUnsnooze(c *call, in windowArgs) (out, error) {
 	return out{"id": s.ID}, nil
 }
 
+func (a *App) sessionFlag(c *call, in struct {
+	Window string `json:"window"`
+	Mode   string `json:"mode"`
+}) (out, error) {
+	s, err := a.find(c, in.Window)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains([]string{"on", "off"}, in.Mode) {
+		return nil, refuse("invalid flag mode: %s", in.Mode)
+	}
+	s.Flagged = in.Mode == "on"
+	return out{"id": s.ID}, nil
+}
+
 func (a *App) hudOpen(c *call, in struct {
 	Window  string `json:"window"`
 	Message string `json:"message"`

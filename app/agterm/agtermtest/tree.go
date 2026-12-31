@@ -129,7 +129,7 @@ func (a *App) nodes(window, workspace string) []out {
 
 func (a *App) node(s *Session) out {
 	res := out{"id": s.ID, "name": s.Name, "cwd": s.Cwd, "active": s.Selected, "split": s.Right != nil && !s.SplitHidden,
-		"overlay": s.overlay("") >= 0 && !s.panelElsewhere(), "scratch": s.ScratchShown, "flagged": false, "realized": s.Left.settles == 0,
+		"overlay": s.overlay("") >= 0 && !s.panelElsewhere(), "scratch": s.ScratchShown, "flagged": s.Flagged, "realized": s.Left.settles == 0,
 		"activePanes": append([]string{}, s.ActivePanes...)}
 	res.put("parent", s.Parent)
 	res.put("context", s.Context)

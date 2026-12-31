@@ -71,7 +71,7 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	h.claude("S3").ends("It is **done**.")
 	p := h.open()
 	const row = ".task >> text=Review PR 5"
-	assert.Equal(t, []string{"Open session", "Open in agterm", "Turn autopilot on", "Open PR 5 on GitHub", "Copy its link", "Show only app", "Ask about it in Chat", "Snooze", "Remove…"}, p.menu(row))
+	assert.Equal(t, []string{"Open session", "Open in agterm", "Flag", "Turn autopilot on", "Open PR 5 on GitHub", "Copy its link", "Show only app", "Ask about it in Chat", "Snooze", "Remove…"}, p.menu(row))
 	p.choose("Copy its link")
 	assert.Equal(t, "https://github.com/owner/app/pull/5", p.str("window.copied"))
 	for _, want := range []string{"on", "off"} {
@@ -85,7 +85,7 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	p.picksIn(row, "Show only app")
 	assert.Equal(t, []string{"Review PR 5", "ended"}, p.rows())
 	assert.Equal(t, "app", p.str("document.getElementById('query').value"))
-	assert.Equal(t, []string{"Copy the result", "Open session", "Open in agterm", "Show only app", "Ask about it in Chat", "Move to Done"}, p.menu(".task >> text=ended"))
+	assert.Equal(t, []string{"Copy the result", "Open session", "Open in agterm", "Flag", "Show only app", "Ask about it in Chat", "Move to Done"}, p.menu(".task >> text=ended"))
 	p.choose("Copy the result")
 	assert.Equal(t, "It is **done**.", p.str("window.copied"))
 	p.picksIn(".task >> text=ended", "Move to Done")

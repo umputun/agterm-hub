@@ -107,6 +107,7 @@ type Session struct {
 	Reviews       []OpenReview `json:"reviews"` // its own, also those shown over another session
 	SnoozedUntil  float64      `json:"snoozedUntil"`
 	SnoozeShowing bool         `json:"snoozeShowing"` // it is in the sidebar all the same
+	Flagged       bool         `json:"flagged"`       // the user marked it for the flagged ones of the sidebar
 	Presented     Flag         `json:"presenters"`    // a phone or another Mac shows it
 	Surfaces      []Surface    `json:"surfaces"`
 }

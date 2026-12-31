@@ -46,6 +46,7 @@ type Agterm interface {
 	CloseChecked(ctx context.Context, window, session string, companions ...string) error
 	Snooze(ctx context.Context, window, session string, until time.Time) error
 	Unsnooze(ctx context.Context, window, session string) error
+	FlagSession(ctx context.Context, window, session string, on bool) error
 	SelectWindow(ctx context.Context, window string) error
 	SelectSession(ctx context.Context, window, session string) error
 	FocusPane(ctx context.Context, window, session, pane string) error

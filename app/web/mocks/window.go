@@ -68,6 +68,9 @@ import (
 //			DropOfferedFunc: func(ctx context.Context, entry int64) error {
 //				panic("mock out the DropOffered method")
 //			},
+//			FlagFunc: func(ctx context.Context, task int64, on bool) error {
+//				panic("mock out the Flag method")
+//			},
 //			GoOnFunc: func(ctx context.Context, tasks []int64) []board.Refusal {
 //				panic("mock out the GoOn method")
 //			},
@@ -260,6 +263,9 @@ type WindowMock struct {
 
 	// DropOfferedFunc mocks the DropOffered method.
 	DropOfferedFunc func(ctx context.Context, entry int64) error
+
+	// FlagFunc mocks the Flag method.
+	FlagFunc func(ctx context.Context, task int64, on bool) error
 
 	// GoOnFunc mocks the GoOn method.
 	GoOnFunc func(ctx context.Context, tasks []int64) []board.Refusal
@@ -526,6 +532,15 @@ type WindowMock struct {
 			Ctx context.Context
 			// Entry is the entry argument value.
 			Entry int64
+		}
+		// Flag holds details about calls to the Flag method.
+		Flag []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Task is the task argument value.
+			Task int64
+			// On is the on argument value.
+			On bool
 		}
 		// GoOn holds details about calls to the GoOn method.
 		GoOn []struct {
@@ -882,6 +897,7 @@ type WindowMock struct {
 	lockDetails      sync.RWMutex
 	lockDrop         sync.RWMutex
 	lockDropOffered  sync.RWMutex
+	lockFlag         sync.RWMutex
 	lockGoOn         sync.RWMutex
 	lockHide         sync.RWMutex
 	lockHideSaid     sync.RWMutex
@@ -1558,6 +1574,46 @@ func (mock *WindowMock) DropOfferedCalls() []struct {
 	mock.lockDropOffered.RLock()
 	calls = mock.calls.DropOffered
 	mock.lockDropOffered.RUnlock()
+	return calls
+}
+
+// Flag calls FlagFunc.
+func (mock *WindowMock) Flag(ctx context.Context, task int64, on bool) error {
+	if mock.FlagFunc == nil {
+		panic("WindowMock.FlagFunc: method is nil but Window.Flag was just called")
+	}
+	callInfo := struct {
+		Ctx  context.Context
+		Task int64
+		On   bool
+	}{
+		Ctx:  ctx,
+		Task: task,
+		On:   on,
+	}
+	mock.lockFlag.Lock()
+	mock.calls.Flag = append(mock.calls.Flag, callInfo)
+	mock.lockFlag.Unlock()
+	return mock.FlagFunc(ctx, task, on)
+}
+
+// FlagCalls gets all the calls that were made to Flag.
+// Check the length with:
+//
+//	len(mockedWindow.FlagCalls())
+func (mock *WindowMock) FlagCalls() []struct {
+	Ctx  context.Context
+	Task int64
+	On   bool
+} {
+	var calls []struct {
+		Ctx  context.Context
+		Task int64
+		On   bool
+	}
+	mock.lockFlag.RLock()
+	calls = mock.calls.Flag
+	mock.lockFlag.RUnlock()
 	return calls
 }
 

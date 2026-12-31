@@ -30,6 +30,7 @@ const (
 	errSessionMoved = store.RefusedError("Its session changed meanwhile, so nothing was done")
 	errReviewHere   = store.RefusedError("Its review is still open here. Press Open review, then answer or close it first")
 	errWentOnNow    = store.RefusedError("It went on meanwhile")
+	errNoFlag       = store.RefusedError("Only a task whose session is open and works on it can be flagged")
 	errNoSnooze     = store.RefusedError("Only a task whose session works on it can be snoozed")
 )
 
@@ -460,6 +461,26 @@ func (w *Window) Snooze(ctx context.Context, tasks []int64, length string) []Ref
 		}
 		return w.Agterm.Snooze(ctx, w.id, t.Session, w.Now().Add(long))
 	})
+}
+
+// Flag marks the session of a task in agterm, or takes the mark off. agterm alone keeps it, so it ends with the session.
+func (w *Window) Flag(ctx context.Context, task int64, on bool) error {
+	w.busy.Lock()
+	defer w.busy.Unlock()
+	defer w.again(ctx)
+	t, l, err := w.taskNow(ctx, task)
+	if err != nil {
+		return err
+	}
+	// the session can work on another task by now, whose flag this would be
+	offered := slices.ContainsFunc(w.rows, func(r *Row) bool { return r.ID == t.ID && r.Flagged != nil })
+	if !offered || w.left(t, l) {
+		return errNoFlag
+	}
+	if err := w.Agterm.FlagSession(ctx, w.id, t.Session, on); err != nil {
+		return store.RefusedError("Its flag was not changed: " + strings.TrimSpace(err.Error()))
+	}
+	return nil
 }
 
 // Answered brings a task back once the user answered what its session showed.

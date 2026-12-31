@@ -255,6 +255,9 @@ func (s *Server) taskRoutes(r *routegroup.Bundle) {
 		}
 		return refused(win.Snooze(ctx, req.Tasks, req.Length)), nil
 	}))
+	r.HandleFunc("POST /flag", act(s, func(ctx context.Context, win Window, req switchArgs) error {
+		return win.Flag(ctx, req.Task, req.On)
+	}))
 	r.HandleFunc("POST /show-task", act(s, func(ctx context.Context, win Window, req taskArgs) error {
 		return win.ShowTask(ctx, req.Task)
 	}))

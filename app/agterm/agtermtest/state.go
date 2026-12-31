@@ -71,6 +71,7 @@ type Session struct {
 	SnoozedUntil  float64
 	SnoozeWake    string
 	SnoozeShowing bool
+	Flagged       bool
 	Asks          string // id of a dialog over its terminal
 	HUD           string
 	Mirrors       int // devices that show it

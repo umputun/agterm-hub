@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -672,6 +673,52 @@ func TestWindow_SnoozedTaskComesBackWhenItIsAnswered(t *testing.T) {
 		cSnooze(b, task.ID)
 		b.Answered(b.ctx(), task.ID)
 		assert.Zero(t, b.rowAt(task.ID).Snoozed)
+	})
+}
+
+func TestWindow_FlagOfATaskIsThatOfItsSession(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task, done := b.task("fix the lexer"), b.task("write the docs")
+		require.NotNil(t, b.rowAt(task.ID).Flagged)
+		assert.False(t, *b.rowAt(task.ID).Flagged)
+		for _, on := range []bool{true, true, false} {
+			require.NoError(t, b.Flag(b.ctx(), task.ID, on))
+			s, _ := b.app.Session(task.Session)
+			assert.Equal(t, on, s.Flagged)
+			assert.Equal(t, on, *b.rowAt(task.ID).Flagged)
+			assert.False(t, *b.rowAt(done.ID).Flagged)
+		}
+		b.aSession(task, func(s *agtermtest.Session) { s.Flagged = true })
+		assert.True(t, *b.aRow(task).Flagged, "flagged in agterm")
+
+		require.NoError(t, b.StopOne(b.ctx(), cStop(b, done.ID), pickStop))
+		assert.Nil(t, b.rowAt(done.ID).Flagged)
+		require.ErrorIs(t, b.Flag(b.ctx(), done.ID, true), errNoFlag)
+		require.ErrorIs(t, b.Flag(b.ctx(), 999, true), errNotListed)
+		b.logs[task.Pane] = filepath.Join(b.dir, "another.jsonl")
+		assert.Nil(t, b.aRow(task).Flagged, "its session is on another conversation")
+	})
+}
+
+func TestWindow_FlagShowsOnTheTaskItsSessionWorksOn(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		first := b.aCompleted("fix the lexer")
+		next := b.aJoins(first.Session, first.Title, false)
+		b.aSession(next, func(s *agtermtest.Session) { s.Flagged = true })
+		assert.True(t, *b.aRow(next).Flagged)
+		assert.Nil(t, b.aRow(first).Flagged)
+		require.ErrorIs(t, b.Flag(b.ctx(), first.ID, false), errNoFlag)
+		s, _ := b.app.Session(next.Session)
+		assert.True(t, s.Flagged)
+	})
+}
+
+func TestWindow_FlagThatAgtermRefusesSaysSo(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.app.Fail(agtermtest.Fault{Cmd: "session.flag", Refuse: "not now"})
+		require.EqualError(t, b.Flag(b.ctx(), task.ID, true), "Its flag was not changed: not now")
+		assert.False(t, *b.rowAt(task.ID).Flagged)
 	})
 }
 
