@@ -3698,6 +3698,7 @@ code { font-family:var(--mono); font-size:.92em }
     focusBox();
   }
   function dropPicks() {
+    if (!picks.size) return;
     pick(state.attention.rows.filter((x) => picks.has(x.id)));
     startAt(0);
   }
@@ -4192,17 +4193,19 @@ code { font-family:var(--mono); font-size:.92em }
     if (textOf(x).trim()) { say(`Send or clear the text in the box${x.id === boxItem() ? '' : ` of ${named(x)}`} first`, true); return; }
     change('/api/begin', { item: x.id, text: '', pilot }, 'Not started. ', () => { pilotsNew[`item:${x.id}`] = 0; unhideStatus(); });
   }
-  function reviewPicked(pilot = pilotNew(), ids = [...picks]) {
+  function reviewPicked(pilot = pilotNew()) {
+    // they can leave the list under an open menu, and the box is then another one. With a text in it that was said already
+    if (!picks.size) { if (!$('said').textContent) say('Nothing is picked any more', true); return; }
     if (message().trim()) { say('Send or clear the text in the box first', true); return; }
-    beginPicked('', pilot, ids);
+    beginPicked('', pilot);
   }
-  function beginPicked(text, pilot = pilotNew(), ids = [...picks]) {
-    const from = place(), names = new Map(state.attention.rows.map((x) => [x.id, `${x.repo} ${named(x)}`]));
+  function beginPicked(text, pilot = pilotNew()) {
+    const from = place(), ids = [...picks], names = new Map(state.attention.rows.map((x) => [x.id, `${x.repo} ${named(x)}`]));
     // those that got a task leave the picks in leaveGone, and so does one that left the list
     return change('/api/begin', { items: ids, text, pilot }, 'Not started. ', ({ refused }) => {
       if (refused.length < ids.length) { pilotsNew[from] = 0; unhideStatus(); }
       if (text && refused.length < ids.length) { drafts.attention = null; fill(''); sign('Sent'); }
-      if (refused.length) say(refused.map((x) => `${names.get(x.item) || 'An item that left the list'} was not started. ${x.error}`).join('. '), true);
+      if (refused.length) say(refused.map((x) => `${names.get(x.item)} was not started. ${x.error}`).join('. '), true);
     });
   }
   async function openWork(x) {
@@ -5440,7 +5443,8 @@ code { font-family:var(--mono); font-size:.92em }
   const web = (url) => change('/api/web', { url });
   // agterm takes only a click on a link to the browser, and refuses a window that a script opens
   const browse = (url) => Object.assign(el('a'), { href: url, target: '_blank', rel: 'noopener noreferrer' }).click();
-  function taskMenu(t) {
+  // a link to a task shows no result, so nothing there may count it as read
+  function taskMenu(t, linked = false) {
     const open = view === 'tasks' && t.id === selected && detail?.id === t.id, key = (name) => open ? name : '', over = isCompleted(t), about = itemAt(t.link), on = !byItself(t.pilot);
     return [
       [canStart(t) && [t.state === 'paused' ? 'play' : 'again', startName(t), () => startAgain(t)], t.review && ['page', 'Open review', () => openReview(t)],
@@ -5451,7 +5455,7 @@ code { font-family:var(--mono); font-size:.92em }
         t.stops && ['moon', t.snoozed ? 'Snooze again' : 'Snooze', [snoozeTimes([t])], key('⌃Z')], t.review && !t.aside && ['clock', 'Put the review aside', () => toReview('/api/aside', t)]],
       [over && ['copy', 'Copy result', () => copy(t.report)], about && ['link', `Copy link to ${about.name}`, () => copy(t.link)],
         ['chat', 'Ask about it in Chat', () => { if (toNew('chat')) write(`About task ${t.id}: `, true); }], ['filter', `Show only ${nameOf(t)}`, () => showProject(t)]],
-      [canFile(t) && ['done', 'Move to Done', () => moveToDone(t)], t.again && ['cross', 'Take off the list', () => takeOff(t)],
+      [!linked && canFile(t) && ['done', 'Move to Done', () => moveToDone(t)], t.again && ['cross', 'Take off the list', () => takeOff(t)],
         t.stops && ['stop', t.stops === 'close' ? 'Stop…' : 'Remove…', () => askToStop(t), key('⌃C')]],
     ];
   }
@@ -5463,7 +5467,7 @@ code { font-family:var(--mono); font-size:.92em }
       [all.length && ['wheel', `Turn autopilot ${on ? 'on' : 'off'} for ${all.length}`, () => pilotChosen(on, own), '⌃O'], back.length && ['moon', `Bring ${back.length} back now`, () => snooze(back, '', own)],
         stops.length && ['moon', `Snooze ${stops.length}`, [snoozeTimes(stops, own)], '⌃Z']],
       [['check', 'Clear the picks', dropChosen, 'Esc']],
-      [off && ['cross', `Take ${off} off the list`, () => takeOffChosen(own)], stops.length && ['stop', `Stop ${stops.length}…`, () => askToStopChosen(own), '⌃C']],
+      [off && ['cross', `Take ${off} off the list`, () => takeOffChosen(own)], stops.length && ['stop', `${stops.some((t) => t.stops === 'close') ? 'Stop' : 'Remove'} ${stops.length}…`, () => askToStopChosen(own), '⌃C']],
     ];
   }
   const SNOOZES = [['1h', '1 hour', 1], ['4h', '4 hours', 4], ['8h', '8 hours', 8], ['1d', '1 day', 24], ['2d', '2 days', 48], ['1w', '1 week', 168]];
@@ -5503,9 +5507,9 @@ code { font-family:var(--mono); font-size:.92em }
     ];
   }
   function picksMenu() {
-    const ids = [...picks], pilot = pilotNew(), all = `Start ${ids.length} reviews`;
+    const all = `Start ${picks.size} reviews`;
     return [
-      [['play', all, () => reviewPicked(pilot, ids), '⌃R'], state.autopilot && ['ask', `${all} that ask you`, () => reviewPicked(-1, ids)], ['wheel', `${all} on autopilot`, () => turnPilot(true, () => reviewPicked(1, ids))]],
+      [['play', all, () => reviewPicked(), '⌃R'], state.autopilot && ['ask', `${all} that ask you`, () => reviewPicked(-1)], ['wheel', `${all} on autopilot`, () => turnPilot(true, () => reviewPicked(1))]],
       [['check', 'Clear the picks', dropPicks, item ? '' : 'Esc']],
     ];
   }
@@ -5528,7 +5532,7 @@ code { font-family:var(--mono); font-size:.92em }
   }
   function reviewLinked({ repo, kind, number }) {
     // the server empties the box for new work with it
-    if ((view === 'tasks' ? typedAt(0) : draftOf(0)).trim()) { say('Send or clear the text in the box for a new task first', true); return; }
+    if (typedAt(0).trim()) { say('Send or clear the text in the box for a new task first', true); return; }
     change('/api/review-link', { repo, kind, number: Number(number) }, 'Not started. ', () => { seeWork(); sign('Sent'); });
   }
   function linkMenu(url, n) {
@@ -5552,7 +5556,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (link) return [link.href.startsWith('file:') ? fileMenu(link.title) : isWeb(link.href) ? linkMenu(link.getAttribute('href'), link) : []];
     if (img) return [pictureMenu(img)];
     const to = n.closest('a[data-task]'), its = to && [...state.tasks, ...state.completed, ...state.talk.older].find((t) => t.id === +to.dataset.task);
-    if (its) return [taskMenu(its), to.closest('.started')];
+    if (its) return [taskMenu(its, true), to.closest('.started')];
     const said = n.closest('#lines .turn[data-id], #dialogue [data-id]'), line = said && (said.closest('#lines') ? detail?.lines : state.talk.lines)?.find((l) => l.id === +said.dataset.id && l.kind !== 'pilot');
     const whole = line && split(line.text).text, copyCode = code && ['code', 'Copy code', () => copy(codeOf(code))];
     if (whole) return [textMenu(whole, n, !theirWords(n), ['copy', 'Copy message', () => copy(whole)], copyCode), said];
@@ -5562,7 +5566,8 @@ code { font-family:var(--mono); font-size:.92em }
     const all = [...state.tasks, ...state.completed], named = n.closest('.place, :is(.project, .came) > h2, #about .state > b')?.closest('[data-project]'), inTasks = n.closest('#board, #events, #about');
     const project = inTasks && named && all.find((t) => t.project === named.dataset.project);
     if (project) return [projectMenu(project)];
-    const row = n.closest('#board .task[data-id], #events article[data-task]'), t = row ? drawnOf.get(row) : n.closest('#about') && drawnOf.get($('about'));
+    // a link to a task that is gone stands in the heading of another one, which its menu would act on
+    const row = to ? null : n.closest('#board .task[data-id], #events article[data-task]'), t = row ? drawnOf.get(row) : !to && n.closest('#about') && drawnOf.get($('about'));
     const own = row?.matches('#board .task') ? chosenTasks() : [];
     if (t) return [own.length > 1 && own.includes(t) ? chosenMenu(own) : taskMenu(t), row];
     const talk = n.closest('#chats .chat-row, #events .answer'), c = talk ? drawnOf.get(talk) : n.closest('#chat-about') && drawnOf.get($('chat-about'));

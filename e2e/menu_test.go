@@ -496,17 +496,52 @@ func TestMenu_OfAPickedItemIsForAllThatArePicked(t *testing.T) {
 	p.until(atWork(2))
 }
 
-func TestMenu_APickedItemThatLeftTheListUnderItIsNamedInWords(t *testing.T) {
+func TestMenu_OfPickedItemsStartsThoseThatAreStillThere(t *testing.T) {
 	h := newHub(t)
-	p, _, two, _ := h.threeItems()
+	p, one, two, _ := h.threeItems()
 	p.check("one")
 	p.check("two")
 	p.menu("#item-list >> text=one")
 	h.itemsSQL("DELETE FROM items WHERE id = ?", two)
 	p.rounds()
-	p.asks("/api/begin", func() { p.choose("Start 2 reviews") })
-	p.until("document.getElementById('said').textContent.startsWith('An item that left the list was not started')")
-	require.Len(t, h.tasks(), 1)
+	sent := p.asks("/api/begin", func() { p.choose("Start 2 reviews") })
+	assert.Equal(t, []any{float64(one)}, sent["items"])
+	p.until(atWork(1))
+}
+
+func TestMenu_OfPickedItemsThatAllLeftStartsNothingAndSaysSo(t *testing.T) {
+	h := newHub(t)
+	p, one, two, _ := h.threeItems()
+	p.openItem("three")
+	p.types("later")
+	p.check("one")
+	p.check("two")
+	p.menu("#item-list >> text=one")
+	h.itemsSQL("DELETE FROM items WHERE id IN (?, ?)", one, two)
+	p.rounds()
+	p.choose("Start 2 reviews")
+	assert.Equal(t, []string{"Nothing is picked any more", "later"}, []string{p.said(), p.box()})
+	assert.Empty(t, h.tasks())
+}
+
+func TestMenu_OfPickedItemsOutlivesTheirList(t *testing.T) {
+	for _, entry := range []string{"Start 2 reviews", "Clear the picks"} {
+		t.Run(entry, func(t *testing.T) {
+			h := newHub(t)
+			p, _, _, _ := h.threeItems()
+			p.check("one")
+			p.check("two")
+			p.menu("#item-list >> text=one")
+			h.app.Close("OWN")
+			p.rounds()
+			p.choose(entry)
+			p.until("document.getElementById('items').hidden")
+			assert.Empty(t, h.tasks())
+			if entry == "Start 2 reviews" {
+				assert.Equal(t, "Nothing is picked any more", p.said())
+			}
+		})
+	}
 }
 
 func TestMenu_StartsAReviewThatAsksWhileAutopilotIsOnForAll(t *testing.T) {
@@ -573,6 +608,43 @@ func TestMenu_OfALinkToATaskAndOfAHeadingAmongTheCompleted(t *testing.T) {
 	p.click("#to-done")
 	p.waitFor("#events .came > h2")
 	assert.Contains(t, p.menu("#events .came > h2"), "Copy path")
+}
+
+func TestMenu_OfALinkLeavesOutToFileAResultThatIsNotShownThere(t *testing.T) {
+	h := newHub(t)
+	p, _, _, three := h.three()
+	h.answered("what runs?", fmt.Sprintf("Not task %d.", three))
+	h.claude("S3").ends("Done.")
+	p.until("document.querySelectorAll('.task.complete').length === 1")
+	p.click("#to-chat")
+	p.click(".chat-row")
+	entries := p.menu("#dialogue a[data-task]")
+	assert.Contains(t, entries, "Copy result")
+	assert.NotContains(t, entries, "Move to Done")
+}
+
+func TestMenu_OfALinkToATaskThatIsGoneIsNotThatOfTheOpenOne(t *testing.T) {
+	h := newHub(t)
+	one := h.work("S1", "one", h.project("app"))
+	h.work("S2", fmt.Sprintf("undo task %d", one), h.project("site"))
+	p := h.open()
+	p.openTask(fmt.Sprintf("undo task %d", one))
+	assert.Contains(t, p.menu("#about h2 a[data-task]"), "Flag")
+	p.press("Escape")
+	h.off(one)
+	p.until("document.querySelectorAll('#board .task').length === 1")
+	assert.Empty(t, p.menu("#about h2 a[data-task]"))
+}
+
+func TestMenu_OfPickedTasksThatCannotBeStoppedSaysRemove(t *testing.T) {
+	h := newHub(t)
+	h.guest("S1", "one", h.project("app"))
+	h.guest("S2", "two", h.project("site"))
+	p := h.open()
+	p.pick("one", "Meta")
+	p.pick("two", "Meta")
+	p.picksIn(".task >> text=one", "Remove 2…")
+	assert.Contains(t, p.text("#stopping"), "2 tasks")
 }
 
 func TestMenu_ATextInTheBoxOfAChatIsNotOneOfTheTaskThatWasOpenLast(t *testing.T) {
