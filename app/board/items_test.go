@@ -96,7 +96,7 @@ func TestWindow_TextTypedAtAnItemStartsItsTaskWithItsLink(t *testing.T) {
 func TestWindow_ItemGetsOneTaskAndNoTextIsLost(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.bItems(b.bPR(5, "5"))
-		b.task("Look at app PR 5")
+		b.onPR5("Look at app PR 5")
 		require.NoError(t, b.SaveDraft(b.ctx(), store.Draft{View: store.ViewAttention, Chat: 5, Text: "merge it"}))
 		require.ErrorIs(t, b.Begin(b.ctx(), 5, "merge it", 0), errHasTask)
 		assert.Equal(t, "merge it", b.shows(StateQuery{}).Drafts["item:5"].Text)

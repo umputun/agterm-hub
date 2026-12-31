@@ -99,6 +99,17 @@ func (w *Window) refsOf(ctx context.Context, t store.Task, typed string) []strin
 	return res
 }
 
+// worksFor are the items of refsOf that a task works on. One that only its title names can be what a question is about, so
+// that counts for a flow alone, which names its task by its item and adds it with no words of the user.
+func (w *Window) worksFor(ctx context.Context, t store.Task, typed string) []string {
+	refs := w.refsOf(ctx, t, typed)
+	if t.Origin != "" && t.Origin != sourceHere {
+		return refs
+	}
+	linked := w.hosts().Refs(t.PRs + " " + typed)
+	return slices.DeleteFunc(refs, func(ref string) bool { return !slices.Contains(linked, ref) })
+}
+
 // holders finds the task of each item. One that finished holds its item until the lists were read again after that, and
 // one that the user stopped or that moved frees it at once.
 func (w *Window) holders(ctx context.Context, tasks []store.Task, lines map[int64][]store.Entry, present float64) map[string]holder {
@@ -125,7 +136,7 @@ func (w *Window) holders(ctx context.Context, tasks []store.Task, lines map[int6
 		if t.Result > 0 {
 			h.until = t.Reported
 		}
-		for _, ref := range w.refsOf(ctx, t, typedIn(lines[t.ID])) {
+		for _, ref := range w.worksFor(ctx, t, typedIn(lines[t.ID])) {
 			keep(ref, h)
 		}
 	}

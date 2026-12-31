@@ -115,7 +115,7 @@ func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot
 	return nil
 }
 
-// taskOf is the newest unfinished task about an item, 0 for none.
+// taskOf is the newest unfinished task that works on an item, 0 for none.
 func (w *Window) taskOf(ctx context.Context, ref string) (int64, error) {
 	tasks, err := w.Store.Tasks(ctx, w.id)
 	if err != nil {
@@ -128,7 +128,7 @@ func (w *Window) taskOf(ctx context.Context, ref string) (int64, error) {
 	}
 	var res int64
 	for _, t := range tasks {
-		if slices.Contains(w.refsOf(ctx, t, typedIn(lines[t.ID])), ref) {
+		if slices.Contains(w.worksFor(ctx, t, typedIn(lines[t.ID])), ref) {
 			res = max(res, t.ID)
 		}
 	}

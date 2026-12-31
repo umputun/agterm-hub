@@ -49,6 +49,18 @@ start one that does what they say, with the link of the item. The item needs a c
 What Review sends is yours to change, for example to a review skill of your own: “Review at GitHub” and “Review at
 GitLab” in the settings, `review-item.md` and `work-item.md` in the [texts](texts.md).
 
+## At work
+
+An item leaves Needs you or Waiting for At work while a task works on it. These tasks do:
+
+- one started from the item
+- one with the number of the item in its title and the link in a text of yours
+- one with the number in its title that a script added with `agterm-hub add --from`
+- one whose session wrote to it, which the hub knows of PRs at GitHub
+
+A task that only names the item, such as a question about PR 5, leaves it where it is. The hub knows a task started with
+Review by the link too, so keep `{{.Link}}` in a text of your own.
+
 ## Hide
 
 Hide takes an item off the list until it changes. This is kept in the hub and not at the forge. Another tool can share

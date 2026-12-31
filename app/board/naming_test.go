@@ -133,13 +133,60 @@ func TestWindow_ItemsOfATask(t *testing.T) {
 	})
 }
 
+func TestWindow_ItemsATaskWorksOn(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		link := "https://github.com/owner/app/pull/5"
+		for _, tt := range []struct {
+			name, title, typed, prs, origin string
+			want                            []string
+		}{
+			{"a question about it", "PR 5 is not shown", "why is PR 5 not shown?", "", "", []string{}},
+			{"started with its link", "Review app PR 5", "Review " + link, "", "", []string{"github.com/owner/app#5"}},
+			{"its session wrote to it", "Fix the hook", "", link, "", []string{"github.com/owner/app#5"}},
+			{"wrote to another one", "Like PR 5", "do it like PR 5", "https://github.com/owner/app/pull/8", "", []string{"github.com/owner/app#8"}},
+			{"a link to another number", "PR 5 is not shown", "is it that of https://github.com/owner/app/pull/8?", "", "", []string{}},
+			{"added by a flow", "PR #5, Issue #6", "", "", "nightly", []string{"github.com/owner/app#5", "github.com/owner/app#6"}},
+			{"a session that added itself", "PR 5 is not shown", "", "", SourceSession, []string{}},
+			{"a merge request beside an issue of its number", "Issue 5", "https://gitlab.com/owner/one/-/merge_requests/5", "", "", []string{}},
+		} {
+			task := store.Task{Project: b.project, Title: tt.title, PRs: tt.prs, Origin: tt.origin}
+			assert.Equal(t, tt.want, b.worksFor(b.ctx(), task, tt.typed), tt.name)
+		}
+	})
+}
+
+// a question about a PR took it out of what needs the user
+func TestWindow_ATaskThatOnlyNamesAnItemLeavesItInItsList(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.bItems(b.bPR(5, "5"))
+		asks := b.task("PR 5 is not shown")
+		assert.Zero(t, b.aWorksOn("5", 0))
+		require.NoError(t, b.Begin(b.ctx(), 5, "", 0))
+		b.round()
+		tasks, err := b.Store.Tasks(b.ctx(), b.id)
+		require.NoError(t, err)
+		require.Len(t, tasks, 2)
+		assert.NotEqual(t, asks.ID, b.aWorksOn("5", 0))
+		assert.NotZero(t, b.aWorksOn("5", 0))
+	})
+}
+
+// onPR5 is a task about PR 5 of the project, with its link from the user.
+func (b *bench) onPR5(title string) store.Task {
+	b.t.Helper()
+	task := b.task(title)
+	b.aLine(store.Entry{Author: store.AuthorUser, Kind: store.KindText, State: store.StateSettled, Task: task.ID, Text: "https://github.com/owner/app/pull/5"})
+	b.round()
+	return task
+}
+
 func (b *bench) aWorksOn(number string, checked float64) int64 {
 	return b.last.Load().worksOn("github.com/owner/app#"+number, checked)
 }
 
 func TestWindow_AnItemStaysWithItsFinishedTaskUntilItsListIsReadAgain(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		task := b.task("PR #5")
+		task := b.onPR5("PR #5")
 		assert.Equal(t, []int64{task.ID, 0}, []int64{b.aWorksOn("5", b.now()+1e6), b.aWorksOn("6", 0)})
 		time.Sleep(time.Second)
 		b.aFinishes(task, store.Report{Text: "merged"})
@@ -155,10 +202,10 @@ func TestWindow_AnItemStaysWithItsFinishedTaskUntilItsListIsReadAgain(t *testing
 
 func TestWindow_AStoppedOrMovedTaskFreesItsItem(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		task := b.task("PR #5")
+		task := b.onPR5("PR #5")
 		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, "stop"))
 		assert.Zero(t, b.aWorksOn("5", 0))
-		next := b.task("Review PR 5")
+		next := b.onPR5("Review PR 5")
 		assert.Equal(t, next.ID, b.aWorksOn("5", 0))
 		b.aFinishes(next, store.Report{Text: "another one has it", Context: store.StageMoved})
 		b.round()
@@ -168,7 +215,7 @@ func TestWindow_AStoppedOrMovedTaskFreesItsItem(t *testing.T) {
 
 func TestWindow_TheItemOfAForgottenTaskIsHeldAsLongAsAnyOther(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		older := b.task("PR #5")
+		older := b.onPR5("PR #5")
 		b.aFinishes(older, store.Report{Text: "read"})
 		b.round()
 		time.Sleep(time.Minute)

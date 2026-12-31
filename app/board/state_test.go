@@ -418,7 +418,7 @@ func TestWindow_OlderCompletedTasksComeOnlyWhenTheyAreNeeded(t *testing.T) {
 
 func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		quiet := b.task("Review app PR 5")
+		quiet := b.onPR5("Review app PR 5")
 		b.task("fix the lexer")
 		yes := true
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), quiet.ID, store.Change{Quiet: &yes}))
