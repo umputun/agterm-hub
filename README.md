@@ -234,6 +234,7 @@ session of Claude Code is enough: the agent finds the setting, changes it and ch
 |---|---|
 | ↑ ↓, ← → | with an empty box: from task to task, from view to view |
 | Tab | the next task that waits for you |
+| ⌃⇥ | the tasks you looked at last, once “Control-Tab switches tasks” is on in the settings |
 | ⌃N | a new task, or a new chat |
 | ⌃F | search |
 | ⌃O | autopilot for the open task |

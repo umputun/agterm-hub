@@ -124,7 +124,7 @@ func TestCenter_PageStandsOnThePaneWithoutAStrip(t *testing.T) {
 	s, _ := r.app.Session(c.hub.Session)
 	require.Len(t, s.Overlays, 1)
 	o := s.Overlays[0]
-	assert.Equal(t, []any{"left", true, true, 0, false}, []any{o.Pane, o.Chromeless, o.JavaScript, o.SizePercent, o.Navigation})
+	assert.Equal(t, []any{"left", true, true, true, 0, false}, []any{o.Pane, o.Chromeless, o.JavaScript, o.CtrlTab, o.SizePercent, o.Navigation})
 }
 
 func TestCenter_OldPageThatDidNotCloseIsTriedAgain(t *testing.T) {

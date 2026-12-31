@@ -154,9 +154,9 @@ func TestClient_Requests(t *testing.T) {
 			"keymap.run", rowID, `{` + at + `,"name":"agterm-hub"}`},
 		{"own page", func(ctx context.Context, c *Client) error {
 			_, err := c.OpenOverlay(ctx, Overlay{Window: windowID, Session: rowID, Pane: Left, URL: "http://127.0.0.1:52011/",
-				Chromeless: true, JavaScript: true})
+				Chromeless: true, JavaScript: true, CtrlTab: true})
 			return err
-		}, "session.overlay.open", rowID, `{` + at + `,"pane":"left","url":"http://127.0.0.1:52011/","chromeless":true,"javascript":true}`},
+		}, "session.overlay.open", rowID, `{` + at + `,"pane":"left","url":"http://127.0.0.1:52011/","chromeless":true,"javascript":true,"ctrlTab":true}`},
 		{"web page", func(ctx context.Context, c *Client) error {
 			_, err := c.OpenOverlay(ctx, Overlay{Window: windowID, Session: rowID, URL: "https://example.com", SizePercent: 95,
 				JavaScript: true, Navigation: true, Browse: true, Persistent: true})

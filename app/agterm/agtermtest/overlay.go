@@ -19,6 +19,7 @@ func (a *App) overlayOpen(c *call, in struct {
 	FollowFile   bool   `json:"followFile"`
 	Chromeless   bool   `json:"chromeless"`
 	JavaScript   bool   `json:"javascript"`
+	CtrlTab      bool   `json:"ctrlTab"`
 	Navigation   bool   `json:"navigation"`
 	Browse       bool   `json:"browse"`
 	Persistent   bool   `json:"persistent"`
@@ -35,7 +36,7 @@ func (a *App) overlayOpen(c *call, in struct {
 		return a.panelOpen(s, in.Session, Overlay{Pane: in.Pane, SizePercent: in.SizePercent, TitleBar: in.TitleBar})
 	}
 	o := Overlay{ID: newID(), Pane: in.Pane, State: "loading", SizePercent: in.SizePercent, Follow: in.FollowFile,
-		Chromeless: in.Chromeless, JavaScript: in.JavaScript, Navigation: in.Navigation, Browse: in.Browse,
+		Chromeless: in.Chromeless, JavaScript: in.JavaScript, CtrlTab: in.CtrlTab, Navigation: in.Navigation, Browse: in.Browse,
 		Persistent: in.Persistent}
 	sources := map[string]string{"url": in.URL, "markdown": in.MarkdownFile, "pdf": in.PDF, "image": in.Image, "text": in.TextFile,
 		"folder": in.Folder}

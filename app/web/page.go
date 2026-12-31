@@ -34,6 +34,8 @@ type Settings struct {
 	// Terminal is whether each task in the list has a button for its session, Files whether a task has one for its files
 	Terminal bool `json:"terminal"`
 	Files    bool `json:"files"`
+	// Switch is whether ⌃⇥ goes through the tasks
+	Switch bool `json:"switch"`
 	// Setup is whether that has to be done before anything else
 	Setup bool `json:"setup"`
 }

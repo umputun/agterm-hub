@@ -118,6 +118,7 @@ type Overlay struct {
 	Follow      bool
 	Chromeless  bool
 	JavaScript  bool
+	CtrlTab     bool
 	Navigation  bool
 	Browse      bool
 	Persistent  bool

@@ -188,7 +188,7 @@ func (c *Center) unhide(ctx context.Context, pane string) error {
 
 func (c *Center) openPage(ctx context.Context) error {
 	_, err := c.w.OpenOverlay(ctx, agterm.Overlay{Window: c.w.window, Session: c.hub.Session, Pane: agterm.Left, URL: c.url,
-		Chromeless: true, JavaScript: true})
+		Chromeless: true, JavaScript: true, CtrlTab: true})
 	if err != nil {
 		return fmt.Errorf("open the page: %w", err)
 	}

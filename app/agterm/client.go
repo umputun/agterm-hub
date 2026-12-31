@@ -113,6 +113,7 @@ type args struct {
 	FollowFile   bool   `json:"followFile,omitempty"`
 	Chromeless   bool   `json:"chromeless,omitempty"`
 	JavaScript   bool   `json:"javascript,omitempty"`
+	CtrlTab      bool   `json:"ctrlTab,omitempty"`
 	Navigation   bool   `json:"navigation,omitempty"`
 	Browse       bool   `json:"browse,omitempty"`
 	Persistent   bool   `json:"persistent,omitempty"`
