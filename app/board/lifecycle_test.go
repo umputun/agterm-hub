@@ -64,12 +64,7 @@ func cGiven(b *bench, title string) store.Task {
 // cAssigned is a new task before anything was done for it.
 func cAssigned(b *bench, title string) int64 {
 	b.t.Helper()
-	entry, err := b.Store.Add(b.ctx(), store.Entry{Window: b.id, View: store.ViewTasks, Author: store.AuthorUser, Kind: store.KindText, Text: title, State: store.StateOpen}, nil)
-	require.NoError(b.t, err)
-	task, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: title, Brief: "the brief"})
-	require.NoError(b.t, err)
-	require.NoError(b.t, b.Store.FinishEntry(b.ctx(), b.id, entry))
-	return task.ID
+	return b.assigned(title).ID
 }
 
 // cSends has the user send a text to a task.

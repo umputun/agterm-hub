@@ -187,6 +187,18 @@ func TestReading_TheJumpToAReplyTallerThanThePanelLeadsToItsStart(t *testing.T) 
 	assert.False(t, p.sees("#jump-to"))
 }
 
+func TestReading_PicturesAQuestionNamesShowAboveItsAnswers(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.openTask("one")
+	a, b := filepath.Join(h.project("app"), "a.png"), filepath.Join(h.project("app"), "b.png")
+	require.NoError(t, os.WriteFile(a, png, 0o600))
+	require.NoError(t, os.WriteFile(b, png, 0o600))
+	h.claude("S1").run("need", "Which one? `"+a+"` "+b, "The first", "The second")
+	p.until("[...document.querySelectorAll('#ask .pics img')].filter((i) => i.naturalWidth).length === 2")
+	assert.True(t, p.is("document.querySelector('#ask .pics').getBoundingClientRect().bottom <= document.querySelector('#ask .choices').getBoundingClientRect().top"))
+}
+
 func TestReading_AResultWaitsForTheUserWhoReadsOlderText(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()

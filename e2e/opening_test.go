@@ -114,3 +114,21 @@ func TestOpening_LeavesTheKeyboardToATerminal(t *testing.T) {
 	p.eval("() => { delete document.hasFocus; dispatchEvent(new Event('focus')); }")
 	p.until("document.activeElement.id === 'box'")
 }
+
+func TestOpening_OneTheUserOpenedAndLeftBeforeItsSessionStaysClosed(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	entry := p.gives("fix the footer")
+	h.front.edits("/api/state", func(reply map[string]any) {
+		for _, one := range reply["tasks"].([]any) {
+			one.(map[string]any)["there"] = false
+		}
+	})
+	p.becomes(entry, "footer")
+	assert.Empty(t, p.title())
+	p.openTask("footer")
+	p.press("Escape")
+	h.front.edits("/api/state", nil)
+	p.rounds()
+	assert.Empty(t, p.title())
+}

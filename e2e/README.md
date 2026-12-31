@@ -92,8 +92,9 @@ at GitHub, not for each change. Its tests mostly sleep, so here `-pages 14 -brow
   of and those at the loop: a part with another size in both is the one that changed.
 - A test never touches the user's Mac. A copy goes to `window.copied`, and a right click that the page leaves to the Mac's
   own menu sets `window.native` in place of opening it. Never take these guards out of `pool_test.go`.
-- The clock of autopilot takes 3 s at least (`autopilot-seconds`), and a prompt that counts down does it in true seconds.
-  These are the only true waits.
+- The clock of autopilot takes 3 s at least (`autopilot-seconds`), a prompt that counts down does it in true seconds, and
+  the page looks once a second whether something is still begun, before it tells the server. These are the only true
+  waits. Never have it look sooner: an answer that takes longer than that then keeps the page busy, and tests fail.
 - A page is used again by the next test. What a test changes in `window` ends with its next load.
 
 A transcript is about a task only from when the task began: give the rows of a turn that should count as its end `0`

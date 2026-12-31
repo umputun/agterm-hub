@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 )
 
 // release stands in for what the server knows of a new version.
@@ -103,6 +104,16 @@ func TestUpdates_KeysForThePanelDoNothingBehindIt(t *testing.T) {
 	assert.False(t, p.is("document.querySelector('#update').matches(':popover-open')"))
 }
 
+func TestUpdates_EachPageSaysForItselfWhatIsBegun(t *testing.T) {
+	h := newHub(t)
+	r := h.release(nil)
+	h.open().rounds()
+	h.open().rounds()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	assert.Len(t, r.pages, 2)
+}
+
 func TestUpdates_AnAnswerThatIsBegunHoldsTheNewVersionBack(t *testing.T) {
 	h := newHub(t)
 	r := h.release(map[string]any{"next": "1.3.0"})
@@ -154,6 +165,28 @@ func TestUpdates_WhatIsOnlyInTheBoxHoldsTheNewVersionBack(t *testing.T) {
 	p.press("Control+i")
 	p.rounds()
 	assert.True(t, r.isBegun(), "only the page has it, in the box of another task")
+}
+
+func TestUpdates_WhatIsOnTheReviewAlreadyHoldsNothingBack(t *testing.T) {
+	h := newHub(t)
+	r := h.release(map[string]any{"next": "1.3.0"})
+	h.work("S1", "one", "app")
+	id := h.review("S1", agtermtest.Review{Cards: releaseCards()})
+	p := h.open()
+	p.openTask("one")
+	p.waitFor("#ask .choice")
+	p.press("Alt+2")
+	p.untilHere("the server knows", r.isBegun)
+	p.menu(".task")
+	p.choose("Put the review aside")
+	p.untilHere("the server knows that it is put aside", func() bool { return !r.isBegun() })
+	p.rounds()
+	p.press("Alt+1")
+	p.untilHere("what he picks later is not in the review", r.isBegun)
+	p.menu(".task")
+	p.choose("Open review")
+	p.untilHere("the review is over the hub", func() bool { return h.overHub() == id })
+	p.untilHere("it went along", func() bool { return !r.isBegun() })
 }
 
 func TestUpdates_TheUserSeesWhatChangedInABuiltInText(t *testing.T) {

@@ -189,6 +189,21 @@ func TestPilot_AnItemIsReviewedWithTheChoiceBesideTheBox(t *testing.T) {
 	}
 }
 
+func TestPilot_TheWheelBesideReviewIsTheChoiceOfThatButton(t *testing.T) {
+	h := newHub(t)
+	h.change(func(ctx context.Context, s *store.Store) error { return s.SetAutopilot(ctx, h.window, true) })
+	p, _, _, _ := h.threeItems()
+	p.openItem("three")
+	p.click("#item-about .pilot")
+	p.check("one")
+	p.click("#item-about >> text=Review")
+	p.until("document.querySelector('#item-about .send')?.textContent === 'Open task' && " + boxFree)
+	p.click("#picks >> text=Review it")
+	p.until(atWork(2))
+	tasks := h.tasks()
+	assert.Equal(t, []int{-1, 0}, []int{tasks[0].Pilot, tasks[1].Pilot})
+}
+
 func TestPilot_AQuestionWithAClockDoesNotAskTheUser(t *testing.T) {
 	const left = "parseFloat(document.querySelector('.task.counting').style.getPropertyValue('--left'))"
 	h := newHub(t, longClock)
@@ -251,10 +266,29 @@ func TestPilot_WhatTheUserDoesAtTheCardTakesItOverAndStillCounts(t *testing.T) {
 	}
 }
 
+func TestPilot_WordsTypedAtAQuestionWithoutAnswersTakeItOver(t *testing.T) {
+	h := newHub(t, longClock)
+	p, _, two := h.clocked("What is wrong there?")
+	p.opensClocked()
+	p.until("document.querySelector('#ask #box') !== null")
+	p.types("the shadow")
+	p.until(clockIsGone + " && document.querySelector('#ask .md') !== null && document.querySelector('#ask #box') === null")
+	p.types(" is off")
+	p.quiet()
+	assert.Equal(t, []string{"the shadow is off", ""}, []string{p.box(), p.said()})
+	assert.Equal(t, -1, h.task(two).Pilot)
+	asked := h.task(two).Asked
+	p.press("Enter")
+	p.until(boxSent)
+	assert.Equal(t, []reply{{Text: "the shadow is off", Need: asked}}, h.answersOf(two))
+}
+
 func TestPilot_APressThatCouldNotBeToldLeavesTheClock(t *testing.T) {
 	h := newHub(t, longClock)
 	p, _, two := h.clocked("Which look?", "Dark (Recommended)", "Light")
+	first := p.num(clockEnds)
 	p.opensClocked()
+	p.until(fmt.Sprintf("%s > %f", clockEnds, first+.001))
 	h.front.stand("/api/pilot", answer(http.StatusConflict, map[string]string{"error": "no room"}))
 	refuses := h.front.hold("/api/pilot")
 	p.takesOver()
