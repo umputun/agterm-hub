@@ -35,7 +35,8 @@ const (
 // back is no turn, and one that was never told of autopilot is not told that it ended.
 //
 // The task is the one a text is for that has it go on, or 0 for the one the conversation is at. With 0 there is no turn
-// while that task waits, since what the user says of autopilot must not start work over an open question.
+// while that task waits, since what the user says of autopilot must not start work over an open question. A review that
+// is open does not count: the record does not know of it.
 func (s *Store) PilotTurned(ctx context.Context, to Address, task int64) (PilotTurn, error) {
 	return recall(ctx, s, keyOf("pilot turned", to, task), func(c *conn) PilotTurn {
 		t, ok := c.task(task)
