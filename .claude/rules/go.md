@@ -18,4 +18,11 @@
 - Mocks only by moq, into `mocks/`, never by hand and never edited.
 - No fixed sleeps: wait for the state, with `require.Eventually` or `testing/synctest`.
 - Made-up data only, see `public.md`.
+- Tests are light. `make test` and `make e2e` each end within 30 s where that can be done and within 60 s always, on four
+  cores at most, since the user works on the same Mac. Never get there with more tests at once: `time` shows the processor
+  time as user and sys, and that is what has to go down.
+- A test is there for what would hurt the user when it breaks. None for a look, a wording, a line that only passes a call
+  on, or what another test goes through already.
+- The cheapest way to a state is the right one: `b.task` in `app/board` gives a task that works without a round of the
+  server. Minutes of a made-up clock are steps of minutes, never a round for each second.
 - All output of a failing run is kept. A flaky test is a defect to find, never one to run again.

@@ -16,8 +16,8 @@ import (
 )
 
 var (
-	atOnce  = flag.Int("pages", 14, "tests at once, each with a server and its pages")
-	drivers = flag.Int("browsers", 4, "browsers these tests share")
+	atOnce  = flag.Int("pages", 5, "tests at once, each with a server and its pages")
+	drivers = flag.Int("browsers", 1, "browsers these tests share")
 	late    = flag.Duration("late", 0, "the longest random delay of each request and of each answer")
 	logged  = flag.Bool("hublog", false, "print the logs of the servers")
 )

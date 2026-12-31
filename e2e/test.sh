@@ -14,4 +14,5 @@ if [ -z "$tests" ]; then
     echo "no tests in part $part" >&2
     exit 1
 fi
-exec "$bin/e2e.test" -test.run "^($tests)\$" -test.timeout 20m -test.artifacts -test.outputdir "$bin"
+# the servers of all these tests make garbage faster than they grow
+GOGC=400 exec "$bin/e2e.test" -test.run "^($tests)\$" -test.timeout 20m -test.artifacts -test.outputdir "$bin"

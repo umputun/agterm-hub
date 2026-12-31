@@ -11,8 +11,8 @@ go test -tags e2e -count=1 -timeout 110s -run 'TestPicks_' -v ./e2e/   # some of
 
 | Flag | |
 |---|---|
-| `-pages 14` | tests that run at once |
-| `-browsers 4` | WebKit processes they share |
+| `-pages 5` | tests that run at once, for about four cores. More of them take the Mac from the user and hide what a test costs |
+| `-browsers 1` | WebKit processes they share |
 | `-late 100ms` | delays each request of a page and each answer by a random time up to this one, see “Waiting” |
 | `-hublog` | shows what the servers log |
 | `-artifacts -outputdir DIR` | keeps a picture of the page for each test that failed, in `DIR/_artifacts`. At GitHub it is an artifact of the run |
@@ -21,8 +21,9 @@ go test -tags e2e -count=1 -timeout 110s -run 'TestPicks_' -v ./e2e/   # some of
 about 20 seconds and needs agterm in the Applications folder and ImageMagick. These tests have the build tag `shots`, so
 `make e2e` leaves them out.
 
-A test costs about 30 ms while others run beside it, and 150 ms alone. One that takes over a second waits for something
-that never comes by itself, see “Waiting”.
+A test costs about 0.4 s of processor time: 0.1 s for its server and its page, 20 ms for a press that opens a task, 13 ms
+for a key. One that takes over a second waits for something that never comes by itself, see “Waiting”. All of them have to
+end within a minute on these four cores, see the tests in `.claude/rules/go.md`.
 
 ## A test
 
@@ -102,6 +103,7 @@ seconds, as in `said("Done.", 0), ended(0)`.
 - What can break and would matter to the user: a lost or misdirected text, a wrong state, something they cannot reach or
   read. Never a color, a size, a label or the wording as such.
 - Several cases of one path go into one test or a table. What another test goes through already needs no test.
+- A rule of the server is tested in `app/`, where a test costs a small part of one here. Here is what only a browser can show.
 - The behavior of this server, where it differs from an older one by design.
 - When a test fails, find out whether the server, the page or the test is wrong. Never make it weaker, and never run it
   again until it passes.
