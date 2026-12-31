@@ -53,6 +53,7 @@ func (h *hub) over(session string) {
 // taskDrafts are the texts in the boxes of the tasks, 0 for that of new work.
 func (h *hub) taskDrafts() map[int64]string {
 	h.t.Helper()
+	h.settles()
 	all, err := h.record.Drafts(h.t.Context(), h.window)
 	require.NoError(h.t, err)
 	res := map[int64]string{}

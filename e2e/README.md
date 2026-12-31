@@ -90,7 +90,8 @@ A test that passes on a fast Mac can still fail on a slow machine. `-late` finds
   of and those at the loop: a part with another size in both is the one that changed.
 - A test never touches the user's Mac. A copy goes to `window.copied`, and a right click that the page leaves to the Mac's
   own menu sets `window.native` in place of opening it. Never take these guards out of `pool_test.go`.
-- The clock of autopilot takes 3 s at least (`autopilot-seconds`). It is the only true wait.
+- The clock of autopilot takes 3 s at least (`autopilot-seconds`), and a prompt that counts down does it in true seconds.
+  These are the only true waits.
 - A page is used again by the next test. What a test changes in `window` ends with its next load.
 
 A transcript is about a task only from when the task began: give the rows of a turn that should count as its end `0`

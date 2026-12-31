@@ -32,6 +32,7 @@ type sentReply struct {
 // replies are the texts of the user that wait for their sessions.
 func (h *hub) replies() []sentReply {
 	h.t.Helper()
+	h.settles()
 	all, err := h.record.Undelivered(h.t.Context(), h.window)
 	require.NoError(h.t, err)
 	res := []sentReply{}

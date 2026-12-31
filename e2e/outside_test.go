@@ -88,7 +88,7 @@ func TestOutside_ATaskOpensFromEverywhereWithItsBoxReady(t *testing.T) {
 	} {
 		step.goes()
 		assert.Equal(t, http.StatusOK, p.wished(one, true), step.where)
-		p.types("x")
+		p.typesAtOnce("x")
 		assert.Equal(t, []string{"x", "one", ""}, []string{p.box(), p.title(), p.str("document.getElementById('query').value")}, step.where)
 		p.press("Backspace")
 	}
@@ -169,7 +169,7 @@ func TestOutside_ATaskWithAQuestionOpensWhileTheUserIsInAnotherApp(t *testing.T)
 	p.eval("() => { document.hasFocus = () => false; }")
 	h.app.Select("HUB")
 	assert.Equal(t, http.StatusOK, p.wished(one, false))
-	p.types("green")
+	p.typesAtOnce("green")
 	assert.Equal(t, "green", p.box())
 	assert.True(t, p.is("document.activeElement.closest('#ask') !== null"))
 }

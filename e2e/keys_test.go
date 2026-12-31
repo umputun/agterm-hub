@@ -40,6 +40,7 @@ func (p *page) scrollTalk(to int) {
 // answersOf are the texts of the user to a task with the question each was typed for, oldest first.
 func (h *hub) answersOf(task int64) []reply {
 	h.t.Helper()
+	h.settles()
 	res := []reply{}
 	require.NoError(h.t, h.db.SelectContext(h.t.Context(), &res, `SELECT m.text, m.need FROM messages m JOIN log l ON l.id = m.log
 WHERE m.task = ? AND l.author = ? AND l.id > (SELECT min(id) FROM log WHERE task = m.task) ORDER BY l.id`, task, store.AuthorUser))

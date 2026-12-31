@@ -69,8 +69,6 @@ func TestImages_OneOpensLargeAndNothingIsPressedOrReadBehindIt(t *testing.T) {
 func TestImages_PastedOnesGoOutAsPathsAfterTheText(t *testing.T) {
 	h := newHub(t)
 	p := h.open()
-	// the sign never leaves by itself here
-	p.eval("() => { const later = setTimeout; window.setTimeout = (run, ms) => ms === 1000 ? 0 : later(run, ms); }")
 	p.types("make it look like this")
 	p.pastesPictures(2)
 	p.press("Enter")

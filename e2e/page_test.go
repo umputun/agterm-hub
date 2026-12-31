@@ -368,7 +368,7 @@ func (p *page) press(keys ...string) {
 func (p *page) types(text string) {
 	p.t.Helper()
 	p.takes()
-	require.NoError(p.t, p.tab.Locator("body").PressSequentially(text))
+	p.typesAtOnce(text)
 }
 
 // fill puts a text into a field in place of what is there.
@@ -469,16 +469,23 @@ func (p *page) takes() {
 func (p *page) ready(asks func(held string) string) {
 	p.t.Helper()
 	var waits any
+	var err error
 	for end := time.Now().Add(patience); time.Now().Before(end); {
 		// what a test holds back can change meanwhile
 		held, _ := json.Marshal(p.h.front.heldBack())
-		var err error
 		waits, err = p.Evaluate(asks(string(held)))
-		if left, _ := waits.([]any); err != nil || len(left) == 0 {
-			return // a page that is just being left or loaded waits for nothing
+		// one that is being loaded has no scripts for a moment
+		if left, _ := waits.([]any); err == nil && len(left) == 0 || p.IsClosed() {
+			return
 		}
 	}
-	require.Fail(p.t, "the page never had an answer", "%v", waits)
+	require.Fail(p.t, "the page never had an answer", "%v %v", waits, err)
+}
+
+// typesAtOnce types as another program does, without a wait for the page.
+func (p *page) typesAtOnce(text string) {
+	p.t.Helper()
+	require.NoError(p.t, p.tab.Locator("body").PressSequentially(text))
 }
 
 // Mouse, Keyboard and Locator are those of the browser, for a page that is ready for them.
@@ -500,9 +507,7 @@ func (p *page) noNews(steps func()) {
 	// what a round had asked for before is still drawn
 	p.untilHere("a round is held", func() bool { return p.h.front.holding(state) > 0 })
 	p.quiet() // the round before reads an open prompt after its news
-	p.eval("window.held = true")
 	steps()
-	p.eval("window.held = false")
 }
 
 // saves waits until the record has the texts of the page and its place, which goes with a round.

@@ -151,6 +151,7 @@ checked = CASE excluded.error WHEN '' THEN excluded.checked ELSE checked END`, a
 // looked is the version of an item the user has seen.
 func (h *hub) looked(id int64) string {
 	h.t.Helper()
+	h.settles()
 	res := []string{}
 	require.NoError(h.t, h.items.SelectContext(h.t.Context(), &res, "SELECT changed FROM looked WHERE item = ?", id))
 	return strings.Join(res, " ")
@@ -159,6 +160,7 @@ func (h *hub) looked(id int64) string {
 // hidden is the version of an item the user hid, "" for one he did not hide.
 func (h *hub) hidden(id int64) string {
 	h.t.Helper()
+	h.settles()
 	res := []string{}
 	require.NoError(h.t, h.items.SelectContext(h.t.Context(), &res, "SELECT changed FROM hides WHERE item = ?", id))
 	return strings.Join(res, " ")

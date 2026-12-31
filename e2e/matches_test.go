@@ -115,6 +115,9 @@ func (p *page) getsLate(one *lateReply) {
 	p.t.Helper()
 	one.goes()
 	<-one.gone
+	if once := one.query.Get("once"); once != "" {
+		p.until("window.had.has(" + quoted(once) + ")")
+	}
 	p.quiet()
 }
 

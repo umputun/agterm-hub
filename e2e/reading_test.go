@@ -101,6 +101,7 @@ func (c *claude) rests() {
 // waiting is the mail that a session has not read.
 func (h *hub) waiting() (texts []string) {
 	h.t.Helper()
+	h.settles()
 	all, err := h.record.Undelivered(h.t.Context(), h.window)
 	require.NoError(h.t, err)
 	for _, one := range all {

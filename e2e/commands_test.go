@@ -31,15 +31,6 @@ func (h *hub) recordedScreen(name string) string {
 	return string(data)
 }
 
-// withoutCountdown is a screen without the warning that its prompt blocks itself, whose time left would have to go on.
-func (h *hub) withoutCountdown(screen string) string {
-	h.t.Helper()
-	before, _, found := strings.Cut(screen, " ⚠ Claude Code will")
-	_, after, over := strings.Cut(screen, " unattended session\n")
-	require.True(h.t, found && over)
-	return before + after
-}
-
 // waitsOver has a Claude wait with a prompt that only its screen tells of. The first key takes it away.
 func (c *claude) waitsOver(screen, tool string, more ...row) {
 	c.h.t.Helper()
@@ -91,8 +82,8 @@ func TestCommand_APickStaysWhileThePromptCountsDown(t *testing.T) {
 	p := h.openAtPrompt()
 	p.press("Alt+Digit1")
 	p.eval("window.form = document.querySelector('#ask form')")
-	left := time.Until(c.blocks)
-	p.untilHere("a second is gone", func() bool { return left-time.Until(c.blocks) > time.Second })
+	began := time.Now()
+	p.untilHere("a second is gone", func() bool { return time.Since(began) > time.Second })
 	p.rounds()
 	p.quiet()
 	assert.True(t, p.is("window.form === document.querySelector('#ask form')"))
@@ -139,7 +130,7 @@ func TestCommand_ALongOneSaysWhatItDoesAndOpensWithAPress(t *testing.T) {
 		return []byte(asJSON(row{"result": does})), nil
 	})
 	c := h.claude("S3")
-	c.waitsOver(strings.Replace(h.withoutCountdown(h.recordedScreen("cut")), " │ E\n", strings.Repeat(" │ E\n", 10), 1), "Bash", runsBeside())
+	c.waitsOver(strings.Replace(h.recordedScreen("cut"), " │ E\n", strings.Repeat(" │ E\n", 10), 1), "Bash", runsBeside())
 	p := h.openAtPrompt(look{width: 390})
 	assert.Equal(t, cutNotice, p.text("#ask .cut"))
 	assert.Equal(t, "The end of the command, 11 lines", p.text("#ask .whole summary"))

@@ -27,8 +27,8 @@ import (
 // waits for something. The page has no code for that itself.
 var faster = [][2]string{
 	{"DRAFT_MS = 300,", "DRAFT_MS = 20,"},
-	{"SENT_MS = 2500;", "SENT_MS = 600000;"},
-	{"(async function loop() { await poll(); setTimeout(loop, POLL_MS); })();", `
+	// before anything that asks as the page loads
+	{"SENT_MS = 2500;", `SENT_MS = 600000;
   window.later = setTimeout;
   window.frame = requestAnimationFrame;
   window.rounds = 0;
@@ -38,6 +38,8 @@ var faster = [][2]string{
     // timers that end in a moment, such as a draft's
     const asks = new Map(), sends = new Set(), soon = new Map();
     let asked = 0, sent = 0, seen = 0, touched = false, regular = false;
+    // the state requests whose answers the page has, by their addresses
+    window.had = new Set();
     window.setTimeout = (run, ms = 0, ...args) => {
       if (ms > 40) return window.later(run, ms, ...args);
       const id = window.later(() => { try { run(...args); } finally { soon.delete(id); } }, ms);
@@ -52,12 +54,14 @@ var faster = [][2]string{
       sent++;
       // an open prompt is read again in each round
       asked += counts && path !== '/api/task';
+      const once = path === '/api/state' && crypto.randomUUID();
       const over = () => {
+        if (once) window.had.add(once);
         if (counts && asks.get(path) > 1) asks.set(path, asks.get(path) - 1); else if (counts) asks.delete(path);
         sent--;
       };
       // the network inspector of this webkit crashes at a 304 while another answer from the same address is on its way
-      if (path === '/api/state') args[0] += '&once=' + crypto.randomUUID();
+      if (once) args[0] += '&once=' + once;
       try {
         const res = await ask.apply(window, args);
         if (res.status === 304) { over(); return res; }
@@ -109,13 +113,15 @@ var faster = [][2]string{
         return res;
       });
     };
+    // what is asked for by the time run returns is of a regular round
+    window.regularly = (run) => { regular = true; try { return run(); } finally { regular = false; } };
+  }`},
+	{"(async function loop() { await poll(); setTimeout(loop, POLL_MS); })();", `
+  {
     let runs = null, wanted = false, ended = 0;
     const one = async () => {
       wanted = false;
-      regular = true;
-      const read = poll(); // which asks before it returns
-      regular = false;
-      await read;
+      await window.regularly(poll);
       runs = null;
       ended = performance.now();
       window.rounds++;
@@ -221,7 +227,7 @@ func (f *front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if gate != nil {
 		<-gate
 	}
-	dawdle(r)
+	f.dawdle(r)
 	if stands != nil {
 		stands(w, r)
 		return
@@ -230,7 +236,7 @@ func (f *front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // dawdle keeps a request or its answer for a random time up to -late, as a busy machine does.
-func dawdle(r *http.Request) {
+func (f *front) dawdle(r *http.Request) {
 	if *late > 0 && r.URL.Path != "/" {
 		time.Sleep(rand.N(*late)) //nolint:gosec // no secret
 	}
@@ -252,7 +258,7 @@ func (f *front) note(r *http.Request) {
 // change puts the faster parts into the page as it goes through, and the edits of a test into other replies.
 func (f *front) change(res *http.Response) error {
 	path := res.Request.URL.Path
-	dawdle(res.Request)
+	f.dawdle(res.Request)
 	f.mu.Lock()
 	edit := f.edit[path]
 	f.mu.Unlock()

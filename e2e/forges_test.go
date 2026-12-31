@@ -66,9 +66,10 @@ func TestForge_AWindowAtNoneHasNoList(t *testing.T) {
 	h.atForge()
 	p.click("#to-github")
 	p.savesPlace(func(at *store.Place) { at.View = "github" })
+	p.empty()
 	h.app.Close("OWN")
 	h.round()
-	p.reload()
+	p.load()
 	p.until("document.getElementById('items').hidden")
 	assert.Equal(t, []bool{false, true}, []bool{p.sees("#to-github"), p.sees("#footer")})
 }
