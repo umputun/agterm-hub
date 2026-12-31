@@ -2,7 +2,9 @@
   const openPrefs = (() => {
     const TEXTS = 'Prompts for the agents', prefs = $('prefs');
     // the page itself goes by these, and it gets them at its load
-    const RELOADS = ['gitea-hosts', 'autopilot-seconds', 'limits-command', 'terminal-button', 'files-button'];
+    const RELOADS = ['gitea-hosts', 'autopilot-seconds', 'limits-command'];
+    // these it takes over at once, since a load would drop what he picked or typed in a card
+    const TAKEN = { 'terminal-button': 'terminal', 'files-button': 'files' };
     let had = null, group = '', editing = '', opening = '', reloads = false;
     // the lists that stand with an entry on each line, by name
     const unfolded = new Set();
@@ -75,6 +77,7 @@
           const got = await post('/api/setting', { name: o.name, value: to }), before = had;
           had = got;
           reloads ||= RELOADS.includes(o.name);
+          if (TAKEN[o.name]) { settings[TAKEN[o.name]] = had.options.find((x) => x.name === o.name).value === 'true'; draw(true); }
           renewRow();
           // one setting can take a choice from another
           for (const x of had.options) if (x.name !== o.name && String(x.choices) !== String(before.options.find((y) => y.name === x.name).choices)) $(`set-${x.name}`)?.closest('.setting').replaceWith(settingRow(x));

@@ -285,14 +285,25 @@ func TestServer_AScriptThatIsNotThePagesOwnDoesNotRun(t *testing.T) {
 	assert.False(t, p.is("window.foreign"))
 }
 
-func TestPrefs_AButtonTurnedOnIsThereAsTheScreenCloses(t *testing.T) {
+func TestPrefs_AButtonTurnedOnShowsAtOnceAndABegunAnswerStays(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
+	p.decides()
+	p.click("#ask fieldset:nth-of-type(3) .fold")
+	p.click("#ask fieldset:nth-of-type(3) .choice")
+	p.types("v2")
 	assert.Equal(t, []int{3, 0}, []int{p.count(".task .jump"), p.count(".files")})
 	p.settings("Tasks")
 	p.click("#set-files-button")
-	p.until("document.querySelector('#set-files-button').getAttribute('aria-checked') === 'true'")
-	p.press("Escape")
-	p.until("document.querySelectorAll('.task .files').length === 3")
+	p.until("document.querySelectorAll('.task .files').length === 3 && document.querySelector('#about .files') !== null")
 	assert.True(t, h.config.Settings().FilesButton)
+	p.press("Escape")
+	p.until("!document.getElementById('prefs').open")
+	p.quiet()
+	assert.True(t, p.is("[...document.querySelectorAll('#ask input[type=text]')].some((n) => n.value === 'v2')"))
+
+	p.settings("Tasks")
+	p.click(".setting:has(#set-files-button) .back")
+	p.until("document.querySelector('.files') === null")
+	assert.False(t, h.config.Settings().FilesButton)
 }
