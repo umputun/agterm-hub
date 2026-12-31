@@ -139,8 +139,8 @@ func TestStop_EndsTheSessionOfATask(t *testing.T) {
 	p.press("Control+c")
 	p.until("!!document.getElementById('stopping')?.open")
 	p.press("2")
-	p.untilHere("the session is closed", func() bool { _, open := h.app.Session("S1"); return !open })
-	assert.Equal(t, store.StageHalted, h.task(id).Stage)
+	p.untilHere("the task is stopped", func() bool { return h.task(id).Stage == store.StageHalted })
+	assert.False(t, h.isOpen("S1"))
 }
 
 func TestBox_APastedPictureGoesAlongWithTheText(t *testing.T) {
