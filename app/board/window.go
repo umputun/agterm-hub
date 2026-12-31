@@ -117,7 +117,8 @@ type Center interface {
 	// Show puts the page over the supervisor and starts that anew when it has to. Restore only opens the page.
 	Show(ctx context.Context)
 	Restore(ctx context.Context)
-	// OpenView opens a page, a file or a session over the page of the hub, in place of the last one, and CloseView closes it.
+	// OpenView opens a page, a file, a folder or a session over the page of the hub, in place of the last one, and CloseView
+	// closes it.
 	OpenView(ctx context.Context, o agterm.Overlay) error
 	CloseView(ctx context.Context, own agterm.Session) error
 }

@@ -12,8 +12,8 @@ import (
 // revmuxPage is the address of a page of revmux, which is known without the id it was opened with.
 var revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
 
-// OpenView opens a web page, a file or a session over the page of the hub, in place of the last one. Its size is a setting
-// and its place always the same, whatever the caller says.
+// OpenView opens a web page, a file, a folder or a session over the page of the hub, in place of the last one. Its size is
+// a setting and its place always the same, whatever the caller says.
 func (c *Center) OpenView(ctx context.Context, o agterm.Overlay) error {
 	if err := c.viewing.enter(ctx); err != nil {
 		return err

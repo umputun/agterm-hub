@@ -40,6 +40,26 @@ func TestClient_PagesOverASession(t *testing.T) {
 	assert.False(t, got.Overlays[0].Hidden)
 }
 
+func TestClient_AFolderNeedsAnAgtermThatKnowsIt(t *testing.T) {
+	app := agtermtest.Start(t)
+	id := app.AddSession(agtermtest.Session{})
+	c, folder := New(app.Socket()), Overlay{Window: app.Window(), Session: id, Folder: "/home/user/app"}
+	page, err := c.OpenOverlay(t.Context(), folder)
+	require.NoError(t, err)
+	assert.NotEmpty(t, page)
+
+	const nothing = "session.overlay.open requires a command"
+	app.Fail(agtermtest.Fault{Refuse: nothing})
+	_, err = c.OpenOverlay(t.Context(), folder)
+	require.EqualError(t, err, "that needs agterm 0.51.0 or later")
+	app.Fail(agtermtest.Fault{Refuse: "session.overlay.open: no such folder: /home/user/app"})
+	_, err = c.OpenOverlay(t.Context(), folder)
+	require.EqualError(t, err, "no such folder: /home/user/app")
+	app.Fail(agtermtest.Fault{Refuse: nothing})
+	_, err = c.OpenOverlay(t.Context(), Overlay{Window: app.Window(), Session: id, Text: "/home/user/app/a.go"})
+	require.EqualError(t, err, nothing)
+}
+
 func TestClient_ASessionOverAnother(t *testing.T) {
 	app := agtermtest.Start(t)
 	id, shown := app.AddSession(agtermtest.Session{}), app.AddSession(agtermtest.Session{})

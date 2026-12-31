@@ -210,14 +210,20 @@ func TestWindow_OpenSessionEndsItsSnooze(t *testing.T) {
 func TestWindow_OpenFilesShowsTheFolderOfTheTask(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
+		var logs []string
 		b.sessions.WorkFolderFunc = func(node agterm.Session, log string, of store.Task) string {
-			assert.Equal(t, []any{task.Session, b.log(task.Pane), task.ID}, []any{node.ID, log, of.ID})
+			assert.Equal(t, []any{task.Session, task.ID}, []any{node.ID, of.ID})
+			logs = append(logs, log)
 			return "/home/user/app/.claude/worktrees/fix"
 		}
 		require.NoError(t, b.OpenFiles(b.ctx(), task.ID))
 		calls := b.center.OpenViewCalls()
 		require.Len(t, calls, 1)
 		assert.Equal(t, agterm.Overlay{Folder: "/home/user/app/.claude/worktrees/fix"}, calls[0].O)
+		own := b.log(task.Pane)
+		b.runs(task.Session, "another")
+		require.NoError(t, b.OpenFiles(b.ctx(), task.ID))
+		assert.Equal(t, []string{own, "/logs/" + task.Conversation + ".jsonl"}, logs)
 
 		b.center.OpenViewFunc = func(context.Context, agterm.Overlay) error {
 			return fmt.Errorf("open it over the page: %w", &agterm.RefusedError{Text: "no such folder"})
@@ -226,7 +232,7 @@ func TestWindow_OpenFilesShowsTheFolderOfTheTask(t *testing.T) {
 		b.app.Close(task.Session)
 		require.ErrorIs(t, b.OpenFiles(b.ctx(), task.ID), errSessionClosed)
 		require.ErrorIs(t, b.OpenFiles(b.ctx(), 999), errNotListed)
-		assert.Len(t, b.center.OpenViewCalls(), 2)
+		assert.Len(t, b.center.OpenViewCalls(), 3)
 	})
 }
 

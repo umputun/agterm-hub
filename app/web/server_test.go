@@ -302,7 +302,7 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 	assert.True(t, win.FlagCalls()[0].Task == 3 && win.FlagCalls()[0].On)
 }
 
-func TestServer_AnAnswerTakesTheTaskOverFirst(t *testing.T) {
+func TestServer_WhatIsDoneInATaskTakesItOverFirst(t *testing.T) {
 	var order []string
 	fail := false
 	win := &mocks.WindowMock{
@@ -316,6 +316,10 @@ func TestServer_AnAnswerTakesTheTaskOverFirst(t *testing.T) {
 		},
 		AnsweredFunc: func(_ context.Context, task int64) { order = append(order, fmt.Sprintf("answered %d", task)) },
 		SendFunc:     func(context.Context, board.Send) (int64, error) { return 4, nil },
+		OpenFilesFunc: func(_ context.Context, task int64) error {
+			order = append(order, fmt.Sprintf("files of %d", task))
+			return nil
+		},
 	}
 	s := newServer(t, win)
 
@@ -328,6 +332,10 @@ func TestServer_AnAnswerTakesTheTaskOverFirst(t *testing.T) {
 	assert.Equal(t, 409, ask(s, "POST", "/api/answer", `{"task":7,"key":"k","choice":0}`).Code)
 	assert.Equal(t, []string{"take over 7", "answer"}, order)
 	assert.Nil(t, win.AnswerCalls()[1].Req.Picks)
+
+	order = nil
+	assert.Equal(t, 200, ask(s, "POST", "/api/open-files", `{"task":7}`).Code)
+	assert.Equal(t, []string{"take over 7", "files of 7"}, order)
 
 	order = nil
 	w = ask(s, "POST", "/api/send", `{"view":"chat","text":"hi","chat":4}`)
