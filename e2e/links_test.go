@@ -170,6 +170,20 @@ func TestChat_ShowsTheTasksItStartedAndAPressOpensThem(t *testing.T) {
 	assert.NotContains(t, p.titles(), "old")
 }
 
+func TestChat_ATextPassedOnNamesItsTaskWithALinkAndBringsWhatItIsAbout(t *testing.T) {
+	h := newHub(t)
+	_, two, _ := h.trio()
+	chat := h.answered("is owner/app#7 fixed?", "Yes, the release has it.")
+	entry := h.asked("ask that release task to deal with this too", chat)
+	h.boss.run("forward", strconv.FormatInt(entry.ID, 10), strconv.FormatInt(two, 10), "--brief", "“this” is owner/app#7")
+	assert.Contains(t, h.claude("S2").takes(), "> “this” is owner/app#7\n")
+	p := h.open()
+	p.toFirstChat()
+	p.until("document.querySelector('#dialogue').textContent.includes('Sent to task 2, “two”.')")
+	p.click("#dialogue [data-task='2']")
+	p.until(openTitle + " === 'two'")
+}
+
 func TestNumber_StandsOnTheRowInTheHeaderAndInTheOverviewAndFindsItsTask(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()

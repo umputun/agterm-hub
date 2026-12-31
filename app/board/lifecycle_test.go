@@ -563,6 +563,49 @@ func TestWindow_TextHasAPausedTaskGoOn(t *testing.T) {
 	})
 }
 
+func TestWindow_WhatATextIsAboutWaitsWithItUnderAPausedTask(t *testing.T) {
+	t.Parallel()
+	const about = "“this” is owner/app#7"
+	paused := func(b *bench) (store.Task, Unsent) {
+		task := cPaused(b, "write the docs")
+		e := b.types(store.ViewTasks, "deal with this too")
+		require.Equal(b.t, "ok", b.boss("forward", num(e.ID), num(task.ID), "--brief", about))
+		b.round()
+		cReopens(b, "")
+		return task, b.rowAt(task.ID).Unsent[0]
+	}
+	sent := func(b *bench) [2]string {
+		mail, err := b.Store.Undelivered(b.ctx(), b.id)
+		require.NoError(b.t, err)
+		require.NotEmpty(b.t, mail)
+		return [2]string{mail[len(mail)-1].Text, mail[len(mail)-1].Brief}
+	}
+	t.Run("sent", func(t *testing.T) {
+		inWindow(t, func(b *bench) {
+			_, text := paused(b)
+			require.NoError(t, b.SendOffered(b.ctx(), text.ID, text.Conversation, 0))
+			assert.Equal(t, [2]string{"deal with this too", about + "\n\n" + b.Words.AnswerFirst()}, sent(b))
+		})
+	})
+	t.Run("sent once the task went on, finished and closed", func(t *testing.T) {
+		inWindow(t, func(b *bench) {
+			task, _ := paused(b)
+			require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
+			b.round()
+			b.round()
+			now := cTask(b, task.ID)
+			b.takes(now)
+			b.says(now, "finish", "fixed")
+			b.ends(now, "fixed")
+			b.app.Close(now.Session)
+			b.round()
+			text := b.rowAt(task.ID).Unsent[0]
+			require.NoError(t, b.SendOffered(b.ctx(), text.ID, text.Conversation, 0))
+			assert.Equal(t, [2]string{"deal with this too", about + "\n\n" + b.Words.Continues()}, sent(b))
+		})
+	})
+}
+
 func TestWindow_TaskThatCannotGoOnIsPausedAgainWithItsText(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

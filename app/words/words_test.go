@@ -102,7 +102,7 @@ func TestWords_ASessionCanReadItsBriefAndSevenNotesInOnePieceOfHookMail(t *testi
 		strings.Repeat("\n\n"+w.Shown(store.Message{Kind: store.MailNotice, Text: w.NeighborAgain(note)}), 6)
 	assert.Less(t, utf8.RuneCountInString(mail), 10_000)
 
-	passed := w.Shown(store.Message{Kind: store.MailForward, Text: "/release it", Brief: w.PassedOn()})
+	passed := w.Shown(store.Message{Kind: store.MailUser, Text: "/release it", Brief: w.PassedOn()})
 	assert.Less(t, utf8.RuneCountInString(passed), 9_000)
 }
 

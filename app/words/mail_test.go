@@ -51,6 +51,7 @@ func TestShown_WhatIsAddedToAText(t *testing.T) {
 		{"/commit", store.MailUser, "a\n\n" + calls, []string{"a", "", calls}},
 		{"make it blue", store.MailForward, "", []string{first}},
 		{"/release", store.MailForward, "", []string{first, calls}},
+		{"fix this", store.MailForward, "“this” is the header", []string{"“this” is the header", first}},
 		{"make it blue", store.MailJob, "", nil},
 		{"run /commit", store.MailJob, "", nil},
 		{"make it blue", store.MailAsk, "", nil},

@@ -23,13 +23,14 @@ func (s *Store) Offer(ctx context.Context, window string, entry, task int64) err
 		if e.Context == ContextSeparate {
 			return ErrSeparate
 		}
-		c.putUnder(t, e, "")
+		c.putUnder(t, e, "", "")
 		return nil
 	})
 }
 
-// putUnder offers a text to a task. With words only that part of it goes, and the entry stays open for the rest.
-func (c *conn) putUnder(t Task, e Entry, words string) {
+// putUnder offers a text to a task, with what it is about. With words only that part of it goes, and the entry stays open
+// for the rest.
+func (c *conn) putUnder(t Task, e Entry, words, about string) {
 	if words == "" {
 		words = e.Text
 		c.settleTyped(e.ID)
@@ -40,7 +41,7 @@ func (c *conn) putUnder(t Task, e Entry, words string) {
 		asked = 0
 	}
 	c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: words, Task: t.ID, State: StateFailed,
-		Reason: ReasonOffered, ReplyTo: asked, Context: t.BoundTo(c.lines(t.ID)), Pilot: e.Pilot})
+		Reason: ReasonOffered, ReplyTo: asked, Context: offer(t.BoundTo(c.lines(t.ID)), about), Pilot: e.Pilot})
 	t.Archived = 0
 	c.saveTask(t)
 }
@@ -51,6 +52,7 @@ type Forwarding struct {
 	Entry  int64
 	Task   int64
 	Words  string // only that part of it goes, and the entry stays open for the rest
+	About  string // what the words refer to, which the session cannot know from them
 	Brief  string // the instructions for a new session, for a finished task whose session is gone
 }
 
@@ -75,11 +77,11 @@ func (s *Store) Forward(ctx context.Context, f Forwarding) error {
 		if err := c.unsent(f.Window, f.Entry, f.Task); err != nil {
 			return err
 		}
-		tell := Entry{Window: f.Window, View: e.View, Author: AuthorClaude, Kind: KindText, Text: fmt.Sprintf("Sent to “%s”.", t.Title),
+		tell := Entry{Window: f.Window, View: e.View, Author: AuthorClaude, Kind: KindText, Text: fmt.Sprintf("Sent to task %d, “%s”.", t.ID, t.Title),
 			ReplyTo: f.Entry, Context: sentTo(f.Task), Chat: e.Chat}
 		if t.Stage == StagePaused {
-			c.putUnder(t, e, f.Words)
-			tell.Text = fmt.Sprintf("You paused “%s”, so this waits there until you send it.", t.Title)
+			c.putUnder(t, e, f.Words, f.About)
+			tell.Text = fmt.Sprintf("You paused task %d, “%s”, so this waits there until you send it.", t.ID, t.Title)
 			c.addEntry(tell)
 			return nil
 		}
@@ -93,7 +95,7 @@ func (s *Store) Forward(ctx context.Context, f Forwarding) error {
 			}
 		} else {
 			line := c.addEntry(Entry{Window: f.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: words, Task: f.Task, State: StateOpen})
-			c.mailTask(t, Message{Kind: MailForward, Text: words, Log: line})
+			c.mailTask(t, Message{Kind: MailForward, Text: words, Brief: f.About, Log: line})
 		}
 		c.addEntry(tell)
 		// the user looks for what he sent on the page, also at a task that was kept off it. a finished one in its own
@@ -134,6 +136,7 @@ type Offered struct {
 	Entry        int64
 	Conversation string
 	Need         int64  // the last question of the task at that time
+	About        string // what the text is about, "" when nobody said
 	Brief        string // the instructions for a new session, for a finished task whose session is gone
 	GoesOn       string // what a paused task reads first as it goes on
 }
@@ -152,7 +155,7 @@ func (s *Store) SendOffered(ctx context.Context, o Offered) (string, error) {
 		}
 		c.exec("DELETE FROM log WHERE id = ?", e.ID)
 		id, err = c.reply(Draft{Window: o.Window, View: ViewTasks, Text: e.Text, Task: e.Task, Conversation: o.Conversation, Need: o.Need},
-			o.Brief, o.GoesOn)
+			with{about: o.About, brief: o.Brief, goesOn: o.GoesOn})
 		return err
 	})
 	return id, err
@@ -266,7 +269,7 @@ func (c *conn) gave(e Entry) bool { return began(c.lines(e.Task)).ID == e.ID }
 func (s *Store) Reply(ctx context.Context, d Draft, goesOn string) (string, error) {
 	var id string
 	err := s.tx(ctx, "reply to a task", func(c *conn) (err error) {
-		if id, err = c.reply(d, "", goesOn); err != nil {
+		if id, err = c.reply(d, with{goesOn: goesOn}); err != nil {
 			return err
 		}
 		return c.empty(d.Box())
@@ -274,22 +277,29 @@ func (s *Store) Reply(ctx context.Context, d Draft, goesOn string) (string, erro
 	return id, err
 }
 
+// with is what goes to a session beside a text of the user.
+type with struct {
+	about  string // what the words refer to
+	brief  string // the instructions for a new session
+	goesOn string // what the session of a paused task reads first
+}
+
 // reply writes a text for a task that still is as it was when the text was begun, and returns the id of the message.
 // With brief the task is a finished one whose session is gone, and a new session gets the text with it. One for a
 // session that is still starting waits for its conversation, as the text the task began with does.
-func (c *conn) reply(d Draft, brief, goesOn string) (string, error) {
+func (c *conn) reply(d Draft, w with) (string, error) {
 	t, ok := c.taskIn(d.Window, d.Task)
 	if err := c.takes(t, ok, d); err != nil {
 		return "", err
 	}
-	if brief != "" {
-		return c.renew(&t, d.Text, brief)
+	if w.brief != "" {
+		return c.renew(&t, d.Text, w.brief)
 	}
 	if t.Result != 0 && len(c.current(t.caller(), false)) > 0 {
 		return "", RefusedError(ReasonBusy)
 	}
 	if t.Stage == StagePaused {
-		c.goOn(&t, goesOn)
+		c.goOn(&t, w.goesOn)
 	}
 	// after a remark it can have asked more than the question on the page
 	if _, open := c.openTurn(t.ID); open && t.Need != 0 {
@@ -301,7 +311,7 @@ func (c *conn) reply(d Draft, brief, goesOn string) (string, error) {
 	}
 	line := c.addEntry(Entry{Window: d.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: d.Text, Task: t.ID, ReplyTo: d.Need,
 		State: StateOpen, Context: pick})
-	id := c.mailTask(t, Message{Kind: MailUser, Text: d.Text, Log: line, Need: d.Need})
+	id := c.mailTask(t, Message{Kind: MailUser, Text: d.Text, Brief: w.about, Log: line, Need: d.Need})
 	c.closeTurns(t.ID)
 	t.Archived = 0
 	c.saveTask(t)

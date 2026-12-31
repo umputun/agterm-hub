@@ -214,8 +214,8 @@ func isReport(e store.Entry) bool {
 func unsent(t store.Task, e store.Entry, lines []store.Entry) Unsent {
 	res := Unsent{ID: e.ID, Text: e.Text, Reason: e.Reason, To: e.ReplyTo, Offered: e.Reason == store.ReasonOffered, Picked: e.Context == store.ContextPick}
 	if res.Offered {
-		res.Conversation = e.Context
-		if t.Fits(e.Context, lines) {
+		res.Conversation, _ = e.Offered()
+		if t.Fits(res.Conversation, lines) {
 			res.Conversation = t.BoundTo(lines)
 		}
 	}

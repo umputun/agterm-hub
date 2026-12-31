@@ -168,6 +168,33 @@ func TestWindow_TheSupervisorForwards(t *testing.T) {
 	})
 }
 
+func TestWindow_AForwardSaysWhatTheWordsAreAbout(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		id, mail := num(task.ID), func() store.Message {
+			all, err := b.Store.Undelivered(b.ctx(), b.id)
+			require.NoError(t, err)
+			require.NotEmpty(t, all)
+			return all[len(all)-1]
+		}
+		e := num(b.types(store.ViewTasks, "deal with this too. Also: write docs").ID)
+		for _, wrong := range [][]string{{"--brief"}, {"--brief", "a", "--brief", "b"}, {"--brief=a"}} {
+			assert.Contains(t, b.boss(append([]string{"forward", e, id}, wrong...)...), "refused: ", "%v", wrong)
+		}
+		assert.Equal(t, "ok", b.boss("forward", e, id, "deal with this too.", "--brief", "“this” is owner/app#7"))
+		assert.Equal(t, [2]string{"deal with this too.", "“this” is owner/app#7"}, [2]string{mail().Text, mail().Brief})
+		assert.NotEmpty(t, b.rowAt(task.ID).Stops, "it can be stopped with a remark on its way")
+
+		e = num(b.types(store.ViewTasks, "and that").ID)
+		assert.Equal(t, "ok", b.boss("forward", e, id, "--brief", "“that” is the parser"))
+		assert.Equal(t, [2]string{"and that", "“that” is the parser"}, [2]string{mail().Text, mail().Brief})
+
+		e = num(b.types(store.ViewTasks, "make it blue").ID)
+		assert.Equal(t, "ok", b.boss("forward", e, id, "--brief", ""))
+		assert.Equal(t, [2]string{"make it blue", ""}, [2]string{mail().Text, mail().Brief})
+	})
+}
+
 func TestWindow_AForwardContinuesAClosedTask(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
@@ -178,7 +205,7 @@ func TestWindow_AForwardContinuesAClosedTask(t *testing.T) {
 		_, open := b.app.Session(task.Session)
 		require.False(t, open)
 		e := b.types(store.ViewTasks, "merge it")
-		assert.Equal(t, "ok", b.boss("forward", num(e.ID), num(task.ID)))
+		assert.Equal(t, "ok", b.boss("forward", num(e.ID), num(task.ID), "--brief", "“it” is the PR"))
 		b.round()
 		b.round()
 		again := b.taskAt(task.ID)
@@ -187,7 +214,7 @@ func TestWindow_AForwardContinuesAClosedTask(t *testing.T) {
 		mail, err := b.Store.Undelivered(b.ctx(), b.id)
 		require.NoError(t, err)
 		require.Len(t, mail, 1)
-		assert.Equal(t, b.Words.PassedOn(), mail[0].Brief)
+		assert.Equal(t, "“it” is the PR\n\n"+b.Words.PassedOn(), mail[0].Brief)
 	})
 }
 

@@ -30,9 +30,10 @@ func (w *Words) Shown(m store.Message) string {
 	}
 	added := splitLines(m.Brief)
 	users := m.Kind == store.MailUser || m.Kind == store.MailForward
-	// a brief says when to answer in its own order, and has the rule for other work too
-	if users && m.Brief == "" {
-		added = append(added, splitLines(w.fill("answer-first", w.common()))...)
+	// a brief says when to answer in its own order, and has the rule for other work too. that of a forwarded text only
+	// says what it is about
+	if m.Kind == store.MailForward || m.Kind == store.MailUser && m.Brief == "" {
+		added = append(added, splitLines(w.AnswerFirst())...)
 	}
 	// the supervisor has split a forwarded text already
 	if m.Kind == store.MailUser && m.Brief == "" {

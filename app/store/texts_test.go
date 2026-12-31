@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -381,7 +382,7 @@ func TestStore_AForwardedRemarkLeavesTheQuestionWaiting(t *testing.T) {
 		e.refused(e.Forward(e.ctx(), Forwarding{Window: "W1", Entry: entry, Task: task.ID}), "not open")
 		remark := e.waiting()
 		told := e.line(Filter{Authors: []string{AuthorClaude}})
-		assert.Equal(t, "Sent to “fix”.", told.Text)
+		assert.Equal(t, fmt.Sprintf("Sent to task %d, “fix”.", task.ID), told.Text)
 		assert.Equal(t, entry, told.ReplyTo)
 		if answered {
 			mid := e.reply(textFor(task.ID, task.Need, "yes"))
@@ -455,9 +456,41 @@ func TestStore_ARemarkForAPausedTaskWaitsUnderIt(t *testing.T) {
 	assert.Empty(t, e.mail())
 	offered := e.failed()[0]
 	assert.Equal(t, [2]string{ReasonOffered, "C1"}, [2]string{offered.Reason, offered.Context})
-	assert.Equal(t, "You paused “fix”, so this waits there until you send it.", e.line(Filter{Authors: []string{AuthorClaude}}).Text)
+	assert.Equal(t, fmt.Sprintf("You paused task %d, “fix”, so this waits there until you send it.", task.ID),
+		e.line(Filter{Authors: []string{AuthorClaude}}).Text)
 	e.do(e.send(Offered{Entry: offered.ID, Conversation: "C1", GoesOn: "go on"}))
 	assert.Equal(t, []string{"go on", "and the footer"}, e.mailTexts())
+}
+
+func TestStore_WhatARemarkIsAboutGoesWithIt(t *testing.T) {
+	about := "“this” is owner/app#7\n\nsee chat 3"
+	forward := func(e *env, task Task) {
+		e.do(e.Forward(e.ctx(), Forwarding{Window: "W1", Entry: e.typed("deal with this too"), Task: task.ID, About: about}))
+	}
+	briefs := func(e *env) []string {
+		mail := e.mail()
+		res := make([]string, len(mail))
+		for i, m := range mail {
+			res[i] = m.Brief
+		}
+		return res
+	}
+	t.Run("a task at work", func(t *testing.T) {
+		e := newEnv(t)
+		forward(e, e.working())
+		assert.Equal(t, []string{about}, briefs(e))
+	})
+	t.Run("a paused task", func(t *testing.T) {
+		e := newEnv(t)
+		task := e.working()
+		e.do(e.Pause(e.ctx(), task, Reopen{Conversation: "C1"}))
+		forward(e, task)
+		offered := e.failed()[0]
+		conversation, kept := offered.Offered()
+		assert.Equal(t, [3]string{"deal with this too", "C1", about}, [3]string{offered.Text, conversation, kept})
+		e.do(e.send(Offered{Entry: offered.ID, Conversation: "C1", GoesOn: "go on", About: about}))
+		assert.Equal(t, []string{"", about}, briefs(e))
+	})
 }
 
 func TestStore_NoTextGoesToASessionWhoseWorkMovedOn(t *testing.T) {

@@ -2,6 +2,7 @@ package board
 
 import (
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -173,7 +174,7 @@ func TestWindow_ForwardedTextAnswersNothingAndIsRungUntilItIsRead(t *testing.T) 
 		require.Len(t, mail, 1)
 		assert.Equal(t, store.MailForward, mail[0].Kind)
 		said := b.shows(StateQuery{}).Said
-		assert.Equal(t, "Sent to “fix the lexer”.", said[len(said)-1].Text)
+		assert.Equal(t, fmt.Sprintf("Sent to task %d, “fix the lexer”.", task.ID), said[len(said)-1].Text)
 
 		b.takes(task)
 		b.round()

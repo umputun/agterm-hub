@@ -77,7 +77,7 @@ func commandOf(name string) (verb, bool) {
 		"note":     {"ENTRY 'TEXT'", 2, 2, true, (*Window).note},
 		"answer":   {"ENTRY 'TEXT'", 2, 2, true, (*Window).answer},
 		"done":     {"ENTRY", 1, 1, true, (*Window).done},
-		"forward":  {"ENTRY TASK ['WORDS']", 2, 3, true, (*Window).forward},
+		"forward":  {"ENTRY TASK ['WORDS'] [--brief 'BRIEF']", 2, 5, true, (*Window).forward},
 		"offer":    {"ENTRY TASK", 2, 2, true, (*Window).offer},
 		"ask":      {"ENTRY SESSION 'QUESTION'", 3, 3, true, (*Window).ask},
 		"start":    {"ENTRY PART PROJECT 'TITLE' 'BRIEF' ['WORDS']", 5, 6, true, (*Window).start},
@@ -195,6 +195,20 @@ func minutesIn(args []string) (rest []string, minutes int, err error) {
 		return nil, 0, refuse("--left is the whole minutes of work left, 1 or more, given once as --left 25")
 	}
 	return rest, minutes, nil
+}
+
+// briefIn takes --brief with its text out of the arguments. An empty one is none.
+func briefIn(args []string) (rest []string, brief string, err error) {
+	rest = slices.Clone(args)
+	if at := slices.Index(rest, "--brief"); at >= 0 && at+1 < len(rest) {
+		brief = strings.TrimSpace(rest[at+1])
+		rest = slices.Delete(rest, at, at+2)
+	}
+	// a second one, or --brief=x, would else be taken for the words of the user
+	if slices.ContainsFunc(rest, func(arg string) bool { return arg == "--brief" || strings.HasPrefix(arg, "--brief=") }) {
+		return nil, "", refuse("--brief is what their words are about, given once as --brief 'text'")
+	}
+	return rest, brief, nil
 }
 
 // likely is the likely answers of a question as its line keeps them.

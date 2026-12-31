@@ -383,8 +383,8 @@ func (w *Window) briefed(ctx context.Context) (map[int64]bool, error) {
 	}
 	res := map[int64]bool{}
 	for _, m := range mail {
-		// that of a note is only a shorter form of it
-		if m.Brief != "" && m.Task != nil && m.Kind != store.MailNotice {
+		// that of a note is only a shorter form of it, and that of a remark says what it is about
+		if m.Brief != "" && m.Task != nil && m.Kind != store.MailNotice && m.Kind != store.MailForward {
 			res[*m.Task] = true
 		}
 	}

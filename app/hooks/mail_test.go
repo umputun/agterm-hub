@@ -277,6 +277,13 @@ func TestBroker_AMissedTextSaysWhatAnEarlierSessionGot(t *testing.T) {
 	assert.NotContains(t, got, "its own")
 }
 
+func TestBroker_ARemarkKeepsWhatItIsAboutBesideAMissedText(t *testing.T) {
+	e := newEnv(t)
+	got := e.shown(store.Letter{Kind: store.MailForward, Text: "fix this", Brief: "“this” is the header",
+		Missed: &store.Missed{Text: "fix it", Brief: "the brief"}})
+	assert.Contains(t, got, strings.Join([]string{words.LabelAdded, "> “this” is the header", "> ", "> " + words.Missed, "> ", "> > fix it", "> ", "> the brief"}, "\n"))
+}
+
 type brokenStore struct{ tries atomic.Int64 }
 
 func (s *brokenStore) Claim(context.Context, store.Address) (*store.Delivery, error) {

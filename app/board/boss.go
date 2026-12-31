@@ -388,11 +388,18 @@ func (w *Window) offer(ctx context.Context, c Call) (string, error) {
 // forward hands a text to the task it is about. A session that only cannot take it now gets it later, or the user sees
 // why it did not.
 func (w *Window) forward(ctx context.Context, c Call) (string, error) {
-	e, err := w.typedHere(ctx, c.Args[0])
+	args, brief, err := briefIn(c.Args)
 	if err != nil {
 		return "", err
 	}
-	id, err := numberOf(c.Args[1])
+	if len(args) < 2 || len(args) > 3 {
+		return "", errUsage
+	}
+	e, err := w.typedHere(ctx, args[0])
+	if err != nil {
+		return "", err
+	}
+	id, err := numberOf(args[1])
 	if err != nil {
 		return "", err
 	}
@@ -407,9 +414,9 @@ func (w *Window) forward(ctx context.Context, c Call) (string, error) {
 	if err = w.Store.CanForward(ctx, w.id, e.ID, t.ID); err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
-	f := store.Forwarding{Window: w.id, Entry: e.ID, Task: t.ID}
-	if len(c.Args) > 2 {
-		if f.Words, err = w.share(e, c.Args[2]); err != nil {
+	f := store.Forwarding{Window: w.id, Entry: e.ID, Task: t.ID, About: brief}
+	if len(args) > 2 {
+		if f.Words, err = w.share(e, args[2]); err != nil {
 			return "", err
 		}
 	}
@@ -418,8 +425,14 @@ func (w *Window) forward(ctx context.Context, c Call) (string, error) {
 			return "", err
 		}
 	}
+	if f.Brief != "" {
+		f.Brief = withRules(brief, f.Brief)
+	}
 	return "", w.Store.Forward(ctx, f) //nolint:wrapcheck // Command says it
 }
+
+// withRules puts what a text is about, "" when nobody said, before the rules for its session.
+func withRules(about, rules string) string { return strings.TrimSpace(about + "\n\n" + rules) }
 
 // takes tells whether a task can get a text at all, with the instructions for a new session when it needs one.
 func (w *Window) takes(ctx context.Context, t store.Task) (brief string, err error) {

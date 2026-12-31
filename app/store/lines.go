@@ -147,6 +147,15 @@ func (t Task) BoundTo(lines []Entry) string {
 	return starting + strconv.FormatInt(starts(lines)[len(starts(lines))-1].ID, 10)
 }
 
+// offer is the context of an offered text: its BoundTo, and below that what the text is about.
+func offer(bound, about string) string { return strings.TrimSuffix(bound+"\n"+about, "\n") }
+
+// Offered is the BoundTo of an offered text, and what the text is about, "" when nobody said.
+func (e Entry) Offered() (bound, about string) {
+	bound, about, _ = strings.Cut(e.Context, "\n")
+	return bound, about
+}
+
 // Fits is whether a text with this BoundTo is for the task as it is now.
 func (t Task) Fits(bound string, lines []Entry) bool {
 	if start, ok := strings.CutPrefix(bound, starting); ok {
