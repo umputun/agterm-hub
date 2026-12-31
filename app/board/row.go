@@ -630,7 +630,7 @@ func singleBash(t transcript.Turn) (id, command string, ok bool) {
 // wordsNow is what a task's session said since it last reported, nil for nothing.
 func wordsNow(t store.Task, turn transcript.Turn) *Said {
 	if turn.Cut == transcript.APIError || turn.SaidAt <= math.Max(t.Created, t.Reported) {
-		// an API error is in the log as words of the session
+		// a turn that failed shows its error alone
 		return nil
 	}
 	var own []string

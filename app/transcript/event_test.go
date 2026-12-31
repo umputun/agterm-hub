@@ -83,3 +83,23 @@ func TestLastReply_OfATurnThatANewOneFollowedAtOnce(t *testing.T) {
 	require.Len(t, events, 5)
 	assert.Equal(t, "done with one", lastReply(events))
 }
+
+// the text of an error became the last reply of its task
+func TestLastReply_AnAPIErrorIsNone(t *testing.T) {
+	failed := saidAt(3, "Login expired")
+	failed["isApiErrorMessage"] = true
+	call := claudeAt(4, callBlock("a", "Bash", fields{"command": "go test"}))
+	for name, tt := range map[string]struct {
+		rows []fields
+		want string
+	}{
+		"another prompt after it":     {[]fields{userAt(2, "two"), failed, userAt(4, "again")}, "One is done"},
+		"words before it":             {[]fields{userAt(2, "two"), saidAt(2, "I look"), failed, userAt(4, "again")}, "I look"},
+		"a retry that ended silently": {[]fields{userAt(2, "two"), failed, call, resultAt(5, "a", false), endedAt(6)}, "One is done"},
+		"a retry with words":          {[]fields{userAt(2, "two"), failed, call, resultAt(5, "a", false), saidAt(6, "Two is done"), endedAt(7)}, "Two is done"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tt.want, lastReply(eventsOf(t, append([]fields{userAt(0, "one"), saidAt(1, "One is done"), endedAt(1)}, tt.rows...)...)))
+		})
+	}
+}

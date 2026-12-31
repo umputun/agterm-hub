@@ -83,12 +83,12 @@ func (r *row) failure() string {
 	return ""
 }
 
-// said is what Claude wrote and called in a row.
+// said is what Claude wrote and called in a row. The text of an API error is Claude Code's own and no words of Claude.
 func said(r *row) []part {
-	var res []part
 	if r.APIError {
-		res = append(res, part{kind: partFailed, text: r.failure()})
+		return []part{{kind: partFailed, text: r.failure()}}
 	}
+	var res []part
 	for _, b := range r.Message.Content.blocks {
 		switch b.Type {
 		case blockCall:
