@@ -25,7 +25,7 @@ type Overlay struct {
 	Follow      bool // shows what is added to a text file
 	Chromeless  bool // no strip of agterm around it, only for a page of this Mac
 	JavaScript  bool
-	CtrlTab     bool // the page gets ⌃⇥ first, and agterm what it leaves. One before 0.52.0 passes over it and keeps the keys
+	CtrlTab     bool // the page gets ⌃⇥ first, and agterm what it leaves. One up to 0.51.0 passes over it and keeps the keys
 	Navigation  bool // a strip with back, reload and close
 	Browse      bool // links lead to other sites
 	Persistent  bool // keeps its logins
