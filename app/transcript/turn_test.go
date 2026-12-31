@@ -170,6 +170,40 @@ func TestTurn_CutOffByAnAPIError(t *testing.T) {
 	assert.Equal(t, Running, turnFrom(t, false, nil, userAt(0, "go"), failed, userAt(3, "again")).State)
 }
 
+// a retry after /login has no prompt, and its turn kept the mark of the error
+func TestTurn_GoesOnByItselfAfterAnAPIError(t *testing.T) {
+	failed, again := saidAt(1, "Login expired"), saidAt(4, "API Error: overloaded")
+	failed["isApiErrorMessage"], again["isApiErrorMessage"] = true, true
+	went := claudeAt(2, callBlock("a", "Bash", fields{"command": "go test"}))
+	begun := rowAt(2, "call-started", fields{"toolUseId": "a", "name": "Bash", "input": fields{"command": "go test"}})
+	tests := []struct {
+		name  string
+		rows  []fields
+		cut   bool
+		state State
+		cause Cut
+		ended float64
+		calls []string
+	}{
+		{"at work", []fields{userAt(0, "go"), failed, went}, false, Running, "", 0, []string{"a Bash go test"}},
+		{"at a call without its row yet", []fields{userAt(0, "go"), failed, begun}, false, Running, "", 0, []string{"a Bash go test"}},
+		{"its start is out of sight", []fields{failed, went}, true, Unknown, "", 0, []string{"a Bash go test"}},
+		{"another error", []fields{userAt(0, "go"), failed, went, resultAt(3, "a", false), again}, false, Stopped, APIError, base + 4, []string{}},
+		{"over", []fields{userAt(0, "go"), failed, went, resultAt(3, "a", false), endedAt(5)}, false, Ended, "", base + 5, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := turnFrom(t, tt.cut, nil, tt.rows...)
+			assert.Equal(t, []any{tt.state, tt.cause, tt.ended, tt.calls}, []any{got.State, got.Cut, got.Ended, calls(got)})
+		})
+	}
+
+	got := turnFrom(t, false, nil, userAt(0, "go"), failed, claudeAt(2, textBlock("Two ways."), askBlock("Which?")))
+	assert.Equal(t, []string{"Two ways.", "Two ways."}, []string{got.Said, got.Ask.Context})
+	got = turnFrom(t, false, nil, userAt(0, "go"), failed, went)
+	assert.Equal(t, []any{"", 0.0}, []any{got.Said, got.SaidAt})
+}
+
 func TestTurn_StartedByAReportOfAnAgent(t *testing.T) {
 	report := userAt(2, "the report")
 	report["isMeta"], report["promptSource"] = true, "system"
