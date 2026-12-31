@@ -44,13 +44,18 @@ func on() *Settings {
 
 func TestWriter_AReviewIsSummedUpOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		runner := &mocks.RunnerMock{RunFunc: says(" One `job` now \n does both. " + strings.Repeat("word ", 200))}
+		runner := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd program.Command) ([]byte, error) {
+			time.Sleep(time.Second)
+			return says(" One `job` now \n does both. "+strings.Repeat("word ", 200))(ctx, cmd)
+		}}
 		w := running(t, runner, on())
 		ask := func() *string {
 			return w.Review("R1", "Decision: PR 70", strings.Repeat("lóng ", 9000), []string{"why"}, false)
 		}
 		assert.Nil(t, ask())
+		synctest.Wait()
 		assert.Nil(t, ask())
+		time.Sleep(time.Second)
 		synctest.Wait()
 
 		got := ask()
