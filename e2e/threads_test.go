@@ -355,7 +355,7 @@ func TestThread_ARefusalShowsUnderAnItemAtWork(t *testing.T) {
 	h := newHub(t)
 	folder := h.checkout("app")
 	h.found(item{number: 5, title: "one", cwd: folder})
-	h.work("S1", "Review PR 5", "app")
+	h.sql("UPDATE tasks SET prs = ? WHERE id = ?", pullLink+"5", h.work("S1", "Review PR 5", "app"))
 	p := h.attention()
 	p.openItem("one")
 	assert.Equal(t, []bool{false, false}, []bool{p.sees("#box"), p.sees("#fresh")})
