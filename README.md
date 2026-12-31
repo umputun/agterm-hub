@@ -72,7 +72,8 @@ straight to the agent there.
 
 **3. The task gets a session.** It is a companion, which agterm lists under the session of the project. Claude Code
 starts there with your words. When the session of the project has a second agent beside it, such as Codex, the task can
-get one too.
+get one too. The hub then opens the task you typed, unless you are at something else by now or have that turned off in
+the settings.
 
 **4. The hub shows how it goes.** Tool calls, diffs and logs stay in the terminal. What reaches the hub is the stage,
 the steps, what the agent says and how much is left. Finished steps stay in the conversation. To watch the agent itself,

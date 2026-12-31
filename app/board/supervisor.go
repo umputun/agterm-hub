@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/umputun/agterm-hub/app/store"
@@ -351,16 +350,9 @@ func (w *Window) parts(ctx context.Context) (map[int64][]started, error) {
 	}
 	res := map[int64][]started{}
 	for _, t := range slices.Concat(current, filed) {
-		if t.Assignment == nil {
-			continue
+		if entry, part := madeFrom(t); entry != 0 {
+			res[entry] = append(res[entry], started{part: part, task: t})
 		}
-		entry, part, _ := strings.Cut(*t.Assignment, ":")
-		id, err := strconv.ParseInt(entry, 10, 64)
-		if err != nil {
-			continue
-		}
-		n, _ := strconv.Atoi(part)
-		res[id] = append(res[id], started{part: n, task: t})
 	}
 	for _, own := range res {
 		slices.SortStableFunc(own, func(a, b started) int { return a.part - b.part })

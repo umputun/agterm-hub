@@ -36,6 +36,8 @@ type Settings struct {
 	Files    bool `json:"files"`
 	// Switch is whether ⌃⇥ goes through the tasks
 	Switch bool `json:"switch"`
+	// Opens is whether a task opens by itself once the user's text became one
+	Opens bool `json:"opens"`
 	// Setup is whether that has to be done before anything else
 	Setup bool `json:"setup"`
 }

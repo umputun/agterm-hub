@@ -35,17 +35,21 @@ func (w *Window) SaveImage(_ context.Context, data []byte) (string, error) {
 }
 
 // Send takes what the user typed: a reply goes to its task, one at a finished task whose session closed and all else to
-// the supervisor. It returns the chat the text is in, 0 for none.
-func (w *Window) Send(ctx context.Context, req Send) (int64, error) {
+// the supervisor. It returns the line of a text for the supervisor, an empty one for a reply.
+func (w *Window) Send(ctx context.Context, req Send) (store.Entry, error) {
 	if err := checkText(req.Text); err != nil {
-		return 0, err
+		return store.Entry{}, err
 	}
 	w.busy.Lock()
 	defer w.busy.Unlock()
 	defer w.again(ctx)
 	req.Window = w.id
 	if req.Task > 0 {
-		return 0, w.reply(ctx, req)
+		id, err := w.reply(ctx, req)
+		if err != nil {
+			return store.Entry{}, err
+		}
+		return w.entry(ctx, id)
 	}
 	view := req.View
 	if view == store.ViewAttention {
@@ -58,10 +62,9 @@ func (w *Window) Send(ctx context.Context, req Send) (int64, error) {
 	}
 	id, err := w.toSupervisor(ctx, e, req.Draft)
 	if err != nil {
-		return 0, err
+		return store.Entry{}, err
 	}
-	line, err := w.entry(ctx, id)
-	return line.Chat, err
+	return w.entry(ctx, id)
 }
 
 // checkText refuses a text that no session can get.
@@ -86,35 +89,35 @@ func (w *Window) toSupervisor(ctx context.Context, e store.Entry, from store.Dra
 	return id, nil
 }
 
-// reply sends a text to the task it was typed at.
-func (w *Window) reply(ctx context.Context, req Send) error {
+// reply sends a text to the task it was typed at. It returns the entry of one that went to the supervisor, 0 for others.
+func (w *Window) reply(ctx context.Context, req Send) (int64, error) {
 	t, l, err := w.taskNow(ctx, req.Task)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	d := req.Draft
 	switch {
 	case moved(t):
 		return w.replyMoved(ctx, t, req)
 	case req.After > 0:
-		return errNotMoved
+		return 0, errNotMoved
 	case w.closed(t, l):
 		return w.replyClosed(ctx, t, d)
 	}
 	waits, err := w.begins(t, l)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if waits {
 		_, err = w.Store.Reply(ctx, d, w.Words.Resumed())
-		return w.replied(err)
+		return 0, w.replied(err)
 	}
 	if t.Need > 0 {
 		if err := w.unseen(ctx, t, l); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return w.goes(ctx, t, l, func() (string, error) { return w.Store.Reply(ctx, d, "") })
+	return 0, w.goes(ctx, t, l, func() (string, error) { return w.Store.Reply(ctx, d, "") })
 }
 
 // goes sends a text of the user to a session that can take it now. The record decides at the end, since a task can move on
@@ -143,40 +146,38 @@ func (w *Window) replied(err error) error {
 }
 
 // replyMoved makes new work of a text at a task another session took over. That session is not the one to ask any more.
-func (w *Window) replyMoved(ctx context.Context, t store.Task, req Send) error {
+func (w *Window) replyMoved(ctx context.Context, t store.Task, req Send) (int64, error) {
 	switch {
 	case req.Picked:
-		return errWentAway
+		return 0, errWentAway
 	case req.After != t.Result:
-		return errTaken
+		return 0, errTaken
 	case req.Conversation != t.Conversation || req.Need != t.Asked:
-		return errMovedOn
+		return 0, errMovedOn
 	}
 	about := fmt.Sprintf("It follows task %d, %s in %s, which is not done: another session took it over. The one that had it said:\n%s",
 		t.ID, t.Title, t.Project, words.Quoted(t.Line))
-	_, err := w.toSupervisor(ctx, store.Entry{View: store.ViewTasks, Text: req.Text, Context: about, Pilot: req.Pilot}, req.Draft)
-	return err
+	return w.toSupervisor(ctx, store.Entry{View: store.ViewTasks, Text: req.Text, Context: about, Pilot: req.Pilot}, req.Draft)
 }
 
 // replyClosed has the supervisor place a text at a finished task whose session closed. What it says decides whether it
 // goes on with that work, since the user can have left the task open for hours.
-func (w *Window) replyClosed(ctx context.Context, t store.Task, d store.Draft) error {
+func (w *Window) replyClosed(ctx context.Context, t store.Task, d store.Draft) (int64, error) {
 	lines, err := w.Store.Lines(ctx, w.id, t.ID)
 	if err != nil {
-		return fmt.Errorf("read the lines of task %d: %w", t.ID, err)
+		return 0, fmt.Errorf("read the lines of task %d: %w", t.ID, err)
 	}
 	switch {
 	case d.Picked:
-		return errWentAway
+		return 0, errWentAway
 	case !t.Fits(d.Conversation, lines):
-		return errEnded
+		return 0, errEnded
 	case d.Need != t.Asked:
-		return errNewAsk
+		return 0, errNewAsk
 	}
 	about := fmt.Sprintf("It was typed with task %d, %s in %s, open, which is finished and whose session has closed. Its result:\n%s\n\nThe words:",
 		t.ID, t.Title, t.Project, words.Quoted(shorten(t.Line, reportShown)))
-	_, err = w.toSupervisor(ctx, store.Entry{View: store.ViewTasks, Text: d.Text, Context: about}, d)
-	return err
+	return w.toSupervisor(ctx, store.Entry{View: store.ViewTasks, Text: d.Text, Context: about}, d)
 }
 
 // shorten puts a text on one line and cuts it between two words.

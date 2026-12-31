@@ -9,6 +9,7 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -56,6 +57,7 @@ type Row struct {
 	State        string          `json:"state"`
 	Stage        string          `json:"stage"`
 	Source       string          `json:"source"`
+	From         int64           `json:"from"` // the text of the user it was made from, 0 for none
 	Flew         bool            `json:"flew"`
 	Told         bool            `json:"told"`
 	Added        bool            `json:"added"`
@@ -170,6 +172,7 @@ func (w *Window) rowOf(ctx context.Context, t store.Task, lines []store.Entry, o
 	typed := typedIn(lines)
 	res.Heading = w.headingOf(t, lines, typed, older)
 	res.Link = w.linkOf(ctx, t, typed)
+	res.From, _ = madeFrom(t)
 	if t.Stage == store.StageWaiting {
 		// a turn that runs after the wait shows the stage from before it
 		res.Stage = store.Worked(lines)
@@ -228,6 +231,17 @@ func object(s string) json.RawMessage {
 		s = "{}"
 	}
 	return json.RawMessage(s)
+}
+
+// madeFrom is the text of the user a task was made from and which part of it, 0 for a task with none.
+func madeFrom(t store.Task) (entry int64, part int) {
+	if t.Assignment == nil {
+		return 0, 0
+	}
+	id, n, _ := strings.Cut(*t.Assignment, ":")
+	entry, _ = strconv.ParseInt(id, 10, 64)
+	part, _ = strconv.Atoi(n)
+	return entry, part
 }
 
 // typedIn is all that the user wrote in a task, without what is only offered to it.

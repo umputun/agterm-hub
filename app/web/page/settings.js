@@ -4,7 +4,7 @@
     // the page itself goes by these, and it gets them at its load
     const RELOADS = ['gitea-hosts', 'autopilot-seconds', 'limits-command'];
     // these it takes over at once, since a load would drop what he picked or typed in a card
-    const TAKEN = { 'terminal-button': 'terminal', 'files-button': 'files', 'switch-tasks': 'switch' };
+    const TAKEN = { 'terminal-button': 'terminal', 'files-button': 'files', 'switch-tasks': 'switch', 'open-new-task': 'opens' };
     let had = null, group = '', editing = '', opening = '', reloads = false;
     // the lists that stand with an entry on each line, by name
     const unfolded = new Set();

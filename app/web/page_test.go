@@ -22,7 +22,7 @@ func TestPage_IsFilledAtEachLoad(t *testing.T) {
 	html, err := page.render(place, "N")
 	require.NoError(t, err)
 	assert.Contains(t, string(html), `const left = {"window":"W1","view":"tasks","task":7,`)
-	assert.Contains(t, string(html), `const settings = {"gitea":["\u003c/script\u003e"],"clock":20,"limits":false,"revmux":false,"terminal":false,"files":true,"switch":false,"setup":false};`)
+	assert.Contains(t, string(html), `const settings = {"gitea":["\u003c/script\u003e"],"clock":20,"limits":false,"revmux":false,"terminal":false,"files":true,"switch":false,"opens":false,"setup":false};`)
 	assert.Contains(t, string(html), "--shift:5;")
 	for _, place := range []string{"__MARKDOWN_IT__", "__HIGHLIGHT__", "__PLACE__", "__SETTINGS__", "__SIDEBAR_SHIFT__"} {
 		assert.NotContains(t, string(html), place)

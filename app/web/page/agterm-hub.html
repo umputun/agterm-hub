@@ -5052,7 +5052,7 @@ code { font-family:var(--mono); font-size:.92em }
     const after = t && t.moved ? t.result : 0, starts = !$('by-itself').hidden;
     await change('/api/send', { view: at, text, ...(starts ? { pilot: pilotNew() } : {}), ...(at === 'tasks' ? { ...bound, picked: !!picked, separate: separate && !bound.task } : { chat }), after }, 'Not sent. ', (sent) => {
       drafts[from] = null;
-      if (at === 'tasks') separate = false;
+      if (at === 'tasks') { separate = false; typedNew = sent.entry; }
       if (starts) pilotsNew[from] = 0;
       // such a text is with the supervisor now, whose word shows only with no task open
       if (after || current()?.closed) { leaveDetail(); selected = null; }
@@ -5875,6 +5875,20 @@ code { font-family:var(--mono); font-size:.92em }
     // the next round tries again
     post('/api/place', now).catch(() => { placed = ''; });
   }
+  // the last text he sent in Tasks when it went to the supervisor, until its task has a session
+  let typedNew = 0;
+  function openNew() {
+    if (!typedNew || busy || menuOpen() || outOfSight() || isHeld(document.body)) return;
+    const t = state.tasks.find((t) => t.from === typedNew && t.there);
+    if (!t) return;
+    typedNew = 0;
+    // he is at something else by now, and a text he began would go to this task
+    if (!settings.opens || view !== 'tasks' || showDone || selected !== null || chosen.size || message() || query() || document.activeElement === $('query')) return;
+    unhideStatus(t);
+    // a box with the cursor gets it anew as its text changes, which would take the keyboard from a terminal he types in
+    if (!document.hasFocus()) box.blur();
+    reopens = t.id;
+  }
   // not by select, which takes the keyboard also from a terminal he types in
   function reopen() {
     if (!reopens) return false;
@@ -5933,6 +5947,7 @@ code { font-family:var(--mono); font-size:.92em }
       }
       // the rows are here only now, and with them the one his text is for
       if (isReady && (view === 'tasks' && message() || pending())) bindDraft({ ...bound });
+      openNew();
       if (reopen()) again = true;
       adopt();
       // a question held back by selected text is not on screen, so an answer is not for it

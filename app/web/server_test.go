@@ -315,7 +315,7 @@ func TestServer_WhatIsDoneInATaskTakesItOverFirst(t *testing.T) {
 			return "sent", nil
 		},
 		AnsweredFunc: func(_ context.Context, task int64) { order = append(order, fmt.Sprintf("answered %d", task)) },
-		SendFunc:     func(context.Context, board.Send) (int64, error) { return 4, nil },
+		SendFunc:     func(context.Context, board.Send) (store.Entry, error) { return store.Entry{ID: 9, Chat: 4}, nil },
 		OpenFilesFunc: func(_ context.Context, task int64) error {
 			order = append(order, fmt.Sprintf("files of %d", task))
 			return nil
@@ -339,7 +339,7 @@ func TestServer_WhatIsDoneInATaskTakesItOverFirst(t *testing.T) {
 
 	order = nil
 	w = ask(s, "POST", "/api/send", `{"view":"chat","text":"hi","chat":4}`)
-	assert.JSONEq(t, `{"chat":4}`, w.Body.String())
+	assert.JSONEq(t, `{"chat":4,"entry":9}`, w.Body.String())
 	assert.Empty(t, order)
 }
 

@@ -161,7 +161,7 @@ import (
 //			SeeItemFunc: func(ctx context.Context, item int64, changed string) error {
 //				panic("mock out the SeeItem method")
 //			},
-//			SendFunc: func(ctx context.Context, req board.Send) (int64, error) {
+//			SendFunc: func(ctx context.Context, req board.Send) (store.Entry, error) {
 //				panic("mock out the Send method")
 //			},
 //			SendOfferedFunc: func(ctx context.Context, entry int64, conversation string, need int64) error {
@@ -361,7 +361,7 @@ type WindowMock struct {
 	SeeItemFunc func(ctx context.Context, item int64, changed string) error
 
 	// SendFunc mocks the Send method.
-	SendFunc func(ctx context.Context, req board.Send) (int64, error)
+	SendFunc func(ctx context.Context, req board.Send) (store.Entry, error)
 
 	// SendOfferedFunc mocks the SendOffered method.
 	SendOfferedFunc func(ctx context.Context, entry int64, conversation string, need int64) error
@@ -2736,7 +2736,7 @@ func (mock *WindowMock) SeeItemCalls() []struct {
 }
 
 // Send calls SendFunc.
-func (mock *WindowMock) Send(ctx context.Context, req board.Send) (int64, error) {
+func (mock *WindowMock) Send(ctx context.Context, req board.Send) (store.Entry, error) {
 	if mock.SendFunc == nil {
 		panic("WindowMock.SendFunc: method is nil but Window.Send was just called")
 	}
