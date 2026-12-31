@@ -90,7 +90,7 @@ func (w *Window) OpenFiles(ctx context.Context, task int64) error {
 	path := w.Hooks.Log(t.Pane)
 	// its pane can be on another conversation by now, in another worktree
 	if stem(path) != t.Conversation {
-		path, _ = w.FindLog(t.Conversation)
+		path, _ = w.FindLog(t.Conversation, t.Codex)
 	}
 	return w.openHere(ctx, "files", agterm.Overlay{Folder: w.Sessions.WorkFolder(*s, path, t)})
 }

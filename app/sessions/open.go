@@ -21,8 +21,9 @@ type Opening struct {
 
 // Opened is the session a task got.
 type Opened struct {
+	Codex   string
 	Session string
-	PaneID  string // of the pane with its Claude
+	PaneID  string // of the task agent
 	Parent  string
 }
 
@@ -38,7 +39,10 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 	if err != nil {
 		return Opened{}, err
 	}
-	run := s.agents(ctx, own, parent, o)
+	run, err := s.agents(ctx, own, parent, o)
+	if err != nil {
+		return Opened{}, err
+	}
 	id, err := w.NewCompanion(ctx, agterm.NewCompanion{Window: w.window, Parent: parent.ID, Cwd: run.cwd, Name: o.Title,
 		Tint: tint, TintOn: []string{"icon", "name"}})
 	if err != nil {
@@ -49,16 +53,20 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 		w.drop(ctx, id)
 		return Opened{}, err
 	}
-	return Opened{Session: id, PaneID: pane, Parent: parent.ID}, nil
+	return Opened{Session: id, PaneID: pane, Parent: parent.ID, Codex: run.executor}, nil
 }
 
 // agents are the commands that a session gets, and the folder they start in.
 type agents struct {
+	executor    string
 	left, right string // right is "" for none
 	cwd         string
 }
 
-func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Session, o Opening) agents {
+func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Session, o Opening) (agents, error) {
+	if o.How == nil && s.p.Settings().TaskExecutor == codexName || o.How != nil && o.How.Codex {
+		return s.codex(own.codex, o)
+	}
 	if o.How != nil {
 		// its log is with its account, so it cannot move to one with more room
 		res := agents{left: own.moded(o.How.Launcher) + " --resume " + quoted(o.How.Conversation), right: o.How.Peer, cwd: o.How.Cwd}
@@ -66,13 +74,13 @@ func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Sess
 			// a worktree can be gone by then, and Claude finds the conversation from any folder
 			res.cwd = o.Project
 		}
-		return res
+		return res, nil
 	}
 	res := agents{left: own.moded(s.withRoom(ctx, own, own.fresh(parent)).Line), cwd: o.Project}
 	if s.p.Settings().PeerAgent {
 		res.right = own.peer(parent)
 	}
-	return res
+	return res, nil
 }
 
 // start runs the agents in a session that was just opened and gives the id of its left pane.
@@ -81,6 +89,9 @@ func (w site) start(ctx context.Context, id string, run agents) (string, error) 
 		return "", err
 	}
 	if _, err := w.Restart(ctx, agterm.Restart{Window: w.window, Session: id, Pane: agterm.Left, Command: run.left}); err != nil {
+		if run.executor != "" {
+			return "", fmt.Errorf("start Codex in the session: %w", err)
+		}
 		return "", fmt.Errorf("start Claude in the session: %w", err)
 	}
 	if run.right != "" {

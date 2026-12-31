@@ -25,6 +25,7 @@ const (
 
 // Store is the record, where mail and the questions of the tasks wait.
 type Store interface {
+	Pending(ctx context.Context, id string) (bool, error)
 	Claim(ctx context.Context, to store.Address) (*store.Delivery, error)
 	// Waiting is the task of a conversation while a question of it waits, else store.ErrNotFound.
 	Waiting(ctx context.Context, by store.Caller) (store.Task, error)
@@ -44,7 +45,8 @@ type Params struct {
 	Path   string                   // the file that keeps what is known over a restart of the server
 	Serves func(window string) bool // whether a window has a hub. It is asked for every event
 	Now    func() float64
-	After  func(m store.Message) // told of each message that a session got, may be nil
+	Signal func(by store.Caller) error // asks a live Codex to fetch mail, never gets the text
+	After  func(m store.Message)       // told of each message that a session got, may be nil
 }
 
 // Broker is all that is known of the running Claudes from their hooks, for every window.
@@ -62,6 +64,9 @@ type Broker struct {
 func New(p Params) *Broker {
 	b := &Broker{Params: p, panes: map[string]*pane{}}
 	b.load()
+	ctx, cancel := context.WithTimeout(context.Background(), commitTime)
+	defer cancel()
+	b.CheckWakes(ctx, "", nil)
 	return b
 }
 
@@ -120,6 +125,9 @@ func (b *Broker) handle(ctx context.Context, e Event) (reply Reply, settle func(
 	if !ok || e.PaneID == "" || e.Session == "" {
 		return Reply{}, nil
 	}
+	if e.Hook == codexPrompt && !in.codexPrompt() {
+		return Reply{}, nil
+	}
 	if e.At == 0 {
 		e.At = b.now()
 	}
@@ -129,6 +137,8 @@ func (b *Broker) handle(ctx context.Context, e Event) (reply Reply, settle func(
 		return Reply{}, nil
 	}
 	switch e.Hook {
+	case codexPrompt:
+		return b.codex(ctx, e, in.Prompt)
 	case Wait:
 		return b.wait(ctx, e)
 	case Tool:

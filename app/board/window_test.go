@@ -45,14 +45,15 @@ type bench struct {
 	home    string // the session there, which gets the companions
 	others  []*Window
 
-	mu      sync.Mutex                  // for logs, since a session opens beside a round
-	logs    map[string]string           // the transcript of the Claude in each pane
-	turns   map[string]*transcript.Turn // by transcript
-	deaf    map[string]bool             // the panes that take no mail
-	asked   map[string]*transcript.Asked
-	rung    []string // the panes told of mail
-	prompts map[string]screen.Prompt
-	drawn   bool // the dialog of a question is on the screen
+	mu       sync.Mutex                  // for logs, since a session opens beside a round
+	logs     map[string]string           // the transcript of the Claude in each pane
+	turns    map[string]*transcript.Turn // by transcript
+	launched map[string]string
+	deaf     map[string]bool // the panes that take no mail
+	asked    map[string]*transcript.Asked
+	rung     []string // the panes told of mail
+	prompts  map[string]screen.Prompt
+	drawn    bool // the dialog of a question is on the screen
 
 	hooks    *mocks.HooksMock
 	dialogs  *mocks.DialogsMock
@@ -82,7 +83,7 @@ func newBench(t *testing.T, app *agtermtest.App) *bench {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	b := &bench{t: t, app: app, dir: dir, project: filepath.Join(dir, "app"), drawn: true,
-		logs: map[string]string{}, turns: map[string]*transcript.Turn{}, deaf: map[string]bool{}, asked: map[string]*transcript.Asked{},
+		logs: map[string]string{}, turns: map[string]*transcript.Turn{}, launched: map[string]string{}, deaf: map[string]bool{}, asked: map[string]*transcript.Asked{},
 		prompts: map[string]screen.Prompt{}}
 	b.running, b.stop = context.WithCancel(t.Context())
 	require.NoError(t, os.MkdirAll(filepath.Join(b.project, ".git"), 0o700))
@@ -104,7 +105,7 @@ func newBench(t *testing.T, app *agtermtest.App) *bench {
 		Hooks: b.hooks, Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Items: b.items, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
 		Settings: func() config.Settings { return b.set }, Now: time.Now, Finder: func(context.Context, string) error { return nil },
-		FindLog: func(conversation string) (string, bool) {
+		FindLog: func(conversation, _ string) (string, bool) {
 			return "/logs/" + conversation + ".jsonl", conversation != ""
 		}, Others: func() []*Window { return b.others }})
 	return b
@@ -144,16 +145,22 @@ func (b *bench) turnOf(path string, _ transcript.Look) (transcript.Turn, error) 
 
 func (b *bench) stub() {
 	b.hooks = &mocks.HooksMock{
-		LogFunc:      b.log,
-		ListensFunc:  func(pane string) bool { return b.log(pane) != "" && !b.deaf[pane] },
-		TakesFunc:    func(pane string, _ transcript.Turn) bool { return b.log(pane) != "" && !b.deaf[pane] },
-		CutOffFunc:   func(string, transcript.Turn, float64) bool { return false },
-		DeliverFunc:  func(pane string, _ bool) { b.rung = append(b.rung, pane) },
-		AskedFunc:    func(conversation string) *transcript.Asked { return b.asked[conversation] },
-		HeldFunc:     func(string) (hooks.Held, bool) { return hooks.Held{}, false },
-		DropFunc:     func(string) {},
-		CommandsFunc: func(string) []screen.Command { return nil },
-		StatusFunc:   func(string) string { return statusIdle },
+		BindingPromptFunc: func(string, string, transcript.Text) bool { return false },
+		CheckWakesFunc:    func(context.Context, string, []store.Message) {}, CodexReportedFunc: func(store.Caller) {},
+		LogFunc:          b.log,
+		CodexStartedFunc: func(pane, thread string) bool { return b.launched[pane] == thread },
+		CodexSeenFunc:    func(pane, thread string) bool { return stem(b.log(pane)) == thread },
+		RetryCodexFunc:   func(string, string, transcript.Turn) {},
+		ForgetWakeFunc:   func(string, string) {},
+		ListensFunc:      func(pane string) bool { return b.log(pane) != "" && !b.deaf[pane] },
+		TakesFunc:        func(pane string, _ transcript.Turn) bool { return b.log(pane) != "" && !b.deaf[pane] },
+		CutOffFunc:       func(string, transcript.Turn, float64) bool { return false },
+		DeliverFunc:      func(pane string, _ bool) { b.rung = append(b.rung, pane) },
+		AskedFunc:        func(conversation string) *transcript.Asked { return b.asked[conversation] },
+		HeldFunc:         func(string) (hooks.Held, bool) { return hooks.Held{}, false },
+		DropFunc:         func(string) {},
+		CommandsFunc:     func(string) []screen.Command { return nil },
+		StatusFunc:       func(string) string { return statusIdle },
 	}
 	b.dialogs = &mocks.DialogsMock{
 		DrawnFunc:     func(context.Context, screen.Status) bool { return b.drawn },
@@ -175,8 +182,8 @@ func (b *bench) stub() {
 	}
 	b.sessions = &mocks.SessionsMock{
 		OpenFunc: b.open,
-		ReopenFunc: func(node agterm.Session, log string, _ store.Task) (store.Reopen, error) {
-			return store.Reopen{Conversation: stem(log), Cwd: node.Cwd}, nil
+		ReopenFunc: func(node agterm.Session, log string, task store.Task) (store.Reopen, error) {
+			return store.Reopen{Conversation: stem(log), Cwd: node.Cwd, Codex: task.Codex != "", Launcher: task.Codex}, nil
 		},
 		WorkFolderFunc: func(node agterm.Session, _ string, _ store.Task) string { return node.Cwd },
 		TrustFunc:      func(context.Context, sessions.Place, string) (bool, error) { return false, nil },

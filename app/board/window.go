@@ -38,6 +38,7 @@ import (
 
 // Agterm is what a window asks of its agterm.
 type Agterm interface {
+	Windows(ctx context.Context) ([]agterm.Window, error)
 	Tree(ctx context.Context, window string) (agterm.Tree, error)
 	WindowName(ctx context.Context, window string) (string, error)
 	SetStatus(ctx context.Context, s agterm.Status) error
@@ -67,7 +68,14 @@ type Logs interface {
 
 // Hooks is what the hooks of the sessions say, and the way a message gets to one. A pane is named by its id.
 type Hooks interface {
-	// Log is the transcript of the Claude in a pane, "" while none is known.
+	BindingPrompt(pane, thread string, text transcript.Text) bool
+	CheckWakes(ctx context.Context, window string, mail []store.Message)
+	CodexReported(by store.Caller)
+	CodexStarted(pane, thread string) bool
+	CodexSeen(pane, thread string) bool
+	RetryCodex(pane, id string, turn transcript.Turn)
+	ForgetWake(pane, id string)
+	// Log is the transcript of the agent in a pane, "" while none is known.
 	Log(pane string) string
 	Listens(pane string) bool
 	Takes(pane string, turn transcript.Turn) bool
@@ -179,9 +187,9 @@ type Params struct {
 	Now       func() time.Time
 	Since     float64 // when the server began, which the waiting hooks come back to within seconds
 	// FindLog is the transcript of a conversation, false when it is gone
-	FindLog func(conversation string) (string, bool)
+	FindLog func(conversation, codex string) (string, bool)
 	// ReadFacts reads what the logs of these conversations say of the work in the spans, false when none is there
-	ReadFacts func(ctx context.Context, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error)
+	ReadFacts func(ctx context.Context, codex string, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error)
 	// Account is the name of the command that uses a config folder of Claude Code, "" for none
 	Account func(folder string) string
 	// Others gives the other windows of the same agterm that have a hub
@@ -299,11 +307,11 @@ const (
 const (
 	errEnded         = store.RefusedError("That conversation ended")
 	errNotListening  = store.RefusedError("This session cannot get messages from here until you type one prompt in it")
-	errUnheard       = store.RefusedError("Its session is open but not connected to agterm-hub yet. Restart the Claude in it, with the same conversation")
+	errUnheard       = store.RefusedError("Its session is open but not connected to agterm-hub yet. Restart the agent in it, with the same conversation")
 	errReturning     = store.RefusedError("agterm-hub has just started. Try again in a moment")
-	errStarting      = store.RefusedError("Its Claude is still starting")
+	errStarting      = store.RefusedError("Its agent is still starting")
 	errWaitsThere    = store.RefusedError("It is waiting for your answer there")
-	errUnreadable    = store.RefusedError("Its session is open and cannot be read right now. Try again in a moment. If its Claude has ended, close that session, and the task goes on in a new one")
+	errUnreadable    = store.RefusedError("Its session is open and cannot be read right now. Try again in a moment. If its agent has ended, close that session, and the task goes on in a new one")
 	errGone          = store.RefusedError("Its session is gone or on other work")
 	errNotListed     = store.RefusedError("That task is not in the list any more")
 	supervisorDown   = "agterm-hub's Claude cannot take it now"

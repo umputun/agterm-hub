@@ -361,3 +361,15 @@ func TestWindow_HistoryIsAllThatWasSaidOnTheTask(t *testing.T) {
 		assert.NotEmpty(t, b.Words.Tell(words.From{Task: 1}))
 	})
 }
+
+func TestWindow_TellRefusesAnInterruptedCodex(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		from := b.task("fix the lexer")
+		to := codexTask(b)
+		b.works(to)
+		b.bStops(to)
+		b.bTurn(to.Pane).Ended = b.now() + 60
+		assert.Contains(t, b.says(from, "tell", "2", "check the input"), "was interrupted")
+		assert.Empty(t, b.bMail(to.Session))
+	})
+}

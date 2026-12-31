@@ -247,6 +247,7 @@ func (s *Store) Forget(ctx context.Context, task int64) (bool, error) {
 
 // Opened is the session that was opened for a task.
 type Opened struct {
+	Codex   string
 	Session string
 	Pane    string
 	Parent  string
@@ -260,6 +261,7 @@ func (s *Store) BindSession(ctx context.Context, task int64, o Opened) error {
 			return ErrNotFound
 		}
 		lines := c.lines(task)
+		t.Codex = o.Codex
 		t.Session, t.Pane, t.Parent, t.Opened, t.Stage = o.Session, o.Pane, o.Parent, true, ""
 		if _, again := ReopenOf(lines); again {
 			t.Stage = Worked(lines)

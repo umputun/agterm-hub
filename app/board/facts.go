@@ -39,6 +39,7 @@ type facts struct {
 
 // logged is what the logs of the sessions say.
 type logged struct {
+	Agent    string   `json:"agent,omitempty"`
 	Rounds   int      `json:"rounds"` // of review
 	Models   []string `json:"models"`
 	Efforts  []string `json:"efforts"`
@@ -92,7 +93,7 @@ func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
 	if t.Conversation != "" && !slices.Contains(conversations, t.Conversation) {
 		conversations = append(conversations, t.Conversation)
 	}
-	found, there, err := w.ReadFacts(ctx, conversations, spansOf(t, lines[at], lines))
+	found, there, err := w.ReadFacts(ctx, t.Codex, conversations, spansOf(t, lines[at], lines))
 	if err != nil {
 		return err
 	}
@@ -205,7 +206,7 @@ func lastBefore(lines []store.Entry, at float64) string {
 }
 
 func (w *Window) loggedIn(found transcript.Facts, lines []store.Entry, pauses []store.Pause) *logged {
-	res := &logged{Rounds: found.Rounds, Models: append([]string{}, found.Models...), Efforts: append([]string{}, found.Efforts...),
+	res := &logged{Agent: found.Agent, Rounds: found.Rounds, Models: append([]string{}, found.Models...), Efforts: append([]string{}, found.Efforts...),
 		Accounts: []string{}, Tokens: found.Tokens, Yours: repliesIn(lines, pauses)}
 	for _, folder := range found.Folders {
 		if name := w.Account(folder); name != "" {

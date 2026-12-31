@@ -11,6 +11,8 @@ import (
 	"slices"
 	"syscall"
 	"time"
+
+	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const (
@@ -54,7 +56,7 @@ type client struct {
 // wrong here may stop or change a turn. It does nothing for a headless Claude, which has the environment of the session
 // it was started from.
 func Run(ctx context.Context, socket string, stdin io.Reader, env Env, stdout, stderr io.Writer) int {
-	if env.Entrypoint != "cli" || env.Window == "" || env.Session == "" || env.PaneID == "" {
+	if env.Hook != codexPrompt && env.Entrypoint != "cli" || env.Window == "" || env.Session == "" || env.PaneID == "" {
 		return 0
 	}
 	at := float64(time.Now().UnixMicro()) / 1e6
@@ -73,6 +75,9 @@ func (c *client) run(ctx context.Context, stdin io.Reader, at float64) int {
 	if !ok || in.Conversation == "" {
 		return 0
 	}
+	if c.Hook == codexPrompt && !in.codexPrompt() {
+		return 0
+	}
 	if c.Hook == Tool && in.Tool != toolAsk {
 		c.approve(in)
 		// a subagent has the ids of its session and asks nothing on the page
@@ -87,6 +92,9 @@ func (c *client) run(ctx context.Context, stdin io.Reader, at float64) int {
 	}
 	if c.Hook == Permission && in.Tool == toolAsk {
 		return c.question(ctx, request)
+	}
+	if c.Hook == codexPrompt && in.Prompt == transcript.CodexSignal {
+		return c.prompt(ctx, request)
 	}
 	if c.Hook != Wait {
 		code, _ := c.ask(ctx, request, false)
@@ -164,7 +172,7 @@ func (c *client) needed(data []byte, in payload) json.RawMessage {
 	if in.Tool != toolAsk && in.Tool != toolBash {
 		delete(fields, "tool_input")
 	}
-	if c.Hook == Wait {
+	if c.Hook == Wait || c.Hook == codexPrompt && in.Prompt != transcript.CodexSignal {
 		delete(fields, "prompt")
 		delete(fields, "last_assistant_message")
 	}
@@ -241,4 +249,14 @@ func (c *client) rest(ctx context.Context, pause time.Duration) bool {
 		pause -= step
 	}
 	return c.claude()
+}
+
+func (c *client) prompt(ctx context.Context, request []byte) int {
+	// retry a missing socket, never a lost reply that may have carried mail.
+	until := time.Now().Add(reconnectTime)
+	code, err := c.ask(ctx, request, true)
+	for absent(err) && time.Now().Before(until) && c.rest(ctx, c.pause) {
+		code, err = c.ask(ctx, request, true)
+	}
+	return code
 }

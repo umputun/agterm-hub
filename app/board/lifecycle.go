@@ -11,6 +11,8 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -95,6 +97,63 @@ func (w *Window) openAssigned(ctx context.Context) error {
 	return nil
 }
 
+// resumed checks for a manually opened thread even when that Codex has no hook.
+func (w *Window) resumed(s *agterm.Session, how store.Reopen) bool {
+	if (w.executor(s) || how.Codex && len(s.Program(left)) == 0) && stem(w.Hooks.Log(s.PaneID(left))) == how.Conversation {
+		return true
+	}
+	if !how.Codex || how.Conversation == "" {
+		return false
+	}
+	for _, slot := range []string{left, right} {
+		pane := s.PaneID(slot)
+		// only a process with the hook can supersede its resume arguments via /new.
+		if thread := stem(w.Hooks.Log(pane)); hooks.HasCodexHook(s.Program(slot)) && thread != "" && w.Hooks.CodexSeen(pane, thread) {
+			if thread == how.Conversation {
+				return true
+			}
+			continue
+		}
+		args := config.Unwrap(s.Program(slot))
+		name := config.Foreground(args)
+		if name == "" || name != "codex" && name != command(how.Launcher) && name != command(w.Settings().Codex) {
+			continue
+		}
+		if i := slices.Index(args, "resume"); i >= 0 && slices.Contains(args[i+1:], how.Conversation) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkReopen looks beyond this window only for a Codex resume. Two writers would share one log.
+func (w *Window) checkReopen(ctx context.Context, how store.Reopen) error {
+	ids := []string{w.id}
+	if how.Codex {
+		windows, err := w.Agterm.Windows(ctx)
+		if err != nil {
+			return fmt.Errorf("look for the thread in other windows: %w", err)
+		}
+		for _, win := range windows {
+			if win.Open && win.ID != w.id {
+				ids = append(ids, win.ID)
+			}
+		}
+	}
+	for _, id := range ids {
+		tree, err := w.Agterm.Tree(ctx, id)
+		if err != nil {
+			return fmt.Errorf("look for the conversation: %w", err)
+		}
+		for _, s := range tree.Sessions() {
+			if w.resumed(&s, how) {
+				return store.RefusedError(fmt.Sprintf("its conversation is still open in the session %s, close that one first", s.Name))
+			}
+		}
+	}
+	return nil
+}
+
 // openTask starts a session for the task under that of its project. Its first message waits until that Claude listens.
 func (w *Window) openTask(ctx context.Context, t store.Task) {
 	defer w.Wake()
@@ -120,15 +179,8 @@ func (w *Window) openIt(ctx context.Context, t store.Task) error {
 	}
 	o := sessions.Opening{Place: w.place(), Hub: w.Hub.Session, Project: t.Project, Title: t.Title}
 	if how, again := store.ReopenOf(lines); again {
-		l, e := w.read(ctx)
-		if e != nil {
-			return e
-		}
-		for _, s := range l.sessions {
-			// two of them would write one log
-			if w.claude(s) && stem(w.Hooks.Log(s.PaneID(left))) == how.Conversation {
-				return store.RefusedError(fmt.Sprintf("its conversation is still open in the session %s, close that one first", s.Name))
-			}
+		if err = w.checkReopen(ctx, how); err != nil {
+			return err
 		}
 		o.How = &how
 	}
@@ -139,7 +191,7 @@ func (w *Window) openIt(ctx context.Context, t store.Task) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
 	delete(w.began, t.ID)
-	if err := w.Store.BindSession(ctx, t.ID, store.Opened{Session: made.Session, Pane: made.PaneID, Parent: made.Parent}); err != nil {
+	if err := w.Store.BindSession(ctx, t.ID, store.Opened{Session: made.Session, Pane: made.PaneID, Parent: made.Parent, Codex: made.Codex}); err != nil {
 		if closing := w.Agterm.CloseSession(ctx, w.id, made.Session); closing != nil {
 			log.Printf("[WARN] the session of task %d stays open: %v", t.ID, closing)
 		}

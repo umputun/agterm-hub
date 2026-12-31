@@ -165,7 +165,7 @@ func (b *bench) aLook() *look {
 
 func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.set.Claude = []string{"claude", "work-claude=/some/folder"}
+		b.set.Claude = []string{"claude", "work-claude=/some/folder", "tsx /x/cli.ts", "pnpm exec work-agent", "pnpm claude"}
 		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "boss --fast", "codex", "agy"
 		for _, tt := range []struct {
 			name string
@@ -181,6 +181,25 @@ func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 			{"a quoted one", []string{"/bin/sh", "-c", `"claude" -p`}, screen.Claude},
 			{"a line that only names it", []string{"/bin/sh", "-c", "cat claude"}, ""},
 			{"codex", []string{"node", "/usr/local/bin/codex"}, screen.Codex},
+			{"tcsh", []string{"tcsh", "/opt/work-claude"}, screen.Claude},
+			{"csh", []string{"csh", "-c", "work-claude"}, screen.Claude},
+			{"node starts tsx", []string{"node", "/x/bin/tsx", "/x/cli.ts"}, screen.Claude},
+			{"node starts pnpm", []string{"node", "/x/bin/pnpm", "claude"}, screen.Claude},
+			{"tsx script", []string{"tsx", "/x/cli.ts"}, screen.Claude},
+			{"pnpm script", []string{"node", "/bin/pnpm", "exec", "work-agent"}, screen.Claude},
+			{"pnpm js", []string{"node", "/bin/pnpm.js", "exec", "work-agent"}, screen.Claude},
+			{"Claude script", []string{"node", "/opt/claude"}, screen.Claude},
+			{"agy script", []string{"node", "/opt/agy"}, screen.Agy},
+			{"versioned node", []string{"node22", "/opt/claude"}, screen.Claude},
+			{"lua", []string{"lua", "/opt/agy"}, screen.Agy},
+			{"macOS Python", []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/claude"}, screen.Claude},
+			{"versioned Python", []string{"python3.12", "/opt/claude"}, screen.Claude},
+			{"tsx", []string{"tsx", "/opt/agy"}, screen.Agy},
+			{"python script", []string{"python3", "/opt/agy"}, screen.Agy},
+			{"runner", []string{"npx", "-y", "@openai/codex"}, screen.Codex},
+			{"npm", []string{"node", "/opt/bin/codex.js"}, screen.Codex},
+			{"codex config", []string{"codex", "-c", "x=y"}, screen.Codex},
+			{"an argument", []string{"echo", "codex"}, ""},
 			{"agy", []string{"agy"}, screen.Agy},
 		} {
 			assert.Equal(t, tt.want, b.agent(&agterm.Session{Foreground: tt.args}, left), tt.name)

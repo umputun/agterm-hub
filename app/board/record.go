@@ -74,10 +74,10 @@ func conversationsIn(lines []store.Entry) []string {
 }
 
 // logsOf names the transcripts of these conversations that are still there, "" for none.
-func (w *Window) logsOf(conversations []string) string {
+func (w *Window) logsOf(conversations []string, codex string) string {
 	var paths []string
 	for _, conversation := range conversations {
-		if path, ok := w.FindLog(conversation); ok {
+		if path, ok := w.FindLog(conversation, codex); ok {
 			paths = append(paths, path)
 		}
 	}
@@ -305,7 +305,7 @@ func (r Records) Task(ctx context.Context, id int64) (string, error) {
 	if last := t.HadLast(all); last != "" && !slices.Contains(conversations, last) {
 		conversations = append(conversations, last)
 	}
-	if logs := r.logsOf(conversations); logs != "" {
+	if logs := r.logsOf(conversations, t.Codex); logs != "" {
 		res = append(res, logs)
 	}
 	return strings.Join(res, "\n\n"), nil

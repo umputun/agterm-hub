@@ -96,3 +96,19 @@ func TestWindow_WhatCannotBeAdded(t *testing.T) {
 		assert.EqualError(t, err, "Only a session of this Mac with a terminal can be added")
 	})
 }
+
+func TestWindow_ASeparateCodexCannotAddItself(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		id := b.session("side", "the parser", "")
+		b.app.ChangeSession(id, func(s *agtermtest.Session) { s.Left.Foreground = []string{"codex", "-c", "x=y"} })
+		by := store.Caller{Window: b.id, Session: id, Pane: b.pane(id), Conversation: "side"}
+		_, _, err := b.Add(b.ctx(), Adding{Title: "fix the parser", Caller: by})
+		require.ErrorContains(t, err, "Codex")
+		b.app.ChangeSession(id, func(s *agtermtest.Session) { s.Left.Foreground = nil })
+		_, _, err = b.Add(b.ctx(), Adding{Title: "fix", Caller: by})
+		require.NoError(t, err)
+		b.app.ChangeSession(id, func(s *agtermtest.Session) { s.Left.Foreground = []string{"claude"} })
+		_, _, err = b.Add(b.ctx(), Adding{Title: "fix", Codex: true, Caller: by})
+		require.ErrorContains(t, err, "Codex")
+	})
+}

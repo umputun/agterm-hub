@@ -53,6 +53,13 @@ func (s *Store) LetOut(ctx context.Context, id string) error {
 	})
 }
 
+// Pending reports whether a saved wake still has a message to deliver.
+func (s *Store) Pending(ctx context.Context, id string) (bool, error) {
+	return recall(ctx, s, keyOf("pending message", id), func(c *conn) bool {
+		return c.has("SELECT 1 FROM messages WHERE id = ? AND delivered IS NULL AND out = 1", id)
+	})
+}
+
 // Undelivered is every message of the window that waits, oldest first.
 func (s *Store) Undelivered(ctx context.Context, window string) ([]Message, error) {
 	res, err := recall(ctx, s, keyOf("undelivered", window), func(c *conn) []Message {

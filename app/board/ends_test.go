@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
@@ -494,7 +496,7 @@ func TestWindow_ASessionThatOpensAnotherConversationGetsNoTextOfAPausedTask(t *t
 		assert.Equal(t, rowAssigning, b.rowAt(task.ID).State)
 		b.after(31 * time.Second)
 		r := b.rowAt(task.ID)
-		assert.Equal(t, []any{store.StagePaused, "Its Claude did not start with that conversation"}, []any{r.State, r.Line})
+		assert.Equal(t, []any{store.StagePaused, "Its agent did not start with that conversation"}, []any{r.State, r.Line})
 		assert.True(t, b.aGone(now), "it could still come up beside the next one")
 	})
 }
@@ -509,7 +511,7 @@ func TestWindow_ASessionOfAPausedTaskThatIsClosedPausesItAgain(t *testing.T) {
 		b.aCloses(b.aTask(task.ID))
 		b.round()
 		r := b.rowAt(task.ID)
-		assert.Equal(t, []any{store.StagePaused, "Its session was closed before its Claude started"}, []any{r.State, r.Line})
+		assert.Equal(t, []any{store.StagePaused, "Its session was closed before its agent started"}, []any{r.State, r.Line})
 	})
 }
 
@@ -565,5 +567,183 @@ func TestWindow_OnlyATaskWhoseOwnSessionIsSnoozedIs(t *testing.T) {
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozeShowing = false })
 		b.logs[task.Pane] = filepath.Join(b.dir, "another.jsonl")
 		assert.Zero(t, b.aRow(task).Snoozed)
+	})
+}
+
+func codexTask(b *bench) store.Task {
+	t := b.t
+	t.Helper()
+	b.aOpens("old-wrapper", "-c", hooks.CodexHook("hub"))
+	open := b.sessions.OpenFunc
+	b.sessions.OpenFunc = func(ctx context.Context, o sessions.Opening) (sessions.Opened, error) {
+		s, err := open(ctx, o)
+		s.Codex = "old-wrapper"
+		return s, err
+	}
+	task := b.aGives("fix the parser")
+	b.runs(task.Session, "someone else")
+	b.round()
+	assert.Empty(t, b.aTask(task.ID).Conversation)
+	const id = "00000000-1234-7000-8000-123456789abc"
+	b.deaf[task.Pane] = false
+	b.runs(task.Session, "rollout-date-00000000-1234-7000-8000-000000000001")
+	b.round()
+	require.Empty(t, b.aTask(task.ID).Conversation)
+	b.deaf[task.Pane] = true
+	b.launched[task.Pane] = id
+	b.runs(task.Session, "rollout-date-"+id)
+	b.round()
+	require.Equal(t, id, b.aTask(task.ID).Conversation)
+	b.deaf[task.Pane] = false
+	b.round()
+	b.round()
+	got := b.aTask(task.ID)
+	require.Equal(t, id, got.Conversation)
+	require.NotEmpty(t, b.takes(got))
+	return got
+}
+
+func TestWindow_ACodexTaskWaitsForTheRightThread(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		got := codexTask(b)
+		say := func(name string, args ...string) string {
+			return b.runCommand(Call{Name: name, Args: args, Caller: callerOf(got)})
+		}
+		assert.Equal(t, "ok", say("stage", "implementing", "reading the input"))
+		assert.Contains(t, say("need", "Which format?", "short", "long"), "is on the user's page")
+		assert.NotZero(t, b.aTask(got.ID).Need)
+		assert.Contains(t, say("finish", "done"), "refused:")
+		asked, err := b.Asks(b.ctx(), callerOf(got))
+		require.NoError(t, err)
+		assert.Equal(t, "ok", say("answered", strings.SplitN(asked, "\n", 2)[0]))
+		assert.Equal(t, "ok", say("finish", "done", "--good"))
+		done := b.aTask(got.ID)
+		require.NotZero(t, done.Result)
+		b.hooks.CodexSeenFunc = func(string, string) bool { return false }
+		_, kept := b.kept(b.ctx(), done, b.aLook())
+		assert.False(t, kept)
+		b.hooks.CodexSeenFunc = func(string, string) bool { return true }
+		b.app.ChangeSession(got.Session, func(s *agtermtest.Session) { s.Left.Foreground = nil })
+		assert.False(t, b.closed(done, b.aLook()))
+		b.app.ChangeSession(got.Session, func(s *agtermtest.Session) { s.Left.Foreground = []string{"codex", "-c", "x=y"} })
+		l, err := b.read(b.ctx())
+		require.NoError(t, err)
+		_, ok := b.live(done, l)
+		assert.False(t, ok)
+		_, ours := b.kept(b.ctx(), done, l)
+		assert.False(t, ours)
+	})
+}
+
+func TestWindow_CodexResumesTheSameQuestionAfterASkippedHook(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		b.works(task)
+		need := cAsks(b, task, "Which file?")
+		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause))
+		require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
+		b.round()
+		b.round()
+		next := b.aTask(task.ID)
+		b.after(31 * time.Second)
+		b.round()
+		require.True(t, cOpen(b, next.Session))
+		assert.False(t, b.rowAt(task.ID).Again)
+		assert.Contains(t, b.rowAt(task.ID).Line, "/hooks")
+		assert.Contains(t, b.rowAt(task.ID).Line, "type a prompt")
+		require.Error(t, b.StartAgain(b.ctx(), task.ID))
+		assert.Equal(t, need, b.aTask(task.ID).Need)
+		b.turns[b.logs[task.Pane]] = &transcript.Turn{State: transcript.Ended, Ended: b.now()}
+		b.runs(next.Session, "rollout-date-"+task.Conversation)
+		b.hooks.BindingPromptFunc = func(_, _ string, text transcript.Text) bool { return text.TurnID == "bind" }
+		b.round()
+		b.after(time.Second)
+		b.turns[b.logs[next.Pane]].Typed = []transcript.Text{{Text: "hello", At: b.now(), TurnID: "bind"}}
+		b.round()
+		assert.Equal(t, need, b.aTask(task.ID).Need)
+		b.round()
+		b.deaf[next.Pane] = true
+		b.after(31 * time.Second)
+		b.round()
+		assert.Contains(t, b.rowAt(task.ID).Line, "Codex did not collect")
+		assert.Zero(t, b.rowAt(task.ID).Need)
+		assert.Equal(t, need, b.aTask(task.ID).Need)
+		b.after(time.Second)
+		b.turns[b.logs[next.Pane]] = &transcript.Turn{State: transcript.Ended, WakeStarted: b.now(), WakeEnded: b.now()}
+		b.round()
+		assert.Contains(t, b.rowAt(task.ID).Line, "Codex did not collect")
+		assert.Zero(t, b.rowAt(task.ID).Need)
+		b.after(time.Second)
+		b.turns[b.logs[next.Pane]] = &transcript.Turn{State: transcript.Running, Started: b.now(), Typed: []transcript.Text{{At: b.now(), Text: "the main file"}}}
+		b.round()
+		assert.Zero(t, b.aTask(task.ID).Need)
+	})
+}
+
+func TestWindow_EmptyWakeKeepsAnUnreportedTurn(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		b.works(task)
+		time.Sleep(time.Second)
+		b.ends(task, "Ready for review?")
+		turn := b.aTurn(task)
+		turn.WakeStarted, turn.WakeEnded = b.now()+1, b.now()+2
+		b.after(3 * time.Second)
+		b.round()
+		assert.Equal(t, []string{"Ready for review?"}, b.aLines(task.ID, store.KindTurn))
+		mail := b.takes(b.supervisor())
+		require.Len(t, mail, 1)
+		assert.Contains(t, mail[0], "Ready for review?")
+	})
+}
+
+func TestWindow_EmptyWakeAfterAReportDoesNotNotifyTheSupervisor(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		b.works(task)
+		time.Sleep(time.Second)
+		b.reports(task, store.Report{Kind: store.KindNeed, Text: "Which file?"})
+		b.ends(task, "Which file?")
+		b.aTurn(task).WakeStarted, b.aTurn(task).WakeEnded = b.now()+1, b.now()+2
+		b.after(3 * time.Second)
+		b.round()
+		assert.Empty(t, b.aLines(task.ID, store.KindTurn))
+		assert.Empty(t, b.bMail(b.hub))
+	})
+}
+
+func TestWindow_CodexLeavesTheShellOpenAfterASkippedHook(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		b.works(task)
+		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause))
+		require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
+		b.round()
+		b.round()
+		next := b.aTask(task.ID)
+		b.after(31 * time.Second)
+		require.Contains(t, b.rowAt(task.ID).Line, "/hooks")
+		b.app.ChangeSession(next.Session, func(s *agtermtest.Session) { s.Left.Foreground = []string{"vim", "notes"} })
+		b.round()
+		assert.True(t, cOpen(b, next.Session))
+		assert.Equal(t, store.StagePaused, b.aTask(task.ID).Stage)
+	})
+}
+
+func TestWindow_CodexReportConfirmsItsThreadAfterRestart(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		b.works(task)
+		b.hooks.CodexSeenFunc = func(string, string) bool { return len(b.hooks.CodexReportedCalls()) > 0 }
+		b.round()
+		require.True(t, b.rowAt(task.ID).Unconfirmed)
+		require.Equal(t, "ok", b.says(task, "finish", "done", "--good"))
+		calls := b.hooks.CodexReportedCalls()
+		require.Len(t, calls, 1)
+		assert.Equal(t, callerOf(task), calls[0].By)
+		b.ends(task, "done")
+		b.after(time.Minute)
+		b.round()
+		assert.False(t, cOpen(b, task.Session))
 	})
 }

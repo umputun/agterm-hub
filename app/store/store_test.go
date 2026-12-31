@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -352,17 +354,18 @@ func TestUpgrade_KeepsACopyThatTheProgramBeforeCanRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	s, err := Open(t.Context(), path, "mac")
 	require.NoError(t, err)
-	assert.NoFileExists(t, path+".version-2")
+	backup := fmt.Sprintf("%s.version-%d", path, len(versions))
+	assert.NoFileExists(t, backup)
 	for range 2 {
 		require.NoError(t, s.upgrade(t.Context(), path, slices.Concat(versions, []string{"CREATE TABLE more (id INTEGER)"})))
-		_, err = s.write.Exec("PRAGMA user_version=2; DROP TABLE more")
+		_, err = s.write.Exec(fmt.Sprintf("PRAGMA user_version=%d; DROP TABLE more", len(versions)))
 		require.NoError(t, err)
 	}
 	require.NoError(t, s.Close())
-	info, err := os.Stat(path + ".version-2")
+	info, err := os.Stat(backup)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	old, err := OpenReadOnly(t.Context(), path+".version-2")
+	old, err := OpenReadOnly(t.Context(), backup)
 	require.NoError(t, err)
 	require.NoError(t, old.Close())
 }
@@ -455,4 +458,36 @@ func TestStore_AFailedStatementIsReported(t *testing.T) {
 
 func TestNow(t *testing.T) {
 	assert.Greater(t, Now(), 1.7e9)
+}
+
+func TestUpgrade_ExistingTasksKeepClaude(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	db, err := connect(path, "_txlock=immediate")
+	require.NoError(t, err)
+	_, err = db.Exec(strings.Join(versions[:2], ";\n") + `; PRAGMA user_version=2;
+        INSERT INTO tasks (window,machine,session,pane,conversation,project,title,created)
+        VALUES ('W1','mac','S1','P1','C1','/p/app','Fix',1)`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	ro, err := OpenReadOnly(t.Context(), path)
+	require.NoError(t, err)
+	tasks, err := ro.Tasks(t.Context(), "W1")
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	assert.Empty(t, tasks[0].Codex)
+	task, err := ro.Task(t.Context(), "W1", tasks[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, "C1", task.Conversation)
+	_, err = ro.Approval(t.Context(), "review")
+	require.ErrorIs(t, err, ErrNotFound)
+	require.NoError(t, ro.Close())
+	assert.NoFileExists(t, path+".version-2")
+	s, err := Open(t.Context(), path, "mac")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, s.Close()) })
+	old, err := s.Task(t.Context(), "W1", 1)
+	require.NoError(t, err)
+	assert.Empty(t, old.Codex)
+	assert.Equal(t, "C1", old.Conversation)
+	assert.FileExists(t, path+".version-2")
 }

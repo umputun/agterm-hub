@@ -294,6 +294,10 @@ func (s *brokenStore) Claim(context.Context, store.Address) (*store.Delivery, er
 	return nil, errors.New("disk")
 }
 
+func (s *brokenStore) Pending(context.Context, string) (bool, error) {
+	return false, errors.New("disk")
+}
+
 func (s *brokenStore) Waiting(context.Context, store.Caller) (store.Task, error) {
 	return store.Task{}, errors.New("disk")
 }

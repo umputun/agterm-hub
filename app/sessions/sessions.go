@@ -68,6 +68,7 @@ type Words interface {
 
 // Params are what Sessions works with.
 type Params struct {
+	Program  string // path to the hub for a task hook
 	Agterm   func(socket string) Agterm
 	Settings func() config.Settings
 	Hooks    Hooks

@@ -21,6 +21,7 @@ func (w *Window) deliver(ctx context.Context, l *look) error {
 	if err != nil {
 		return fmt.Errorf("read the waiting messages: %w", err)
 	}
+	w.Hooks.CheckWakes(ctx, w.id, mail)
 	var errs []error
 	for _, m := range mail {
 		errs = append(errs, w.deliverOne(ctx, m, l))
@@ -33,6 +34,11 @@ func (w *Window) deliverOne(ctx context.Context, m store.Message, l *look) error
 		return err
 	}
 	typed := m.Kind == store.MailUser || m.Kind == store.MailForward
+	if log := w.Hooks.Log(m.Pane); transcript.CodexThread(log) != "" {
+		if ok, err := w.wakeCodex(ctx, log, m, typed); err != nil || !ok {
+			return err
+		}
+	}
 	if !m.Out {
 		// once it is out, a hook of the session can take it at any moment
 		if typed {
@@ -87,8 +93,12 @@ func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, err
 		}
 		return false, w.giveUp(ctx, m, errEnded)
 	}
-	if m.Kind != store.MailJob && w.now() > m.Created+startSeconds {
+	codex := transcript.CodexThread(w.Hooks.Log(m.Pane)) != ""
+	if (codex || m.Kind != store.MailJob) && w.now() > m.Created+startSeconds {
 		if why := w.obstacle(ctx, to, l); errors.Is(why, errNotListening) {
+			if codex {
+				why = store.RefusedError("Codex did not collect this message. Check the task hook in /hooks and the Codex command")
+			}
 			return false, w.giveUp(ctx, m, why)
 		}
 	}
@@ -170,8 +180,8 @@ func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *look) 
 // giveUp ends a message. A dropped question of the supervisor is answered by closeAsks, and a new supervisor is told anew.
 func (w *Window) giveUp(ctx context.Context, m store.Message, why error) error {
 	var err error
-	switch m.Kind {
-	case store.MailUser, store.MailForward, store.MailPilot:
+	switch {
+	case m.Kind == store.MailUser, m.Kind == store.MailForward, m.Kind == store.MailPilot, m.Kind == store.MailJob && m.Task != nil:
 		err = w.Store.FailMessage(ctx, m.ID, why.Error())
 	default:
 		err = w.Store.DropMessage(ctx, m.ID)
@@ -179,6 +189,7 @@ func (w *Window) giveUp(ctx context.Context, m store.Message, why error) error {
 	if err != nil {
 		return fmt.Errorf("give up a message: %w", err)
 	}
+	w.Hooks.ForgetWake(m.Pane, m.ID)
 	return nil
 }
 
@@ -318,4 +329,38 @@ func (w *Window) answerFor(ctx context.Context, ask store.Entry, text string) er
 		return fmt.Errorf("answer for a session: %w", err)
 	}
 	return nil
+}
+
+// codexStopped also counts Esc in a signal whose turn is left out of replies.
+func codexStopped(t transcript.Turn) bool {
+	return t.State == transcript.Stopped || t.WakeEnded > 0 && t.WakeEnded == t.LastStop && t.WakeStarted >= t.Started
+}
+
+// wakeCodex respects Esc until the user writes again or resumes the task.
+func (w *Window) wakeCodex(ctx context.Context, log string, m store.Message, typed bool) (bool, error) {
+	turn, err := w.turn(log, false)
+	if err != nil {
+		return false, err
+	}
+	stop := turn.LastStop
+	if turn.State == transcript.Stopped {
+		stop = max(stop, turn.Ended)
+	}
+	stopped := codexStopped(turn)
+	if stop > 0 || stopped {
+		at := m.Created
+		if stopped {
+			at, err = w.Store.TypedAt(ctx, m)
+			if err != nil {
+				return false, fmt.Errorf("read when a text was typed: %w", err)
+			}
+		}
+		// retire an interrupted message now. The next round may see a different turn.
+		if stop > 0 && stop <= w.now() && at <= stop || stopped && !typed && m.Kind != store.MailJob {
+			return false, w.giveUp(ctx, m, store.RefusedError("The turn was interrupted before this message was delivered"))
+		}
+	}
+	w.Hooks.RetryCodex(m.Pane, m.ID, turn)
+	// only the prompt hook already in this turn may collect mail while it runs.
+	return turn.State != transcript.Running || w.Hooks.Listens(m.Pane), nil
 }

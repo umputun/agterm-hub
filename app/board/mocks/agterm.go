@@ -74,6 +74,9 @@ import (
 //			WindowNameFunc: func(ctx context.Context, window string) (string, error) {
 //				panic("mock out the WindowName method")
 //			},
+//			WindowsFunc: func(ctx context.Context) ([]agterm.Window, error) {
+//				panic("mock out the Windows method")
+//			},
 //		}
 //
 //		// use mockedAgterm in code that requires board.Agterm
@@ -137,6 +140,9 @@ type AgtermMock struct {
 
 	// WindowNameFunc mocks the WindowName method.
 	WindowNameFunc func(ctx context.Context, window string) (string, error)
+
+	// WindowsFunc mocks the Windows method.
+	WindowsFunc func(ctx context.Context) ([]agterm.Window, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -313,6 +319,11 @@ type AgtermMock struct {
 			// Window is the window argument value.
 			Window string
 		}
+		// Windows holds details about calls to the Windows method.
+		Windows []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+		}
 	}
 	lockAnswerReview   sync.RWMutex
 	lockCloseChecked   sync.RWMutex
@@ -333,6 +344,7 @@ type AgtermMock struct {
 	lockTree           sync.RWMutex
 	lockUnsnooze       sync.RWMutex
 	lockWindowName     sync.RWMutex
+	lockWindows        sync.RWMutex
 }
 
 // AnswerReview calls AnswerReviewFunc.
@@ -1096,5 +1108,37 @@ func (mock *AgtermMock) WindowNameCalls() []struct {
 	mock.lockWindowName.RLock()
 	calls = mock.calls.WindowName
 	mock.lockWindowName.RUnlock()
+	return calls
+}
+
+// Windows calls WindowsFunc.
+func (mock *AgtermMock) Windows(ctx context.Context) ([]agterm.Window, error) {
+	if mock.WindowsFunc == nil {
+		panic("AgtermMock.WindowsFunc: method is nil but Agterm.Windows was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+	}{
+		Ctx: ctx,
+	}
+	mock.lockWindows.Lock()
+	mock.calls.Windows = append(mock.calls.Windows, callInfo)
+	mock.lockWindows.Unlock()
+	return mock.WindowsFunc(ctx)
+}
+
+// WindowsCalls gets all the calls that were made to Windows.
+// Check the length with:
+//
+//	len(mockedAgterm.WindowsCalls())
+func (mock *AgtermMock) WindowsCalls() []struct {
+	Ctx context.Context
+} {
+	var calls []struct {
+		Ctx context.Context
+	}
+	mock.lockWindows.RLock()
+	calls = mock.calls.Windows
+	mock.lockWindows.RUnlock()
 	return calls
 }

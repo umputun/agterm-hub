@@ -114,7 +114,7 @@ func (s *Server) add(ctx context.Context, r ctl.Request) (string, error) {
 	if err != nil {
 		return "", store.RefusedError(err.Error())
 	}
-	a := board.Adding{Title: opts.Args.Title, Source: opts.Source, Session: opts.Session, Handoff: opts.Handoff, Caller: r.Caller}
+	a := board.Adding{Codex: r.Codex, Title: opts.Args.Title, Source: opts.Source, Session: opts.Session, Handoff: opts.Handoff, Caller: r.Caller}
 	if err = a.Check(); err != nil {
 		return "", err //nolint:wrapcheck // for the caller
 	}

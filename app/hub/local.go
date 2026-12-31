@@ -3,6 +3,7 @@ package hub
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,6 +22,8 @@ import (
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/forge/program"
+
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
@@ -67,9 +70,9 @@ func now() time.Time {
 
 // reported matches a command by which a session reports. history only reads, and what goes to another session says
 // nothing about its own task.
-func reported(program string) *regexp.Regexp {
+func reported(path string) *regexp.Regexp {
 	names := slices.DeleteFunc(board.Commands(false), func(name string) bool { return slices.Contains([]string{"history", "tell", "new"}, name) })
-	return regexp.MustCompile(regexp.QuoteMeta(filepath.Base(program)) + `['"]? (` + strings.Join(names, "|") + `)\b`)
+	return regexp.MustCompile(regexp.QuoteMeta(filepath.Base(path)) + `['"]? (` + strings.Join(names, "|") + `)\b`)
 }
 
 // agterms are the clients by socket. Each joins the reads of the tree that come at once, so there is one for a socket.
@@ -156,9 +159,14 @@ func (s *Server) drafted() ([]int64, error) {
 	return res, nil
 }
 
-// folders are the config folders of all accounts, each once.
-func folders(set config.Settings, home string) []string {
-	var res []string
+// folders are the config folders with conversation logs.
+func folders(set config.Settings, home, codex string) []string {
+	res := []string{filepath.Join(home, ".codex")}
+	if dir := config.CodexHome(codex, home); dir != "" {
+		res[0] = dir
+	} else if dir := config.CodexHome(set.Codex, home); dir != "" && dir != res[0] {
+		res = append(res, dir)
+	}
 	for _, a := range set.Accounts(home) {
 		if !slices.Contains(res, a.Folder) {
 			res = append(res, a.Folder)
@@ -227,4 +235,26 @@ func (w *watched) look() {
 		return
 	}
 	w.changed()
+}
+
+const queueLimit = 10 * time.Second
+
+// signalCodex queues a fixed prompt for the existing thread. Only its hook takes the mail.
+func (s *Server) signalCodex(by store.Caller) error {
+	ctx, cancel := context.WithTimeout(context.Background(), queueLimit)
+	defer cancel()
+	t, err := s.store.Reports(ctx, by)
+	if err != nil {
+		return fmt.Errorf("look up the Codex task: %w", err)
+	}
+	line := config.Launcher(t.Codex)
+	if line == "" {
+		return errors.New("cannot identify the Codex program for queue. Check the codex command")
+	}
+	_, err = s.Run.Run(ctx, program.Command{Model: config.Account{Line: line}, Dir: t.Project,
+		Args: []string{"queue", "--thread", by.Conversation, "--message", transcript.CodexSignal}, Limit: queueLimit})
+	if err != nil {
+		return fmt.Errorf("queue a task notification: %s", program.Tail(err))
+	}
+	return nil
 }

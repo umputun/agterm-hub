@@ -68,16 +68,18 @@ func TestWords_EachTextIsThereAndInTheDocs(t *testing.T) {
 }
 
 func TestWords_TheTextsForSessionsStayShort(t *testing.T) {
+	// the fallback for an agent without a question dialog
+	const fallback = len(" or AskUserQuestion is unavailable")
 	w, _ := made(t)
 	tests := []struct {
 		name, text string
 		most       int
 	}{
-		{"report", w.Report(), 7208},
+		{"report", w.Report(), 7208 + fallback},
 		{"joined", w.Joined(), 1129},
-		{"followed", w.Followed(), 5216},
-		{"continues", w.Continues(), 8023},
-		{"passed on", w.PassedOn(), 8186},
+		{"followed", w.Followed(), 5216 + fallback},
+		{"continues", w.Continues(), 8023 + fallback},
+		{"passed on", w.PassedOn(), 8186 + fallback},
 		{"resumed", w.Resumed(), 836},
 		{"past", w.Past(), 311},
 		{"read all", w.ReadAll(), 302},

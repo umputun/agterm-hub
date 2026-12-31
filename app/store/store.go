@@ -22,7 +22,9 @@ var schema string
 // versions has one script for each version of the schema, run in order from the one a file is at.
 var versions = []string{schema,
 	// what holds for all windows
-	"CREATE TABLE marks (name TEXT PRIMARY KEY)"}
+	"CREATE TABLE marks (name TEXT PRIMARY KEY)",
+	// a pause or a later message needs the command that owns the thread
+	"ALTER TABLE tasks ADD COLUMN codex TEXT NOT NULL DEFAULT ''"}
 
 // lockWait is how long a statement waits for another process, which can only be a reader or a backup.
 const lockWait = 5 * time.Second
@@ -87,7 +89,8 @@ func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
 	if err = db.GetContext(ctx, &version, "PRAGMA user_version"); err != nil {
 		return nil, errors.Join(fmt.Errorf("read the record: %w", err), db.Close())
 	}
-	if version != len(versions) {
+	// version 3 only adds the optional Codex command to an existing task.
+	if version != len(versions) && version != 2 {
 		return nil, errors.Join(fmt.Errorf("the record has version %d and this program reads %d", version, len(versions)), db.Close())
 	}
 	return &Store{read: db, now: Now, claims: newClaims()}, nil

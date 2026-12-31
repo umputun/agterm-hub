@@ -13,6 +13,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
@@ -77,6 +78,9 @@ func stem(path string) string {
 	if path == "" {
 		return ""
 	}
+	if id := transcript.CodexThread(path); id != "" {
+		return id
+	}
 	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 }
 
@@ -88,32 +92,24 @@ func pane(window string, s *agterm.Session, slot string) screen.Pane {
 func (w *Window) agent(s *agterm.Session, slot string) screen.Agent {
 	set := w.Settings()
 	args := s.Program(slot)
-	if len(args) > 2 && args[1] == "-c" {
-		// what a script started: its command word counts, past what only prepares it
-		args = []string{command(args[2])}
-	}
 	accounts := set.Accounts("")
 	claudes := append(make([]string, 0, len(accounts)+2), "claude", command(set.SupervisorCommand))
 	for _, own := range accounts {
-		claudes = append(claudes, own.Name)
+		claudes = append(claudes, command(own.Line))
 	}
-	// a script that wraps an agent stands behind its shell
-	for _, arg := range args[:min(2, len(args))] {
-		switch base := filepath.Base(arg); {
-		case base == "codex" || base == command(set.Codex):
-			return screen.Codex
-		case base == "agy" || base == command(set.Agy):
-			return screen.Agy
-		default:
-			for _, name := range claudes {
-				if name != "" && base == name {
-					return screen.Claude
-				}
-			}
-		}
+	base := config.Foreground(args)
+	switch {
+	case base == "":
+		return ""
+	case base == "codex" || base == command(set.Codex) || hooks.HasCodexHook(args):
+		return screen.Codex
+	case base == "agy" || base == command(set.Agy):
+		return screen.Agy
+	case slices.Contains(claudes, base):
+		return screen.Claude
 	}
-	// only Claude Code runs the hooks of the hub, whatever the script is called that started it
-	if len(args) > 0 && s.Shell(slot) == "" && w.Hooks.Log(s.PaneID(slot)) != "" {
+	// a Claude under an unknown name can still be recognized by its log
+	if path := w.Hooks.Log(s.PaneID(slot)); s.Shell(slot) == "" && path != "" && transcript.CodexThread(path) == "" {
 		return screen.Claude
 	}
 	return ""
@@ -125,7 +121,7 @@ func command(line string) string {
 	if len(words) == 0 {
 		return ""
 	}
-	return filepath.Base(words[0])
+	return config.Foreground(words)
 }
 
 // claude tells whether a session has a Claude in its left pane.
@@ -134,6 +130,25 @@ func (w *Window) claude(s *agterm.Session) bool {
 		return false
 	}
 	return w.agent(s, left) == screen.Claude
+}
+
+func (w *Window) leading(s *agterm.Session, t store.Task) bool {
+	if t.Codex != "" {
+		return s != nil && s.PaneID(left) == t.Pane && (w.agent(s, left) == screen.Codex || config.Foreground(s.Program(left)) == command(t.Codex))
+	}
+	return w.claude(s)
+}
+
+// executor only accepts Codex with a rollout registered by the task hook.
+func (w *Window) executor(s *agterm.Session) bool {
+	if s == nil || s.PaneID(left) == "" {
+		return false
+	}
+	path := w.Hooks.Log(s.PaneID(left))
+	if transcript.CodexThread(path) != "" {
+		return hooks.HasCodexHook(s.Program(left))
+	}
+	return w.claude(s)
 }
 
 // owner is the pane the status of a session is of. One that names a pane without an agent stays with that.
@@ -180,7 +195,7 @@ type found struct {
 // live finds the session of a task, false once it is gone or on another conversation.
 func (w *Window) live(t store.Task, l *look) (found, bool) {
 	s := l.sessions[t.Session]
-	if !w.claude(s) || s.PaneID(left) != t.Pane {
+	if !w.executor(s) || s.PaneID(left) != t.Pane {
 		return found{}, false
 	}
 	log := w.Hooks.Log(t.Pane)
@@ -198,7 +213,10 @@ func (w *Window) left(t store.Task, l *look) bool {
 		return true
 	}
 	log := w.Hooks.Log(s.PaneID(left))
-	return log != "" && stem(log) != t.Conversation && w.claude(s)
+	if transcript.CodexThread(log) != "" && len(s.Program(left)) != 0 && !hooks.HasCodexHook(s.Program(left)) {
+		return true
+	}
+	return log != "" && stem(log) != t.Conversation && w.executor(s)
 }
 
 // unheard tells whether a Claude is open in the task's pane that no hook has told of yet, as one from before the plugin
@@ -208,7 +226,7 @@ func (w *Window) unheard(t store.Task, l *look) bool {
 		return false
 	}
 	s := l.sessions[t.Session]
-	return w.claude(s) && s.PaneID(left) == t.Pane && w.Hooks.Log(t.Pane) == ""
+	return w.leading(s, t) && s.PaneID(left) == t.Pane && w.Hooks.Log(t.Pane) == ""
 }
 
 // closed tells whether a task is completed and its session gone, so that a text about it has it go on in a new one.
@@ -222,7 +240,7 @@ func moved(t store.Task) bool { return t.Result > 0 && t.Stage == store.StageMov
 func (w *Window) turn(log string, typed bool) (transcript.Turn, error) {
 	res, err := w.Logs.Turn(log, transcript.Look{Asked: w.Hooks.Asked(stem(log)), Typed: typed})
 	if err != nil {
-		return res, fmt.Errorf("read what its Claude did: %w", err)
+		return res, fmt.Errorf("read what its agent did: %w", err)
 	}
 	return res, nil
 }

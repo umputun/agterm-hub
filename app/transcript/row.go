@@ -31,6 +31,7 @@ const valueMax = 8000
 
 // row is one line of a log with the keys this package reads. All others, pictures among them, are never kept.
 type row struct {
+	Payload      *codexEvent `json:"payload"`
 	Type         string      `json:"type"`
 	Subtype      string      `json:"subtype"`
 	Timestamp    stamp       `json:"timestamp"`

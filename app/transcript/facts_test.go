@@ -56,7 +56,7 @@ func TestReadFacts_WhatALogTells(t *testing.T) {
 	got, found, err := ReadFacts(t.Context(), h.work("C1"))
 	require.NoError(t, err)
 	assert.True(t, found)
-	assert.Equal(t, Facts{Answered: []string{testPage, "q1"}, Rounds: 2, PRs: []string{"https://git.example.com/a/x/pulls/8", "https://github.com/a/b/pull/9"},
+	assert.Equal(t, Facts{Agent: "Claude", Answered: []string{testPage, "q1"}, Rounds: 2, PRs: []string{"https://git.example.com/a/x/pulls/8", "https://github.com/a/b/pull/9"},
 		Models: []string{"claude-opus"}, Efforts: []string{"high"}, Folders: []string{h.two}, Tokens: 50}, got)
 }
 
@@ -88,4 +88,23 @@ func TestReadFacts_EndsWithItsContext(t *testing.T) {
 	cancel()
 	_, _, err := ReadFacts(ctx, h.work("C1"))
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestReadFacts_TheAgentBelongsToTheResult(t *testing.T) {
+	h := newFactsHome(t)
+	const id = "00000000-1234-7000-8000-123456789abc"
+	h.write(t, h.one, "C1", messageAt(99, "m", "claude-opus", "high", 1))
+	path := filepath.Join(h.two, "archived_sessions", "rollout-date-"+id+".jsonl")
+	writeTo(t, path, jsonl(t, rowAt(149, "turn_context", fields{"payload": fields{"model": "other"}})))
+	for _, tc := range []struct {
+		since, until float64
+		label        string
+	}{{50, 100, "Claude"}, {130, 160, "Codex"}, {50, 160, "Models"}} {
+		w := h.work("C1", id)
+		w.Spans = []Span{{base + tc.since, base + tc.until}}
+		got, found, err := ReadFacts(t.Context(), w)
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Equal(t, tc.label, got.Agent)
+	}
 }

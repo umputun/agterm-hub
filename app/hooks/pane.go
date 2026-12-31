@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
 )
 
@@ -38,6 +39,13 @@ type pane struct {
 
 // talk is what a pane keeps only as long as its conversation.
 type talk struct {
+	BindTurn   string `json:"bind_turn,omitempty"` // first prompt that restored the hook
+	BindPrompt bool   `json:"bind_prompt,omitempty"`
+
+	Initial      bool               `json:"initial,omitempty"` // a fixed launch prompt whose first delivery has not completed
+	WakeID       string             `json:"wake_id,omitempty"` // the first message still waiting for acknowledgement
+	Queued       float64            `json:"queued,omitempty"`  // time of a Codex wake awaiting its hook
+	Attempts     int                `json:"attempts,omitempty"`
 	Window       string             `json:"window"`
 	Session      string             `json:"session"`
 	Slot         string             `json:"slot"`
@@ -55,14 +63,15 @@ type talk struct {
 	Stopped      int64              `json:"stopped,omitempty"`  // the question that a review was stopped for
 	Commands     []recorded         `json:"commands,omitempty"` // newest first
 
-	seen   float64            // the newest event
-	told   float64            // the newest event that said something of the status
-	worked float64            // the newest call that a subagent ended
-	went   map[string]float64 // the same for each subagent since then
-	ran    []ran
-	halves map[string]half // of the events with two hooks, the one that came without the other
-	cut    float64         // Busy of the turn that was last found to be cut off
-	held   *held
+	confirmed bool
+	seen      float64            // the newest event
+	told      float64            // the newest event that said something of the status
+	worked    float64            // the newest call that a subagent ended
+	went      map[string]float64 // the same for each subagent since then
+	ran       []ran
+	halves    map[string]half // of the events with two hooks, the one that came without the other
+	cut       float64         // Busy of the turn that was last found to be cut off
+	held      *held
 }
 
 // half is one of the two hooks of an event.
@@ -101,11 +110,19 @@ func (p *pane) follows(e Event, in payload, now float64) bool {
 			return false
 		}
 		p.letGo()
+		if p.waiter != nil && p.waiter.thread != "" {
+			close(p.waiter.over)
+			p.waiter = nil
+		}
 		p.talk = talk{Conversation: in.Conversation, Since: e.At}
+		if e.Hook == codexPrompt && in.Prompt != transcript.CodexSignal {
+			p.BindTurn, p.BindPrompt = in.TurnID, true
+		}
 	}
 	old := before(e.At, p.seen, now)
 	if !old {
 		p.seen = e.At
+		p.confirmed = e.Hook == codexPrompt
 		p.Window, p.Session, p.Slot = e.Window, e.Session, e.Slot
 	}
 	if in.Log != "" && (in.Agent == "" && !old || p.Log == "") {
@@ -307,7 +324,15 @@ func (b *Broker) Log(paneID string) string {
 	return ""
 }
 
-// Listens is whether something waits to wake the Claude in a pane.
+// CodexStarted ties the launch prompt to its thread even after the hook timed out.
+func (b *Broker) CodexStarted(paneID, thread string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.panes[paneID]
+	return p != nil && p.Conversation == thread && p.Initial
+}
+
+// Listens only counts a live waiter. A saved launch marker cannot take a message.
 func (b *Broker) Listens(paneID string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -315,15 +340,79 @@ func (b *Broker) Listens(paneID string) bool {
 	return p != nil && p.waiter != nil
 }
 
-// Takes is whether something will read the mail of a pane: its waiter, or the turn t of its log that runs, or one that
-// just began and is not in the log yet.
-func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
-	if t.State == transcript.Running {
-		return true
-	}
+// BindingPrompt identifies the turn that brought back a skipped hook, even if its
+// user message was written to the rollout after the pane joined the task.
+func (b *Broker) BindingPrompt(paneID, thread string, text transcript.Text) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.panes[paneID]
+	if p == nil || !p.BindPrompt || p.Conversation != thread {
+		return false
+	}
+	if p.BindTurn != "" && text.TurnID != "" {
+		return p.BindTurn == text.TurnID
+	}
+	return text.Started > 0 && text.Started <= p.Since && p.Since <= text.At
+}
+
+// CodexReported confirms the identity of a task that kept running through a restart.
+func (b *Broker) CodexReported(by store.Caller) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p := b.panes[by.Pane]; p != nil && p.Session == by.Session && p.Conversation == by.Conversation && p.Window == by.Window {
+		p.confirmed = true
+	}
+}
+
+// CodexSeen reports whether the pane has confirmed its thread since this server started.
+func (b *Broker) CodexSeen(paneID, thread string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.panes[paneID]
+	return p != nil && p.confirmed && p.Conversation == thread
+}
+
+// due is false while the signal can still be behind a running turn.
+func (p *pane) due(t transcript.Turn, now float64) bool {
+	return p.waiter == nil && p.Queued != 0 && t.State != transcript.Running &&
+		(max(t.Started, t.WakeStarted) > p.Queued || now >= max(t.Ended, t.WakeEnded, p.Queued)+startSeconds)
+}
+
+// RetryCodex lets the delivery round send one more signal for this message.
+func (b *Broker) RetryCodex(paneID, id string, t transcript.Turn) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p := b.panes[paneID]; p != nil && p.WakeID == id && p.Attempts < 2 && p.due(t, b.now()) {
+		p.Queued = 0
+	}
+}
+
+// ForgetWake releases the signal only when its own message has been retired.
+func (b *Broker) ForgetWake(paneID, id string) {
+	b.mu.Lock()
+	p := b.panes[paneID]
+	if p == nil || id == "" || p.WakeID != id {
+		b.mu.Unlock()
+		return
+	}
+	p.Queued, p.Attempts, p.WakeID = 0, 0, ""
+	b.mu.Unlock()
+	b.save()
+}
+
+// Takes is whether something will read the mail of a pane: its waiter, or the turn of its log
+// that runs, or one that just began and is not in the log yet. Codex can also be woken by queue
+// until the last attempt expires.
+func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.panes[paneID]
+	if p != nil && transcript.CodexThread(p.Log) != "" {
+		return p.Attempts < 2 || !p.due(t, b.now())
+	}
+	if t.State == transcript.Running {
+		return true
+	}
 	if p == nil {
 		return false
 	}
@@ -349,7 +438,8 @@ func (b *Broker) CutOff(paneID string, t transcript.Turn, typed float64) bool {
 }
 
 // Deliver says that there is mail in the record for a pane. With wake it goes also to a session whose turn CutOff found
-// to be cut off, but not to one where another turn began since.
+// to be cut off, but not to one where another turn began since. A Codex wake
+// starts a turn, so the board checks its rollout before calling Deliver.
 func (b *Broker) Deliver(paneID string, wake bool) {
 	b.mu.Lock()
 	p := b.panes[paneID]
@@ -362,8 +452,16 @@ func (b *Broker) Deliver(paneID string, wake bool) {
 		p.bounds(0, now, now)
 	}
 	p.news()
+	codex := transcript.CodexThread(p.Log) != ""
+	notify := p.waiter == nil && b.Signal != nil && codex && p.Queued == 0
+	by := store.Caller{Window: p.Window, Session: p.Session, Pane: p.ID, Conversation: p.Conversation}
 	b.mu.Unlock()
-	b.save()
+	if notify {
+		b.queue(p, by)
+	}
+	if !codex {
+		b.save()
+	}
 }
 
 // Status is what the Claude in the left pane of a session does by its own hooks: active, blocked, completed or idle, ""

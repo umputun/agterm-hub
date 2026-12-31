@@ -235,10 +235,13 @@ func (c *conn) goOn(t *Task, text string) {
 			break
 		}
 	}
-	c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindContinued, Text: textContinued, Task: t.ID, Context: how})
+	line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindContinued, Text: textContinued, Task: t.ID, Context: how})
 	t.Conversation, t.Stage = "", ""
 	c.wake(t)
-	c.mailTask(*t, Message{Kind: MailJob, Text: text})
+	if t.Codex == "" {
+		line = 0
+	}
+	c.mailTask(*t, Message{Kind: MailJob, Text: text, Log: line})
 }
 
 // leave gives back what was written to a task and its session did not read, with why, and drops all else that was to go

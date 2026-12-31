@@ -81,6 +81,7 @@ type place struct {
 	home, config, state string
 	program             string // as sessions and hooks call it
 	caller              store.Caller
+	codex               bool
 	slot, entrypoint    string
 	socket              string // of agterm
 }
@@ -103,11 +104,11 @@ func placeFrom(env func(string) string) (place, error) {
 		return ""
 	}
 	p := place{home: home, config: env("AGTERM_HUB_CONFIG"), state: env("AGTERM_HUB_STATE"), program: setup.Program(executable),
-		slot: env("AGTERM_PANE"), entrypoint: env("CLAUDE_CODE_ENTRYPOINT"),
+		codex: env("CODEX_THREAD_ID") != "", slot: env("AGTERM_PANE"), entrypoint: env("CLAUDE_CODE_ENTRYPOINT"),
 		// agterm gives a session one name of each, and what a key or a hook of its own runs the other
 		socket: either("AGT_SOCKET", "AGTERM_SOCKET"),
 		caller: store.Caller{Window: either("AGT_WINDOW_ID", "AGTERM_WINDOW_ID"), Session: either("AGT_SESSION_ID", "AGTERM_SESSION_ID"),
-			Pane: env("AGTERM_PANE_ID"), Conversation: env("CLAUDE_CODE_SESSION_ID")}}
+			Pane: env("AGTERM_PANE_ID"), Conversation: either("CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID")}}
 	if p.config == "" {
 		p.config = filepath.Join(home, ".config", "agterm-hub")
 	}
@@ -222,7 +223,7 @@ func (p place) command(ctx context.Context, args []string, stdin io.Reader, stdo
 
 // ask has the server run a command.
 func (p place) ask(ctx context.Context, name string, args ...string) (string, error) {
-	request := ctl.Request{Name: name, Args: args, Caller: p.caller, Entrypoint: p.entrypoint, Socket: p.socket}
+	request := ctl.Request{Name: name, Args: args, Caller: p.caller, Codex: p.codex, Entrypoint: p.entrypoint, Socket: p.socket}
 	said, err := ctl.Run(ctx, hub.Socket(p.state), request)
 	absent := errors.Is(err, ctl.ErrNoServer)
 	if _, bad := os.Stat(filepath.Join(p.state, hub.Record)); bad == nil && (name != hub.Asks && name != hub.Add || hub.Held(p.state)) {

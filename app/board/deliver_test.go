@@ -529,3 +529,119 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 		assert.Equal(t, unclear, b.bAnswerOf(second))
 	})
 }
+
+func TestWindow_NewSupervisorGetsUnreadWork(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		entry := b.bTyped("check the page")
+		require.Len(t, b.bMail(b.hub), 1)
+		b.runs(b.hub, "new")
+		b.round()
+		b.round()
+		assert.NotEqual(t, store.StateFailed, b.bEntry(entry).State)
+		mail := b.bRead(b.bBoss())
+		require.Len(t, mail, 1)
+		assert.Contains(t, mail[0], "check the page")
+	})
+}
+
+func TestWindow_EscKeepsATellFromWakingCodex(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		path := b.logs[task.Pane]
+		b.turns[path] = &transcript.Turn{State: transcript.Stopped, Ended: 10, Cut: transcript.Interrupted}
+		for _, tc := range []struct {
+			kind string
+			at   float64
+			want bool
+		}{
+			{store.MailTell, 11, false}, {store.MailNotice, 11, false}, {store.MailUser, 9, false}, {store.MailUser, 11, true},
+		} {
+			m := store.Message{ID: "wake", Pane: task.Pane, Kind: tc.kind, Created: tc.at}
+			ok, err := b.wakeCodex(b.ctx(), path, m, tc.kind == store.MailUser)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, ok, tc.kind)
+		}
+		forgot, retried := b.hooks.ForgetWakeCalls(), b.hooks.RetryCodexCalls()
+		require.NotEmpty(t, forgot)
+		require.NotEmpty(t, retried)
+		assert.Equal(t, "wake", forgot[len(forgot)-1].ID)
+		assert.Equal(t, "wake", retried[len(retried)-1].ID)
+	})
+}
+
+func TestWindow_CodexReturnsTheTextStoppedByEsc(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{store.MailUser, store.MailTell, store.MailPilot} {
+		t.Run(kind, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := codexTask(b)
+				b.works(task)
+				b.deaf[task.Pane] = false
+				b.hooks.ListensFunc = func(string) bool { return false }
+				b.launched[task.Pane] = task.Conversation
+				id := b.aLine(store.Entry{Task: task.ID, Author: store.AuthorUser, Kind: store.KindText, Text: "old text", State: store.StateOpen})
+				_, err := b.Store.Post(b.ctx(), store.Message{Kind: kind, Text: "old text", Task: &task.ID, Log: id, Session: task.Session, Pane: task.Pane, Conversation: task.Conversation})
+				require.NoError(t, err)
+				b.round()
+				assert.Empty(t, b.bGets(task))
+				b.bStops(task)
+				b.hooks.ListensFunc = func(string) bool { return true }
+				b.round()
+				b.after(time.Second)
+				b.works(task)
+				b.after(time.Second)
+				b.ends(task, "other work")
+				b.round()
+				mail, err := b.Store.Undelivered(b.ctx(), b.id)
+				require.NoError(t, err)
+				for _, m := range mail {
+					assert.NotEqual(t, id, m.Log)
+				}
+				if kind == store.MailTell {
+					return
+				}
+				for _, line := range b.bLines(task.ID) {
+					if line.ID == id {
+						assert.Equal(t, store.StateFailed, line.State)
+						assert.NotEmpty(t, line.Reason)
+						return
+					}
+				}
+				t.Fatal("the text disappeared")
+			})
+		})
+	}
+}
+
+func TestWindow_CodexDoesNotRejectMailAfterTheClockMovedBack(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		path := b.logs[task.Pane]
+		b.turns[path] = &transcript.Turn{State: transcript.Stopped, Ended: b.now() + 60}
+		sent, err := b.wakeCodex(b.ctx(), path, store.Message{Pane: task.Pane, Kind: store.MailTell, Created: b.now()}, false)
+		require.NoError(t, err)
+		assert.False(t, sent)
+		m := store.Message{Pane: task.Pane, Kind: store.MailUser, Created: b.now()}
+		ok, err := b.wakeCodex(b.ctx(), path, m, true)
+		require.NoError(t, err)
+		assert.True(t, ok)
+		b.turns[path] = &transcript.Turn{State: transcript.Ended, LastStop: b.now() - 20, Ended: b.now() - 10}
+		m.Kind, m.Task = store.MailForward, &task.ID
+		ok, err = b.wakeCodex(b.ctx(), path, m, true)
+		require.NoError(t, err)
+		assert.True(t, ok)
+	})
+}
+
+func TestWindow_InterruptedWakeDoesNotRetryTheText(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		path := b.logs[task.Pane]
+		b.turns[path] = &transcript.Turn{State: transcript.Ended, Started: 1, Ended: 2, WakeStarted: 4, WakeEnded: 5, LastStop: 5}
+		for _, m := range []store.Message{{Kind: store.MailUser, Created: 3}, {Kind: store.MailTell, Created: 6}} {
+			ok, err := b.wakeCodex(b.ctx(), path, m, m.Kind == store.MailUser)
+			require.NoError(t, err)
+			assert.False(t, ok)
+		}
+	})
+}

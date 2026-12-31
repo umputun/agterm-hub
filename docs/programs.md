@@ -34,7 +34,7 @@ runs in `/bin/sh` and has these variables:
 |---|---|
 | `AGTERM_HUB_SESSION` | the session in agterm that took it |
 | `AGTERM_HUB_PANE` | its pane |
-| `AGTERM_HUB_CONVERSATION` | the conversation of its Claude |
+| `AGTERM_HUB_CONVERSATION` | the Claude conversation or the Codex thread of the task |
 | `AGTERM_HUB_TASK` | the number of the task, not there for a text that belongs to none |
 
 The words of the text are not passed on. An error of the command is written to the log and changes nothing else.

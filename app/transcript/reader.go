@@ -1,4 +1,4 @@
-// Package transcript reads the JSONL logs Claude Code writes: where the turn of a session stands, how the work of a task
+// Package transcript reads Claude Code logs and Codex rollouts: where the turn of a session stands, how the work of a task
 // went, which skills a session has and which folder it was in.
 package transcript
 
@@ -138,8 +138,15 @@ func (s *session) read(limit, far int64, asked *Asked) (Turn, bool, error) {
 	if err != nil {
 		return Turn{}, false, err
 	}
+	var wakeStart, wakeEnd float64
+	if CodexThread(s.tail.path) != "" {
+		all, wakeStart, wakeEnd = withoutWakes(all)
+	}
 	events := withoutNotices(all)
 	t := turnOf(events, cut, asked)
+	t.WakeStarted, t.WakeEnded = wakeStart, wakeEnd
+	// an empty signal can still have been stopped by the user.
+	t.LastStop = max(t.LastStop, s.tail.lastStop)
 	t.Reply, t.PRs = lastReply(events), s.tail.links()
 	return t, cut, nil
 }

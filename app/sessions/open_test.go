@@ -2,6 +2,8 @@ package sessions
 
 import (
 	"context"
+	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -129,4 +131,60 @@ func TestSite_SplitWithoutAShellIsAnError(t *testing.T) {
 		require.EqualError(t, w.startPeer(t.Context(), "S", "codex"), "the companion's split shell did not start")
 		assert.Empty(t, m.RestartCalls())
 	})
+}
+
+func TestSessions_CodexRunsAloneAndKeepsItsThread(t *testing.T) {
+	r := newRig(t)
+	r.p.Program = "/opt/a folder/agterm-hub"
+	app := r.repo(t, "app")
+	r.set.TaskExecutor, r.set.Codex, r.set.PermissionMode, r.set.PeerAgent = "codex", "codex --no-daemon", "auto", true
+	r.app.AddSession(agtermtest.Session{Cwd: app, Right: &agtermtest.Pane{Foreground: []string{"claude"}}})
+	o := Opening{Place: r.at(), Project: app, Title: "fix the parser"}
+	got, err := r.Open(t.Context(), o)
+	require.NoError(t, err)
+	assert.Equal(t, r.set.Codex, got.Codex)
+	s, _ := r.app.Session(got.Session)
+	assert.Nil(t, s.Right)
+	line := strings.Join(s.Left.Foreground, " ")
+	assert.True(t, strings.HasPrefix(line, "codex "))
+	assert.Equal(t, 1, strings.Count(line, "--no-daemon"))
+	assert.Contains(t, line, "hooks.UserPromptSubmit")
+	assert.NotContains(t, line, "--permission-mode")
+	assert.NotContains(t, line, o.Title)
+	const id = "00000000-1234-7000-8000-123456789abc"
+	path := filepath.Join(t.TempDir(), "rollout-date-"+id+".jsonl")
+	file(t, path, "")
+	task := store.Task{Project: app, Codex: got.Codex, Conversation: id}
+	r.set.Codex = "other"
+	how, err := r.Reopen(agterm.Session{Cwd: app}, path, task)
+	require.NoError(t, err)
+	r.set.TaskExecutor = "claude"
+	assert.Equal(t, "codex --no-daemon", how.Launcher)
+	o.How = &how
+	resumed, err := r.Open(t.Context(), o)
+	require.NoError(t, err)
+	s, _ = r.app.Session(resumed.Session)
+	assert.Nil(t, s.Right)
+	assert.Contains(t, strings.Join(s.Left.Foreground, " "), " resume "+id+" ")
+	task.Conversation = "other"
+	_, err = r.Reopen(agterm.Session{}, path, task)
+	require.ErrorIs(t, err, errNoLog)
+}
+
+func TestSessions_NoCodexDoesNotStartClaude(t *testing.T) {
+	r := newRig(t)
+	app := r.repo(t, "app")
+	r.set.TaskExecutor, r.set.Codex = "codex", " "
+	_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app})
+	require.ErrorContains(t, err, "no command for Codex")
+	assert.Empty(t, r.app.Requests("session.companion.new"))
+}
+
+func TestSessions_PackageLaunchersCannotStartACodexTask(t *testing.T) {
+	r := newRig(t)
+	app := r.repo(t, "app")
+	r.set.TaskExecutor, r.set.Codex = "codex", "npx @openai/codex"
+	_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app})
+	require.ErrorContains(t, err, "Package launchers")
+	assert.Empty(t, r.app.Requests("session.companion.new"))
 }

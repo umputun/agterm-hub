@@ -43,6 +43,8 @@ const (
 // Row is a task as the page shows it. The page reads the details of a task again when anything in its row differs, so
 // every line of a task has to show here somehow, and nothing may change without a reason.
 type Row struct {
+	Unconfirmed  bool            `json:"unconfirmed,omitempty"`
+	Codex        bool            `json:"codex,omitempty"`
 	ID           int64           `json:"id"`
 	Session      string          `json:"session"`
 	Title        string          `json:"title"`
@@ -162,7 +164,7 @@ func stands(t store.Task) string {
 
 // rowOf is the row of a task without a look at its session.
 func (w *Window) rowOf(ctx context.Context, t store.Task, lines []store.Entry, older bool) *Row {
-	res := &Row{ID: t.ID, Session: t.Session, Title: t.Title, Project: t.Project, Name: w.nameOf(t.Project), Place: w.placeOf(t.Project),
+	res := &Row{Codex: t.Codex != "", ID: t.ID, Session: t.Session, Title: t.Title, Project: t.Project, Name: w.nameOf(t.Project), Place: w.placeOf(t.Project),
 		Conversation: t.BoundTo(lines), Origin: w.Items.Address(ctx, t.Project), State: stands(t), Stage: t.Stage, Flew: t.Flew > 0,
 		Added: t.Source != "", Quiet: t.Quiet, Line: t.Line, Report: t.Line, Steps: object(t.Steps), Pace: object(t.Pace), Need: t.Need,
 		Question: t.Need, Asked: t.Asked, Result: t.Result, There: t.Session != "", Moved: moved(t), Reported: t.Reported, Created: t.Created,
@@ -336,8 +338,17 @@ func (w *Window) startingRow(ctx context.Context, t store.Task, l *look, r *Row,
 		return r, nil
 	case startAsks:
 		r.Line = "Claude asks whether to trust the folder " + t.Project
+		if t.Codex != "" {
+			r.Line = "Codex asks whether to trust the folder " + t.Project
+		}
+	case startResume:
+		r.Line = "Check sign-in and the agterm-hub hook in /hooks in the open Codex pane. After trusting it, type a prompt there to reconnect. The question will stay open."
+		r.Again = false
 	case startStuck:
 		r.Line, r.Again = "Its Claude has not started, look at its session", t.Source == ""
+		if t.Codex != "" {
+			r.Line = "Review the agterm-hub hook in Codex with /hooks. If you skipped it, restart the task after trusting it."
+		}
 	}
 	// a question from before a pause waits until its session is there
 	r.State, r.Dialog, r.Need = rowNeeds, left, 0
@@ -370,12 +381,32 @@ func (w *Window) endedRow(t store.Task, l *look, lines []store.Entry, r *Row) {
 	}
 }
 
+// failedResume keeps the error visible until the session goes on.
+func (r *Row) failedResume(lines []store.Entry, turn transcript.Turn) bool {
+	if !r.Codex {
+		return false
+	}
+	for _, e := range slices.Backward(lines) {
+		if e.Kind == store.KindContinued && e.State == store.StateFailed && turn.Started <= max(e.Created, turn.WakeStarted) && turn.LastTyped().At <= e.Created {
+			r.State, r.Line, r.Dialog, r.Need = rowNeeds, e.Reason, left, 0
+			return true
+		}
+		if e.Kind == store.KindContinued || e.Author == store.AuthorUser || isReport(e) {
+			break
+		}
+	}
+	return false
+}
+
 // liveRow is for a task whose session is there with its conversation.
 func (w *Window) liveRow(ctx context.Context, t store.Task, s found, l *look, lines []store.Entry, r *Row, sending bool) (*Row, error) {
 	first := w.firstReview(ctx, s.Session)
 	turn, err := w.turnFor(ctx, t, s, lines)
 	if err != nil {
 		return nil, err
+	}
+	if r.failedResume(lines, turn) {
+		return r, nil
 	}
 	// a key can leave the prompt of the other pane open with no status of its own, and this row is all that shows it
 	w.lookForPrompt(ctx, t, s, turn)
@@ -527,6 +558,9 @@ func (w *Window) turnFor(ctx context.Context, t store.Task, s found, lines []sto
 		return e.Kind == store.KindTurn && (e.State == store.StateOpen || e.State == store.StateFailed)
 	})
 	turn, err := w.turn(s.log, typed)
+	if t.Codex != "" && t.Need != 0 && len(turn.Typed) > 0 && w.Hooks.BindingPrompt(t.Pane, t.Conversation, turn.LastTyped()) {
+		turn.Typed = turn.Typed[:len(turn.Typed)-1]
+	}
 	if err != nil || typed || turn.State != transcript.Ended || turn.Started > 0 {
 		return turn, err
 	}

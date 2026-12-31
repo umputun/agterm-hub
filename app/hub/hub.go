@@ -202,9 +202,9 @@ func (s *Server) open(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(err, s.store.Close())
 	}
-	s.broker = hooks.New(hooks.Params{Store: s.store, Words: s.words, Path: s.path("panes.json"), Serves: s.serves, Now: store.Now, After: s.delivered})
+	s.broker = hooks.New(hooks.Params{Store: s.store, Words: s.words, Path: s.path("panes.json"), Serves: s.serves, Now: store.Now, Signal: s.signalCodex, After: s.delivered})
 	s.logs = transcript.New(labels, reported(s.Program))
-	s.sessions = sessions.New(sessions.Params{Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Settings: s.Config.Settings,
+	s.sessions = sessions.New(sessions.Params{Program: s.Program, Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Settings: s.Config.Settings,
 		Hooks: s.broker, Words: s.words, Folder: s.Folder, Home: s.Home, Ready: s.ready})
 	s.summaries = summary.New(s.Run, s.Config, s.summarySettings)
 	s.updates = updates.New(updates.Params{Version: s.Version, Program: s.Program, Path: s.path("updates.json"), Client: s.Client, Run: s.Run,

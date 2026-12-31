@@ -8,6 +8,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 )
@@ -45,4 +46,9 @@ func TestNow_IsInTheZoneOfThisMac(t *testing.T) {
 	assert.Equal(t, at.Local().Format("15:04 -0700"), at.Format("15:04 -0700"))
 	t.Setenv("TZ", "UTC")
 	assert.NotNil(t, now().Location())
+}
+
+func TestFolders_TaskKeepsItsCodexHome(t *testing.T) {
+	set := config.Settings{Codex: "CODEX_HOME=/new codex", Claude: []string{"claude"}}
+	assert.Equal(t, []string{"/account [1]", "/home/.claude"}, folders(set, "/home", `env CODEX_HOME='/account [1]' codex`))
 }

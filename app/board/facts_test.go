@@ -33,7 +33,7 @@ func TestWindow_AFinishedTaskTellsHowItRan(t *testing.T) {
 		task := b.task("fix the lexer")
 		var asked []string
 		var spans []transcript.Span
-		b.ReadFacts = func(_ context.Context, conversations []string, in []transcript.Span) (transcript.Facts, bool, error) {
+		b.ReadFacts = func(_ context.Context, _ string, conversations []string, in []transcript.Span) (transcript.Facts, bool, error) {
 			asked, spans = conversations, in
 			return transcript.Facts{Answered: []string{"q1"}, Rounds: 2, PRs: []string{"https://github.com/a/b/pull/9/files", "javascript:alert(1)"},
 				Models: []string{"claude-opus-5-6"}, Efforts: []string{"high"}, Folders: []string{"/home/user/.claude2", "/gone"}, Tokens: 7}, true, nil
@@ -81,7 +81,7 @@ func TestWindow_ATaskWhoseFactsCannotBeReadHoldsUpNoOther(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		one, two := b.task("fix the lexer"), b.task("fix the parser")
 		calls := 0
-		b.ReadFacts = func(_ context.Context, conversations []string, _ []transcript.Span) (transcript.Facts, bool, error) {
+		b.ReadFacts = func(_ context.Context, _ string, conversations []string, _ []transcript.Span) (transcript.Facts, bool, error) {
 			calls++
 			if conversations[0] == two.Conversation {
 				return transcript.Facts{}, false, errors.New("broken")

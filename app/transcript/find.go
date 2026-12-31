@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 )
 
-// Find is the log of a conversation in one of the given config folders of Claude Code, such as ~/.claude, false when none
+// Find is the log of a conversation in one of the given Claude Code or Codex folders, false when none
 // has it. Of several it is the one written last.
 func Find(folders []string, conversation string) (string, bool) {
 	newest, at := "", time.Time{}
@@ -28,12 +29,20 @@ func logsIn(folder, conversation string) []string {
 	if conversation == "" || filepath.Base(conversation) != conversation {
 		return nil
 	}
+	var res []string
+	if threadName.MatchString(conversation) {
+		for _, dir := range []string{"sessions/*/*/*", "archived_sessions"} {
+			paths, _ := fs.Glob(os.DirFS(folder), dir+"/rollout-*-"+conversation+".jsonl")
+			for _, path := range paths {
+				res = append(res, filepath.Join(folder, path))
+			}
+		}
+	}
 	root := filepath.Join(folder, "projects")
 	projects, err := os.ReadDir(root)
 	if err != nil {
-		return nil
+		return res
 	}
-	var res []string
 	for _, project := range projects {
 		path := filepath.Join(root, project.Name(), conversation+".jsonl")
 		if st, err := os.Stat(path); err == nil && st.Mode().IsRegular() {

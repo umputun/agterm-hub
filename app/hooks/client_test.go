@@ -14,6 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 func TestRun_DoesNothingButForTheClaudeOfASession(t *testing.T) {
@@ -311,4 +313,53 @@ func TestClient_APauseGrowsAndEndsWithClaude(t *testing.T) {
 	assert.True(t, c.rest(t.Context(), 5*time.Millisecond))
 	c.parent = 8
 	assert.False(t, c.rest(t.Context(), time.Hour))
+}
+
+func TestClient_CodexReportsOnlyTheThreadWithoutWaitingForARestart(t *testing.T) {
+	e := newEnv(t)
+	e.stop()
+	ev := event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "/logs/rollout-date-" + thread + ".jsonl", "prompt": "a private question"})
+	p := e.process(ev)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	require.Zero(t, p.begin(ctx).ends(t))
+	require.NoError(t, ctx.Err())
+	asked := server(t, e.socket, "{}")
+	require.Zero(t, e.process(ev).begin(t.Context()).ends(t))
+	select {
+	case req := <-asked:
+		assert.Contains(t, req, thread)
+		assert.NotContains(t, req, "a private question")
+	case <-time.After(5 * time.Second):
+		t.Fatal("no prompt hook")
+	}
+}
+
+func TestClient_CodexRetriesTheSignalAfterARestart(t *testing.T) {
+	e := newEnv(t)
+	e.stop()
+	p := e.process(event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "/logs/rollout-date-" + thread + ".jsonl", "prompt": transcript.CodexSignal}))
+	missing := make(chan struct{}, 1)
+	p.Parent = func() int {
+		select {
+		case missing <- struct{}{}:
+		default:
+		}
+		return 7
+	}
+	p.begin(t.Context())
+	select {
+	case <-missing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hook did not retry")
+	}
+	asked := server(t, e.socket, "{}")
+	require.Zero(t, p.ends(t))
+	select {
+	case req := <-asked:
+		assert.Contains(t, req, thread)
+		assert.Contains(t, req, transcript.CodexSignal)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no prompt hook")
+	}
 }

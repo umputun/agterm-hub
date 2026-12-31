@@ -38,10 +38,46 @@ How the hub starts the agents that do your tasks.
 | Setting | Takes | Built in | What it is for |
 |---|---|---|---|
 | `claude` | list | `claude` | What you type in a terminal to start Claude Code. List every command you use: the hub recognizes your Claude sessions by them. A new task takes the command its project’s session was started with, or the first one here. When a command of yours starts a second account, add the config folder of that account, as in claude2=~/.claude2, with quotes around a folder that has a space. |
-| `codex` | text | `codex` | What you type in a terminal to start Codex. The hub starts it beside Claude, see “Start the second agent too”, and as a judge for the lists of GitHub and GitLab when you pick it there. |
-| `agy` | text | `agy` | What you type in a terminal to start the Antigravity CLI. The hub uses it for the same two things as Codex. |
-| `peer-agent` | `true`, `false` | `false` | When your session of a project has a second agent in its right pane, such as Codex, a new task there gets one as well. Off: a new task has Claude alone. |
+| `codex` | text | `codex` | What you type in a terminal to start Codex. It can run a task on its own or beside Claude, see “Start the second agent too”, and as a judge for the lists of GitHub and GitLab when you pick it there. |
+| `agy` | text | `agy` | What you type in a terminal to start the Antigravity CLI. It can run beside Claude or judge the lists of GitHub and GitLab. |
+| `task-executor` | `claude`, `codex` | `claude` | Start new tasks with Claude Code or with Codex alone. The supervisor stays on Claude Code. A paused task keeps its agent. |
+| `peer-agent` | `true`, `false` | `false` | For Claude tasks, when your session of a project has a second agent in its right pane, such as Codex, a new task there gets one as well. Off: a new task has Claude alone. |
 | `permission-mode` | `own`, `default`, `acceptEdits`, `plan`, `auto` | `own` | What Claude may do in a new task without asking you. “own” keeps the mode of your Claude Code settings. The others are the modes of Claude Code: “default” asks, “acceptEdits” edits files without asking, “plan” only makes a plan, “auto” lets Claude Code decide what is safe. |
+
+For `task-executor = codex` use a local Codex CLI with `--no-daemon`, `queue --thread` and
+`UserPromptSubmit` hooks (tested with 0.180.0). The task opens a single pane. On the first start,
+review the hook that calls `agterm-hub hook codex` in that pane. If you skipped it, trust that
+hook in `/hooks` and start the task again. The hub never bypasses hook trust or changes your
+global hooks. Codex uses its own approval and sandbox settings. It must be able to call the hub
+command and reach its local socket for reports. If a macOS Codex permission profile blocks
+`stage`, `need` or `finish` with “operation not permitted”, review its Unix socket policy.
+The agterm socket and the hub socket are different. For an existing profile named `work`,
+the entry under `[permissions.work.network.unix_sockets]` for the default state folder is
+
+```toml
+"/Users/USER/Library/Application Support/agterm-hub/hub.sock" = "allow"
+```
+
+Use the absolute path for your user. Any command under this profile can act as another session or as
+the supervisor, send messages to other tasks and stop the hub. While a user request is open,
+it can even start a task outside the sandbox. Only grant this access to a profile you trust.
+The hub does not change your permission profile.
+Use `codex`, its absolute path or `node /path/to/codex.js` with flags. Package launchers such as
+`npx` are not supported for tasks. Executable and script paths must be absolute or start with `~/`.
+For another home, set it in the command, for example `codex = CODEX_HOME=/home/user/work codex`.
+Use an absolute path or `~/` for that folder. The hub does not expand `$HOME` when finding logs.
+For an unusual launcher, set a single absolute wrapper path without arguments. It must accept
+`queue` and pass those arguments unchanged to the same Codex CLI. Avoid interactive flags for `queue`.
+After the hub restarts, it leaves a Codex session open until a prompt or a report from the same
+thread confirms it. Check the pane before pausing or stopping a task if the hub warns that the
+conversation may have changed. A prompt that restores a skipped hook does not answer a pending question.
+Only tasks the hub starts get this hook. A separate Codex session cannot be added as a running task.
+The supervisor can ask other Claude sessions for help. It cannot ask a Codex session that way.
+
+The launch command and later queue calls carry a fixed prompt. The hook gets the waiting text
+for its session, pane and thread from the hub. New messages can wait for the current turn to end.
+A queue receipt alone does not mark a message delivered. Keep the same Codex account and home
+when resuming. The supervisor, summaries and tasks already running keep their agents.
 
 ### Supervisor
 

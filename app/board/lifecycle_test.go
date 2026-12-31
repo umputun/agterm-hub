@@ -13,6 +13,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
@@ -821,5 +822,44 @@ func TestWindow_PickedResultIsFiledWithItsSession(t *testing.T) {
 		assert.Empty(t, b.TakeOff(b.ctx(), []Done{{Task: task.ID, Result: cTask(b, task.ID).Result}}, nil))
 		assert.False(t, cOpen(b, task.Session))
 		assert.NotZero(t, cTask(b, task.ID).Archived)
+	})
+}
+
+func TestWindow_ManualResumeKeepsThePausedTaskFromStartingTwice(t *testing.T) {
+	t.Parallel()
+	for name, other := range map[string]bool{"same window": false, "shell in another window": true} {
+		t.Run(name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := codexTask(b)
+				b.works(task)
+				require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause))
+				s := agtermtest.Session{Name: "other", Workspace: "work", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{"codex", "resume", task.Conversation}}}
+				if other {
+					s.Window = b.app.AddWindow(agtermtest.Window{Name: "second"})
+					s.Left.Foreground = []string{"sh", "-c", "exec codex resume " + task.Conversation}
+				}
+				b.app.AddSession(s)
+				require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
+				b.round()
+				b.round()
+				assert.Empty(t, b.aTask(task.ID).Session)
+				assert.Contains(t, b.rowAt(task.ID).Line, "still open")
+			})
+		})
+	}
+}
+
+func TestWindow_ANewThreadSupersedesTheResumeArguments(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		b.runs(task.Session, "rollout-date-00000000-1234-7000-8000-000000000042")
+		b.aSession(task, func(s *agtermtest.Session) {
+			s.Left.Foreground = []string{"codex", "-c", hooks.CodexHook("hub"), "resume", task.Conversation}
+		})
+		err := b.checkReopen(b.ctx(), store.Reopen{Codex: true, Conversation: task.Conversation, Launcher: "codex"})
+		require.NoError(t, err)
+		b.aSession(task, func(s *agtermtest.Session) { s.Left.Foreground = []string{"codex", "resume", task.Conversation} })
+		err = b.checkReopen(b.ctx(), store.Reopen{Codex: true, Conversation: task.Conversation, Launcher: "codex"})
+		require.ErrorContains(t, err, "still open")
 	})
 }

@@ -18,9 +18,10 @@ var (
 	// of a round, the task and the name of the run
 	taskFlag = regexp.MustCompile(`(?:^|\s)--task[= ]\s*(\S+)`)
 	runFlag  = regexp.MustCompile(`(?:^|\s)--run[= ]\s*(\S+)`)
-	// Claude Code writes a pr-link row only for GitHub. These print the address of what they made last, after its text
-	creates = regexp.MustCompile(`(?:^|[\s;&|(/])(?:tea\s+(?:pulls?|pr)|glab\s+mr)\s+create\b`)
-	made    = regexp.MustCompile(`https://[\w.-]+/[\w./-]+?/(?:pulls|merge_requests)/\d+\b`)
+	// Claude Code writes a pr-link row only for GitHub. Codex writes none.
+	// These commands print the address they made last.
+	creates = regexp.MustCompile(`(?:^|[\s;&|(/])(?:tea\s+(?:pulls?|pr)|glab\s+mr|gh\s+pr)\s+create\b`)
+	made    = regexp.MustCompile(`https://[\w.-]+/[\w./-]+?/(?:pulls?|merge_requests)/\d+\b`)
 	// what a review page prints once it was answered
 	reviewed = regexp.MustCompile(`(?m)^webrev: page ([0-9A-F-]{36})\b`)
 )
@@ -30,20 +31,21 @@ type Span struct{ Since, Until float64 }
 
 // Work is what ReadFacts looks at.
 type Work struct {
-	Folders       []string // the config folders of Claude Code, one for each account
+	Folders       []string // the config folders of Claude Code and Codex
 	Conversations []string
 	Spans         []Span // one conversation can have had other tasks before, between and after them
 }
 
 // Facts are what the logs of a task say about how it ran. Lists are in the order things came.
 type Facts struct {
+	Agent    string   // Claude, Codex, or Models when both contributed
 	Answered []string // ids of the dialogs and of the review pages the user answered, sorted
 	Rounds   int      // review rounds, one started again counts once
 	PRs      []string // links of those its sessions opened or wrote to
 	Models   []string
 	Efforts  []string
 	Folders  []string // the config folders its conversations ran with
-	Tokens   int      // that Claude wrote
+	Tokens   int      // output tokens
 }
 
 // ReadFacts reads the logs of a task as a stream, however long they are. The second result is false when none of its
@@ -59,6 +61,14 @@ func ReadFacts(ctx context.Context, w Work) (Facts, bool, error) {
 					return Facts{}, false, fmt.Errorf("read the transcript: %w", err)
 				}
 				if there {
+					agent := "Claude"
+					if CodexThread(path) != "" {
+						agent = "Codex"
+					}
+					if found && c.facts.Agent != agent {
+						agent = "Models"
+					}
+					c.facts.Agent = agent
 					found = true
 					add(&c.facts.Folders, folder)
 				}
@@ -132,6 +142,9 @@ func (c *counter) read(ctx context.Context, path string, spans []Span) (there bo
 		return false, err //nolint:wrapcheck // the caller says what was read
 	}
 	defer f.Close()
+	if id := CodexThread(path); id != "" {
+		return c.rollout(ctx, f, id, spans)
+	}
 	err = eachLine(f, func(line []byte) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -185,14 +198,7 @@ func (c *counter) call(b block) {
 		c.asks[b.ID] = true
 	case toolBash:
 		command := b.Input.call(b.ID, b.Name).Command()
-		for _, m := range revmux.FindAllStringSubmatch(strings.ReplaceAll(command, "\\\n", " "), -1) {
-			if round := [2]string{flag(taskFlag, m[1]), flag(runFlag, m[1])}; round[0] != "" && round[1] != "" {
-				c.rounds[round] = true
-			}
-		}
-		if creates.MatchString(command) {
-			c.creates[b.ID] = true
-		}
+		c.command(b.ID, command)
 	}
 }
 
@@ -207,10 +213,14 @@ func (c *counter) result(b factBlock) {
 	if !b.Content.plain {
 		text = strings.Join(texts(b.Content.blocks), "\n")
 	}
+	c.output(b.CallID, text)
+}
+
+func (c *counter) output(id, text string) {
 	for _, m := range reviewed.FindAllStringSubmatch(text, -1) {
 		c.answered[m[1]] = true
 	}
-	if !c.creates[b.CallID] {
+	if !c.creates[id] {
 		return
 	}
 	if links := made.FindAllString(text, -1); len(links) > 0 {
@@ -230,5 +240,16 @@ func flag(name *regexp.Regexp, args string) string {
 func add(list *[]string, value string) {
 	if !slices.Contains(*list, value) {
 		*list = append(*list, value)
+	}
+}
+
+func (c *counter) command(id, command string) {
+	for _, m := range revmux.FindAllStringSubmatch(strings.ReplaceAll(command, "\\\n", " "), -1) {
+		if round := [2]string{flag(taskFlag, m[1]), flag(runFlag, m[1])}; round[0] != "" && round[1] != "" {
+			c.rounds[round] = true
+		}
+	}
+	if creates.MatchString(command) {
+		c.creates[id] = true
 	}
 }

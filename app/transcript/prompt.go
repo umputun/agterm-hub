@@ -17,9 +17,11 @@ type Labels struct {
 
 // Text is something the user wrote to a session.
 type Text struct {
-	Text string
-	At   float64
-	Page bool // it came from the page, not from the session's own box
+	TurnID  string  // Codex turn that recorded the prompt
+	Started float64 // start of that turn
+	Text    string
+	At      float64
+	Page    bool // it came from the page, not from the session's own box
 }
 
 const (

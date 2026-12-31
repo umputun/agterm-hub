@@ -2,11 +2,10 @@
 
 agterm-hub is a session in the terminal [agterm](https://github.com/umputun/agterm) where you work with tasks, and it
 takes care of the agents. You write what you want done, answer the questions that come up and read the result. The hub
-finds the project, starts Claude Code there in a session of its own, and shows how far each task is.
+finds the project, starts the task agent there in a session of its own, and shows how far each task is.
 
-The agent that leads a task is Claude Code today. Codex, Antigravity or a second Claude can work beside it, for example
-to argue about the plan and to check the result. The idea is not tied to Claude Code, and later other agents will be able
-to lead a task too.
+Claude Code supervises the hub and runs tasks by default. Set [task-executor](docs/settings.md#agents)
+to `codex` for new tasks to run in Codex alone. A Claude task can have a second agent beside it.
 
 The hub works only with agterm, which does much of its work behind the scenes: [what it uses](#what-it-uses-of-agterm).
 
@@ -70,9 +69,8 @@ and decides where it belongs: a new task in one of your projects, a remark to a 
 it can answer. It does none of the work itself. A text you type in a task whose session is open skips it and goes
 straight to the agent there.
 
-**3. The task gets a session.** It is a companion, which agterm lists under the session of the project. Claude Code
-starts there with your words. When the session of the project has a second agent beside it, such as Codex, the task can
-get one too.
+**3. The task gets a session.** It is a companion, which agterm lists under the session of the project. Claude Code or
+Codex starts there with your words. Only a Claude task can copy a second agent from its project.
 
 **4. The hub shows how it goes.** Tool calls, diffs and logs stay in the terminal. What reaches the hub is the stage,
 the steps, what the agent says and how much is left. Finished steps stay in the conversation. To watch the agent itself,
@@ -137,7 +135,7 @@ page, and with other arguments the command that sessions and hooks run. The work
 | Part | What it does |
 |---|---|
 | The supervisor, a Claude | what needs a model: where a text belongs, what an unclear ending of an agent means |
-| The sessions, a Claude each | the work, and the reports about it |
+| The task sessions | the work, and the reports about it |
 | The server | everything else: it keeps the record, delivers texts, opens and closes sessions, runs the clock of autopilot |
 
 **Agents report by themselves.** With its first text a session gets a short instruction with a few commands, and runs
@@ -156,11 +154,12 @@ stop on the way.
 
 **Texts are handed over, never typed.** The input of a session can hold a half-written text or an open dialog. So the
 plugin gives Claude Code hooks that ask the hub for mail: one wakes an idle session, another one adds the text to a
-running turn. A text that could not be delivered stays in the hub as not sent, with the reason. Only permissions and
-plans are answered with keys in the session, as you would press them.
+running turn. For a Codex task a fixed prompt asks a hook for the pending text. Further prompts go through
+`codex queue` with the thread id. A text that could not be delivered stays in the hub as not sent, with the reason.
+Only permissions and plans are answered with keys in the session, as you would press them.
 
 **The server compares.** Every 1.5 seconds it puts together what the agents reported, what is open in agterm and what
-Claude Code wrote to its log. That is how it sees an open dialog, a closed session or a turn that ended. No model takes
+the task agent wrote to its log. That is how it sees an open dialog, a closed session or a turn that ended. No model takes
 part in it. The record is in SQLite, so the hub and agterm can be restarted in the middle of the work.
 
 ### What it uses of agterm
@@ -198,7 +197,7 @@ github-repos = owner/app, owner/site
 
 | What | Settings |
 |---|---|
-| Your agents: the commands that start them, several accounts of Claude, a second agent beside it, what Claude may do without asking | `claude`, `codex`, `agy`, `peer-agent`, `permission-mode` |
+| Your agents, who runs new tasks, a second agent beside Claude and what Claude may do without asking | `claude`, `codex`, `agy`, `task-executor`, `peer-agent`, `permission-mode` |
 | The supervisor: its command, its model and how long it thinks | `supervisor-command`, `supervisor-model`, `supervisor-effort` |
 | Where tasks can start | `project-folders`, `new-projects`, `skip-workspaces` |
 | How long autopilot waits, and when a result moves to Done | `autopilot-seconds`, `file-minutes` |
@@ -244,11 +243,11 @@ session of Claude Code is enough: the agent finds the setting, changes it and ch
 
 ## Good to know
 
-- **Cost.** The supervisor, each task and each chat run on your Claude subscription, and so do the summaries and the
-  judge of the lists. The supervisor adds little: in daily use it takes less than 3% of all tokens.
+- **Cost.** Codex tasks use your Codex account. The supervisor, Claude tasks, chats and summaries use Claude.
+  The judge uses the account you chose for it. The supervisor adds little: in daily use it takes less than 3% of all tokens.
 - **Approvals.** The agents ask before what your own rules and settings make them ask for, and you answer, or autopilot
-  does where you switched it on. The hub allows two things by itself: a session runs the commands of `agterm-hub` that
-  report to the page, and the supervisor reads and searches files, both without asking you.
+  does where you switched it on. For Claude, the hub allows sessions to report to the page and the supervisor to
+  read and search files without asking. Codex applies its own permission rules to reports too.
 - **What leaves your Mac.** There is no service behind the hub that gets your data. Your agents send what they always
   send. Beside them the hub starts Claude by itself for two things: to judge the threads of the lists, and to sum up
   reviews and long commands. `judge = rules` and `summaries = false` switch these off. With `gh` and `glab` it checks that
@@ -256,9 +255,8 @@ session of Claude Code is enough: the agent finds the setting, changes it and ch
   Once a day it asks GitHub for a new version of itself, which a [setting](docs/updates.md) switches off.
 - **Access.** The page is served on `127.0.0.1` only, with a secret in its address. A program that runs as you could
   read it, as it could read everything else of yours.
-- **Agents.** The hub hears of a task from hooks and logs of Claude Code, so only a Claude can lead one for now. The
-  hub starts Codex, Antigravity or a second Claude beside it and shows their dialogs. Any other agent, such as pi, you
-  can run in that pane yourself, and the hub leaves it alone.
+- **Agents.** Claude Code is required for the supervisor. A Codex task uses a prompt hook and its own
+  conversation log. Review the hook in Codex on first use. See [settings](docs/settings.md#agents).
 - **Your data.** The tasks are in `~/Library/Application Support/agterm-hub`.
 
 ## Remove it

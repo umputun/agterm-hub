@@ -262,7 +262,7 @@ func TestBoxes_AContinuedTaskWhoseClaudeDidNotStartIsStartedAgain(t *testing.T) 
 	p, one, _, _ := h.three()
 	h.over("S1")
 	h.continues(one, "now the docs", "GONE")
-	p.until("[...document.querySelectorAll('.task')].some((n) => n.textContent.includes('Its Claude did not start'))")
+	p.until("[...document.querySelectorAll('.task')].some((n) => n.textContent.includes('Its agent did not start'))")
 	p.openTask("one")
 	p.click("#about button:text-is('Start again')")
 	p.untilHere("a new session has the text", func() bool {

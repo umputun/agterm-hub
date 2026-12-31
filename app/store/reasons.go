@@ -10,7 +10,7 @@ const (
 	ReasonBusy      = "That session works on another task now"
 	ReasonStale     = "The task moved on before this was read. Read it again, then send"
 	ReasonCutOff    = "The page was restarted while this answer was on its way"
-	ReasonUnstarted = "Its Claude did not start"
+	ReasonUnstarted = "Its agent did not start"
 )
 
 // other reasons on a line

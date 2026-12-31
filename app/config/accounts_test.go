@@ -12,6 +12,7 @@ func TestSettings_Accounts(t *testing.T) {
 		entry string
 		want  Account
 	}{
+		{"node /opt/work-claude=/some/folder", Account{"node /opt/work-claude", "node", "/some/folder"}},
 		{"claude", Account{"claude", "claude", usual}},
 		{"claude2=~/.claude2", Account{"claude2", "claude2", "/home/user/.claude2"}},
 		{"claude2=~", Account{"claude2", "claude2", "/home/user"}},
@@ -58,5 +59,54 @@ func TestCommand(t *testing.T) {
 		"":             nil,
 	} {
 		assert.Equal(t, want, Command(line), line)
+	}
+}
+
+func TestLauncher_LeavesInteractiveFlagsOutOfQueue(t *testing.T) {
+	for line, want := range map[string]string{
+		"node /opt/npm/bin/npx-cli.js -y @openai/codex":               "",
+		"uvx --from tools codex":                                      "",
+		"./tools/codex":                                               "",
+		"node tools/codex.js":                                         "",
+		"custom-runner --from tools codex":                            "",
+		"bun x @openai/codex -m model":                                "",
+		"bun x":                                                       "",
+		"bun run codex --no-daemon":                                   "",
+		"mise exec -- codex -c a=b":                                   "mise exec -- codex",
+		"nice codex --no-daemon":                                      "nice codex",
+		"nice -n 5 npx @openai/codex --no-daemon":                     "",
+		"custom-runner some-package --no-daemon":                      "",
+		"npx @openai/codex --no-daemon":                               "",
+		"bunx @openai/codex -m fast":                                  "",
+		"env CODEX_HOME=/tmp/demo npx -y @openai/codex@latest -c a=b": "",
+		"node '/opt/my tools/codex.js' -m model":                      "node '/opt/my tools/codex.js'",
+		"npx":                                                         "",
+		"npx --package x codex":                                       "",
+		"node -e foo":                                                 "",
+		"codex --no-daemon":                                           "codex",
+		"codex -m model --sandbox workspace-write":                    "codex",
+		"nice node codex.js":                                          "",
+		"mise exec -- node codex.js":                                  "",
+		"node codex.js":                                               "",
+		"node ~/bin/codex.js":                                         "node ~/bin/codex.js",
+		"npm exec codex":                                              "",
+		"pnpm exec codex":                                             "",
+		"yarn run codex":                                              "",
+		"deno run codex":                                              "",
+		"/opt/bin/codex":                                              "/opt/bin/codex",
+		" ":                                                           "",
+	} {
+		assert.Equal(t, want, Launcher(line), line)
+	}
+}
+
+func TestCodexHome(t *testing.T) {
+	for line, want := range map[string]string{
+		"codex -c x=y": "",
+		"env CODEX_HOME='/work/other account' codex --no-daemon": "/work/other account",
+		"CODEX_HOME=~/other node /opt/codex.js":                  "/home/user/other",
+		"codex 'CODEX_HOME=/wrong'":                              "",
+	} {
+		assert.Equal(t, want, CodexHome(line, "/home/user"), line)
 	}
 }

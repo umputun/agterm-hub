@@ -24,6 +24,9 @@ func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (b
 			continue
 		}
 		agent := screen.Claude
+		if name == codexName || name == nameOf(s.p.Settings().Codex) {
+			agent = screen.Codex
+		}
 		if name == agyName || name == agy {
 			agent = screen.Agy
 		}

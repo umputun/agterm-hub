@@ -1,13 +1,14 @@
 package sessions
 
 import (
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/hooks"
+	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const (
@@ -20,12 +21,12 @@ const (
 var (
 	errNoClaude = refused("no command for Claude Code is set. Name the one that starts it in the settings of the hub, such as claude")
 
-	shells = []string{"sh", "bash", "zsh", "dash", "ksh", "fish"}
-	plain  = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
+	plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
 )
 
 // launchers are the commands of the settings that start agents.
 type launchers struct {
+	home       string
 	claude     []config.Account // never empty
 	supervisor string           // name of the program of its own command, "" without one
 	codex, agy string
@@ -34,7 +35,7 @@ type launchers struct {
 
 func (s *Sessions) launchers() (launchers, error) {
 	set := s.p.Settings()
-	res := launchers{claude: set.Accounts(s.p.Home), codex: set.Codex, agy: set.Agy, mode: set.PermissionMode,
+	res := launchers{home: s.p.Home, claude: set.Accounts(s.p.Home), codex: set.Codex, agy: set.Agy, mode: set.PermissionMode,
 		supervisor: nameOf(set.SupervisorCommand)}
 	if len(res.claude) == 0 {
 		return launchers{}, errNoClaude
@@ -47,6 +48,9 @@ func (l launchers) known(program string) (config.Account, bool) {
 	if i := slices.IndexFunc(l.claude, func(own config.Account) bool { return own.Name == program }); i >= 0 {
 		return l.claude[i], true
 	}
+	if i := slices.IndexFunc(l.claude, func(own config.Account) bool { return nameOf(own.Line) == program }); i >= 0 {
+		return l.claude[i], true
+	}
 	return l.claude[0], program == claudeName
 }
 
@@ -56,9 +60,19 @@ func (l launchers) isClaude(program string) bool {
 	return ok || program != "" && program == l.supervisor
 }
 
+// inPane prefers the exact script over a plain executable with the same name.
+func (l launchers) inPane(args []string) (config.Account, bool) {
+	for _, own := range l.claude {
+		if own.Runs(args, l.home) {
+			return own, true
+		}
+	}
+	return l.known(program(args))
+}
+
 // fresh is the Claude command of a session's left pane, the first one when it runs none.
 func (l launchers) fresh(node agterm.Session) config.Account {
-	own, _ := l.known(program(node.Program(agterm.Left)))
+	own, _ := l.inPane(node.Program(agterm.Left))
 	return own
 }
 
@@ -72,7 +86,7 @@ func (l launchers) peer(node agterm.Session) string {
 	case name == agyName || name == nameOf(l.agy):
 		return l.agy
 	default:
-		if own, ok := l.known(name); ok {
+		if own, ok := l.inPane(node.Program(agterm.Right)); ok {
 			return l.moded(own.Line)
 		}
 		return ""
@@ -87,26 +101,12 @@ func (l launchers) moded(line string) string {
 	return line + " --permission-mode " + quoted(l.mode)
 }
 
-// program names what runs in a pane: the program, or the script behind its shell. No other argument counts, since a
-// prompt or a path can name an agent too.
-func program(args []string) string {
-	if len(args) == 0 {
-		return ""
-	}
-	head := filepath.Base(args[0])
-	if !slices.Contains(shells, head) || len(args) < 2 {
-		return head
-	}
-	if args[1] == "-c" && len(args) > 2 {
-		return nameOf(args[2])
-	}
-	return filepath.Base(args[1])
-}
+func program(args []string) string { return config.Foreground(args) }
 
 // nameOf is the program that a command line starts, "" for none.
 func nameOf(line string) string {
 	if words := config.Command(line); len(words) > 0 {
-		return filepath.Base(words[0])
+		return config.Foreground(words)
 	}
 	return ""
 }
@@ -117,4 +117,33 @@ func quoted(text string) string {
 		return text
 	}
 	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}
+
+// codex installs the hook for just this invocation. The signal carries no task text.
+// The embedded server keeps the pane's environment, including on resume.
+func (s *Sessions) codex(line string, o Opening) (agents, error) {
+	cwd, id := o.Project, ""
+	if o.How != nil {
+		line, id = o.How.Launcher, o.How.Conversation
+		if isDir(o.How.Cwd) {
+			cwd = o.How.Cwd
+		}
+	}
+	original := line
+	args := config.Command(line)
+	if len(args) == 0 {
+		return agents{}, refused("no command for Codex is set")
+	}
+	if config.Launcher(line) == "" {
+		return agents{}, refused("cannot identify the Codex program for queue. Use codex, an absolute path or node /path/codex.js. Package launchers such as npx are not supported")
+	}
+	if !slices.Contains(args, "--no-daemon") {
+		line += " --no-daemon"
+	}
+	hook := hooks.CodexHook(quoted(s.p.Program))
+	line += " -c " + quoted(hook)
+	if id != "" {
+		line += " resume " + quoted(id)
+	}
+	return agents{executor: original, left: line + " " + quoted(transcript.CodexSignal), cwd: cwd}, nil
 }

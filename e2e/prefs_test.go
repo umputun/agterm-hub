@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mxschmitt/playwright-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -318,4 +319,14 @@ func TestPrefs_AButtonTurnedOnShowsAtOnceAndABegunAnswerStays(t *testing.T) {
 	p.click(".setting:has(#set-files-button) .back")
 	p.until("document.querySelector('.files') === null")
 	assert.False(t, h.config.Settings().FilesButton)
+}
+
+func TestPrefs_CodexRunsTasksWithoutChangingTheSupervisor(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	p.settings("Agents")
+	_, err := p.Locator("#set-task-executor").SelectOption(playwright.SelectOptionValues{Values: &[]string{"codex"}})
+	require.NoError(t, err)
+	p.untilHere("executor saved", func() bool { return h.config.Settings().TaskExecutor == "codex" })
+	assert.Equal(t, "opus", h.config.Settings().SupervisorModel)
 }

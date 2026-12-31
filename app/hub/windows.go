@@ -271,16 +271,16 @@ func (s *Server) byToken(given string) (web.Window, bool) {
 	return res, true
 }
 
-func (s *Server) findLog(conversation string) (string, bool) {
-	return transcript.Find(s.folders(), conversation)
+func (s *Server) findLog(conversation, codex string) (string, bool) {
+	return transcript.Find(s.folders(codex), conversation)
 }
 
-func (s *Server) readFacts(ctx context.Context, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error) {
-	return transcript.ReadFacts(ctx, transcript.Work{Folders: s.folders(), Conversations: conversations, Spans: spans}) //nolint:wrapcheck // it says what it did
+func (s *Server) readFacts(ctx context.Context, codex string, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error) {
+	return transcript.ReadFacts(ctx, transcript.Work{Folders: s.folders(codex), Conversations: conversations, Spans: spans}) //nolint:wrapcheck // it says what it did
 }
 
-// folders are the config folders of all accounts.
-func (s *Server) folders() []string { return folders(s.Config.Settings(), s.Home) }
+// folders keeps the Claude logs alongside the Codex home of the task.
+func (s *Server) folders(codex string) []string { return folders(s.Config.Settings(), s.Home, codex) }
 
 func (s *Server) account(folder string) string {
 	for _, a := range s.Config.Settings().Accounts(s.Home) {

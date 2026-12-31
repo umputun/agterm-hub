@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -9,6 +10,7 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/store"
+	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -21,9 +23,10 @@ const (
 
 // waiter is a hook process that waits to wake its idle Claude.
 type waiter struct {
-	at   float64
-	news chan struct{} // there can be mail for it, has room for one
-	over chan struct{} // closed when its place is taken
+	thread string // a Codex prompt belongs to just this conversation
+	at     float64
+	news   chan struct{} // there can be mail for it, has room for one
+	over   chan struct{} // closed when its place is taken
 }
 
 // parcel is the mail one hook shows.
@@ -33,16 +36,30 @@ type parcel struct {
 	shown []store.Message
 }
 
-// wait lasts until there is mail while no turn runs. The reply starts a turn.
+// wait starts a Claude turn or supplies the mail for a Codex turn already starting.
 func (b *Broker) wait(ctx context.Context, e Event) (reply Reply, settle func(got bool)) {
 	w, p := b.enter(e)
 	if w == nil {
 		return Reply{}, nil
 	}
+	if w.thread != "" {
+		b.save()
+	}
 	for {
 		mail, err := b.offer(ctx, p, w)
 		if mail != nil {
-			return Reply{Stderr: mail.text + "\n", Code: wakesCode}, func(got bool) {
+			text := mail.text
+			if w.thread != "" && !slices.ContainsFunc(mail.shown, func(m store.Message) bool { return m.Kind != store.MailNotice && m.Kind != store.MailTell }) {
+				text = transcript.CodexNotice + "\n" + text
+			} else if w.thread != "" {
+				text = transcript.CodexMail + "\n" + text
+			}
+			return Reply{Stderr: text + "\n", Code: wakesCode}, func(got bool) {
+				if w.thread != "" {
+					b.settle(p, mail, got)
+					b.leave(p, w, got)
+					return
+				}
 				// a turn that mail starts can come without a hook of its own
 				b.leave(p, w, got)
 				b.settle(p, mail, got)
@@ -74,10 +91,21 @@ func (b *Broker) enter(e Event) (*waiter, *pane) {
 	if p == nil || p.waiter != nil && before(e.At, p.waiter.at, b.now()) {
 		return nil, nil
 	}
+	thread := ""
+	if e.Hook == codexPrompt {
+		in, ok := read(e.Payload)
+		if !ok || p.Conversation != in.Conversation || p.Session != e.Session {
+			return nil, nil
+		}
+		thread = in.Conversation
+		if p.WakeID == "" {
+			p.Initial = true
+		}
+	}
 	if p.waiter != nil {
 		close(p.waiter.over)
 	}
-	p.waiter = &waiter{at: e.At, news: make(chan struct{}, 1), over: make(chan struct{})}
+	p.waiter = &waiter{thread: thread, at: e.At, news: make(chan struct{}, 1), over: make(chan struct{})}
 	return p.waiter, p
 }
 
@@ -85,14 +113,25 @@ func (b *Broker) leave(p *pane, w *waiter, woke bool) {
 	b.mu.Lock()
 	if p.waiter == w {
 		p.waiter = nil
+		if w.thread != "" && p.Conversation == w.thread && woke {
+			p.Initial, p.Queued, p.Attempts, p.WakeID = false, 0, 0, ""
+		}
+	} else if w.thread != "" {
+		woke = false
 	}
 	if woke {
 		now := b.now()
 		p.bounds(now, now, now)
 		p.says(statusActive, now, now)
 	}
+	id := p.WakeID
 	b.mu.Unlock()
-	if woke {
+	if !woke && w.thread != "" && id != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), commitTime)
+		b.checkWake(ctx, p.ID, id)
+		cancel()
+	}
+	if woke || w.thread != "" {
 		b.save()
 	}
 }
@@ -133,7 +172,7 @@ func (b *Broker) offer(ctx context.Context, p *pane, w *waiter) (*parcel, error)
 func (b *Broker) idle(p *pane, w *waiter) (store.Address, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return store.Address{Session: p.Session, Pane: p.ID, Conversation: p.Conversation}, p.waiter == w && p.Busy == 0
+	return store.Address{Session: p.Session, Pane: p.ID, Conversation: p.Conversation}, p.waiter == w && p.Busy == 0 && (w.thread == "" || w.thread == p.Conversation)
 }
 
 // midTurn is the mail for a turn that runs. The hook of a tool call must not hold up its session, so while another hook

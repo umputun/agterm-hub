@@ -237,6 +237,7 @@ func (w *Window) fullRow(ctx context.Context, t store.Task, l *look, lines []sto
 		}
 	}
 	r.Stops = w.stops(t, l, briefed)
+	r.Unconfirmed = r.Stops == stopsClose && t.Codex != "" && !w.Hooks.CodexSeen(t.Pane, t.Conversation)
 	if !passed {
 		r.Snoozed = w.snoozed(t, l)
 		r.Flagged = w.flagged(t, l)

@@ -14,6 +14,7 @@ import (
 
 // Request is one command as a terminal ran it. What the terminal does not know is empty.
 type Request struct {
+	Codex      bool         `json:"codex,omitempty"` // conversation comes from CODEX_THREAD_ID
 	Name       string       `json:"name"`
 	Args       []string     `json:"args,omitempty"`
 	Caller     store.Caller `json:"caller"`
