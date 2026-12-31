@@ -60,6 +60,7 @@
     // the keys of the page are for what stands under it
     over.addEventListener('keydown', (e) => e.stopPropagation());
     over.oncancel = (e) => e.preventDefault();
+    ownEscape(over);
     const named = (c) => el('li', '', el('b', '', c.name), `: ${c.found}`, rendered(c.do));
     const step = (c) => {
       const n = el('details', '', el('summary', '', c.about));

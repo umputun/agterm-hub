@@ -263,6 +263,7 @@
     }
 
     // Esc leads back from a text to the list and from the lines of a list to one, and only then out
+    ownEscape(prefs);
     prefs.addEventListener('cancel', (e) => {
       e.preventDefault();
       const lines = prefs.querySelector('.setting.lines:focus-within');

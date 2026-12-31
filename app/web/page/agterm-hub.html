@@ -1931,6 +1931,16 @@ code { font-family:var(--mono); font-size:.92em }
     return [text ? linked(el('p', 'words', text)) : '', pictures(images)];
   }
   const overlaid = () => $('large').open || $('stopping').open || $('prefs').open;
+  // webkit closes a dialog at an Escape soon after one that was stopped, whatever its cancel says, so the key is stopped.
+  // The handler can close the dialog, and what stands behind it is not to get the key then
+  function ownEscape(dialog) {
+    window.addEventListener('keydown', (e) => {
+      if (!dialog.open || e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    }, true);
+  }
   const limitsOpen = () => $('limits').matches(':popover-open'), panel = () => document.querySelector('.limits:popover-open');
   const dragging = () => $('splitter').matches('.held');
   // what is behind an enlarged picture, a dialog, the limits or the list of ⌃⇥ is not in his sight
