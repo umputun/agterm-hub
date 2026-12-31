@@ -272,38 +272,89 @@ func TestStatus_WorkThatGoesOnFromCompletedIsNotHidden(t *testing.T) {
 
 func TestStatus_ThoseOfAPhoneStandInOneRowWithThePickedOneInView(t *testing.T) {
 	h := newHub(t)
-	for n, stage := range append(append([]string{}, store.Stages...), store.StageWaiting) {
-		session := fmt.Sprintf("S%d", n+1)
-		h.work(session, stage, "app")
-		h.claude(session).run("stage", stage, "on it")
-	}
-	const scrolled = "document.getElementById('statuses').scrollLeft"
-	for _, one := range []struct {
-		width, then int
-		stage       string
-	}{{320, 5, "planning"}, {390, 6, "analyzing"}} {
-		t.Run(strconv.Itoa(one.width), func(t *testing.T) {
+	h.eachStage()
+	for _, width := range []int{320, 390} {
+		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			own := h.at(t)
-			p := own.open(look{width: one.width, height: phone.height, touch: true})
+			p := own.open(look{width: width, height: phone.height, touch: true})
 			p.until("document.querySelectorAll('.task').length === 6")
-			assert.Equal(t, 1, get[int](p, "new Set([...document.querySelectorAll('.status')].map((n) => Math.round(n.getBoundingClientRect().top))).size"))
-			p.tap(".status.waiting")
+			p.statusesFit()
+			p.tap(".more-statuses")
+			p.fitsAFinger()
+			p.tap("#menu button:has(span:text-is('Waiting'))")
+			assert.False(t, p.sees("#menu"))
 			assert.Equal(t, []string{"waiting"}, p.titles())
-			const inView = "[...document.querySelectorAll('.status[aria-pressed=true], .hide-status')].filter((n) => ((r) => r.left >= 0 && r.right <= innerWidth)(n.getBoundingClientRect())).length"
+			const inView = "[...document.querySelectorAll('.status[aria-pressed=true], .hide-status')].filter((n) => n.checkVisibility()).length"
 			assert.InDelta(t, 2, p.num(inView), 0)
 			p.fitsAFinger()
 			for range p.count(".status") - 1 {
 				p.press("Shift+ArrowLeft")
 				assert.InDelta(t, 2, p.num(inView), 0, p.titles())
+				p.statusesFit()
 			}
-			p.tap(".status.waiting")
-			assert.Positive(t, p.num(scrolled))
-			own.claude("S1").run("stage", one.stage, "on it")
-			p.until(fmt.Sprintf("document.querySelectorAll('.status').length === %d", one.then))
-			assert.Positive(t, p.num(scrolled))
+			p.press("Shift+ArrowLeft")
+			assert.Len(t, p.titles(), 6)
+			p.tap(".more-statuses")
+			require.NoError(t, p.Touchscreen().Tap(20, 300))
+			p.until("document.getElementById('menu').hidden")
+			assert.True(t, p.is("document.getElementById('inspect').hidden"), "the tap beside the menu only closes it")
 			// the keyboard leaves no room for them
 			p.size(390, 400)
 			p.until("!document.getElementById('statuses').checkVisibility()")
 		})
 	}
+}
+
+// eachStage are six tasks, one in each stage of the work and one that waits, with the stage for a title.
+func (h *hub) eachStage() {
+	h.t.Helper()
+	for n, stage := range append(append([]string{}, store.Stages...), store.StageWaiting) {
+		session := fmt.Sprintf("S%d", n+1)
+		h.work(session, stage, "app")
+		h.claude(session).run("stage", stage, "on it")
+	}
+}
+
+// statusesFit fails when the buttons over the list take a second line or one is cut off.
+func (p *page) statusesFit() {
+	p.t.Helper()
+	assert.Empty(p.t, p.eval(`() => { const at = document.getElementById('statuses'), edge = at.getBoundingClientRect().right - 8;
+  const all = [...at.querySelectorAll('button')].filter((n) => n.checkVisibility()), top = all[0].getBoundingClientRect().top;
+  return all.filter((n) => ((r) => r.right > edge + .5 || Math.abs(r.top - top) > 1)(n.getBoundingClientRect())).map((n) => n.textContent); }`))
+}
+
+func TestStatus_ThoseWithoutRoomAreBehindTheLastButton(t *testing.T) {
+	h := newHub(t)
+	h.eachStage()
+	p := h.open(look{width: 1300})
+	p.until("document.querySelectorAll('.task').length === 6")
+	all := p.statuses()
+	require.Len(t, all, 6)
+	assert.False(t, p.sees(".more-statuses"))
+	p.size(1000, 760)
+	p.waitFor(".more-statuses")
+	p.statusesFit()
+	shown := p.statuses()
+	assert.Equal(t, all[:len(shown)], shown)
+	assert.Equal(t, strconv.Itoa(6-len(shown))+" more", p.text(".more-statuses"))
+	p.click(".more-statuses")
+	assert.Equal(t, all[len(shown):], p.texts("#menu button"))
+	p.press("ArrowUp", "Enter")
+	assert.Equal(t, []string{"waiting"}, p.titles())
+	assert.Contains(t, p.statuses(), "Waiting1")
+	p.statusesFit()
+
+	p.click(".hide-status")
+	assert.Len(t, p.titles(), 5)
+	assert.NotContains(t, p.statuses(), "Waiting1")
+	assert.True(t, p.sees(".more-statuses .hides"), "it says that one is hidden")
+	p.click(".more-statuses")
+	assert.Equal(t, 1, p.count("#menu hr"))
+	p.choose("Waiting")
+	assert.Len(t, p.titles(), 6)
+	assert.False(t, p.sees(".more-statuses .hides"))
+
+	p.size(1300, 760)
+	p.until("!document.querySelector('.more-statuses').checkVisibility()")
+	assert.Equal(t, all, p.statuses())
 }

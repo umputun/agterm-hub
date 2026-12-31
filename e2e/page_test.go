@@ -586,8 +586,8 @@ var phone = look{width: 390, height: 698, touch: true}
 func (p *page) fitsAFinger() {
 	p.t.Helper()
 	assert.Empty(p.t, p.eval(`() => [...document.querySelectorAll('button, [role=button], label.choice, .skill, .field:not(.ask *)')].filter((e) => e.checkVisibility())
-  .map((e) => [e.id || e.className, e.getBoundingClientRect(), !!e.closest('.statuses')])
-  .filter(([, r, scrolls]) => r.width < 44 || r.height < 44 || !scrolls && (r.left < 0 || r.right > innerWidth + .5)).map(([name, r]) => name + ' ' + r.width + 'x' + r.height)`))
+  .map((e) => [e.id || e.className, e.getBoundingClientRect()])
+  .filter(([, r]) => r.width < 44 || r.height < 44 || r.left < 0 || r.right > innerWidth + .5).map(([name, r]) => name + ' ' + r.width + 'x' + r.height)`))
 	assert.True(p.t, p.is("document.documentElement.scrollWidth === innerWidth"), "nothing is wider than the screen")
 }
 

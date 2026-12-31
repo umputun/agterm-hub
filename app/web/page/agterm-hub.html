@@ -119,8 +119,10 @@ header h1, .window { overflow:hidden; text-overflow:ellipsis }
 .board { flex:1; min-height:0; overflow:auto; padding:8px }
 .sorting { flex:none; display:flex; justify-content:flex-end; gap:8px; padding:8px 8px 0 }
 .sorting:empty { display:none }
-/* one row that scrolls sideways: a second one would take the room of a task on a phone */
-.statuses { flex:none; display:flex; gap:6px; padding:8px 8px 0; overflow-x:auto; scroll-padding:0 44px; scrollbar-width:none }
+/* one row, see fitStatuses: a second one would move the list, and take the room of a task on a phone */
+.statuses { flex:none; display:flex; gap:6px; padding:8px 8px 0; overflow:hidden }
+.more-statuses { margin-left:auto; font:500 12.5px/1 var(--sans); color:var(--dim) }
+.more-statuses .down { width:10px; height:10px }
 .status { --tone:var(--ink); gap:6px; font:500 12.5px/1 var(--sans); color:color-mix(in srgb, var(--tone) 55%, var(--ink)) }
 .status.working { --tone:var(--blue) }
 .status.needs { color:var(--orange) }
@@ -506,6 +508,8 @@ div.started > b { color:var(--dim) }
 .menu kbd { margin-left:18px; font-size:11.5px; color:var(--faint) }
 .menu .at kbd { color:inherit; opacity:.75 }
 .menu .more { margin-left:8px }
+.menu .count { margin-left:18px; font:500 11.5px/1 var(--mono); color:var(--dim) }
+.menu .at .count { color:inherit }
 .menu hr { height:1px; margin:5px 9px; border:0; background:var(--line) }
 #switch .menu { top:12%; left:50%; width:min(460px, 100vw - 16px); max-width:none; translate:-50% }
 #switch button > :first-child { flex:none; overflow:visible }
@@ -1043,13 +1047,18 @@ code { font-family:var(--mono); font-size:.92em }
   footer .picks .send::before { content:none }
   .forges .tab { min-height:44px }
   .statuses { gap:8px; padding-top:4px }
-  .statuses .status { padding:0 12px; border-block:4px solid transparent; border-radius:11px; background-clip:padding-box; font-size:15px }
+  .statuses :is(.status, .more-statuses) { padding:0 12px; border-block:4px solid transparent; border-radius:11px; background-clip:padding-box; font-size:15px }
   .status:has(+ .hide-status) { border-radius:11px 0 0 11px }
   .hide-status { min-width:44px; margin-left:-7px; justify-content:center; border-block:4px solid transparent; border-radius:0 11px 11px 0; background-clip:padding-box }
   .status.off { box-shadow:none; background-color:var(--raised); opacity:.75 }
   /* a tap leaves the hover on the place where it was */
-  .status:not([aria-pressed=true]):hover { background-color:var(--raised) }
+  :is(.status:not([aria-pressed=true]), .more-statuses):hover { background-color:var(--raised) }
   .status b { font-size:12.5px }
+  /* the whole screen would flash with the tap that closes a menu */
+  .menu-over { -webkit-tap-highlight-color:transparent }
+  .menu { max-height:calc(100dvh - 16px); overflow:auto }
+  .menu button { min-height:44px; font-size:16px }
+  .menu .count { font-size:13px }
   .list-ends { align-items:center; padding-top:0 }
   .list-ends button { min-width:44px; min-height:44px }
   .about { padding:4px 12px 10px 4px }
@@ -2455,7 +2464,7 @@ code { font-family:var(--mono); font-size:.92em }
   }
   const statusesOf = (tasks, given) => [...tasks.map(statusOf), ...given.filter((g) => !['settled', 'failed'].includes(g.state)).map(() => 'working')];
   function drawStatuses() {
-    const at = $('statuses'), left = at.scrollLeft, count = {};
+    const at = $('statuses'), count = {};
     // the row that comes or goes would move a pressed task from under the pointer
     if (at.contains(pressed) || $('board').contains(pressed)) { drawn = ''; return; }
     for (const status of statusesOf(inSearch(), unsettled())) count[status] = (count[status] || 0) + 1;
@@ -2463,7 +2472,7 @@ code { font-family:var(--mono); font-size:.92em }
     const shown = STATUSES.filter((status) => count[status] || status === only || without.has(status));
     // with one status for all of them a press would change nothing, unless it is Snoozed, which the list leaves out. One he picked shows under a search too
     at.hidden = showDone || !state.tasks.length || !only && !without.size && shown.length < 2 && shown[0] !== 'snoozed' || !$('chosen').hidden;
-    const drew = put(at, [only, [...without], count], () => shown.flatMap((status) => {
+    const drew = put(at, [only, [...without], count], () => [...shown.flatMap((status) => {
       const name = statusName(status), off = without.has(status), canHide = status === only && !['flagged', 'snoozed'].includes(status);
       const press = () => off ? hideStatus(status, false) : showOnly(status === only ? '' : status);
       const b = button(`tool status ${status}${off ? ' off' : ''}`, press, name);
@@ -2478,9 +2487,42 @@ code { font-family:var(--mono); font-size:.92em }
       hide.title = 'Hide these and show the others';
       hide.setAttribute('aria-label', `Hide ${name}`);
       return [b, hide];
-    }));
-    // webkit begins at the start again with new buttons
-    if (drew) at.scrollLeft = left;
+    }), drawMore()]);
+    if (drew) fitStatuses();
+  }
+  function drawMore() {
+    const more = button('tool more-statuses', openMore, el('span'));
+    more.insertAdjacentHTML('afterbegin', `<svg class="hides" viewBox="0 0 16 16">${GLYPHS.hide}</svg>`);
+    more.insertAdjacentHTML('beforeend', '<svg class="down" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg>');
+    more.setAttribute('aria-haspopup', 'menu');
+    return more;
+  }
+  // what has no room goes behind the last button, from the end on, but never the one he picked. they stay in the page, where nextStatus finds them
+  function fitStatuses() {
+    const at = $('statuses'), all = [...at.querySelectorAll('.status')], more = at.querySelector('.more-statuses'), away = [];
+    if (!at.clientWidth) return;
+    for (const n of all) n.hidden = false;
+    more.hidden = true;
+    for (const n of all.filter((n) => n.getAttribute('aria-pressed') !== 'true').reverse()) {
+      if (at.scrollWidth <= at.clientWidth) break;
+      n.hidden = true;
+      away.push(n);
+      const hides = away.some((n) => n.classList.contains('off'));
+      more.hidden = false;
+      more.querySelector('span').textContent = `${away.length} more`;
+      // or he would not see that something is hidden
+      more.querySelector('.hides').toggleAttribute('hidden', !hides);
+      more.title = hides ? 'More of them, also some you hid' : 'More of them';
+    }
+  }
+  function openMore() {
+    const more = $('statuses').querySelector('.more-statuses'), away = [...$('statuses').querySelectorAll('.status[hidden]')], isOff = (n) => n.classList.contains('off'), own = more.getBoundingClientRect();
+    const entry = (n) => [isOff(n) && 'hide', statusName(n.dataset.status), () => n.click(), '', n.querySelector('b').textContent];
+    keepField();
+    showMenu([away.filter((n) => !isOff(n)), away.filter(isOff)].filter((group) => group.length).map((group) => group.map(entry)), own.left, own.bottom + 5);
+    const at = $('menu').firstChild;
+    at.style.left = `${Math.max(8, own.right - at.offsetWidth)}px`;
+    more.classList.add('menu-on');
   }
   function showOnly(status) {
     deselect();
@@ -2489,7 +2531,6 @@ code { font-family:var(--mono); font-size:.92em }
     draw(true);
     $('board').scrollTop = 0;
     showFocus();
-    for (const n of $('statuses').querySelectorAll('[aria-pressed=true], .hide-status')) n.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   function hideStatus(status, off) {
     if (off) without.add(status); else without.delete(status);
@@ -5137,6 +5178,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (slash) fitSkills();
   });
   for (const n of [talk, $('ask'), $('dialogue'), $('thread'), $('events'), $('board'), $('chats'), $('item-list')]) sizes.observe(n);
+  new ResizeObserver(fitStatuses).observe($('statuses'));
   $('thread').addEventListener('scroll', markItem);
   // the search finds only what is on screen; a toggle does not bubble
   $('thread').addEventListener('toggle', markFound, true);
@@ -5523,14 +5565,15 @@ code { font-family:var(--mono); font-size:.92em }
   function hideBeside() { stayOpen(); $('beside').hidden = true; }
   // an entry whose act is a list of groups opens these beside it
   function fillMenu(at, groups) {
-    at.replaceChildren(...groups.flatMap((group, i) => [i ? el('hr') : '', ...group.map(([glyph, name, act, key]) => {
-      const more = Array.isArray(act), b = el('button', '', el('span', '', name), key ? el('kbd', '', key) : '', more ? el('kbd', 'more', '›') : '');
+    at.replaceChildren(...groups.flatMap((group, i) => [i ? el('hr') : '', ...group.map(([glyph, name, act, key, count]) => {
+      const more = Array.isArray(act), b = el('button', '', el('span', '', name), key ? el('kbd', '', key) : '', count ? el('b', 'count', count) : '', more ? el('kbd', 'more', '›') : '');
       if (glyph) b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 16 16">${GLYPHS[glyph]}</svg>`);
       b.tabIndex = -1;
       b.setAttribute('role', 'menuitem');
       if (more) b.setAttribute('aria-haspopup', 'menu');
       const beside = () => openBeside(b, act);
-      b.onpointermove = () => {
+      // a finger that scrolls the menu points at no entry
+      if (!touch) b.onpointermove = () => {
         if (more || at === $('beside') || $('beside').hidden) { markEntry(b); if (more) beside(); return; }
         // the straight way to a time in the list beside it leads over the entries below
         closing ||= setTimeout(() => { hideBeside(); markEntry($('menu').querySelector('button:hover')); }, 400);
@@ -5630,7 +5673,8 @@ code { font-family:var(--mono); font-size:.92em }
   for (const kind of ['pointerup', 'pointercancel', 'contextmenu', 'dragstart']) document.addEventListener(kind, () => press(null));
   document.addEventListener('contextmenu', openMenu);
   if (!touch) document.addEventListener('pointerover', showWhole);
-  $('menu').onpointerdown = (e) => { if (e.target === $('menu')) closeMenu(); };
+  // a finger's click comes after its release and would open the task under a menu that is already gone
+  $('menu')[touch ? 'onclick' : 'onpointerdown'] = (e) => { if (e.target === $('menu')) closeMenu(); };
   // or the press would take the cursor out of the box and the selection away
   $('menu').onmousedown = $('menu').onwheel = (e) => e.preventDefault();
   for (const kind of ['blur', 'resize']) addEventListener(kind, () => closeMenu());
