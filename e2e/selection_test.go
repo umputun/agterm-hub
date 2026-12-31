@@ -363,7 +363,7 @@ func TestRow_OpensItsSessionWithAnIcon(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
 	p.click(rowTitled("three") + " .terminal")
-	p.untilHere("the session is selected", func() bool { s, _ := h.app.Session("S3"); return s.Selected })
+	p.untilHere("the session is over the hub", func() bool { return h.panel() == idOf("S3") })
 	p.quiet()
 	assert.Empty(t, p.title())
 }

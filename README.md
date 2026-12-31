@@ -73,7 +73,9 @@ starts there with your words. When the session of the project has a second agent
 get one too.
 
 **4. The hub shows how it goes.** Tool calls, diffs and logs stay in the terminal. What reaches the hub is the stage,
-the steps, what the agent says and how much is left. Finished steps stay in the conversation.
+the steps, what the agent says and how much is left. Finished steps stay in the conversation. To watch the agent itself,
+press the terminal button of the task or ⌃↵: its session opens in a panel over the hub, both panes of a split included,
+and ⌘W closes it. When agterm cannot show it there, it goes to the session instead.
 
 **5. When it needs you, its row turns orange.** A question comes with likely answers, one of them recommended, and with
 pictures when there is something to see. Pick one or write your own. Permissions, question dialogs and plans of Claude

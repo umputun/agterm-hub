@@ -251,7 +251,7 @@ func (w *Window) inUse(t store.Task, s *agterm.Session, turn transcript.Turn, l 
 	case w.snoozed(t, l) > 0:
 		// agterm forgets the snooze with the session
 		return keptSnoozed
-	case s.Selected:
+	case w.onScreen(s, l):
 		return keptOnScreen
 	// a review can be out of sight or over another session, and ends with this one
 	case s.Overlay || len(s.Pages) > 0 || len(s.Reviews) > 0:

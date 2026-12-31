@@ -37,7 +37,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	root := resolved(t.TempDir())
 	r := &rig{rules: "the rules", code: filepath.Join(root, "code"),
-		set: &config.Settings{Claude: []string{"claude"}, Codex: "codex", Agy: "agy", PermissionMode: "own", SupervisorEffort: "low", NewProjects: "hub"}}
+		set: &config.Settings{Claude: []string{"claude"}, Codex: "codex", Agy: "agy", PermissionMode: "own", SupervisorEffort: "low", NewProjects: "hub", PanelSize: 95}}
 	r.app = agtermtest.Start(t, func(a *agtermtest.App) { a.Settle = 1; a.OnCommand = r.play })
 	r.Sessions = New(Params{
 		Agterm:   func(socket string) Agterm { return agterm.New(socket) },

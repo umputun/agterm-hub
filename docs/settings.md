@@ -71,6 +71,7 @@ A project is a git checkout. Those with a session open in agterm can get tasks, 
 | `file-minutes` | 1 to 1440 m | `5` | A completed task you have not opened moves from Tasks to Done after this time. One you have read moves as you leave it. |
 | `completed-hours` | 1 to 720 h | `24` | How old the tasks in Done can be. The clock in the bar shows all older ones too. |
 | `chat-agents` | 1 to 30 | `8` | Each chat has an agent of its own that remembers it. The chats you wrote in last keep theirs, this many of them. In an older one you can go on as well: a new agent reads the chat first. |
+| `panel-size` | 20 to 100 % | `95` | How much of the hub a panel over it takes when you open a session, a file or a web page from here. At 100 it covers all of the hub. |
 
 ### GitHub and GitLab
 

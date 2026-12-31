@@ -22,11 +22,16 @@ func (a *App) overlayOpen(c *call, in struct {
 	Browse       bool   `json:"browse"`
 	Persistent   bool   `json:"persistent"`
 	SizePercent  int    `json:"sizePercent"`
+	Session      string `json:"session"`
+	TitleBar     bool   `json:"titleBar"`
 }) (out, error) {
 	const cmd = "session.overlay.open"
 	s, err := a.find(c, in.Window)
 	if err != nil {
 		return nil, err
+	}
+	if in.Session != "" {
+		return a.panelOpen(s, in.Session, Overlay{Pane: in.Pane, SizePercent: in.SizePercent, TitleBar: in.TitleBar})
 	}
 	o := Overlay{ID: newID(), Pane: in.Pane, State: "loading", SizePercent: in.SizePercent, Follow: in.FollowFile,
 		Chromeless: in.Chromeless, JavaScript: in.JavaScript, Navigation: in.Navigation, Browse: in.Browse,
@@ -53,6 +58,29 @@ func (a *App) overlayOpen(c *call, in struct {
 	s.Overlays = append(s.Overlays, o)
 	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID, "pageID": o.ID}, nil
+}
+
+// panelOpen shows the terminals of another session over s.
+func (a *App) panelOpen(s *Session, shown string, o Overlay) (out, error) {
+	const cmd = "session.overlay.open: "
+	i := slices.IndexFunc(a.sessions, func(other *Session) bool { return other.ID == shown })
+	switch {
+	case o.Pane != "":
+		return nil, refuse(cmd + "--session takes only a size, --title-bar and --follow")
+	case i < 0:
+		return nil, refuse("no such session: %s", shown)
+	case a.sessions[i] == s:
+		return nil, refuse(cmd + "a session cannot be shown over itself")
+	case a.sessions[i].Content != "":
+		return nil, refuse(cmd + "that session has no running Live panes to show")
+	}
+	if err := a.slotFree(s, ""); err != nil {
+		return nil, err
+	}
+	o.Kind, o.Source = kindSession, shown
+	s.Overlays = append(s.Overlays, o)
+	a.emit("tree.changed", nil, nil)
+	return out{"id": s.ID}, nil
 }
 
 // check refuses what does not go together.

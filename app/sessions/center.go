@@ -15,8 +15,7 @@ import (
 )
 
 const (
-	hubName  = "agterm-hub" // of the session with the page, and the title of what is told there
-	viewSize = 95           // percent of the session that a view over the page takes
+	hubName = "agterm-hub" // of the session with the page, and the title of what is told there
 	// how agterm lists an overlay over all panes that is out of sight
 	wholeHidden = "session"
 )
@@ -148,7 +147,8 @@ func (c *Center) clear(ctx context.Context, node agterm.Session) error {
 			return fmt.Errorf("hide the scratch pane: %w", err)
 		}
 	}
-	if node.HasSplit {
+	// with a panel over the session agterm takes the focus for one of the panel
+	if node.HasSplit && node.InPanel() == "" {
 		if err := c.w.FocusPane(ctx, c.w.window, node.ID, agterm.Left); err != nil {
 			return fmt.Errorf("go to the left pane: %w", err)
 		}

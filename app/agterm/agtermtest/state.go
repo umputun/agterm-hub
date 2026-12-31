@@ -8,10 +8,11 @@ import (
 
 // places of a pane and of an overlay
 const (
-	left    = "left"
-	right   = "right"
-	scratch = "scratch"
-	whole   = "session" // the place over all panes, as agterm names it in the list of hidden ones
+	left        = "left"
+	right       = "right"
+	scratch     = "scratch"
+	kindSession = "session"
+	whole       = "session" // the place over all panes, as agterm names it in the list of hidden ones
 )
 
 const (
@@ -104,8 +105,8 @@ type Mail struct {
 type Overlay struct {
 	ID     string
 	Pane   string // "" over the whole session
-	Kind   string // url, markdown, pdf, image, text or review, "" for a program
-	Source string // the address, the path or the id of the review
+	Kind   string // url, markdown, pdf, image, text, review or session, "" for a program
+	Source string // the address, the path, or the id of the review or the session
 	State  string
 	Error  string
 	Hidden bool
@@ -118,6 +119,7 @@ type Overlay struct {
 	Navigation  bool
 	Browse      bool
 	Persistent  bool
+	TitleBar    bool
 }
 
 func (s Session) clone() Session {

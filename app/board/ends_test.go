@@ -251,6 +251,13 @@ func TestWindow_ASessionStaysOpenWhileSomethingInItIsLeft(t *testing.T) {
 		b.aSession(task, func(s *agtermtest.Session) { s.Selected = true })
 		stays("the user looks at it", keptOnScreen)
 		b.app.Select(b.home)
+		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
+			s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: task.Session}}
+		})
+		b.app.Select(b.hub)
+		stays("the user looks at it over the page", keptOnScreen)
+		b.app.Select(b.home)
+		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Overlays = nil })
 		b.aSession(task, func(s *agtermtest.Session) {
 			s.Overlays = []agtermtest.Overlay{{Pane: right, Kind: "url", Hidden: true}}
 		})

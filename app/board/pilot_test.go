@@ -317,6 +317,17 @@ func TestPilot_WhatTheUserIsAtHasNoClock(t *testing.T) {
 		at   func(b *bench, t store.Task)
 	}{
 		{"its session is on screen", need, func(b *bench, t store.Task) { b.app.Select(t.Session) }},
+		{"its session is open over the page", need, func(b *bench, t store.Task) {
+			b.app.Select(b.hub)
+			b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
+				s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: t.Session}}
+			})
+		}},
+		{"its session is open over the page on another Mac", need, func(b *bench, t store.Task) {
+			b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
+				s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: t.Session, Remote: true}}
+			})
+		}},
 		{"a text is in its box", need, func(b *bench, t store.Task) { require.NoError(b.t, b.SaveDraft(b.ctx(), cDraft(b, t, "but"))) }},
 		{"a text is offered to it", need, func(b *bench, t store.Task) { cOffers(b, t, "merge it") }},
 		{"an answer of the user is typed there", need, func(b *bench, t store.Task) { require.NoError(b.t, b.beginAnswer(t.ID)) }},

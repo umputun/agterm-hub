@@ -1659,7 +1659,7 @@ code { font-family:var(--mono); font-size:.92em }
   }
   function answerButton(t) {
     if (touch) return el('span', '', 'Answer in its session');
-    const b = button('answer-there', () => jump(t.id), 'Answer in its session');
+    const b = button('answer-there', () => openSession(t.id), 'Answer in its session');
     // in the form of a prompt it must not send the answer picked there
     b.type = 'button';
     b.setAttribute('aria-label', `Answer in the session of ${t.title}`);
@@ -1969,7 +1969,7 @@ code { font-family:var(--mono); font-size:.92em }
   // on the Mac alone, so a phone goes there by the list of its own app
   const opens = (t) => !!t?.there && !touch;
   function openButton(t, look, ...label) {
-    const b = button(`jump ${look}`, () => jump(t.id), ...label);
+    const b = button(`jump ${look}`, () => openSession(t.id), ...label);
     b.setAttribute('aria-label', `Open session for ${t.title}`);
     b.title = 'Open session, ⌃↵';
     return b;
@@ -4957,6 +4957,7 @@ code { font-family:var(--mono); font-size:.92em }
     returned.add(u.id);
     takeBack(u.id, t.id, true);
   }
+  const openSession = (task) => change('/api/open-session', { task });
   const jump = (task) => change('/api/jump', { task });
   // with what he picked in its card so far
   function toReview(path, t) {
@@ -5293,7 +5294,7 @@ code { font-family:var(--mono); font-size:.92em }
     const open = view === 'tasks' && t.id === selected && detail?.id === t.id, key = (name) => open ? name : '', over = isCompleted(t), about = itemAt(t.link), on = !byItself(t.pilot);
     return [
       [t.review && ['page', 'Open review', () => openReview(t)], t.review && !t.aside && ['clock', 'Put it aside', () => toReview('/api/aside', t)]],
-      [over && ['copy', 'Copy the result', () => copy(t.report)], opens(t) && ['terminal', 'Open session', () => jump(t.id), key('⌃↵')],
+      [over && ['copy', 'Copy the result', () => copy(t.report)], opens(t) && ['terminal', 'Open session', () => openSession(t.id), key('⌃↵')], opens(t) && ['out', 'Open in agterm', () => jump(t.id)],
         pilots(t) && ['wheel', `Turn autopilot ${on ? 'on' : 'off'}`, () => setPilot(t, on), key('⌃O')]],
       about && [['out', `Open ${about.name} on ${forgeOf(t.link)}`, () => web(t.link)], ['link', 'Copy its link', () => copy(t.link)]],
       [['filter', `Show only ${nameOf(t)}`, () => showProject(t)], ['chat', 'Ask about it in Chat', () => { if (toNew('chat')) write(`About task ${t.id}: `, true); }]],
@@ -5617,7 +5618,7 @@ code { font-family:var(--mono); font-size:.92em }
       if (!e.repeat) { if (view === 'chat') askClear(); else if (chosenOnly()) askToStopChosen(); else askStop(); }
     } else if (e.key === 'Enter' && e.ctrlKey) {
       e.preventDefault();
-      if (view === 'tasks' && opens(current())) jump(selected);
+      if (view === 'tasks' && opens(current())) openSession(selected);
     } else if (e.key === 'Enter' && form?.matches('.decisions') && (own && !message() || form.contains(document.activeElement))) {
       e.preventDefault();
       // by the card's own controls: while a selection holds it back, the review that waits by now can be another one

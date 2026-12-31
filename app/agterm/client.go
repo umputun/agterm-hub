@@ -98,6 +98,8 @@ type args struct {
 	Browse       bool   `json:"browse,omitempty"`
 	Persistent   bool   `json:"persistent,omitempty"`
 	SizePercent  int    `json:"sizePercent,omitempty"`
+	Session      string `json:"session,omitempty"`
+	TitleBar     bool   `json:"titleBar,omitempty"`
 
 	Recipients []string `json:"recipients,omitempty"`
 	Identity   string   `json:"identity,omitempty"`

@@ -73,6 +73,19 @@ func (h *hub) approves(session, title string) (id string) {
 	return id
 }
 
+// panel is the session that is open over the hub, "" for none.
+func (h *hub) panel() string {
+	h.t.Helper()
+	s, ok := h.app.Session("HUB")
+	require.True(h.t, ok)
+	for _, one := range s.Overlays {
+		if one.Kind == "session" {
+			return one.Source
+		}
+	}
+	return ""
+}
+
 // overHub is the review that is open over the hub, "" for none.
 func (h *hub) overHub() string {
 	h.t.Helper()

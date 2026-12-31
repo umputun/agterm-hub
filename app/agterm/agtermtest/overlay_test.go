@@ -10,6 +10,7 @@ func TestOverlay_Refusals(t *testing.T) {
 	app := Start(t)
 	id := app.AddSession(Session{Overlays: []Overlay{{Pane: left, Kind: "url", Source: "http://127.0.0.1:1/"}}})
 	busy := app.AddSession(Session{Overlays: []Overlay{{Kind: "url", Source: "http://127.0.0.1:1/", Hidden: true}}})
+	page := app.AddSession(Session{Content: "page"})
 	const open = "session.overlay.open"
 	tbl := []struct{ cmd, target, args, want string }{
 		{open, id, `{}`, open + " takes one of a command, --html, --url, --markdown, --image, --pdf or --text"},
@@ -23,6 +24,11 @@ func TestOverlay_Refusals(t *testing.T) {
 		{open, id, `{"url":"http://127.0.0.1:1/","chromeless":true,"browse":true}`, "--chromeless does not go with --navigation or --browse"},
 		{open, id, `{"markdownFile":"a.md"}`, open + ": the path must be absolute"},
 		{open, id, `{"textFile":"/tmp/a.HTML"}`, "--text must be a source, config, text or log file"},
+		{open, id, `{"session":"` + busy + `","pane":"left"}`, open + ": --session takes only a size, --title-bar and --follow"},
+		{open, id, `{"session":"` + id + `"}`, open + ": a session cannot be shown over itself"},
+		{open, id, `{"session":"` + page + `"}`, open + ": that session has no running Live panes to show"},
+		{open, id, `{"session":"` + other + `"}`, "no such session: " + other},
+		{open, busy, `{"session":"` + id + `"}`, "overlay hidden"},
 		{open, other, `{}`, "no such session: " + other},
 		{"session.overlay.close", id, `{}`, "no overlay"},
 		{"session.overlay.close", other, `{}`, "no such session: " + other},

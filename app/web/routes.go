@@ -258,6 +258,10 @@ func (s *Server) taskRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /show-task", act(s, func(ctx context.Context, win Window, req taskArgs) error {
 		return win.ShowTask(ctx, req.Task)
 	}))
+	r.HandleFunc("POST /open-session", act(s, func(ctx context.Context, win Window, req taskArgs) error {
+		takeOver(win, req.Task)
+		return win.OpenSession(ctx, req.Task)
+	}))
 	r.HandleFunc("POST /jump", act(s, func(ctx context.Context, win Window, req taskArgs) error {
 		takeOver(win, req.Task)
 		return win.Jump(ctx, req.Task)

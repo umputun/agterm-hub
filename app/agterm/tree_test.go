@@ -134,6 +134,9 @@ func TestTree_WhatLiesOverThePage(t *testing.T) {
 	}
 	program := agtermtest.Overlay{ID: "O1"}
 	hidden := agtermtest.Overlay{ID: "O1", Hidden: true}
+	panel := agtermtest.Overlay{Kind: "session", Source: "S1"}
+	away := agtermtest.Overlay{Kind: "session", Source: "S1", Hidden: true}
+	remote := agtermtest.Overlay{Kind: "session", Source: "S1", Remote: true}
 	tbl := []struct {
 		name           string
 		change         func(*agtermtest.App, string)
@@ -142,6 +145,9 @@ func TestTree_WhatLiesOverThePage(t *testing.T) {
 		{"nothing", func(*agtermtest.App, string) {}, false, true},
 		{"a program", over(func(s *agtermtest.Session) { s.Overlays = append(s.Overlays, program) }), true, false},
 		{"a hidden program", over(func(s *agtermtest.Session) { s.Overlays = append(s.Overlays, hidden) }), false, true},
+		{"a session", over(func(s *agtermtest.Session) { s.Overlays = append(s.Overlays, panel) }), true, false},
+		{"a hidden session", over(func(s *agtermtest.Session) { s.Overlays = append(s.Overlays, away) }), false, true},
+		{"a session shown on another Mac", over(func(s *agtermtest.Session) { s.Overlays = append(s.Overlays, remote) }), true, false},
 		{"the scratch", over(func(s *agtermtest.Session) { s.Scratch, s.ScratchShown = &agtermtest.Pane{}, true }), true, false},
 		{"a dialog", over(func(s *agtermtest.Session) { s.Asks = "Q1" }), true, false},
 		{"another pane", over(func(s *agtermtest.Session) { s.Right, s.SplitFocused = &agtermtest.Pane{}, true }), false, false},
@@ -180,6 +186,7 @@ func TestSession_CoveredAndVacantPanes(t *testing.T) {
 		{"a page over the other pane", page(Right), false, true},
 		{"a program over it", Session{PaneOverlays: []string{Left}}, true, false},
 		{"something over the session", Session{Overlay: true}, true, false},
+		{"a session shown on another Mac", Session{RemoteOverlays: []Panel{{Session: "S1"}}}, false, false},
 		{"a page on another device", Session{Pages: []Page{{ID: "P1", Remote: true}}}, false, false},
 		{"a dialog", Session{Asks: true}, true, true},
 	}

@@ -4,12 +4,14 @@ package e2e
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -17,14 +19,16 @@ func TestAnswer_APromptThePageCannotAnswerLeadsToItsSession(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
 	h.claude("S1").shows("Which file?\n> \n", true)
-	selected := func() bool { s, _ := h.app.Session("S1"); return s.Selected }
+	shown := func() bool { return h.panel() == idOf("S1") }
 	p.click(rowTitled("one") + " .answer-there")
-	p.untilHere("the session is selected", selected)
+	p.untilHere("the session is over the hub", shown)
 	p.quiet()
-	h.app.Select("HUB")
+	h.app.ChangeSession("HUB", func(s *agtermtest.Session) {
+		s.Overlays = slices.DeleteFunc(s.Overlays, func(o agtermtest.Overlay) bool { return o.Kind == "session" })
+	})
 	p.openTask("one")
 	p.click("#inspect .answer-there")
-	p.untilHere("the session is selected again", selected)
+	p.untilHere("the session is over the hub again", shown)
 }
 
 func TestNewTask_LeavesTheTextOfAnOpenTaskThere(t *testing.T) {

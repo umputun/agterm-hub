@@ -115,10 +115,7 @@ func TestCommand_OneWithoutItsStartLeadsToItsSessionAlsoWhenTheCardChangesUnderT
 	c.shows(strings.Replace(h.recordedScreen("cut"), " ↑ 42 more lines\n", "", 1), true)
 	p.rounds()
 	require.NoError(t, p.Mouse().Up())
-	p.untilHere("its session is selected", func() bool {
-		s, _ := h.app.Session("S3")
-		return s.Selected
-	})
+	p.untilHere("its session is over the hub", func() bool { return h.panel() == idOf("S3") })
 	p.until("!document.querySelector('#ask .cut')")
 	assert.NotContains(t, p.text("#ask"), "Answer in its session")
 	assert.Empty(t, h.typed("S3"))

@@ -2,8 +2,8 @@ package agterm
 
 import "context"
 
-// Overlay is a page or a file to open over a session. One of URL, Markdown, PDF, Image and Text says what it shows,
-// a file by its full path.
+// Overlay is a page, a file or another session to open over a session. One of URL, Markdown, PDF, Image, Text and Shown
+// says what it shows, a file by its full path and a session by its id.
 type Overlay struct {
 	Window  string
 	Session string
@@ -14,6 +14,7 @@ type Overlay struct {
 	PDF      string
 	Image    string
 	Text     string
+	Shown    string // its terminals, both of a split. They go on when the overlay closes
 
 	SizePercent int  // only over the whole session, 0 fills it
 	Follow      bool // shows what is added to a text file
@@ -22,15 +23,17 @@ type Overlay struct {
 	Navigation  bool // a strip with back, reload and close
 	Browse      bool // links lead to other sites
 	Persistent  bool // keeps its logins
+	TitleBar    bool // a strip with the name and close, only for a session
 }
 
-// OpenOverlay opens a page or a file and gives the id of the page. That it opened says nothing about whether it loads,
-// which only the tree tells.
+// OpenOverlay opens a page, a file or a session, and gives the id of the page, "" for a session. That it opened says
+// nothing about whether it loads, which only the tree tells.
 func (c *Client) OpenOverlay(ctx context.Context, o Overlay) (string, error) {
 	const cmd = "session.overlay.open"
 	raw, err := c.on(ctx, cmd, o.Window, o.Session, args{Pane: o.Pane, URL: o.URL, MarkdownFile: o.Markdown, PDF: o.PDF,
 		Image: o.Image, TextFile: o.Text, SizePercent: o.SizePercent, FollowFile: o.Follow, Chromeless: o.Chromeless,
-		JavaScript: o.JavaScript, Navigation: o.Navigation, Browse: o.Browse, Persistent: o.Persistent})
+		JavaScript: o.JavaScript, Navigation: o.Navigation, Browse: o.Browse, Persistent: o.Persistent,
+		Session: o.Shown, TitleBar: o.TitleBar})
 	res, err := decode[struct {
 		PageID string `json:"pageID"`
 	}](cmd, raw, err)

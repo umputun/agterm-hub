@@ -107,6 +107,9 @@ import (
 //			OpenRevmuxFunc: func(ctx context.Context, url string) error {
 //				panic("mock out the OpenRevmux method")
 //			},
+//			OpenSessionFunc: func(ctx context.Context, task int64) error {
+//				panic("mock out the OpenSession method")
+//			},
 //			OpenWebFunc: func(ctx context.Context, url string) error {
 //				panic("mock out the OpenWeb method")
 //			},
@@ -296,6 +299,9 @@ type WindowMock struct {
 
 	// OpenRevmuxFunc mocks the OpenRevmux method.
 	OpenRevmuxFunc func(ctx context.Context, url string) error
+
+	// OpenSessionFunc mocks the OpenSession method.
+	OpenSessionFunc func(ctx context.Context, task int64) error
 
 	// OpenWebFunc mocks the OpenWeb method.
 	OpenWebFunc func(ctx context.Context, url string) error
@@ -616,6 +622,13 @@ type WindowMock struct {
 			// URL is the url argument value.
 			URL string
 		}
+		// OpenSession holds details about calls to the OpenSession method.
+		OpenSession []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Task is the task argument value.
+			Task int64
+		}
 		// OpenWeb holds details about calls to the OpenWeb method.
 		OpenWeb []struct {
 			// Ctx is the ctx argument value.
@@ -882,6 +895,7 @@ type WindowMock struct {
 	lockOpenProject  sync.RWMutex
 	lockOpenReview   sync.RWMutex
 	lockOpenRevmux   sync.RWMutex
+	lockOpenSession  sync.RWMutex
 	lockOpenWeb      sync.RWMutex
 	lockPickFolder   sync.RWMutex
 	lockPlace        sync.RWMutex
@@ -2020,6 +2034,42 @@ func (mock *WindowMock) OpenRevmuxCalls() []struct {
 	mock.lockOpenRevmux.RLock()
 	calls = mock.calls.OpenRevmux
 	mock.lockOpenRevmux.RUnlock()
+	return calls
+}
+
+// OpenSession calls OpenSessionFunc.
+func (mock *WindowMock) OpenSession(ctx context.Context, task int64) error {
+	if mock.OpenSessionFunc == nil {
+		panic("WindowMock.OpenSessionFunc: method is nil but Window.OpenSession was just called")
+	}
+	callInfo := struct {
+		Ctx  context.Context
+		Task int64
+	}{
+		Ctx:  ctx,
+		Task: task,
+	}
+	mock.lockOpenSession.Lock()
+	mock.calls.OpenSession = append(mock.calls.OpenSession, callInfo)
+	mock.lockOpenSession.Unlock()
+	return mock.OpenSessionFunc(ctx, task)
+}
+
+// OpenSessionCalls gets all the calls that were made to OpenSession.
+// Check the length with:
+//
+//	len(mockedWindow.OpenSessionCalls())
+func (mock *WindowMock) OpenSessionCalls() []struct {
+	Ctx  context.Context
+	Task int64
+} {
+	var calls []struct {
+		Ctx  context.Context
+		Task int64
+	}
+	mock.lockOpenSession.RLock()
+	calls = mock.calls.OpenSession
+	mock.lockOpenSession.RUnlock()
 	return calls
 }
 

@@ -96,6 +96,9 @@ func TestCenter_ShowOpensThePageShowsItOrLeavesItAlone(t *testing.T) {
 		{"under the scratch terminal", func(s *agtermtest.Session) { s.Scratch, s.ScratchShown = &agtermtest.Pane{}, true },
 			[]string{"scratch off", opened}},
 		{"in a split", func(s *agtermtest.Session) { s.Right = &agtermtest.Pane{} }, []string{"focus left", opened}},
+		{"in a split with a session over it", func(s *agtermtest.Session) {
+			s.Right, s.Overlays = &agtermtest.Pane{}, []agtermtest.Overlay{overlay(pageURL, "left"), {Kind: "session", Source: "S1"}}
+		}, []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,7 +71,7 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	h.claude("S3").ends("It is **done**.")
 	p := h.open()
 	const row = ".task >> text=Review PR 5"
-	assert.Equal(t, []string{"Open session", "Turn autopilot on", "Open PR 5 on GitHub", "Copy its link", "Show only app", "Ask about it in Chat", "Snooze", "Remove…"}, p.menu(row))
+	assert.Equal(t, []string{"Open session", "Open in agterm", "Turn autopilot on", "Open PR 5 on GitHub", "Copy its link", "Show only app", "Ask about it in Chat", "Snooze", "Remove…"}, p.menu(row))
 	p.choose("Copy its link")
 	assert.Equal(t, "https://github.com/owner/app/pull/5", p.str("window.copied"))
 	for _, want := range []string{"on", "off"} {
@@ -84,7 +85,7 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	p.picksIn(row, "Show only app")
 	assert.Equal(t, []string{"Review PR 5", "ended"}, p.rows())
 	assert.Equal(t, "app", p.str("document.getElementById('query').value"))
-	assert.Equal(t, []string{"Copy the result", "Open session", "Show only app", "Ask about it in Chat", "Move to Done"}, p.menu(".task >> text=ended"))
+	assert.Equal(t, []string{"Copy the result", "Open session", "Open in agterm", "Show only app", "Ask about it in Chat", "Move to Done"}, p.menu(".task >> text=ended"))
 	p.choose("Copy the result")
 	assert.Equal(t, "It is **done**.", p.str("window.copied"))
 	p.picksIn(".task >> text=ended", "Move to Done")
@@ -95,6 +96,24 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	assert.Equal(t, "About task 1: ", p.box())
 	assert.True(t, p.sees("#talking"))
 	assert.Zero(t, p.count(".focus"))
+}
+
+func TestMenu_OpensASessionOverTheHubOrInAgterm(t *testing.T) {
+	h := newHub(t)
+	p, one, _, _ := h.three()
+	over := func() []agtermtest.Overlay {
+		s, _ := h.app.Session("HUB")
+		return slices.DeleteFunc(s.Overlays, func(o agtermtest.Overlay) bool { return o.Kind != "session" })
+	}
+	p.openTask("one")
+	p.asks("/api/open-session", func() { p.press("Control+Enter") })
+	h.eventually("the panel", func() bool { return len(over()) == 1 })
+	assert.Equal(t, []any{h.task(one).Session, 95, true}, []any{over()[0].Source, over()[0].SizePercent, over()[0].TitleBar})
+	s, _ := h.app.Session("S1")
+	assert.False(t, s.Selected)
+	p.quiet()
+	assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/jump", func() { p.picksIn(".task >> text=one", "Open in agterm") }))
+	h.eventually("the session in front", func() bool { s, _ := h.app.Session("S1"); return s.Selected })
 }
 
 func TestMenu_ActsByKeyAndWhatGoesOnBehindItWaits(t *testing.T) {
@@ -111,7 +130,7 @@ func TestMenu_ActsByKeyAndWhatGoesOnBehindItWaits(t *testing.T) {
 	p.press("ArrowUp")
 	assert.Equal(t, "Stop…", p.text("#menu .at span"))
 	p.press("ArrowDown")
-	assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/jump", func() { p.press("Enter") }))
+	assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/open-session", func() { p.press("Enter") }))
 	p.until("document.querySelectorAll('.task.needs').length === 1")
 	p.menu(row)
 	p.eval("window.native = null")

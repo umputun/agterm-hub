@@ -125,7 +125,7 @@ func (a *App) nodes(window, workspace string) []out {
 
 func (a *App) node(s *Session) out {
 	res := out{"id": s.ID, "name": s.Name, "cwd": s.Cwd, "active": s.Selected, "split": s.Right != nil && !s.SplitHidden,
-		"overlay": s.overlay("") >= 0, "scratch": s.ScratchShown, "flagged": false, "realized": s.Left.settles == 0,
+		"overlay": s.overlay("") >= 0 && !s.panelElsewhere(), "scratch": s.ScratchShown, "flagged": false, "realized": s.Left.settles == 0,
 		"activePanes": append([]string{}, s.ActivePanes...)}
 	res.put("parent", s.Parent)
 	res.put("context", s.Context)
@@ -196,6 +196,11 @@ func (a *App) putPanes(res out, s *Session) {
 	res["surfaces"] = surfaces
 }
 
+// panelElsewhere tells whether another Mac shows the panel over the session, which agterm lists apart.
+func (s *Session) panelElsewhere() bool {
+	return slices.ContainsFunc(s.Overlays, func(o Overlay) bool { return o.Kind == kindSession && o.Remote })
+}
+
 // focused is the place that has the keyboard of the session.
 func (s *Session) focused() string {
 	if s.ScratchShown {
@@ -218,7 +223,13 @@ func putOverlays(res out, s *Session) {
 		if o.Hidden {
 			hidden = append(hidden, place)
 		}
-		if o.Kind == "" {
+		if o.Kind == kindSession && o.Remote {
+			res["remoteOverlays"] = []out{{"session": o.Source, "sizePercent": o.SizePercent}}
+		}
+		if o.Kind == kindSession && !o.Remote {
+			res["overlaySession"] = out{"session": o.Source, "focused": left}
+		}
+		if o.Kind == "" || o.Kind == kindSession {
 			continue
 		}
 		page := out{"id": o.ID, o.Kind: o.Source, "state": o.State, "javascript": o.JavaScript, "chromeless": o.Chromeless,

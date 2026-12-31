@@ -89,6 +89,8 @@ type Session struct {
 	PaneOverlays   []string `json:"paneOverlays"`
 	HiddenOverlays []string `json:"hiddenOverlays"`
 	Pages          []Page   `json:"htmlOverlays"`
+	Panel          Panel    `json:"overlaySession"`
+	RemoteOverlays []Panel  `json:"remoteOverlays"` // what another Mac shows over it, a page or a program with no session
 
 	Foreground      []string `json:"foreground"`
 	SplitForeground []string `json:"splitForeground"`
@@ -107,6 +109,11 @@ type Session struct {
 	SnoozeShowing bool         `json:"snoozeShowing"` // it is in the sidebar all the same
 	Presented     Flag         `json:"presenters"`    // a phone or another Mac shows it
 	Surfaces      []Surface    `json:"surfaces"`
+}
+
+// Panel is the other session whose terminals lie over a session.
+type Panel struct {
+	Session string `json:"session"`
 }
 
 // Surface is one terminal of a session.
@@ -215,12 +222,22 @@ func (t Tree) Covered() bool { return bool(t.Asks || t.Picks || t.Dashboard || t
 
 // PageCovered tells whether something lies over the page on the left pane of a session, so that no key reaches it.
 func (t Tree) PageCovered(s Session) bool {
-	return t.Covered() || s.ScratchShown || bool(s.Asks) || s.Overlay && !slices.Contains(s.HiddenOverlays, "session")
+	return t.Covered() || s.ScratchShown || bool(s.Asks) || (s.Overlay || s.InPanel() != "") && !slices.Contains(s.HiddenOverlays, "session")
 }
 
 // PageInFront tells whether the page on the left pane of a session has the keyboard of its window.
 func (t Tree) PageInFront(s Session) bool {
 	return s.Selected && !s.SplitFocused && !slices.Contains(s.HiddenOverlays, Left) && !t.PageCovered(s)
+}
+
+// InPanel is the session that a panel over this one shows, here or on the Mac that leads it, "" without a panel.
+func (s Session) InPanel() string {
+	for _, p := range append([]Panel{s.Panel}, s.RemoteOverlays...) {
+		if p.Session != "" {
+			return p.Session
+		}
+	}
+	return ""
 }
 
 // TopLevel tells whether it is a terminal of this Mac that stands under no other session.
@@ -265,7 +282,7 @@ func (s Session) Covered(place string) bool {
 
 // Vacant tells whether a page can open over a pane: nothing is open there or over the session, also out of sight.
 func (s Session) Vacant(place string) bool {
-	return !s.Overlay && !slices.Contains(s.PaneOverlays, place) &&
+	return !s.Overlay && s.InPanel() == "" && !slices.Contains(s.PaneOverlays, place) &&
 		!slices.ContainsFunc(s.Pages, func(p Page) bool { return p.Pane == Whole || p.Pane == place })
 }
 

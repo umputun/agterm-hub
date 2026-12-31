@@ -611,7 +611,7 @@ func TestPhone_OffersNoSessionSinceThatOpensOnTheMac(t *testing.T) {
 	assert.Zero(t, p.count(".jump, .answer-there"))
 	p.press("Control+Enter")
 	p.quiet()
-	assert.Empty(t, h.front.posts("/api/jump"))
+	assert.Empty(t, h.front.posts("/api/open-session"))
 	s, _ := h.app.Session("S1")
 	assert.False(t, s.Selected)
 }

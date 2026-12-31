@@ -92,6 +92,7 @@ type tasks interface {
 	Leave(ctx context.Context, task, result int64) error
 	Snooze(ctx context.Context, tasks []int64, length string) []board.Refusal
 	ShowTask(ctx context.Context, task int64) error
+	OpenSession(ctx context.Context, task int64) error
 	Jump(ctx context.Context, task int64) error
 	OpenProject(ctx context.Context, project string) error
 }

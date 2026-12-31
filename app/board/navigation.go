@@ -45,28 +45,75 @@ type wish struct {
 	done     chan struct{} // has room for the one answer of the page
 }
 
-// Jump shows the task's session with the review the user is to answer in front, else with the keyboard in the pane that
-// asks.
-func (w *Window) Jump(ctx context.Context, task int64) error {
+// OpenSession shows the task's session in a panel over the page, with the keyboard in the pane that asks. One that agterm
+// cannot show there comes in front as with Jump, unless the user has the page on another Mac and would not see that.
+func (w *Window) OpenSession(ctx context.Context, task int64) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
-	t, l, err := w.taskNow(ctx, task)
+	s, l, err := w.sessionOf(ctx, task)
 	if err != nil {
 		return err
 	}
+	// the panel opens with the focus of the session, and without the pane that a hidden split leaves out
+	if err = w.focus(ctx, s, cmp.Or(w.dialogOf(task), left)); err != nil {
+		return err
+	}
+	err = w.Center.OpenView(ctx, agterm.Overlay{Shown: s.ID, TitleBar: true})
+	if refused, ok := errors.AsType[*agterm.RefusedError](err); ok {
+		if own := l.sessions[w.Hub.Session]; own != nil && own.LedElsewhere(left) {
+			return store.RefusedError("agterm cannot show it on this Mac: " + refused.Text)
+		}
+		log.Printf("[INFO] task %d opens in agterm, not over the page: %s", task, refused.Text)
+		return w.jump(ctx, task, s)
+	}
+	if err != nil {
+		return fmt.Errorf("show the session over the page: %w", err)
+	}
+	// agterm does this by itself only for a session it selects
+	w.wakeTask(ctx, task, l)
+	return nil
+}
+
+// Jump leaves the page for the task's session, with the review the user is to answer in front, else with the keyboard in
+// the pane that asks.
+func (w *Window) Jump(ctx context.Context, task int64) error {
+	w.busy.Lock()
+	defer w.busy.Unlock()
+	s, _, err := w.sessionOf(ctx, task)
+	if err != nil {
+		return err
+	}
+	return w.jump(ctx, task, s)
+}
+
+// sessionOf is the open session of a task, and the look it was found in.
+func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *look, error) {
+	t, l, err := w.taskNow(ctx, task)
+	if err != nil {
+		return nil, nil, err
+	}
 	s := l.sessions[t.Session]
 	if s == nil {
-		return store.RefusedError("Its session was closed")
+		return nil, nil, store.RefusedError("Its session was closed")
 	}
+	return s, l, nil
+}
+
+// dialogOf is the pane of a task that asks something, "" for none.
+func (w *Window) dialogOf(task int64) string {
+	for _, r := range w.rows {
+		if r.ID == task {
+			return r.Dialog
+		}
+	}
+	return ""
+}
+
+func (w *Window) jump(ctx context.Context, task int64, s *agterm.Session) error {
 	if err := w.selectSession(ctx, s.ID); err != nil {
 		return err
 	}
-	open, dialog := w.firstReview(ctx, s), ""
-	for _, r := range w.rows {
-		if r.ID == task {
-			dialog = r.Dialog
-		}
-	}
+	open, dialog := w.firstReview(ctx, s), w.dialogOf(task)
 	at := cmp.Or(dialog, left)
 	if open != nil {
 		if dialog == "" {
@@ -74,10 +121,14 @@ func (w *Window) Jump(ctx context.Context, task int64) error {
 		}
 		w.showHome(ctx, s, open.ID, dialog != "" && open.Aside())
 	}
+	return w.focus(ctx, s, at)
+}
+
+// focus puts the keyboard of a session into one of its two panes, which brings one that the split hides into view.
+func (w *Window) focus(ctx context.Context, s *agterm.Session, at string) error {
 	if at == "" || !s.HasSplit {
 		return nil
 	}
-	// a pane the split hides is brought into view by its focus
 	if err := w.Agterm.FocusPane(ctx, w.id, s.ID, at); err != nil {
 		return fmt.Errorf("go to the pane: %w", err)
 	}

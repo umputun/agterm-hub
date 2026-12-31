@@ -326,6 +326,9 @@ func (a *App) sessionFocus(c *call, in paneArgs) (out, error) {
 	if err != nil {
 		return nil, err
 	}
+	if slices.ContainsFunc(s.Overlays, func(o Overlay) bool { return o.Kind == kindSession && !o.Hidden }) {
+		return nil, refuse("the session in the overlay has only one pane")
+	}
 	if s.Right == nil {
 		return nil, refuse("session has no split")
 	}

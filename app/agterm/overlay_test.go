@@ -39,3 +39,23 @@ func TestClient_PagesOverASession(t *testing.T) {
 	require.Len(t, got.Overlays, 1)
 	assert.False(t, got.Overlays[0].Hidden)
 }
+
+func TestClient_ASessionOverAnother(t *testing.T) {
+	app := agtermtest.Start(t)
+	id, shown := app.AddSession(agtermtest.Session{}), app.AddSession(agtermtest.Session{})
+	c, ctx, window := New(app.Socket()), t.Context(), app.Window()
+	page, err := c.OpenOverlay(ctx, Overlay{Window: window, Session: id, Shown: shown, TitleBar: true, SizePercent: 95})
+	require.NoError(t, err)
+	assert.Empty(t, page)
+	got, _ := app.Session(id)
+	assert.Equal(t, []agtermtest.Overlay{{Kind: "session", Source: shown, TitleBar: true, SizePercent: 95}}, got.Overlays)
+	for _, remote := range []bool{false, true} {
+		app.ChangeSession(id, func(s *agtermtest.Session) { s.Overlays[0].Remote = remote })
+		tree, err := c.Tree(ctx, window)
+		require.NoError(t, err)
+		s, _ := tree.Session(id)
+		assert.Equal(t, []any{shown, !remote}, []any{s.InPanel(), s.Overlay})
+		other, _ := tree.Session(shown)
+		assert.Empty(t, other.InPanel())
+	}
+}

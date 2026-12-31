@@ -576,16 +576,16 @@ func TestReading_TheRecommendedAnswerIsMarkedAndItsMarkIsNotSent(t *testing.T) {
 func TestReading_TwoTasksThatLookAlikeLeadToTheirOwnSessions(t *testing.T) {
 	h := newHub(t)
 	ids := []int64{h.work("S1", "Fix tests", "app"), h.work("S2", "Fix tests", "web")}
-	h.front.stand("/api/jump", answer(http.StatusOK, map[string]any{}))
+	h.front.stand("/api/open-session", answer(http.StatusOK, map[string]any{}))
 	p := h.open()
 	for i, name := range []string{"app", "web"} {
 		p.click(fmt.Sprintf(".project:nth-child(%d) .task", i+1))
 		p.until("document.querySelector('.state b')?.textContent === '" + name + "'")
-		p.asks("/api/jump", func() { p.click("#about .jump") })
+		p.asks("/api/open-session", func() { p.click("#about .jump") })
 		p.quiet()
 	}
 	sent := []int64{}
-	for _, one := range h.front.posts("/api/jump") {
+	for _, one := range h.front.posts("/api/open-session") {
 		id, _ := one["task"].(float64)
 		sent = append(sent, int64(id))
 	}

@@ -179,7 +179,7 @@ func (p *pilot) open(ctx context.Context, t store.Task, r *Row, l *look, lines [
 	if err != nil || !on {
 		return nil, err
 	}
-	if s := l.sessions[t.Session]; s != nil && s.Selected || len(r.Unsent) > 0 || p.w.isAnswered(t.ID) {
+	if s := l.sessions[t.Session]; s != nil && p.w.onScreen(s, l) || len(r.Unsent) > 0 || p.w.isAnswered(t.ID) {
 		return nil, nil //nolint:nilnil // none is no error
 	}
 	d, err := p.w.Store.Draft(ctx, store.Box{Window: p.w.id, View: store.ViewTasks, Task: t.ID})

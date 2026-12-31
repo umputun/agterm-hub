@@ -48,7 +48,7 @@ never opened the lists of GitHub and GitLab (`unopened`), before which nothing i
 | `hub_test.go` | tasks: `work`, `trio`, `three`, `many`; folders: `project`, `checkout` (with an origin); the record: `task`, `tasks`, `lines`, `entries`, `newest`, `draft`, `drafts`, `savedPlace`; writing past the server: `change`, `sql`; `post`, `round`, `restart` |
 | `claude_test.go` | the Claude of a session: `h.claude("S1")`, `h.boss` for the supervisor. Its transcript (`talk`, `adds` with `prompt`, `said`, `calls`, `returned`, `ended`), its commands (`run`, `try`), its hooks (`hook`), its mail (`takes` at work, `listen` and `got` when idle, `deaf`). Once the server started another one in a session, `h.claude` gives that one |
 | `dialogs_test.go` | `asks` for a question dialog, `permits` for a permission, `shows` for any other screen, `onKeys` and `typed` for what is typed there |
-| `reviews_test.go` | `review` with `decide` and `remark`, `approves` for a draft, `submitted`, `overHub` |
+| `reviews_test.go` | `review` with `decide` and `remark`, `approves` for a draft, `submitted`, what is open over the hub: `overHub` for a review, `panel` for a session |
 | `chats_test.go` | `asked`, `answered` |
 | `items_test.go` | lists of GitHub and GitLab: `found`, `thread`, `month`, `checked`, `attention`, `openItem` |
 | `calm_test.go` | `calm`, a day whose tasks are all filed |
