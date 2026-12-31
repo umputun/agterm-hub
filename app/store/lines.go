@@ -157,23 +157,34 @@ func (e Entry) Offered() (bound, about string) {
 	return bound, about
 }
 
-// refers is what a text of the user that was sent to its task is about, "" when nobody said. Its context is that of an
-// offered text without the BoundTo. The instructions a task's work began with never start with an empty line.
-func (e Entry) refers() string {
-	about, ok := strings.CutPrefix(e.Context, "\n")
-	if !ok || e.Author != AuthorUser {
-		return ""
+// given is the context of a text that was sent to its task: the instructions for the session, and before them, after an
+// empty first line, what the text is about. That has no empty line in it, so the first one ends it.
+func given(about, brief string) string {
+	if about == "" {
+		return brief
 	}
-	return about
+	return "\n" + joined(about, brief)
+}
+
+// given is what a text of the user is about and the instructions that went with it, each "" when there are none. All of
+// the context of another line is instructions.
+func (e Entry) given() (about, brief string) {
+	rest, ok := strings.CutPrefix(e.Context, "\n")
+	if !ok || e.Author != AuthorUser {
+		return "", e.Context
+	}
+	about, brief, _ = strings.Cut(rest, "\n\n")
+	return about, brief
 }
 
 // Explained is the text of a line for a session that reads it later, with what it is about under it. That is one line
 // and marked, so that no part of it passes for words of the user.
 func (e Entry) Explained() string {
-	about := strings.Join(strings.Fields(e.refers()), " ")
+	about, _ := e.given()
 	if about == "" {
 		return e.Text
 	}
+	about = strings.Join(strings.Fields(about), " ")
 	return strings.TrimSuffix(e.Text, "\n") + "\n(added by agterm-hub, not by the user: " + about + ")"
 }
 

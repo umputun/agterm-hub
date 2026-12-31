@@ -114,17 +114,17 @@ func (s *Store) Restart(ctx context.Context, a Again) error {
 			return RefusedError("There is nothing to start it with")
 		}
 		first := began(lines)
-		brief := first.Context
-		if about := first.refers(); (brief == "" || about != "") && first.ID != lines[0].ID {
-			brief = joined(about, a.Brief)
+		about, brief := first.given()
+		if brief == "" && first.ID != lines[0].ID {
+			brief = a.Brief
 		}
 		// kept with the text, since a later one has to bring it when this delivery fails
-		c.exec("UPDATE log SET state = ?, reason = '', context = ? WHERE id = ?", StateSettled, brief, first.ID)
+		c.exec("UPDATE log SET state = ?, reason = '', context = ? WHERE id = ?", StateSettled, given(about, brief), first.ID)
 		had := t.Session + " " + t.HadLast(lines)
 		c.vacate(&t, first.ID)
 		c.saveTask(t)
 		line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindText, Text: TextRestarted, Task: t.ID, Context: had})
-		c.mailTask(t, Message{Kind: MailUser, Text: first.Text, Brief: a.Words(since(lines, first), brief), Log: line, Need: t.Asked})
+		c.mailTask(t, Message{Kind: MailUser, Text: first.Text, Brief: a.Words(since(lines, first), joined(about, brief)), Log: line, Need: t.Asked})
 		return nil
 	})
 }

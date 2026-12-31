@@ -217,6 +217,7 @@ func TestWindow_AForwardContinuesAClosedTask(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, mail, 1)
 		assert.Equal(t, "“it” is the PR\n\n"+b.Words.PassedOn(), mail[0].Brief)
+		assert.Contains(t, b.says(again, "history"), "\n> merge it\n> (added by agterm-hub, not by the user: “it” is the PR)\n")
 	})
 }
 

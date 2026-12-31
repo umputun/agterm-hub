@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -59,6 +60,8 @@ type Forwarding struct {
 // Forward hands a text to a task as a remark: a question that task has stays open. One for a paused task waits under it
 // as an offered one does, since only the user has that go on.
 func (s *Store) Forward(ctx context.Context, f Forwarding) error {
+	// an empty line ends it in the record
+	f.About = strings.Join(slices.DeleteFunc(textLines(f.About), func(line string) bool { return strings.TrimSpace(line) == "" }), "\n")
 	return s.tx(ctx, "forward a text to a task", func(c *conn) error {
 		t, ok := c.taskIn(f.Window, f.Task)
 		if !ok || t.Stage == StageHalted || t.Archived != 0 && (t.Result == 0 || t.Stage == StageMoved) {
@@ -90,12 +93,12 @@ func (s *Store) Forward(ctx context.Context, f Forwarding) error {
 			c.settleTyped(f.Entry)
 		}
 		if f.Brief != "" {
-			if _, err := c.renew(&t, words, joined(f.About, f.Brief)); err != nil {
+			if _, err := c.renew(&t, words, with{about: f.About, brief: f.Brief}); err != nil {
 				return err
 			}
 		} else {
 			line := c.addEntry(Entry{Window: f.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: words, Task: f.Task, State: StateOpen,
-				Context: offer("", f.About)})
+				Context: given(f.About, "")})
 			c.mailTask(t, Message{Kind: MailForward, Text: words, Log: line})
 		}
 		c.addEntry(tell)
@@ -213,7 +216,8 @@ func (s *Store) TakeBack(ctx context.Context, window string, entry int64, unaske
 			c.has("SELECT 1 FROM log WHERE task = ? AND author = ? AND id > ? AND reason != ?", e.Task, AuthorUser, entry, ReasonOffered)) {
 			return errNoOffer
 		}
-		res = Draft{Window: window, View: box.View, Text: joined(e.refers(), e.Text), Task: e.Task, Chat: box.Chat}
+		about, _ := e.given()
+		res = Draft{Window: window, View: box.View, Text: joined(about, e.Text), Task: e.Task, Chat: box.Chat}
 		if there {
 			lines := c.lines(e.Task)
 			res.Conversation = t.BoundTo(lines)
@@ -295,7 +299,7 @@ func (c *conn) reply(d Draft, w with) (string, error) {
 		return "", err
 	}
 	if w.brief != "" {
-		return c.renew(&t, d.Text, joined(w.about, w.brief))
+		return c.renew(&t, d.Text, w)
 	}
 	if t.Result != 0 && len(c.current(t.caller(), false)) > 0 {
 		return "", RefusedError(ReasonBusy)
@@ -307,7 +311,7 @@ func (c *conn) reply(d Draft, w with) (string, error) {
 	if _, open := c.openTurn(t.ID); open && t.Need != 0 {
 		return "", errUnseen
 	}
-	how := offer("", w.about)
+	how := given(w.about, "")
 	if d.Picked {
 		how = ContextPick
 	}
@@ -343,18 +347,18 @@ func (c *conn) takes(t Task, there bool, d Draft) error {
 
 // renew has a finished task go on from a text of the user in a session still to be opened, and returns the id of the
 // message for it.
-func (c *conn) renew(t *Task, text, brief string) (string, error) {
+func (c *conn) renew(t *Task, text string, w with) (string, error) {
 	if t.Result == 0 {
 		return "", RefusedError("The task went on meanwhile")
 	}
 	session, conversation := t.Session, t.Conversation
 	c.vacate(t, 0)
 	line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: text, Task: t.ID, State: StateOpen,
-		Context: brief})
+		Context: given(w.about, w.brief)})
 	c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindRenewed, Task: t.ID, ReplyTo: line,
 		Context: session + " " + conversation})
 	// one that was added is from here on a task of the page, in a session the page opens
 	t.Source, t.Quiet, t.Archived = "", false, 0
 	c.saveTask(*t)
-	return c.mailTask(*t, Message{Kind: MailUser, Text: text, Brief: brief, Log: line, Need: t.Asked}), nil
+	return c.mailTask(*t, Message{Kind: MailUser, Text: text, Brief: joined(w.about, w.brief), Log: line, Need: t.Asked}), nil
 }
