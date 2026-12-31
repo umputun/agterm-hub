@@ -5651,7 +5651,7 @@ code { font-family:var(--mono); font-size:.92em }
       if (!e.repeat) { if (view === 'chat') askClear(); else if (chosenOnly()) askToStopChosen(); else askStop(); }
     } else if (e.key === 'Enter' && e.ctrlKey) {
       e.preventDefault();
-      if (view === 'tasks' && opens(current())) (e.shiftKey ? openFiles : openSession)(selected);
+      if (!e.repeat && view === 'tasks' && opens(current())) (e.shiftKey ? openFiles : openSession)(selected);
     } else if (e.key === 'Enter' && form?.matches('.decisions') && (own && !message() || form.contains(document.activeElement))) {
       e.preventDefault();
       // by the card's own controls: while a selection holds it back, the review that waits by now can be another one

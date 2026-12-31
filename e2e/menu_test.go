@@ -119,6 +119,21 @@ func TestMenu_OpensASessionOverTheHubOrInAgterm(t *testing.T) {
 	h.eventually("the session in front", func() bool { s, _ := h.app.Session("S1"); return s.Selected })
 }
 
+func TestMenu_AHeldKeyOpensTheFilesOnce(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.openTask("one")
+	down := func(key string) { require.NoError(t, p.Keyboard().Down(key)) }
+	p.asks("/api/open-files", func() { down("Control"); down("Shift"); down("Enter") })
+	down("Enter")
+	p.quiet()
+	for _, key := range []string{"Enter", "Shift", "Control"} {
+		require.NoError(t, p.Keyboard().Up(key))
+	}
+	p.asks("/api/open-session", func() { p.press("Control+Enter") })
+	assert.Len(t, h.front.posts("/api/open-files"), 1)
+}
+
 func TestMenu_ActsByKeyAndWhatGoesOnBehindItWaits(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
