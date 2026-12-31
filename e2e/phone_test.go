@@ -600,7 +600,7 @@ func TestPhone_WhatNeedsTheUserHasRoomForItsWords(t *testing.T) {
 }
 
 func TestPhone_OffersNoSessionSinceThatOpensOnTheMac(t *testing.T) {
-	h := newHub(t)
+	h := newHub(t, filesButton)
 	h.work("S1", "one", "app")
 	c := h.claude("S1")
 	c.waitsOver(h.recordedScreen("whole_plan"), "ExitPlanMode")

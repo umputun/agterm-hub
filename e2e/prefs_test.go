@@ -284,3 +284,15 @@ func TestServer_AScriptThatIsNotThePagesOwnDoesNotRun(t *testing.T) {
 	p.quiet()
 	assert.False(t, p.is("window.foreign"))
 }
+
+func TestPrefs_AButtonTurnedOnIsThereAsTheScreenCloses(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	assert.Equal(t, []int{3, 0}, []int{p.count(".task .jump"), p.count(".files")})
+	p.settings("Tasks")
+	p.click("#set-files-button")
+	p.until("document.querySelector('#set-files-button').getAttribute('aria-checked') === 'true'")
+	p.press("Escape")
+	p.until("document.querySelectorAll('.task .files').length === 3")
+	assert.True(t, h.config.Settings().FilesButton)
+}

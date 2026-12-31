@@ -359,8 +359,10 @@ func TestLight_ARefusedInputIsMadeUpByTheNextOne(t *testing.T) {
 	p.untilHere("it is off", func() bool { return h.light() == "idle" })
 }
 
+var filesButton = setup{settings: map[string]string{"files-button": "true"}}
+
 func TestRow_OpensItsSessionAndItsFilesWithIcons(t *testing.T) {
-	h := newHub(t)
+	h := newHub(t, filesButton)
 	p, _, _, three := h.three()
 	p.click(rowTitled("three") + " .jump")
 	p.untilHere("the session is over the hub", func() bool { return h.panel() == idOf("S3") })
@@ -370,4 +372,30 @@ func TestRow_OpensItsSessionAndItsFilesWithIcons(t *testing.T) {
 	p.quiet()
 	assert.Empty(t, h.panel(), "they took its place")
 	assert.Empty(t, p.title())
+}
+
+func TestRow_HasTheIconsTheUserWants(t *testing.T) {
+	session, files := "Open session for one", "Open files of one"
+	tests := []struct {
+		name     string
+		settings map[string]string
+		icons    []string
+		files    bool
+	}{
+		{"as built in", nil, []string{session}, false},
+		{"both", map[string]string{"files-button": "true"}, []string{session, files}, true},
+		{"files alone", map[string]string{"files-button": "true", "terminal-button": "false"}, []string{files}, true},
+		{"none", map[string]string{"terminal-button": "false"}, []string{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHub(t, setup{settings: tt.settings})
+			p, one, _, _ := h.three()
+			assert.Equal(t, tt.icons, p.each(fmt.Sprintf(".task[data-id='%d'] .ways button", one), "n.getAttribute('aria-label')"))
+			p.openTask("one")
+			p.waitFor("#about .top .jump")
+			assert.Equal(t, tt.files, p.sees("#about .top .files"))
+			assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/open-files", func() { p.press("Control+Shift+Enter") }))
+		})
+	}
 }

@@ -2210,9 +2210,10 @@ code { font-family:var(--mono); font-size:.92em }
     const cls = ['task', canChoose(t) && chosen.has(t.id) && 'picked', t.id === selected && 'focus', t.new && t.id !== selected && 'new', calls(t) && (freely(t) ? 'needs-words' : 'needs'), running(t) && 'counting',
       (isCompleted(t) || t.state === 'moved') && 'complete', t.state === 'stopped' && 'stopped'].filter(Boolean).join(' ');
     const draft = t.id !== selected && draftOf(t.id);
+    const ways = opens(t) ? [settings.terminal && openButton(t, '', way('terminal')), settings.files && filesButton(t, '')].filter(Boolean) : [];
     const row = el('article', cls, lamp(t), el('div', 'what', el('div', 'title', drawFlag(t), el('h3', '', t.heading), drawNumber(t), drawWheel(t), t.source ? el('span', 'source', t.source) : '', byTime() ? drawPlace(t) : ''), cutLine(el('p', '', t.snoozed && waits(t) && !goesOn(t) ? el('b', 'asks-you', t.state === 'needs' ? 'Asks: ' : 'Answered: ') : '', near(about(t))), () => about(t, inLines))),
       // every row of Completed would say it
-      el('div', 'stage', ...phase(t).filter((n) => !showDone || n.textContent !== PHASES.completed)), rowTime(t), opens(t) ? el('div', 'act ways', openButton(t, '', way('terminal')), filesButton(t, '')) : '');
+      el('div', 'stage', ...phase(t).filter((n) => !showDone || n.textContent !== PHASES.completed)), rowTime(t), ways.length ? el('div', 'act ways', ...ways) : '');
     if (canChoose(t)) row.append(tick('check over', `Pick ${t.title}`, chosen.has(t.id), () => chooseTask(t), () => chooseTo(t)));
     row.dataset.id = t.id;
     drawnOf.set(row, t);
@@ -2632,7 +2633,7 @@ code { font-family:var(--mono); font-size:.92em }
       const line = el('div', 'state', colored(el('b', '', nameOf(t)), t), drawNumber(t), drawFlag(t), ...(asks || t.review || t.prompt ? [] : [phase(t, lamp(t))[0]]), t.reported && !quietState(t) ? el('span', '', `reported ${took(t.reported)}`) : '',
         spent(t) ? el('span', '', spent(t)) : '',
         t.kept ? el('span', '', `its companion ${t.kept}`) : '');
-      const parts = [el('div', 'top', linked(el('h2', '', t.heading)), opens(t) ? openButton(t, 'tool', way('terminal'), 'Open session') : '', opens(t) ? filesButton(t, 'tool', 'Files') : '', pilots(t) ? pilotButton(t) : '', t.stops ? stopButton(t) : '', crossButton('Close, Esc', () => select(null))), line];
+      const parts = [el('div', 'top', linked(el('h2', '', t.heading)), opens(t) ? openButton(t, 'tool', way('terminal'), 'Open session') : '', opens(t) && settings.files ? filesButton(t, 'tool', 'Files') : '', pilots(t) ? pilotButton(t) : '', t.stops ? stopButton(t) : '', crossButton('Close, Esc', () => select(null))), line];
       if (there(t) || ['stopped', 'paused', 'unknown'].includes(t.state)) parts.push(el('p', t.state === 'stopped' && !t.why || t.state === 'paused' ? 'answer-here quiet' : 'answer-here', there(t) ? t.line : plain(t.line, t.name)));
       if (t.again) parts.push(el('div', 'acts', canStart(t) ? button('tool', () => startAgain(t), startName(t)) : '', button('tool', () => takeOff(t), 'Take off the list')));
       if (items.length) parts.push(button('act plan-name', () => { planOpen = !planOpen; draw(true); }, `${planOpen ? '-' : '+'} ${plain(step(detail))}`));

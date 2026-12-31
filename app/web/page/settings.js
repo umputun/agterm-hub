@@ -2,7 +2,7 @@
   const openPrefs = (() => {
     const TEXTS = 'Prompts for the agents', prefs = $('prefs');
     // the page itself goes by these, and it gets them at its load
-    const RELOADS = ['gitea-hosts', 'autopilot-seconds', 'limits-command'];
+    const RELOADS = ['gitea-hosts', 'autopilot-seconds', 'limits-command', 'terminal-button', 'files-button'];
     let had = null, group = '', editing = '', opening = '', reloads = false;
     // the lists that stand with an entry on each line, by name
     const unfolded = new Set();

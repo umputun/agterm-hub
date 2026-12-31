@@ -22,6 +22,8 @@ func TestLoad_NeedsNoFolderAndWritesNothing(t *testing.T) {
 	assert.Equal(t, []string{"claude"}, s.Claude)
 	assert.Equal(t, 10, s.AutopilotSeconds)
 	assert.True(t, s.Summaries)
+	assert.True(t, s.TerminalButton)
+	assert.False(t, s.FilesButton)
 	assert.Equal(t, []string{}, s.GithubRepos)
 	assert.NoDirExists(t, dir)
 }

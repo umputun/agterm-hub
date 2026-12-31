@@ -31,6 +31,9 @@ type Settings struct {
 	Limits bool `json:"limits"`
 	// Revmux is whether that is installed, or a task without a round of it would say so
 	Revmux bool `json:"revmux"`
+	// Terminal is whether each task in the list has a button for its session, Files whether a task has one for its files
+	Terminal bool `json:"terminal"`
+	Files    bool `json:"files"`
 	// Setup is whether that has to be done before anything else
 	Setup bool `json:"setup"`
 }

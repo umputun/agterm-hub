@@ -171,7 +171,7 @@ func (s *Server) pageSettings() web.Settings {
 	set := s.Config.Settings()
 	_, err := exec.LookPath("revmux")
 	return web.Settings{Gitea: set.GiteaHosts, Clock: set.AutopilotSeconds, Limits: set.LimitsCommand != "", Revmux: err == nil,
-		Setup: !s.ready(s.life)}
+		Terminal: set.TerminalButton, Files: set.FilesButton, Setup: !s.ready(s.life)}
 }
 
 func (p Params) forgeSettings() forge.Settings {
