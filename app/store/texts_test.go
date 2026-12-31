@@ -340,9 +340,9 @@ func TestStore_AnOfferedTextBecomesNewWorkOnceAndIsNotOfferedAgain(t *testing.T)
 	e.save(Draft{Window: "W1", View: ViewTasks, Text: "half a text"})
 	e.do(e.Offer(e.ctx(), "W1", entry, task.ID))
 	offered := e.failed()[0].ID
-	e.refused(e.Separate(e.ctx(), "W2", offered), "not waiting")
-	e.do(e.Separate(e.ctx(), "W1", offered))
-	e.refused(e.Separate(e.ctx(), "W1", offered), "not waiting")
+	e.refused(e.separate("W2", offered), "not waiting")
+	e.do(e.separate("W1", offered))
+	e.refused(e.separate("W1", offered), "not waiting")
 	assert.Empty(t, e.failed())
 
 	fresh := e.line(Filter{States: []string{StateOpen}, Context: ContextSeparate})
@@ -358,7 +358,7 @@ func TestStore_OnlyAnOfferedTextBecomesNewWork(t *testing.T) {
 	e := newEnv(t)
 	task := e.working()
 	e.do(e.FailMessage(e.ctx(), e.reply(textFor(task.ID, 0, "yes")), "It was not delivered"))
-	e.refused(e.Separate(e.ctx(), "W1", e.failed()[0].ID), "not waiting")
+	e.refused(e.separate("W1", e.failed()[0].ID), "not waiting")
 }
 
 func TestStore_AnOfferedTextThatIsDroppedStaysAsALineAndGoesNowhere(t *testing.T) {

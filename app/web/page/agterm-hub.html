@@ -2212,7 +2212,7 @@ code { font-family:var(--mono); font-size:.92em }
     const to = { conversation: t.conversation, need: t.asked }, moved = u.conversation !== t.conversation || u.to !== t.asked;
     return el('div', 'unsent', words, moved ? el('p', 'moved', t.need ? `It asks now: “${plain(t.line)}”` : 'The task moved on since you wrote this.') : '',
       el('div', 'acts', t.moved || t.again && !t.stops && t.state !== 'paused' || covered(t) ? '' : button('tool', () => unseen(t) || change('/api/send-offered', { entry: u.id, task: t.id, ...to }, 'Not sent. ', () => seeWork(t.id)), 'Send to this task'),
-        button('tool', () => change('/api/separate', { entry: u.id }, '', () => seeWork()), 'Start new task'),
+        button('tool', () => change('/api/separate', { entry: u.id }, '', ({ entry }) => { typedNew = entry; seeWork(); }), 'Start new task'),
         crossButton('Dealt with, do not send it', () => change('/api/drop-offered', { entry: u.id }))));
   }
   // a row has one line, so a word found far into its text is brought to the start of it
@@ -4787,8 +4787,11 @@ code { font-family:var(--mono); font-size:.92em }
     markSeen();
     tellOpened();
   }
-  function select(id) {
+  // with keys the box gets the keyboard, also from a terminal he types in
+  function select(id, keys = true) {
     if (busy) return;
+    // one he opened himself does not open again
+    if (state.tasks.some((t) => t.id === id && t.from === typedNew)) typedNew = 0;
     startAt(id || 0);
     reopens = 0;
     if (id !== selected || pending()) {
@@ -4805,7 +4808,22 @@ code { font-family:var(--mono); font-size:.92em }
     if (current() && waits(current()) && detail?.id === selected) { if ($('ask').childElementCount || !current().answer) toAsk(); else toAnswer(); drawJump(); }
     showFocus();
     look();
-    focusBox();
+    if (keys) focusBox();
+  }
+  // the last text he sent in Tasks when it went to the supervisor, until its task has a session
+  let typedNew = 0;
+  function openNew() {
+    if (!typedNew || busy || menuOpen() || outOfSight() || isHeld(document.body)) return;
+    const t = state.tasks.find((t) => t.from === typedNew && t.there);
+    if (!t) return;
+    typedNew = 0;
+    // he is at something else by now, and a text he began would go to this task
+    if (!settings.opens || view !== 'tasks' || showDone || selected !== null || chosen.size || message() || query() || document.activeElement === $('query')) return;
+    unhideStatus(t);
+    const here = document.hasFocus();
+    // a box with the cursor gets it anew as its text changes
+    if (!here) box.blur();
+    select(t.id, here);
   }
   // the row of one filed long ago is only where it is pressed. as a state of its own, or a server with nothing new would leave that row in Completed
   function keepOld(t) { state = { ...state, completed: [...state.completed, t], version: ++states }; }
@@ -5875,20 +5893,6 @@ code { font-family:var(--mono); font-size:.92em }
     // the next round tries again
     post('/api/place', now).catch(() => { placed = ''; });
   }
-  // the last text he sent in Tasks when it went to the supervisor, until its task has a session
-  let typedNew = 0;
-  function openNew() {
-    if (!typedNew || busy || menuOpen() || outOfSight() || isHeld(document.body)) return;
-    const t = state.tasks.find((t) => t.from === typedNew && t.there);
-    if (!t) return;
-    typedNew = 0;
-    // he is at something else by now, and a text he began would go to this task
-    if (!settings.opens || view !== 'tasks' || showDone || selected !== null || chosen.size || message() || query() || document.activeElement === $('query')) return;
-    unhideStatus(t);
-    // a box with the cursor gets it anew as its text changes, which would take the keyboard from a terminal he types in
-    if (!document.hasFocus()) box.blur();
-    reopens = t.id;
-  }
   // not by select, which takes the keyboard also from a terminal he types in
   function reopen() {
     if (!reopens) return false;
@@ -5947,7 +5951,6 @@ code { font-family:var(--mono); font-size:.92em }
       }
       // the rows are here only now, and with them the one his text is for
       if (isReady && (view === 'tasks' && message() || pending())) bindDraft({ ...bound });
-      openNew();
       if (reopen()) again = true;
       adopt();
       // a question held back by selected text is not on screen, so an answer is not for it
@@ -5960,6 +5963,7 @@ code { font-family:var(--mono); font-size:.92em }
       cursorBack();
       // only a fresh state says that the wish still waits
       followWish();
+      openNew();
       readItem();
       if (again) showFocus();
       comeBack();

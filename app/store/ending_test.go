@@ -332,7 +332,7 @@ func TestStore_ATaskIsFiledOnceItsResultWasRead(t *testing.T) {
 	assert.False(t, file(result-1, false))
 	offered := e.offered(task.ID, "and push it")
 	assert.False(t, file(result, false))
-	e.do(e.Separate(e.ctx(), "W1", offered.ID))
+	e.do(e.separate("W1", offered.ID))
 	assert.True(t, file(result, false))
 	assert.False(t, file(result, false))
 }

@@ -184,6 +184,11 @@ func (e *env) reply(d Draft) string {
 	return id
 }
 
+func (e *env) separate(window string, entry int64) error {
+	_, err := e.Separate(e.ctx(), window, entry)
+	return err
+}
+
 func (e *env) refusedReply(d Draft) error {
 	_, err := e.Reply(e.ctx(), d, "go on")
 	return err

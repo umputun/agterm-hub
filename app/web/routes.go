@@ -191,8 +191,12 @@ func (s *Server) textRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /send-offered", act(s, func(ctx context.Context, win Window, req entryArgs) error {
 		return win.SendOffered(ctx, req.Entry, req.Conversation, req.Need)
 	}))
-	r.HandleFunc("POST /separate", act(s, func(ctx context.Context, win Window, req entryArgs) error {
-		return win.Separate(ctx, req.Entry)
+	r.HandleFunc("POST /separate", post(s, func(ctx context.Context, win Window, req entryArgs) (any, error) {
+		id, err := win.Separate(ctx, req.Entry)
+		if err != nil {
+			return nil, fmt.Errorf("start as new work: %w", err)
+		}
+		return map[string]int64{"entry": id}, nil
 	}))
 	r.HandleFunc("POST /drop-offered", act(s, func(ctx context.Context, win Window, req entryArgs) error {
 		return win.DropOffered(ctx, req.Entry)

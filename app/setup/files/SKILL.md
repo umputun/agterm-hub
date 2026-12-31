@@ -84,8 +84,9 @@ what they asked for, and tell them the old and the new value.
   and the comments as they are. A line taken out brings the built-in value back.
 - **A change counts within seconds.** Then run `doctor`: it names an unknown setting or a wrong value, and until that is
   corrected the hub goes on with the settings it had. What is about the supervisor counts once the user presses the
-  key of the page again, what is about new tasks from the next one on. `limits-command`, `autopilot-seconds` and
-  `gitea-hosts` show on an open page only once it is loaded again.
+  key of the page again, what is about new tasks from the next one on. `limits-command`, `autopilot-seconds`,
+  `gitea-hosts`, `terminal-button`, `files-button`, `switch-tasks` and `open-new-task` show on an open page only once it
+  is loaded again.
 - **A prompt of the user's own** is a file of the same name in `~/.config/agterm-hub/texts`. Start from the exported
   one and keep its parts in double braces, which the hub fills in. `doctor` does not see an error in it: the settings
   screen does, under “Prompts for the agents”. Those meant to be changed are `review-item.md` and `work-item.md` (what

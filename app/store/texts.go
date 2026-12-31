@@ -165,18 +165,19 @@ func (s *Store) SendOffered(ctx context.Context, o Offered) (string, error) {
 	return id, err
 }
 
-// Separate makes a text that was offered to a task new work for the supervisor, once.
-func (s *Store) Separate(ctx context.Context, window string, entry int64) error {
-	return s.tx(ctx, "make an offered text new work", func(c *conn) error {
-		e, err := c.offered(window, entry)
-		if err != nil {
-			return err
+// Separate makes a text that was offered to a task new work for the supervisor, once, and returns its entry as that.
+func (s *Store) Separate(ctx context.Context, window string, entry int64) (id int64, err error) {
+	err = s.tx(ctx, "make an offered text new work", func(c *conn) error {
+		e, refused := c.offered(window, entry)
+		if refused != nil {
+			return refused
 		}
 		c.exec("DELETE FROM log WHERE id = ?", entry)
-		c.addEntry(Entry{Window: window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: e.Text, State: StateOpen,
+		id = c.addEntry(Entry{Window: window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: e.Text, State: StateOpen,
 			Context: ContextSeparate, Pilot: e.Pilot})
 		return nil
 	})
+	return id, err
 }
 
 // DropOffered keeps an offered text as a line that was not sent, once the user says it is dealt with.

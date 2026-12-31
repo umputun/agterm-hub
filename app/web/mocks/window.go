@@ -167,7 +167,7 @@ import (
 //			SendOfferedFunc: func(ctx context.Context, entry int64, conversation string, need int64) error {
 //				panic("mock out the SendOffered method")
 //			},
-//			SeparateFunc: func(ctx context.Context, entry int64) error {
+//			SeparateFunc: func(ctx context.Context, entry int64) (int64, error) {
 //				panic("mock out the Separate method")
 //			},
 //			SetupPlanFunc: func(ctx context.Context, key string) (any, error) {
@@ -367,7 +367,7 @@ type WindowMock struct {
 	SendOfferedFunc func(ctx context.Context, entry int64, conversation string, need int64) error
 
 	// SeparateFunc mocks the Separate method.
-	SeparateFunc func(ctx context.Context, entry int64) error
+	SeparateFunc func(ctx context.Context, entry int64) (int64, error)
 
 	// SetupPlanFunc mocks the SetupPlan method.
 	SetupPlanFunc func(ctx context.Context, key string) (any, error)
@@ -2816,7 +2816,7 @@ func (mock *WindowMock) SendOfferedCalls() []struct {
 }
 
 // Separate calls SeparateFunc.
-func (mock *WindowMock) Separate(ctx context.Context, entry int64) error {
+func (mock *WindowMock) Separate(ctx context.Context, entry int64) (int64, error) {
 	if mock.SeparateFunc == nil {
 		panic("WindowMock.SeparateFunc: method is nil but Window.Separate was just called")
 	}

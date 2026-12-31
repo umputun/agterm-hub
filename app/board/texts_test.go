@@ -561,7 +561,9 @@ func TestWindow_TextForAPausedTaskHasItGoOn(t *testing.T) {
 func TestWindow_OfferedTextCanBeNewWorkOrDropped(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		require.NoError(t, b.Separate(b.ctx(), b.bOffer(task.ID, "search is slow")))
+		id, err := b.Separate(b.ctx(), b.bOffer(task.ID, "search is slow"))
+		require.NoError(t, err)
+		assert.Equal(t, b.bNewest(store.Filter{Authors: []string{store.AuthorUser}, NoTask: true}).ID, id)
 		line := b.bNewest(store.Filter{Authors: []string{store.AuthorUser}})
 		assert.Equal(t, store.StateOpen, line.State)
 		assert.Zero(t, line.Task)
@@ -576,7 +578,7 @@ func TestWindow_OfferedTextCanBeNewWorkOrDropped(t *testing.T) {
 		assert.Empty(t, b.bMail(task.Session))
 		assert.Equal(t, store.StateDropped, b.bLines(task.ID)[len(b.bLines(task.ID))-1].State)
 
-		_, err := b.Send(b.ctx(), Send{View: store.ViewTasks, Text: "also the docs", Separate: true})
+		_, err = b.Send(b.ctx(), Send{View: store.ViewTasks, Text: "also the docs", Separate: true})
 		require.NoError(t, err)
 		assert.Equal(t, store.ContextSeparate, b.bNewest(store.Filter{Authors: []string{store.AuthorUser}}).Context)
 	})

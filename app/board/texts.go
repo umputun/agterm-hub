@@ -380,9 +380,13 @@ func (w *Window) wentOn(t store.Task) (bool, error) {
 	return w.his[at], nil
 }
 
-// Separate has a text the supervisor offered to a task started as new work.
-func (w *Window) Separate(ctx context.Context, entry int64) error {
-	return w.write(ctx, func() error { return w.Store.Separate(ctx, w.id, entry) })
+// Separate has a text the supervisor offered to a task started as new work, and returns its entry as that.
+func (w *Window) Separate(ctx context.Context, entry int64) (int64, error) {
+	w.busy.Lock()
+	defer w.busy.Unlock()
+	defer w.again(ctx)
+	id, err := w.Store.Separate(ctx, w.id, entry)
+	return id, w.replied(err)
 }
 
 // DropOffered takes a text the supervisor offered off the list, unsent.

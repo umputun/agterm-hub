@@ -63,6 +63,7 @@ func TestOpening_StaysWhereTheUserIs(t *testing.T) {
 		{name: "another text", goes: func(p *page) { p.types("and the") }, box: "and the"},
 		{name: "a search", goes: func(p *page) { p.searchesFor("o") }},
 		{name: "a search to come", goes: func(p *page) { p.press("Control+f") }},
+		{name: "picked tasks", goes: func(p *page) { p.pick("one", "Meta") }},
 		{name: "done", goes: func(p *page) { p.click("#to-done") }},
 		{name: "chat", goes: func(p *page) { p.click("#to-chat") }},
 		{name: "turned off", goes: func(p *page) {
@@ -154,4 +155,32 @@ func TestOpening_ATextAtAFinishedTaskThatBecameNewWorkOpensIt(t *testing.T) {
 	assert.Empty(t, p.title())
 	p.becomes(entry, "footer")
 	assert.Equal(t, "footer", p.title())
+}
+
+func TestOpening_AnOfferedTextStartedAsNewWorkOpensItsTask(t *testing.T) {
+	h := newHub(t)
+	p, one, _, _ := h.three()
+	h.offers("fix the footer", one)
+	p.click(".task .unsent button:text-is('Start new task')")
+	p.until(offerGone)
+	p.becomes(h.newest(store.AuthorUser).ID, "footer")
+	assert.Equal(t, "footer", p.title())
+}
+
+func TestOpening_OneTheUserOpenedAndLeftBeforeItsSessionStaysClosed(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	entry := p.gives("fix the footer")
+	h.front.edits("/api/state", func(reply map[string]any) {
+		for _, one := range reply["tasks"].([]any) {
+			one.(map[string]any)["there"] = false
+		}
+	})
+	p.becomes(entry, "footer")
+	assert.Empty(t, p.title())
+	p.openTask("footer")
+	p.press("Escape")
+	h.front.edits("/api/state", nil)
+	p.rounds()
+	assert.Empty(t, p.title())
 }
