@@ -5,9 +5,12 @@ package e2e
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -252,6 +255,22 @@ func TestBegin_EachItemIsNamedAndTheTextStaysWhenAllAreRefused(t *testing.T) {
 	assert.Equal(t, []string{"Review PR 6"}, h.taskTitles())
 }
 
+func TestPicks_ATextSaysWhereItIsOnceNothingIsPickedBesideAnOpenItem(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.threeItems()
+	p.openItem("three")
+	p.check("one")
+	p.types("close it")
+	p.check("one")
+	assert.Equal(t, []string{"", boxOfList}, []string{p.box(), p.said()})
+	p.check("one")
+	assert.Equal(t, []string{"close it", ""}, []string{p.box(), p.said()})
+	p.press("Control+n")
+	p.picks()
+	assert.Equal(t, []bool{true, false}, []bool{p.sees("#items"), p.sees("#item")})
+	assert.Equal(t, []string{"close it", ""}, []string{p.box(), p.said()})
+}
+
 func TestPicks_ATextTypedAsAnItemIsHiddenBesideThemStays(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.threeItems()
@@ -379,6 +398,41 @@ func TestBegin_ATextSentFromAnItemThatLeftDoesNotBringItBack(t *testing.T) {
 	assert.Empty(t, p.items())
 	assert.Empty(t, h.draft(store.ViewAttention, one, 0))
 	assert.Equal(t, []string{"app PR 5"}, h.taskTitles())
+}
+
+func TestForge_AnItemThatLeftDuringALookAtTasksIsClosed(t *testing.T) {
+	h := newHub(t)
+	h.itemOf(5, "one")
+	h.itemOf(6, "two")
+	p := h.attention()
+	p.types("over the list")
+	p.openItem("one")
+	p.click("#to-tasks")
+	p.types("a new task")
+	h.itemOf(5, "one", "gone")
+	p.until("document.getElementById('github-count').textContent === '1'")
+	p.click("#to-github")
+	assert.Equal(t, "over the list", p.box())
+	assert.False(t, p.sees("#fresh"))
+}
+
+func TestForge_AQuietTaskThatIsDeletedAsItFinishesKeepsItsItemAtWork(t *testing.T) {
+	h := newHub(t)
+	id := h.itemOf(5, "one")
+	h.checked(forge.GitHub, "", time.Minute)
+	p := h.attention()
+	h.session(agtermtest.Session{ID: "S9", Name: "nightly", Cwd: h.checkout("app")})
+	by := h.claude("S9")
+	by.run("add", "PR #5", "--from", "nightly")
+	dim := fmt.Sprintf("document.querySelector('#item-list [data-id=\"%d\"]').matches('.dim')", id)
+	p.until(dim)
+	by.run("finish", "approved")
+	p.untilHere("the task is deleted", func() bool { return len(h.tasks()) == 0 })
+	p.openItem("one")
+	p.until(dim + " && !document.getElementById('item').innerText.includes('Open task')")
+	assert.NotContains(t, p.text("#item-about"), "Review")
+	h.checked(forge.GitHub, "", -5*time.Second)
+	p.until("!(" + dim + ")")
 }
 
 func TestForge_OpenTaskLeadsToTheTaskAlsoToAQuietOne(t *testing.T) {

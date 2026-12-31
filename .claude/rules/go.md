@@ -23,6 +23,6 @@
   time as user and sys, and that is what has to go down.
 - A test is there for what would hurt the user when it breaks. None for a look, a wording, a line that only passes a call
   on, or what another test goes through already.
-- The cheapest way to a state is the right one: `b.task` in `app/board` gives a task that works without a round of the
-  server. Minutes of a made-up clock are steps of minutes, never a round for each second.
+- The cheapest way to a state is the right one: `b.task` in `app/board` gives a task that works without the rounds that
+  open its session. Minutes of a made-up clock are steps of minutes, never a round for each second.
 - All output of a failing run is kept. A flaky test is a defect to find, never one to run again.

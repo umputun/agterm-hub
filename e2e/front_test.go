@@ -35,8 +35,8 @@ var faster = [][2]string{
   window.rounds = 0;
   {
     const ask = window.fetch, drop = clearTimeout;
-    // what the page waits for: its requests by path, but those of the regular rounds, which go on all the time, and its
-    // timers that end in a moment, such as a draft's
+    // what the page waits for: its requests by path, but those of the regular rounds and for a new version, which go on all
+    // the time, and its timers that end in a moment, such as a draft's
     const asks = new Map(), sends = new Set(), soon = new Map();
     let asked = 0, sent = 0, seen = 0, touched = false, regular = false;
     // the state requests whose answers the page has, by their addresses
@@ -49,9 +49,10 @@ var faster = [][2]string{
     };
     window.clearTimeout = (id) => { soon.delete(id); drop(id); };
     window.fetch = async (...args) => {
-      const counts = !regular, path = new URL(args[0], location).pathname;
+      const path = new URL(args[0], location).pathname, posts = args[1]?.method === 'POST';
+      const counts = !regular && (posts || path !== '/api/update');
       if (counts) asks.set(path, (asks.get(path) ?? 0) + 1);
-      if (args[1]?.method === 'POST') sends.add(path);
+      if (posts) sends.add(path);
       sent++;
       // an open prompt is read again in each round
       asked += counts && path !== '/api/task';

@@ -128,6 +128,20 @@ func TestSkills_AWholeOneInATextThatCameBackIsSentToItsTaskAtOnce(t *testing.T) 
 	assert.Equal(t, task, h.newest(store.AuthorUser).Task)
 }
 
+func TestSkills_WhatIsDeletedAfterTheCaretChangesTheOneEnterGoesBy(t *testing.T) {
+	h := newHub(t)
+	h.boss.lists([2]string{"commit", "Save the work"}, [2]string{"commit-only", "Save alone"})
+	p := h.open()
+	p.types("/commit-only")
+	p.until(listOpen)
+	p.press(slices.Repeat([]string{"ArrowLeft"}, 5)...)
+	p.press(slices.Repeat([]string{"Delete"}, 5)...)
+	assert.Equal(t, []string{"/commit <", "/commit-only"}, p.offered())
+	p.press("Enter")
+	p.until(boxEmpty)
+	assert.Equal(t, "/commit", h.newest(store.AuthorUser).Text)
+}
+
 func TestSkills_ATextThatFitsNoneIsSentAtOnceAlsoWhenTheListCannotBeRead(t *testing.T) {
 	h := newHub(t)
 	h.boss.lists([2]string{"commit", "Save the work"})
@@ -200,6 +214,40 @@ func TestSkills_OneIsPickedByATapOnAPhone(t *testing.T) {
 	p.types("/com")
 	p.press("Enter")
 	assert.Equal(t, "/commit-only /commit ", p.box())
+}
+
+func TestSkills_AListWithNoPlaceLeavesTheKeysAlone(t *testing.T) {
+	h := newHub(t)
+	h.work("S1", "one", "app")
+	h.claude("S1").lists([2]string{"commit", "Save the work"})
+	h.claude("S1").run("need", "Which one?", "Yes", "No")
+	t.Run("phone", func(t *testing.T) {
+		p := h.at(t).open(look{width: 844, height: 390, touch: true})
+		p.tap(".task")
+		p.waitFor("#ask #box")
+		p.size(844, 150)
+		p.tap("#box")
+		p.types("/com")
+		p.until(skillRead)
+		assert.Empty(t, p.offered())
+		assert.True(t, p.is("document.getElementById('box').getBoundingClientRect().top < innerHeight"))
+		p.press("Backspace", "Backspace", "Backspace", "Backspace")
+		p.quiet()
+	})
+	t.Run("low window", func(t *testing.T) {
+		p := h.at(t).open()
+		p.openTask("one")
+		p.waitFor("#ask #box")
+		p.size(1100, 150)
+		p.click("#box")
+		p.types("/com")
+		p.until(skillRead)
+		p.eval("document.getElementById('box').blur()")
+		p.eval("document.getElementById('box').focus()")
+		p.press("Enter")
+		p.until(boxEmpty)
+		assert.Equal(t, "/com", h.newest(store.AuthorUser).Text)
+	})
 }
 
 func TestSkills_EnterCompletesOneFirstAndSendsOnlyAWholeOne(t *testing.T) {

@@ -100,6 +100,18 @@ func TestPrefs_AListOpensWithOneEntryOnEachLine(t *testing.T) {
 	assert.Equal(t, []string{"owner/app", "owner/cli"}, h.config.Settings().GithubRepos)
 }
 
+func TestPrefs_AnEscapeOfAnInputMethodLeavesNothing(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	p.settings("Tasks")
+	p.focus(minutes)
+	p.eval("() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true, cancelable: true })); }")
+	p.quiet()
+	assert.True(t, p.is("document.getElementById('prefs').open"))
+	p.press("Escape")
+	p.until("!document.getElementById('prefs').open")
+}
+
 func TestPrefs_ARefusedValueIsSeenBeforeTheDialogCloses(t *testing.T) {
 	h := newHub(t)
 	p := h.open()

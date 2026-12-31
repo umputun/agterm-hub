@@ -312,6 +312,21 @@ func TestTalk_APressOnALinkIsKeptWhileThereIsNews(t *testing.T) {
 	}
 }
 
+func TestTalk_APressInTheHeaderIsKeptWhileTheTaskReports(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.openTask("one")
+	require.NoError(t, p.Locator("#about .stop").Hover())
+	require.NoError(t, p.Mouse().Down())
+	h.claude("S1").run("stage", "reviewing", "the first round runs")
+	p.until("document.querySelector('.task .phase').textContent === 'In review'")
+	p.rounds()
+	require.NoError(t, p.Mouse().Up())
+	p.until("document.getElementById('stopping').open")
+	p.press("Escape")
+	p.until("document.querySelector('#about .phase').textContent === 'In review'")
+}
+
 func TestResult_StaysOnTheListUntilItWasReadAndLeft(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()

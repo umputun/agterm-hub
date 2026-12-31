@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/umputun/agterm-hub/app/store"
 )
 
 const (
@@ -99,4 +100,31 @@ func TestOlder_ATextThatIsNotSavedStaysWithIt(t *testing.T) {
 		p.rounds()
 		assert.Equal(t, []string{"one", "and the docs"}, []string{p.title(), p.box()})
 	})
+}
+
+// dayOld makes a filed task one of before the last day.
+func (h *hub) dayOld(task int64) {
+	h.t.Helper()
+	h.sql("UPDATE tasks SET archived = ? WHERE id = ?", store.Now()-24*3600-1, task)
+}
+
+func TestOlder_WithNothingOfTheLastDayTheButtonStillShowsAll(t *testing.T) {
+	h := newHub(t)
+	ids := h.many()
+	h.dayOld(ids[2])
+	for _, own := range []look{{}, phone} {
+		p := h.open(own)
+		press := p.click
+		if own.touch {
+			press = func(at string, _ ...string) { p.tap(at) }
+		}
+		press("#to-done")
+		p.until("document.querySelector('#board .empty')?.textContent === 'Nothing completed in the last 24 hours.'")
+		if own.touch {
+			p.fitsAFinger()
+		}
+		press("#every")
+		p.until(rowCount + " === 3")
+		assert.Equal(t, []string{"one", "two", "three"}, p.titles())
+	}
 }

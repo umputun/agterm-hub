@@ -169,7 +169,7 @@ func (p *page) until(expr string) {
     if (performance.now() > end) return failed;
     window.nudge?.(now);
     now = false;
-    await new Promise((done) => pause ? setTimeout(done, pause) : (window.frame ?? requestAnimationFrame)(done));
+    await new Promise((done) => pause ? (window.later ?? setTimeout)(done, pause) : (window.frame ?? requestAnimationFrame)(done));
   }
 }`, slice.Milliseconds(), expr)
 	now, failed := true, ""

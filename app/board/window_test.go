@@ -256,8 +256,8 @@ func (b *bench) after(d time.Duration) {
 	b.round()
 }
 
-// task is a task in a session of its own, which has read its first text and works. It is as the rounds would leave it: opened
-// is the one that they do bring there.
+// task is a task in a session of its own, which has read its first text and works. Only opened, which goes
+// through the rounds, also has what they do on the way: the calls that open the session and the notes about it.
 func (b *bench) task(title string) store.Task {
 	b.t.Helper()
 	t := b.assigned(title)

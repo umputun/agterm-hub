@@ -3,11 +3,14 @@
 package e2e
 
 import (
+	"os"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/mxschmitt/playwright-go"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/forge/program"
@@ -52,4 +55,35 @@ func TestForgeTabs_NothingIsReadBeforeTheUserOpensOne(t *testing.T) {
 	h.restart()
 	p.untilHere("GitHub is read again with no press", func() bool { return reads(github) > before })
 	assert.Zero(t, reads(gitlab))
+}
+
+func TestForgeTabs_AListThatComesUpByItselfIsReadToo(t *testing.T) {
+	h := newHub(t, setup{unopened: true, looks: time.Millisecond})
+	h.atBoth()
+	p := h.open()
+	p.click("#to-github")
+	p.until("!document.getElementById('items').hidden")
+	h.app.Close("OWN")
+	p.until("document.getElementById('to-github').hidden")
+	p.untilHere("GitLab is read", func() bool { return len(h.programs.ran("glab api")) > 0 })
+}
+
+func TestForgeTabs_JevIsAChoiceOnlyWithItsKey(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	p.settings("GitHub and GitLab")
+	offers := func() []string { return p.texts("#set-judge option") }
+	assert.Equal(t, []string{"claude", "codex", "agy", "rules"}, offers())
+	key := h.state("jev-key")
+	require.NoError(t, os.WriteFile(key, []byte("k"), 0o600))
+	p.fill("#set-jev-key-file", key)
+	p.press("Enter")
+	p.until("document.querySelectorAll('#set-judge option').length === 5")
+	_, err := p.Locator("#set-judge").SelectOption(playwright.SelectOptionValues{Values: &[]string{"jev"}})
+	require.NoError(t, err)
+	p.untilHere("jev is the judge", func() bool { return h.config.Settings().Judge == "jev" })
+	p.fill("#set-jev-key-file", "")
+	p.press("Enter")
+	p.until("document.querySelectorAll('#set-judge-private option').length === 5")
+	assert.Equal(t, []string{"claude", "codex", "agy", "jev", "rules"}, offers())
 }

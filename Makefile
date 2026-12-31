@@ -17,10 +17,10 @@ build:
 	go build -ldflags "-X main.revision=$(REV) -s -w" -o .bin/agterm-hub.tmp ./app/agterm-hub
 	mv -f .bin/agterm-hub.tmp .bin/agterm-hub
 
-# four cores at most, so that other work goes on beside it: more of them make it dearer and hardly faster
+# four cores at most, one for each package, so that other work goes on beside it: more of them make it dearer and no faster
 test:
 	mkdir -p .bin
-	GOMAXPROCS=2 go test $(RACE) -p 4 -coverprofile=.bin/coverage.out ./...
+	GOMAXPROCS=1 go test $(RACE) -p 4 -coverprofile=.bin/coverage.out ./...
 	grep -v "/mocks/" .bin/coverage.out > .bin/coverage_no_mocks.out
 	go tool cover -func=.bin/coverage_no_mocks.out
 
