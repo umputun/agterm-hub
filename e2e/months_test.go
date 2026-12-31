@@ -64,7 +64,9 @@ func TestMonth_AListWithNothingForTheUserTellsTheMonthAndWhatWaits(t *testing.T)
 	p.until("document.getElementById('item').hidden")
 	p.click("#item-list >> text=waits 19", "Meta")
 	p.until("document.querySelector('#item-list .offer.picked b')?.textContent === 'app #19' && document.getElementById('item').hidden")
-	p.click("#item-list >> text=waits 19", "Meta")
+	p.click("#item-list >> text=waits 20", "Meta")
+	assert.Contains(t, p.menu("#item-list >> text=waits 20"), "Start 2 reviews")
+	p.choose("Clear the picks")
 	p.until("!document.querySelector('#item-list .picked')")
 
 	// its end is no end to follow, and a new draw leaves the user where he reads

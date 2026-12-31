@@ -590,7 +590,7 @@ func TestDecisions_ACardThatWentBeforeTheRefusalLeavesNothingBehind(t *testing.T
 }
 
 func TestDecisions_PicksOlderThanTheReviewAreNotBroughtBack(t *testing.T) {
-	for _, press := range []string{"#menu button:has-text('Put it aside')", "#ask .opens .send"} {
+	for _, press := range []string{"#menu button:has-text('Put the review aside')", "#ask .opens .send"} {
 		t.Run(press, func(t *testing.T) {
 			h := newHub(t)
 			p, _, _, _ := h.three()
@@ -657,7 +657,7 @@ func TestDecisions_ACardThatIsNotOpenFollowsItsReview(t *testing.T) {
 		p.rounds()
 	}
 	p.menu(rowTitled("three"))
-	p.choose("Put it aside")
+	p.choose("Put the review aside")
 	p.isPutAside("three")
 	p.quiet()
 	p.openTask("three")
@@ -892,7 +892,7 @@ func TestDecisions_AReviewThatCannotOpenHereSaysSoOnItsCard(t *testing.T) {
 	p.quiet()
 	h.app.Fail(agtermtest.Fault{Cmd: "review.later", Drop: true, Undone: true})
 	p.menu(rowTitled("three"))
-	p.choose("Put it aside")
+	p.choose("Put the review aside")
 	p.until(cardSaid + ".startsWith('agterm did not confirm this')")
 	p.isTicked("Hold")
 	p.quiet()

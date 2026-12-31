@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,8 +72,8 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	h.claude("S3").ends("It is **done**.")
 	p := h.open()
 	const row = ".task >> text=Review PR 5"
-	assert.Equal(t, []string{"Open session", "Open files", "Open in agterm", "Flag", "Turn autopilot on", "Open PR 5 on GitHub", "Copy its link", "Show only app", "Ask about it in Chat", "Snooze", "Remove…"}, p.menu(row))
-	p.choose("Copy its link")
+	assert.Equal(t, []string{"Open session", "Open files", "Show in agterm", "Open PR 5 on GitHub", "Flag", "Turn autopilot on", "Snooze", "Copy link to PR 5", "Ask about it in Chat", "Show only app", "Remove…"}, p.menu(row))
+	p.choose("Copy link to PR 5")
 	assert.Equal(t, "https://github.com/owner/app/pull/5", p.str("window.copied"))
 	for _, want := range []string{"on", "off"} {
 		p.menu(row)
@@ -85,8 +86,8 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	p.picksIn(row, "Show only app")
 	assert.Equal(t, []string{"Review PR 5", "ended"}, p.rows())
 	assert.Equal(t, "app", p.str("document.getElementById('query').value"))
-	assert.Equal(t, []string{"Copy the result", "Open session", "Open files", "Open in agterm", "Flag", "Show only app", "Ask about it in Chat", "Move to Done"}, p.menu(".task >> text=ended"))
-	p.choose("Copy the result")
+	assert.Equal(t, []string{"Open session", "Open files", "Show in agterm", "Flag", "Copy result", "Ask about it in Chat", "Show only app", "Move to Done"}, p.menu(".task >> text=ended"))
+	p.choose("Copy result")
 	assert.Equal(t, "It is **done**.", p.str("window.copied"))
 	p.picksIn(".task >> text=ended", "Move to Done")
 	p.until("document.querySelectorAll('#board h3').length === 1")
@@ -115,7 +116,7 @@ func TestMenu_OpensASessionOverTheHubOrInAgterm(t *testing.T) {
 	assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/open-files", func() { p.press("Control+Shift+Enter") }))
 	h.eventually("the files", func() bool { return h.folder() == h.task(one).Project })
 	assert.Len(t, h.front.posts("/api/open-session"), 1)
-	assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/jump", func() { p.picksIn(".task >> text=one", "Open in agterm") }))
+	assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/jump", func() { p.picksIn(".task >> text=one", "Show in agterm") }))
 	h.eventually("the session in front", func() bool { s, _ := h.app.Session("S1"); return s.Selected })
 }
 
@@ -237,13 +238,13 @@ func TestMenu_OfLinksFilesAndPictures(t *testing.T) {
 	assert.Equal(t, map[string]any{"url": docs}, p.asks("/api/web", func() { p.choose("Open here") }))
 	assert.Equal(t, []string{"Open here", "Show in Finder", "Copy path"}, p.menu("#lines a >> text=notes"))
 	assert.Equal(t, map[string]any{"path": notes}, p.asks("/api/reveal", func() { p.choose("Show in Finder") }))
-	assert.Equal(t, []string{"Show large", "Copy picture", "Show in Finder"}, p.menu("#lines .pics img"))
+	assert.Equal(t, []string{"Show large", "Show in Finder", "Copy picture"}, p.menu("#lines .pics img"))
 	h.front.forget()
 	assert.NotEmpty(t, p.asks("/api/reveal", func() { p.choose("Show in Finder") })["path"])
 	for link, name := range map[string]string{"pull/7": "PR 7", "issues/8": "issue 8"} {
 		entries := p.menu("#lines a >> text=" + link)
 		entry := "Start a review of owner/app " + name
-		assert.Equal(t, entry, last(entries))
+		assert.Equal(t, []string{entry, "Copy link"}, entries[len(entries)-2:])
 		p.asks("/api/review-link", func() { p.choose(entry) })
 		sent := h.newest(store.AuthorUser)
 		assert.Contains(t, sent.Text, "https://github.com/owner/app/"+link)
@@ -256,11 +257,11 @@ func TestMenu_OfAProjectStartsWorkThereAndShowsItsSession(t *testing.T) {
 	h.session(agtermtest.Session{ID: "OWN", Name: "own", Cwd: h.checkout("app")})
 	p, _, _, _ := h.three()
 	p.until("document.querySelectorAll('.project h2').length === 2")
-	assert.Equal(t, []string{"New task in web", "Show only this project", "Open its session", "Copy its folder"}, p.menu(".project h2 >> text=web"))
+	assert.Equal(t, []string{"Show in agterm", "New task in web", "Show only web", "Copy path"}, p.menu(".project h2 >> text=web"))
 	p.press("Escape")
 	p.types("write it")
-	assert.Equal(t, []string{"New task in app", "Show only this project", "Open its session", "Open on GitHub", "Copy its folder"}, p.menu(".project h2 >> text=app"))
-	p.asks("/api/open-project", func() { p.choose("Open its session") })
+	assert.Equal(t, []string{"Show in agterm", "Open on GitHub", "New task in app", "Show only app", "Copy path"}, p.menu(".project h2 >> text=app"))
+	p.asks("/api/open-project", func() { p.choose("Show in agterm") })
 	selected := h.app.Requests("session.select")
 	require.NotEmpty(t, selected)
 	assert.Equal(t, idOf("OWN"), last(selected).Target)
@@ -271,7 +272,7 @@ func TestMenu_OfAProjectStartsWorkThereAndShowsItsSession(t *testing.T) {
 func TestMenu_OfAnItemStartsPicksAndHidesItWithoutOpeningIt(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.threeItems()
-	assert.Equal(t, []string{"Start a review", "Start a review on autopilot", "Pick it", "Open on GitHub", "Copy link", "Hide until it changes"}, p.menu("#item-list >> text=one"))
+	assert.Equal(t, []string{"Open on GitHub", "Start a review", "Start a review on autopilot", "Pick it", "Copy link", "Hide until it changes"}, p.menu("#item-list >> text=one"))
 	p.choose("Copy link")
 	assert.Equal(t, pullLink+"5", p.str("window.copied"))
 	p.picksIn("#events >> text=two", "Pick it")
@@ -297,10 +298,12 @@ func TestMenu_PutsAReviewAsideAndFilesTheOpenTask(t *testing.T) {
 	h.review("S3", agtermtest.Review{Cards: []agtermtest.Card{decide(5, "Merge it?", "Hold", "Merge")}})
 	h.claude("S1").ends("Done.")
 	p.until("document.querySelectorAll('.task.needs').length === 1 && document.querySelectorAll('.task.complete').length === 1")
-	assert.Equal(t, []string{"Open review", "Put it aside"}, p.menu(".task >> text=three")[:2])
-	p.asks("/api/aside", func() { p.choose("Put it aside") })
+	entries := p.menu(".task >> text=three")
+	assert.Equal(t, "Open review", entries[0])
+	assert.Contains(t, entries, "Put the review aside")
+	p.asks("/api/aside", func() { p.choose("Put the review aside") })
 	p.until("document.getElementById('attention').hidden")
-	assert.NotContains(t, p.menu(".task >> text=three"), "Put it aside")
+	assert.NotContains(t, p.menu(".task >> text=three"), "Put the review aside")
 	p.press("Escape")
 	p.openTask("one")
 	p.types("and")
@@ -365,14 +368,14 @@ func TestMenu_OfARowHeldByASelectionIsAboutWhatItShows(t *testing.T) {
 	p.marks(".task:not(.complete) h3", 0, 2)
 	h.claude("S1").ends("Second.")
 	p.rounds()
-	p.picksIn(".task.complete h3", "Copy the result")
+	p.picksIn(".task.complete h3", "Copy result")
 	assert.Equal(t, "First.", p.str("window.copied"))
 	p.eval("() => { getSelection().removeAllRanges(); document.activeElement.blur(); }")
 	p.until("document.querySelector('#events').textContent.includes('Second')")
 	p.marks("#events .start h3", 0, 2)
 	h.claude("S1").ends("Third.")
 	p.rounds()
-	p.picksIn("#events .result >> nth=-1", "Copy the result")
+	p.picksIn("#events .result >> nth=-1", "Copy result")
 	assert.Equal(t, "Second.", p.str("window.copied"))
 }
 
@@ -447,6 +450,146 @@ func TestMenu_AutopilotDoesWhatItsLabelSays(t *testing.T) {
 	assert.Equal(t, map[string]any{"task": float64(one), "on": true}, p.asks("/api/pilot", func() { p.choose("Turn autopilot on") }))
 }
 
+func TestMenu_OfAPickedTaskIsForAllThatArePicked(t *testing.T) {
+	h := newHub(t)
+	p, one, two, _ := h.three()
+	h.claude("S3").ends("Done.")
+	p.until("document.querySelectorAll('.task.complete').length === 1")
+	pick := func(titles ...string) {
+		for _, title := range titles {
+			p.click(".task h3:text-is('"+title+"')", "Meta")
+		}
+	}
+	pick("one")
+	assert.Contains(t, p.menu(".task >> text=one"), "Open session")
+	p.press("Escape")
+	pick("two", "three")
+	assert.Contains(t, p.texts("#chosen b"), "3 picked")
+	entries := p.menu(".task >> text=one")
+	assert.Equal(t, []string{"Turn autopilot on for 2", "Snooze 2", "Clear the picks", "Take 1 off the list", "Stop 2…"}, entries)
+	assert.Equal(t, map[string]any{"tasks": []any{float64(one), float64(two)}, "on": true}, p.asks("/api/pilot", func() { p.choose("Turn autopilot on for 2") }))
+	p.until(noneChosen)
+	assert.Equal(t, []int{1, 1}, h.pilotsOf(one, two))
+	pick("one", "two")
+	assert.Contains(t, p.menu(".task >> text=three"), "Copy result")
+	p.press("Escape")
+	assert.Equal(t, []string{"one", "two"}, p.chosen())
+	p.picksIn(".task >> text=two", "Stop 2…")
+	assert.Contains(t, p.text("#stopping"), "2 tasks")
+	p.press("Escape")
+	p.picksIn(".task >> text=two", "Clear the picks")
+	assert.Empty(t, p.chosen())
+}
+
+func TestMenu_OfAPickedItemIsForAllThatArePicked(t *testing.T) {
+	h := newHub(t)
+	p, one, two, _ := h.threeItems()
+	p.check("one")
+	assert.Contains(t, p.menu("#item-list >> text=one"), "Pick it no more")
+	p.press("Escape")
+	p.check("two")
+	assert.Contains(t, p.menu("#item-list >> text=three"), "Pick it")
+	p.press("Escape")
+	assert.Equal(t, []string{"Start 2 reviews", "Start 2 reviews on autopilot", "Clear the picks"}, p.menu("#item-list >> text=one"))
+	sent := p.asks("/api/begin", func() { p.choose("Start 2 reviews on autopilot") })
+	assert.Equal(t, []any{[]any{float64(one), float64(two)}, float64(1)}, []any{sent["items"], sent["pilot"]})
+	p.until(atWork(2))
+}
+
+func TestMenu_APickedItemThatLeftTheListUnderItIsNamedInWords(t *testing.T) {
+	h := newHub(t)
+	p, _, two, _ := h.threeItems()
+	p.check("one")
+	p.check("two")
+	p.menu("#item-list >> text=one")
+	h.itemsSQL("DELETE FROM items WHERE id = ?", two)
+	p.rounds()
+	p.asks("/api/begin", func() { p.choose("Start 2 reviews") })
+	p.until("document.getElementById('said').textContent.startsWith('An item that left the list was not started')")
+	require.Len(t, h.tasks(), 1)
+}
+
+func TestMenu_StartsAReviewThatAsksWhileAutopilotIsOnForAll(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.threeItems()
+	h.post("/api/autopilot", map[string]any{"on": true})
+	p.rounds()
+	p.menu("#item-list >> text=one")
+	p.asks("/api/begin", func() { p.choose("Start a review that asks you") })
+	p.check("two")
+	p.check("three")
+	p.menu("#item-list >> text=two")
+	p.asks("/api/begin", func() { p.choose("Start 2 reviews that ask you") })
+	require.Len(t, h.tasks(), 3)
+	for _, own := range h.tasks() {
+		assert.Equal(t, -1, own.Pilot)
+	}
+}
+
+func TestMenu_OfAChatCopiesItsAnswerAndClearsIt(t *testing.T) {
+	h := newHub(t)
+	first, second := h.answered("what runs?", "**Nothing.**"), h.answered("what waits?", "One task.")
+	p := h.open()
+	p.readsChat(second)
+	for _, at := range []string{".chat-row >> text=what runs?", "#chat-about h2"} {
+		assert.Equal(t, []string{"Copy last answer", "Clear…"}, p.menu(at))
+		p.press("Escape")
+	}
+	p.types("and now?")
+	p.picksIn(".chat-row >> text=what runs?", "Copy last answer")
+	assert.Equal(t, "**Nothing.**", p.str("window.copied"))
+	p.picksIn(".chat-row >> text=what runs?", "Clear…")
+	assert.Equal(t, "what runs?", p.text("#stopping h2"))
+	assert.Equal(t, map[string]any{"chat": float64(first)}, p.asks("/api/clear-chat", func() { p.press("1") }))
+	p.until("!" + dialogOpen + " && document.querySelectorAll('.chat-row').length === 1")
+	assert.Equal(t, []string{"what waits?", "and now?"}, []string{p.text("#chat-about h2"), p.box()})
+	third := h.answered("what is new?", "This.")
+	p.click(fmt.Sprintf(".chat-row[data-id='%d']", third))
+	p.until("document.querySelector('#chat h2')?.textContent === 'what is new?'")
+	p.picksIn(".chat-row >> text=what waits?", "Clear…")
+	p.press("1")
+	p.until(refusedNow + " === 'Send or clear the text in its box first'")
+	p.press("Escape", "Escape")
+	p.until("document.getElementById('chat').hidden")
+	assert.Equal(t, []string{"Copy last answer", "Clear…"}, p.menu("#events .answer h3 >> text=what is new?"))
+}
+
+func TestMenu_OfALinkToATaskAndOfAHeadingAmongTheCompleted(t *testing.T) {
+	h := newHub(t)
+	p, one, two, _ := h.three()
+	h.claude("S1").run("stage", "reviewing", fmt.Sprintf("as in task %d", two))
+	h.answered("what runs?", fmt.Sprintf("Only task %d.", one))
+	p.openTask("one")
+	assert.Contains(t, p.menu("#lines a[data-task]"), "Turn autopilot on")
+	assert.Equal(t, map[string]any{"task": float64(two)}, p.asks("/api/jump", func() { p.choose("Show in agterm") }))
+	p.press("Escape")
+	p.click("#to-chat")
+	p.click(".chat-row")
+	assert.Equal(t, map[string]any{"task": float64(one), "on": true}, p.asks("/api/flag", func() { p.picksIn("#dialogue a[data-task]", "Flag") }))
+	p.click("#to-tasks")
+	h.claude("S3").ends("Done.")
+	p.until("document.querySelectorAll('.task.complete').length === 1")
+	p.picksIn(".task.complete h3", "Move to Done")
+	p.click("#to-done")
+	p.waitFor("#events .came > h2")
+	assert.Contains(t, p.menu("#events .came > h2"), "Copy path")
+}
+
+func TestMenu_ATextInTheBoxOfAChatIsNotOneOfTheTaskThatWasOpenLast(t *testing.T) {
+	h := newHub(t)
+	p, one, _, _ := h.three()
+	h.answered("what runs?", fmt.Sprintf("Only task %d.", one))
+	p.openTask("one")
+	p.click("#to-chat")
+	p.click(".chat-row")
+	p.waitFor("#dialogue a[data-task]")
+	p.types("and now?")
+	p.picksIn("#dialogue a[data-task]", "Stop…")
+	assert.Equal(t, "stop-remove", p.asks("/api/stop", func() { p.click("#stopping .pick >> text=Stop it and remove") })["pick"])
+	p.until("!" + dialogOpen)
+	assert.Equal(t, "and now?", p.box())
+}
+
 func TestMenu_AReviewFromALinkThatFailsLeavesTheTextAtItsQuestion(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -517,7 +660,7 @@ func TestMenu_AReviewIsPutAsideWithTheAnswersInItsCard(t *testing.T) {
 	p.press("Alt+Digit2")
 	p.openTask("one")
 	p.menu(".task >> text=three")
-	p.asks("/api/aside", func() { p.choose("Put it aside") })
+	p.asks("/api/aside", func() { p.choose("Put the review aside") })
 	own, ok := h.app.Review(id)
 	require.True(t, ok)
 	assert.Positive(t, own.Later)
@@ -542,7 +685,7 @@ func TestMenu_FiltersByTheProjectUntilTheNextSearch(t *testing.T) {
 	h.work("S2", "two for app", "web")
 	h.work("S3", "three", "app")
 	p := h.open()
-	p.picksIn(".project h2 >> text=app", "Show only this project")
+	p.picksIn(".project h2 >> text=app", "Show only app")
 	assert.NotContains(t, p.rows(), "two for app")
 	p.fill("#query", "")
 	p.fill("#query", "app")
@@ -555,7 +698,7 @@ func TestMenu_FiltersByTheProjectUntilTheNextSearch(t *testing.T) {
 	assert.Equal(t, []string{"two for app"}, p.rows())
 	p.fill("#query", "")
 	p.click("#statuses [data-status=needs]")
-	p.picksIn(".project h2 >> text=app", "Show only this project")
+	p.picksIn(".project h2 >> text=app", "Show only app")
 	assert.Equal(t, []string{"one", "three"}, p.rows())
 }
 
@@ -564,7 +707,7 @@ func TestMenu_GivesAFieldItsCursorBack(t *testing.T) {
 	p, _, _, _ := h.three()
 	p.press("Control+f")
 	p.types("tw")
-	for _, name := range []string{"", "Copy its folder"} {
+	for _, name := range []string{"", "Copy path"} {
 		p.menu(".project h2 >> text=web")
 		if name == "" {
 			p.press("Escape")

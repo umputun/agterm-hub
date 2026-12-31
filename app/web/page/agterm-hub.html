@@ -2129,7 +2129,7 @@ code { font-family:var(--mono); font-size:.92em }
     askTo(t.heading, picks.map(([pick, ...text]) => [() => stop(t, pick), ...text]),
       closes ? 'A stop cannot be undone. Both a pause and a stop lose unsent text in its session and the notes of an open review. Files stay, and so does anything it already pushed or merged.' : '');
   }
-  const textFirst = (t) => `Send or clear the text in ${t.id === bound.task ? 'the' : 'its'} box first`;
+  const textFirst = (t) => `Send or clear the text in ${atBox(t.id) ? 'the' : 'its'} box first`;
   // what of his would be lost with the task, '' for nothing
   function keptBy(t, pick) {
     // an answer typed in a form is saved nowhere, and goes away with the session's dialog
@@ -2152,18 +2152,18 @@ code { font-family:var(--mono); font-size:.92em }
     saveDraft();
     change('/api/drop', { task: t.id });
   }
-  function askClear() {
-    const c = openedChat();
+  function askClear(c = openedChat()) {
     if (busy || view !== 'chat' || !c) return;
     askTo(firstLine(c.title), [[() => clearChat(c), 'Clear it', 'It leaves this list for good, with no way back here. Its lines stay in the record.']],
       c.looking ? 'What it is still working on goes on, and work you asked for still starts as a task. An answer that comes later is not shown.' : '');
   }
   function clearChat(c) {
     if (busy) return;
-    if (message().trim()) { refuse('Send or clear the text in the box first'); return; }
+    if ((c.id === chat ? message() : drafts[c.id]?.text || '').trim()) { refuse(`Send or clear the text in ${c.id === chat ? 'the' : 'its'} box first`); return; }
     saveDraft();
     change('/api/clear-chat', { chat: c.id }, '', () => {
       $('stopping').close();
+      if (c.id !== chat) return;
       chat = 0;
       restore();
     }, refuse);
@@ -3523,6 +3523,7 @@ code { font-family:var(--mono); font-size:.92em }
       el('div', 'phase', ...(c.looking ? [el('i', 'dots'), el('span', '', looksFor(c))] : [])), el('time', 'age', age(c.at)));
     row.dataset.id = c.id;
     row.dataset.sort = c.at;
+    drawnOf.set(row, c);
     row.onclick = () => { if (!String(getSelection())) openChat(c.id); };
     return row;
   }
@@ -3546,7 +3547,7 @@ code { font-family:var(--mono); font-size:.92em }
     $('chat').hidden = !c;
     if (!c) { drawnChat = null; return; }
     put($('chat-about'), [c.id, c.title], () => {
-      const clear = button('tool', askClear, 'Clear', el('kbd', '', '⌃C'));
+      const clear = button('tool', () => askClear(), 'Clear', el('kbd', '', '⌃C'));
       clear.title = 'Take this chat off the list for good, ⌃C';
       return [el('div', 'top', el('h2', '', firstLine(c.title)), clear, crossButton('Close, Esc', () => openChat(0)))];
     });
@@ -3571,6 +3572,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (same) at.scrollTop += same.getBoundingClientRect().top - place.at;
     const hit = filters() && state.find;
     const moves = drawnChat?.chat !== c.id || hit && hit !== drawnChat.hit;
+    drawnOf.set($('chat-about'), c);
     drawnChat = { chat: c.id, id: lines.at(-1).id, hit };
     return moves;
   }
@@ -3712,7 +3714,7 @@ code { font-family:var(--mono); font-size:.92em }
     $('picks').hidden = !n;
     if ($('picks').contains(pressed)) drawn = '';
     else put($('picks'), [n, !item, byItself(pilotNew('attention'))], () => [el('b', '', `${n} picked`), button('tool', dropPicks, 'Clear ', item ? '' : el('kbd', '', 'Esc')), reviewPilot('attention'),
-      button('send', reviewPicked, n === 1 ? 'Review it ' : `Review all ${n} `, el('kbd', '', '⌃R'))]);
+      button('send', () => reviewPicked(), n === 1 ? 'Review it ' : `Review all ${n} `, el('kbd', '', '⌃R'))]);
   }
   // where a ⇧-click counts from in the list on screen, and what the last one picked, since the next one from there takes its place
   let reached = { from: 0, last: [] };
@@ -3786,8 +3788,8 @@ code { font-family:var(--mono); font-size:.92em }
     const all = own.filter(pilots);
     return { all, on: all.some((t) => !byItself(t.pilot)) };
   }
-  function pilotChosen(on = pilotOf(chosenTasks()).on) {
-    const own = chosenTasks(), { all } = pilotOf(own);
+  function pilotChosen(on = pilotOf(chosenTasks()).on, own = chosenTasks()) {
+    const { all } = pilotOf(own);
     if (!all.length || busy) return;
     turnPilot(on, () => {
       deselect();
@@ -3797,14 +3799,14 @@ code { font-family:var(--mono); font-size:.92em }
   }
   // a paused one is to go on, so it leaves only from its own page or menu
   const canTakeOff = (t) => canFile(t) || t.again && t.state !== 'paused';
-  function continueChosen() {
-    const own = chosenTasks(), off = own.filter((t) => t.state === 'paused');
+  function continueChosen(own = chosenTasks()) {
+    const off = own.filter((t) => t.state === 'paused');
     if (busy || !off.length) return;
     deselect();
     change('/api/again', { tasks: off.map((t) => t.id) }, '', ({ refused }) => { settle(own, refused); sayWhy(refused); });
   }
-  function takeOffChosen() {
-    const own = chosenTasks(), off = own.filter(canTakeOff);
+  function takeOffChosen(own = chosenTasks()) {
+    const off = own.filter(canTakeOff);
     if (busy || !off.length) return;
     deselect();
     const held = off.filter((t) => typedAt(t.id).trim()), free = off.filter((t) => !held.includes(t)), done = free.filter(canFile);
@@ -3815,9 +3817,9 @@ code { font-family:var(--mono); font-size:.92em }
     saveDraft();
     change('/api/take-off', { done: done.map((t) => ({ task: t.id, result: t.result })), gone: free.filter((t) => !done.includes(t)).map((t) => t.id) }, '', ({ refused }) => end([...kept, ...refused]));
   }
-  function askToStopChosen() {
-    const own = chosenTasks().filter((t) => t.stops);
-    if (!busy && own.length) offerToStop(own);
+  function askToStopChosen(own = chosenTasks()) {
+    const stops = own.filter((t) => t.stops);
+    if (!busy && stops.length) offerToStop(stops);
   }
   function offerToStop(own) {
     const close = own.filter((t) => t.stops === 'close');
@@ -4190,17 +4192,17 @@ code { font-family:var(--mono); font-size:.92em }
     if (textOf(x).trim()) { say(`Send or clear the text in the box${x.id === boxItem() ? '' : ` of ${named(x)}`} first`, true); return; }
     change('/api/begin', { item: x.id, text: '', pilot }, 'Not started. ', () => { pilotsNew[`item:${x.id}`] = 0; unhideStatus(); });
   }
-  function reviewPicked() {
+  function reviewPicked(pilot = pilotNew(), ids = [...picks]) {
     if (message().trim()) { say('Send or clear the text in the box first', true); return; }
-    beginPicked('');
+    beginPicked('', pilot, ids);
   }
-  function beginPicked(text) {
-    const ids = [...picks], from = place(), names = new Map(state.attention.rows.map((x) => [x.id, `${x.repo} ${named(x)}`]));
+  function beginPicked(text, pilot = pilotNew(), ids = [...picks]) {
+    const from = place(), names = new Map(state.attention.rows.map((x) => [x.id, `${x.repo} ${named(x)}`]));
     // those that got a task leave the picks in leaveGone, and so does one that left the list
-    return change('/api/begin', { items: ids, text, pilot: pilotNew() }, 'Not started. ', ({ refused }) => {
+    return change('/api/begin', { items: ids, text, pilot }, 'Not started. ', ({ refused }) => {
       if (refused.length < ids.length) { pilotsNew[from] = 0; unhideStatus(); }
       if (text && refused.length < ids.length) { drafts.attention = null; fill(''); sign('Sent'); }
-      if (refused.length) say(refused.map((x) => `${names.get(x.item)} was not started. ${x.error}`).join('. '), true);
+      if (refused.length) say(refused.map((x) => `${names.get(x.item) || 'An item that left the list'} was not started. ${x.error}`).join('. '), true);
     });
   }
   async function openWork(x) {
@@ -4325,6 +4327,7 @@ code { font-family:var(--mono); font-size:.92em }
     // reading this one must not count for an older one that only its chat shows
     n.classList.toggle('partly', c.answer.earlier);
     n.dataset.chat = c.id;
+    drawnOf.set(n, c);
     n.dataset.row = `${c.id} ${c.answer.asked}`;
     n.dataset.sort = c.answer.id;
     n.onclick = (e) => { if (!String(getSelection()) && !e.target.closest('a, img')) openChat(c.id); };
@@ -5061,7 +5064,8 @@ code { font-family:var(--mono); font-size:.92em }
     look();
   }
   // what the box of a task holds, also while another one is open; 0 is the box for new work
-  const typedAt = (task) => task === bound.task ? message() : draftOf(task);
+  // in Chat and at the forges the box has another text than that of the task that was open last
+  const atBox = (task) => view === 'tasks' && task === bound.task, typedAt = (task) => atBox(task) ? message() : draftOf(task);
   function takeBack(id, task = 0, unasked = false) {
     // a second press would save the still empty box over the text on its way into it
     if (busy) return;
@@ -5360,6 +5364,7 @@ code { font-family:var(--mono); font-size:.92em }
     out: '<path d="M6.5 3H4a1.2 1.2 0 0 0-1.2 1.2V12A1.2 1.2 0 0 0 4 13.2h7.8A1.2 1.2 0 0 0 13 12V9.5M9.5 2.8h3.7v3.7M13 3L7.7 8.3"/>',
     link: '<path d="M6.7 9.3a2.6 2.6 0 0 0 3.7 0l2.3-2.3A2.6 2.6 0 0 0 9 3.300l-.8.8M9.3 6.700a2.6 2.6 0 0 0-3.7 0L3.3 9A2.6 2.6 0 0 0 7 12.700l.8-.8"/>',
     filter: '<path d="M2.5 3.500h11L9.4 8.500v4.300l-2.8-1.500V8.500z"/>', chat: '<path d="M2.5 4.500A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.500v5A1.5 1.5 0 0 1 12 11H7.500L4.5 13.500V11H4a1.5 1.5 0 0 1-1.5-1.500z"/>',
+    ask: '<circle cx="8" cy="8" r="5.8"/><path d="M6.300 6.500a1.700 1.700 0 1 1 2.600 1.400c-.6.4-.9.700-.9 1.300M8 11.200v.1"/>',
     play: '<path d="M5 3.200l7.500 4.800L5 12.800z"/>', stop: '<rect x="3.2" y="3.2" width="9.6" height="9.6" rx="2"/>', again: '<path d="M13 8a5 5 0 1 1-1.5-3.600M13 2.500v2.700h-2.7"/>', done: '<circle cx="8" cy="8" r="5.8"/><path d="M5.4 8.200l1.8 1.8 3.4-3.8"/>',
     cross: '<path d="M4 4l8 8M12 4l-8 8"/>', quote: '<path d="M3 4.500v7M6 5.500h7M6 8h7M6 10.500h4.5"/>', plus: '<path d="M8 3v10M3 8h10"/>', search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.200l3.3 3.3"/>',
     code: '<path d="M5.5 4.500L2 8l3.5 3.500M10.5 4.500L14 8l-3.5 3.5"/>', folder: '<path d="M2 4.500A1.2 1.2 0 0 1 3.2 3.300h3l1.5 1.700h5.100A1.2 1.2 0 0 1 14 6.200v5.300a1.2 1.2 0 0 1-1.2 1.200H3.200A1.2 1.2 0 0 1 2 11.500z"/>',
@@ -5438,15 +5443,27 @@ code { font-family:var(--mono); font-size:.92em }
   function taskMenu(t) {
     const open = view === 'tasks' && t.id === selected && detail?.id === t.id, key = (name) => open ? name : '', over = isCompleted(t), about = itemAt(t.link), on = !byItself(t.pilot);
     return [
-      [t.review && ['page', 'Open review', () => openReview(t)], t.review && !t.aside && ['clock', 'Put it aside', () => toReview('/api/aside', t)]],
-      [over && ['copy', 'Copy the result', () => copy(t.report)], opens(t) && ['terminal', 'Open session', () => openSession(t.id), key('⌃↵')], opens(t) && ['files', 'Open files', () => openFiles(t.id), key('⌃⇧↵')], opens(t) && ['out', 'Open in agterm', () => jump(t.id)],
-        typeof t.flagged === 'boolean' && ['flag', t.flagged ? 'Unflag' : 'Flag', () => change('/api/flag', { task: t.id, on: !t.flagged })],
-        pilots(t) && ['wheel', `Turn autopilot ${on ? 'on' : 'off'}`, () => setPilot(t, on), key('⌃O')]],
-      about && [['out', `Open ${about.name} on ${forgeOf(t.link)}`, () => web(t.link)], ['link', 'Copy its link', () => copy(t.link)]],
-      [['filter', `Show only ${nameOf(t)}`, () => showProject(t)], ['chat', 'Ask about it in Chat', () => { if (toNew('chat')) write(`About task ${t.id}: `, true); }]],
-      [canFile(t) && ['done', 'Move to Done', () => moveToDone(t)], canStart(t) && [t.state === 'paused' ? 'play' : 'again', startName(t), () => startAgain(t)],
-        t.snoozed && ['moon', 'Bring it back now', () => snooze([t], '')], t.stops && ['moon', t.snoozed ? 'Snooze again' : 'Snooze', [snoozeTimes([t])], key('⌃Z')],
-        t.again && ['cross', 'Take off the list', () => takeOff(t)], t.stops && ['stop', t.stops === 'close' ? 'Stop…' : 'Remove…', () => askToStop(t), key('⌃C')]],
+      [canStart(t) && [t.state === 'paused' ? 'play' : 'again', startName(t), () => startAgain(t)], t.review && ['page', 'Open review', () => openReview(t)],
+        opens(t) && ['terminal', 'Open session', () => openSession(t.id), key('⌃↵')], opens(t) && ['files', 'Open files', () => openFiles(t.id), key('⌃⇧↵')], opens(t) && ['out', 'Show in agterm', () => jump(t.id)],
+        about && ['out', `Open ${about.name} on ${forgeOf(t.link)}`, () => web(t.link)]],
+      [typeof t.flagged === 'boolean' && ['flag', t.flagged ? 'Unflag' : 'Flag', () => change('/api/flag', { task: t.id, on: !t.flagged })],
+        pilots(t) && ['wheel', `Turn autopilot ${on ? 'on' : 'off'}`, () => setPilot(t, on), key('⌃O')], t.snoozed && ['moon', 'Bring it back now', () => snooze([t], '')],
+        t.stops && ['moon', t.snoozed ? 'Snooze again' : 'Snooze', [snoozeTimes([t])], key('⌃Z')], t.review && !t.aside && ['clock', 'Put the review aside', () => toReview('/api/aside', t)]],
+      [over && ['copy', 'Copy result', () => copy(t.report)], about && ['link', `Copy link to ${about.name}`, () => copy(t.link)],
+        ['chat', 'Ask about it in Chat', () => { if (toNew('chat')) write(`About task ${t.id}: `, true); }], ['filter', `Show only ${nameOf(t)}`, () => showProject(t)]],
+      [canFile(t) && ['done', 'Move to Done', () => moveToDone(t)], t.again && ['cross', 'Take off the list', () => takeOff(t)],
+        t.stops && ['stop', t.stops === 'close' ? 'Stop…' : 'Remove…', () => askToStop(t), key('⌃C')]],
+    ];
+  }
+  // of all the tasks he picked, does what the bar over the list does
+  function chosenMenu(own) {
+    const { all, on } = pilotOf(own), stops = own.filter((t) => t.stops), back = own.filter((t) => t.snoozed), off = own.filter(canTakeOff).length, rest = own.filter((t) => t.state === 'paused').length;
+    return [
+      [rest && ['play', `Continue ${rest}`, () => continueChosen(own)]],
+      [all.length && ['wheel', `Turn autopilot ${on ? 'on' : 'off'} for ${all.length}`, () => pilotChosen(on, own), '⌃O'], back.length && ['moon', `Bring ${back.length} back now`, () => snooze(back, '', own)],
+        stops.length && ['moon', `Snooze ${stops.length}`, [snoozeTimes(stops, own)], '⌃Z']],
+      [['check', 'Clear the picks', dropChosen, 'Esc']],
+      [off && ['cross', `Take ${off} off the list`, () => takeOffChosen(own)], stops.length && ['stop', `Stop ${stops.length}…`, () => askToStopChosen(own), '⌃C']],
     ];
   }
   const SNOOZES = [['1h', '1 hour', 1], ['4h', '4 hours', 4], ['8h', '8 hours', 8], ['1d', '1 day', 24], ['2d', '2 days', 48], ['1w', '1 week', 168]];
@@ -5470,20 +5487,29 @@ code { font-family:var(--mono); font-size:.92em }
   function projectMenu(t) {
     const site = t.origin && `https://${t.origin}`;
     return [
-      [['plus', `New task in ${nameOf(t)}`, () => newTask(`In ${t.place}: `, true)], ['filter', 'Show only this project', () => showProject(t)]],
-      [state.projects.includes(t.project) && ['terminal', 'Open its session', () => change('/api/open-project', { project: t.project })], site && ['out', `Open on ${forgeOf(site)}`, () => web(site)],
-        ['folder', 'Copy its folder', () => copy(t.project)]],
+      [state.projects.includes(t.project) && ['out', 'Show in agterm', () => change('/api/open-project', { project: t.project })], site && ['out', `Open on ${forgeOf(site)}`, () => web(site)]],
+      [['plus', `New task in ${nameOf(t)}`, () => newTask(`In ${t.place}: `, true)], ['filter', `Show only ${nameOf(t)}`, () => showProject(t)]],
+      [['copy', 'Copy path', () => copy(t.project)]],
     ];
   }
   function itemMenu(x) {
-    const hidden = x.section === 'hidden', at = forge();
+    const hidden = x.section === 'hidden', starts = !workOn(x) && x.section !== 'gone' && !x.task;
     return [
-      workOn(x) ? [['page', 'Open task', () => openWork(x)]] : x.section !== 'gone' && !x.task && [['eye', 'Start a review', () => review(x), x.id === item && !picks.size ? '⌃R' : ''],
+      [workOn(x) && ['page', 'Open task', () => openWork(x)], ['out', `Open on ${forge()}`, () => web(x.url)]],
+      starts && [['play', 'Start a review', () => review(x), x.id === item && !picks.size ? '⌃R' : ''], state.autopilot && ['ask', 'Start a review that asks you', () => review(x, -1)],
         ['wheel', 'Start a review on autopilot', () => turnPilot(true, () => review(x, 1))], canPick(x) && ['check', picks.has(x.id) ? 'Pick it no more' : 'Pick it', () => pick([x]), '⌘ click']],
-      [['out', `Open on ${at}`, () => web(x.url)], ['link', 'Copy link', () => copy(x.url)]],
+      [['link', 'Copy link', () => copy(x.url)]],
       x.section !== 'gone' && [[hidden ? 'eye' : 'hide', hidden ? 'Show it again' : 'Hide until it changes', () => hideItem(x, hidden)]],
     ];
   }
+  function picksMenu() {
+    const ids = [...picks], pilot = pilotNew(), all = `Start ${ids.length} reviews`;
+    return [
+      [['play', all, () => reviewPicked(pilot, ids), '⌃R'], state.autopilot && ['ask', `${all} that ask you`, () => reviewPicked(-1, ids)], ['wheel', `${all} on autopilot`, () => turnPilot(true, () => reviewPicked(1, ids))]],
+      [['check', 'Clear the picks', dropPicks, item ? '' : 'Esc']],
+    ];
+  }
+  const chatMenu = (c) => [[c.answer?.text && ['copy', 'Copy last answer', () => copy(c.answer.text)]], [['cross', 'Clear…', () => askClear(c), c.id === chat ? '⌃C' : '']]];
   // what others wrote is only copied, searched for or opened in the browser: it never gets into a text he sends, a task or a page over this one
   const strangers = '.post, .strange, .screen, .about-it', theirWords = (n) => !!n.closest(`#item, ${strangers}`);
   function textMenu(text, n, own, ...more) {
@@ -5508,35 +5534,41 @@ code { font-family:var(--mono); font-size:.92em }
   function linkMenu(url, n) {
     const theirs = theirWords(n), about = !theirs && itemAt(url), reviews = about && new URL(url).hostname === 'github.com';
     return [
-      [!theirs && isRevmux(url) ? ['page', 'Open here', () => change('/api/revmux', { url })] : !theirs && opensHere(url) && ['page', 'Open here', () => web(url)], ['out', 'Open in the browser', () => browse(url)], ['link', 'Copy link', () => copy(url)]],
+      [!theirs && isRevmux(url) ? ['page', 'Open here', () => change('/api/revmux', { url })] : !theirs && opensHere(url) && ['page', 'Open here', () => web(url)], ['out', 'Open in the browser', () => browse(url)]],
       // the repo is named, since a session wrote the link
-      reviews && [['eye', `Start a review of ${about.repo} ${about.name}`, () => reviewLinked(about)]],
+      reviews && [['play', `Start a review of ${about.repo} ${about.name}`, () => reviewLinked(about)]],
+      [['link', 'Copy link', () => copy(url)]],
     ];
   }
   function pictureMenu(img) {
     const name = new URL(img.src).searchParams.get('name');
-    return [[['picture', 'Show large', () => enlarge(img)], ['copy', 'Copy picture', () => copyPicture(img)], name && ['folder', 'Show in Finder', () => change('/api/reveal', { path: name })]]];
+    return [[['picture', 'Show large', () => enlarge(img)], name && ['folder', 'Show in Finder', () => change('/api/reveal', { path: name })]], [['copy', 'Copy picture', () => copyPicture(img)]]];
   }
-  const fileMenu = (path) => [[['page', 'Open here', () => change('/api/file', { path })], ['folder', 'Show in Finder', () => change('/api/reveal', { path })], ['copy', 'Copy path', () => copy(path)]]];
+  const fileMenu = (path) => [[['page', 'Open here', () => change('/api/file', { path })], ['folder', 'Show in Finder', () => change('/api/reveal', { path })]], [['copy', 'Copy path', () => copy(path)]]];
   // what the menu is of, and what that is on screen
   function menuFor(n, text) {
     if (text) return [markedMenu(text, n)];
     const link = n.closest('a[href]:not([data-task])'), img = n.closest('.pics img, .shot img, .post img'), code = n.closest('pre');
     if (link) return [link.href.startsWith('file:') ? fileMenu(link.title) : isWeb(link.href) ? linkMenu(link.getAttribute('href'), link) : []];
     if (img) return [pictureMenu(img)];
+    const to = n.closest('a[data-task]'), its = to && [...state.tasks, ...state.completed, ...state.talk.older].find((t) => t.id === +to.dataset.task);
+    if (its) return [taskMenu(its), to.closest('.started')];
     const said = n.closest('#lines .turn[data-id], #dialogue [data-id]'), line = said && (said.closest('#lines') ? detail?.lines : state.talk.lines)?.find((l) => l.id === +said.dataset.id && l.kind !== 'pilot');
     const whole = line && split(line.text).text, copyCode = code && ['code', 'Copy code', () => copy(codeOf(code))];
     if (whole) return [textMenu(whole, n, !theirWords(n), ['copy', 'Copy message', () => copy(whole)], copyCode), said];
     const post = n.closest('.post');
     if (post) return [[[['copy', 'Copy message', () => copy((post.querySelector('.text') || post).innerText.trim())], copyCode]], post];
     if (code) return [[[copyCode]], code];
-    const all = [...state.tasks, ...state.completed], named = n.closest('.place, .project > h2, #about .state > b')?.closest('[data-project]'), inTasks = n.closest('#board, #events, #about');
+    const all = [...state.tasks, ...state.completed], named = n.closest('.place, :is(.project, .came) > h2, #about .state > b')?.closest('[data-project]'), inTasks = n.closest('#board, #events, #about');
     const project = inTasks && named && all.find((t) => t.project === named.dataset.project);
     if (project) return [projectMenu(project)];
     const row = n.closest('#board .task[data-id], #events article[data-task]'), t = row ? drawnOf.get(row) : n.closest('#about') && drawnOf.get($('about'));
-    if (t) return [taskMenu(t), row];
+    const own = row?.matches('#board .task') ? chosenTasks() : [];
+    if (t) return [own.length > 1 && own.includes(t) ? chosenMenu(own) : taskMenu(t), row];
+    const talk = n.closest('#chats .chat-row, #events .answer'), c = talk ? drawnOf.get(talk) : n.closest('#chat-about') && drawnOf.get($('chat-about'));
+    if (c) return [chatMenu(c), talk];
     const at = n.closest('#item-list :is(.item, .offer)[data-id], #events [data-item]'), x = at ? drawnOf.get(at) : n.closest('#item-about, #owed') && drawnOf.get($('item'));
-    return x ? [itemMenu(x), at] : [[]];
+    return x ? [at?.closest('#item-list') && picks.size > 1 && picks.has(x.id) ? picksMenu() : itemMenu(x), at] : [[]];
   }
   // webkit selects the word under the pointer before the page hears of the click, so what he had selected is kept from the press
   // it takes the cursor out of a field by then too

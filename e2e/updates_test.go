@@ -179,7 +179,7 @@ func TestUpdates_WhatIsOnTheReviewAlreadyHoldsNothingBack(t *testing.T) {
 	p.press("Alt+2")
 	p.untilHere("the server knows", r.isBegun)
 	p.menu(".task")
-	p.choose("Put it aside")
+	p.choose("Put the review aside")
 	p.untilHere("the server knows that it is put aside", func() bool { return !r.isBegun() })
 	p.rounds()
 	p.press("Alt+1")
