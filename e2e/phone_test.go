@@ -608,7 +608,7 @@ func TestPhone_OffersNoSessionSinceThatOpensOnTheMac(t *testing.T) {
 	p := h.open(phone)
 	p.tapTask("one")
 	p.until("document.getElementById('about').textContent.includes('Answer in its session')")
-	assert.Zero(t, p.count(".jump, .answer-there"))
+	assert.Zero(t, p.count(".jump, .files, .answer-there"))
 	p.press("Control+Enter")
 	p.quiet()
 	assert.Empty(t, h.front.posts("/api/open-session"))

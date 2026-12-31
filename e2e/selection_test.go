@@ -359,11 +359,15 @@ func TestLight_ARefusedInputIsMadeUpByTheNextOne(t *testing.T) {
 	p.untilHere("it is off", func() bool { return h.light() == "idle" })
 }
 
-func TestRow_OpensItsSessionWithAnIcon(t *testing.T) {
+func TestRow_OpensItsSessionAndItsFilesWithIcons(t *testing.T) {
 	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.click(rowTitled("three") + " .terminal")
+	p, _, _, three := h.three()
+	p.click(rowTitled("three") + " .jump")
 	p.untilHere("the session is over the hub", func() bool { return h.panel() == idOf("S3") })
 	p.quiet()
+	p.click(rowTitled("three") + " .files")
+	p.untilHere("its files are over the hub", func() bool { return h.folder() == h.task(three).Project })
+	p.quiet()
+	assert.Empty(t, h.panel(), "they took its place")
 	assert.Empty(t, p.title())
 }

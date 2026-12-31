@@ -127,6 +127,8 @@ type Sessions interface {
 	Open(ctx context.Context, o sessions.Opening) (sessions.Opened, error)
 	// Reopen is how the conversation of a task can be opened again after a pause.
 	Reopen(node agterm.Session, log string, task store.Task) (store.Reopen, error)
+	// WorkFolder is the folder with the files of a task, its worktree or its project. The log can be "".
+	WorkFolder(node agterm.Session, log string, task store.Task) string
 	// Trust tells whether the Claude in a session asks whether to trust its folder.
 	Trust(ctx context.Context, at sessions.Place, session string) (bool, error)
 	Limits(ctx context.Context) (sessions.Limits, error)

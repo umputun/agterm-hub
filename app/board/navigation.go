@@ -27,10 +27,11 @@ const (
 )
 
 const (
-	errCovered    = store.RefusedError("Something else is open over the page")
-	errNotInFront = store.RefusedError("The page is not in front")
-	errNotReady   = store.RefusedError("The page is still starting")
-	errNoRevmux   = store.RefusedError("This revmux page is closed. It stops some minutes after its review ends")
+	errCovered       = store.RefusedError("Something else is open over the page")
+	errNotInFront    = store.RefusedError("The page is not in front")
+	errNotReady      = store.RefusedError("The page is still starting")
+	errSessionClosed = store.RefusedError("Its session was closed")
+	errNoRevmux      = store.RefusedError("This revmux page is closed. It stops some minutes after its review ends")
 )
 
 var (
@@ -74,6 +75,21 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 	return nil
 }
 
+// OpenFiles shows the files a task works on over the page, in agterm's view for a folder, which only reads them.
+func (w *Window) OpenFiles(ctx context.Context, task int64) error {
+	w.busy.Lock()
+	defer w.busy.Unlock()
+	t, l, err := w.taskNow(ctx, task)
+	if err != nil {
+		return err
+	}
+	s := l.sessions[t.Session]
+	if s == nil {
+		return errSessionClosed
+	}
+	return w.openHere(ctx, "files", agterm.Overlay{Folder: w.Sessions.WorkFolder(*s, w.Hooks.Log(t.Pane), t)})
+}
+
 // Jump leaves the page for the task's session, with the review the user is to answer in front, else with the keyboard in
 // the pane that asks.
 func (w *Window) Jump(ctx context.Context, task int64) error {
@@ -94,7 +110,7 @@ func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *l
 	}
 	s := l.sessions[t.Session]
 	if s == nil {
-		return nil, nil, store.RefusedError("Its session was closed")
+		return nil, nil, errSessionClosed
 	}
 	return s, l, nil
 }
@@ -325,17 +341,22 @@ func (w *Window) OpenFile(ctx context.Context, path string) error {
 	default:
 		o.Text = path
 	}
+	return w.openHere(ctx, "file", o)
+}
+
+// openHere opens a file or the files of a folder over the page.
+func (w *Window) openHere(ctx context.Context, what string, o agterm.Overlay) error {
 	err := w.Center.OpenView(ctx, o)
 	if err == nil {
 		return nil
 	}
-	log.Printf("[WARN] open a file: %v", err)
+	log.Printf("[WARN] open the %s over the page: %v", what, err)
 	// agterm's words say why it cannot be shown
 	why := err.Error()
 	if refused, ok := errors.AsType[*agterm.RefusedError](err); ok {
 		why = refused.Text
 	}
-	return store.RefusedError("The file cannot open here: " + why)
+	return store.RefusedError("The " + what + " cannot open here: " + why)
 }
 
 // OpenWeb opens a web address over the page as agterm opens a link clicked in a terminal, with its saved logins.

@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -9,7 +10,11 @@ import (
 	"slices"
 	"strings"
 
+	log "github.com/go-pkgz/lgr"
+
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/store"
+	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // Checkout is the main checkout that holds a folder, also for one of its worktrees, "" outside of git.
@@ -55,6 +60,24 @@ func projectOf(node agterm.Session) string {
 		return at
 	}
 	return cwd
+}
+
+// WorkFolder is the folder with the files of a task: the worktree its Claude was in last, or its pane without a log, else
+// the project.
+func (s *Sessions) WorkFolder(node agterm.Session, path string, task store.Task) string {
+	cwd := ""
+	if path != "" {
+		var err error
+		if cwd, err = transcript.Cwd(path); err != nil {
+			log.Printf("[WARN] find the folder of task %d: %v", task.ID, err)
+		}
+	}
+	top := transcript.Top(cmp.Or(cwd, node.Cwd, task.Project), task.Project)
+	// a session can go to any folder by itself, and agterm runs git in what it opens
+	if resolved(Checkout(top)) != resolved(task.Project) {
+		return task.Project
+	}
+	return top
 }
 
 // ProjectsOf is the project of each terminal of the window that stands under no other session, but for the hub and the

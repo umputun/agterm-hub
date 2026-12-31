@@ -71,7 +71,7 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	h.claude("S3").ends("It is **done**.")
 	p := h.open()
 	const row = ".task >> text=Review PR 5"
-	assert.Equal(t, []string{"Open session", "Open in agterm", "Flag", "Turn autopilot on", "Open PR 5 on GitHub", "Copy its link", "Show only app", "Ask about it in Chat", "Snooze", "Remove…"}, p.menu(row))
+	assert.Equal(t, []string{"Open session", "Open files", "Open in agterm", "Flag", "Turn autopilot on", "Open PR 5 on GitHub", "Copy its link", "Show only app", "Ask about it in Chat", "Snooze", "Remove…"}, p.menu(row))
 	p.choose("Copy its link")
 	assert.Equal(t, "https://github.com/owner/app/pull/5", p.str("window.copied"))
 	for _, want := range []string{"on", "off"} {
@@ -85,7 +85,7 @@ func TestMenu_OfATaskDoesWhatItsButtonsDoWithoutOpeningIt(t *testing.T) {
 	p.picksIn(row, "Show only app")
 	assert.Equal(t, []string{"Review PR 5", "ended"}, p.rows())
 	assert.Equal(t, "app", p.str("document.getElementById('query').value"))
-	assert.Equal(t, []string{"Copy the result", "Open session", "Open in agterm", "Flag", "Show only app", "Ask about it in Chat", "Move to Done"}, p.menu(".task >> text=ended"))
+	assert.Equal(t, []string{"Copy the result", "Open session", "Open files", "Open in agterm", "Flag", "Show only app", "Ask about it in Chat", "Move to Done"}, p.menu(".task >> text=ended"))
 	p.choose("Copy the result")
 	assert.Equal(t, "It is **done**.", p.str("window.copied"))
 	p.picksIn(".task >> text=ended", "Move to Done")
@@ -112,6 +112,9 @@ func TestMenu_OpensASessionOverTheHubOrInAgterm(t *testing.T) {
 	s, _ := h.app.Session("S1")
 	assert.False(t, s.Selected)
 	p.quiet()
+	assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/open-files", func() { p.press("Control+Shift+Enter") }))
+	h.eventually("the files", func() bool { return h.folder() == h.task(one).Project })
+	assert.Len(t, h.front.posts("/api/open-session"), 1)
 	assert.Equal(t, map[string]any{"task": float64(one)}, p.asks("/api/jump", func() { p.picksIn(".task >> text=one", "Open in agterm") }))
 	h.eventually("the session in front", func() bool { s, _ := h.app.Session("S1"); return s.Selected })
 }

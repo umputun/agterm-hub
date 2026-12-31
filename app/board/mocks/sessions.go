@@ -33,6 +33,9 @@ import (
 //			TrustFunc: func(ctx context.Context, at sessions.Place, session string) (bool, error) {
 //				panic("mock out the Trust method")
 //			},
+//			WorkFolderFunc: func(node agterm.Session, log string, task store.Task) string {
+//				panic("mock out the WorkFolder method")
+//			},
 //		}
 //
 //		// use mockedSessions in code that requires board.Sessions
@@ -54,6 +57,9 @@ type SessionsMock struct {
 
 	// TrustFunc mocks the Trust method.
 	TrustFunc func(ctx context.Context, at sessions.Place, session string) (bool, error)
+
+	// WorkFolderFunc mocks the WorkFolder method.
+	WorkFolderFunc func(node agterm.Session, log string, task store.Task) string
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -92,12 +98,22 @@ type SessionsMock struct {
 			// Session is the session argument value.
 			Session string
 		}
+		// WorkFolder holds details about calls to the WorkFolder method.
+		WorkFolder []struct {
+			// Node is the node argument value.
+			Node agterm.Session
+			// Log is the log argument value.
+			Log string
+			// Task is the task argument value.
+			Task store.Task
+		}
 	}
-	lockLimits   sync.RWMutex
-	lockOpen     sync.RWMutex
-	lockProjects sync.RWMutex
-	lockReopen   sync.RWMutex
-	lockTrust    sync.RWMutex
+	lockLimits     sync.RWMutex
+	lockOpen       sync.RWMutex
+	lockProjects   sync.RWMutex
+	lockReopen     sync.RWMutex
+	lockTrust      sync.RWMutex
+	lockWorkFolder sync.RWMutex
 }
 
 // Limits calls LimitsFunc.
@@ -277,5 +293,45 @@ func (mock *SessionsMock) TrustCalls() []struct {
 	mock.lockTrust.RLock()
 	calls = mock.calls.Trust
 	mock.lockTrust.RUnlock()
+	return calls
+}
+
+// WorkFolder calls WorkFolderFunc.
+func (mock *SessionsMock) WorkFolder(node agterm.Session, log string, task store.Task) string {
+	if mock.WorkFolderFunc == nil {
+		panic("SessionsMock.WorkFolderFunc: method is nil but Sessions.WorkFolder was just called")
+	}
+	callInfo := struct {
+		Node agterm.Session
+		Log  string
+		Task store.Task
+	}{
+		Node: node,
+		Log:  log,
+		Task: task,
+	}
+	mock.lockWorkFolder.Lock()
+	mock.calls.WorkFolder = append(mock.calls.WorkFolder, callInfo)
+	mock.lockWorkFolder.Unlock()
+	return mock.WorkFolderFunc(node, log, task)
+}
+
+// WorkFolderCalls gets all the calls that were made to WorkFolder.
+// Check the length with:
+//
+//	len(mockedSessions.WorkFolderCalls())
+func (mock *SessionsMock) WorkFolderCalls() []struct {
+	Node agterm.Session
+	Log  string
+	Task store.Task
+} {
+	var calls []struct {
+		Node agterm.Session
+		Log  string
+		Task store.Task
+	}
+	mock.lockWorkFolder.RLock()
+	calls = mock.calls.WorkFolder
+	mock.lockWorkFolder.RUnlock()
 	return calls
 }

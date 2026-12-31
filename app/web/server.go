@@ -94,6 +94,7 @@ type tasks interface {
 	Flag(ctx context.Context, task int64, on bool) error
 	ShowTask(ctx context.Context, task int64) error
 	OpenSession(ctx context.Context, task int64) error
+	OpenFiles(ctx context.Context, task int64) error
 	Jump(ctx context.Context, task int64) error
 	OpenProject(ctx context.Context, project string) error
 }

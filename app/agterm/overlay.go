@@ -2,8 +2,8 @@ package agterm
 
 import "context"
 
-// Overlay is a page, a file or another session to open over a session. One of URL, Markdown, PDF, Image, Text and Shown
-// says what it shows, a file by its full path and a session by its id.
+// Overlay is a page, a file or another session to open over a session. One of URL, Markdown, PDF, Image, Text, Folder and
+// Shown says what it shows, a file or folder by its full path and a session by its id.
 type Overlay struct {
 	Window  string
 	Session string
@@ -14,6 +14,7 @@ type Overlay struct {
 	PDF      string
 	Image    string
 	Text     string
+	Folder   string // its files as a tree, only to look at. agterm 0.51.0 is the first to show one
 	Shown    string // its terminals, both of a split. They go on when the overlay closes
 
 	SizePercent int  // only over the whole session, 0 fills it
@@ -31,7 +32,7 @@ type Overlay struct {
 func (c *Client) OpenOverlay(ctx context.Context, o Overlay) (string, error) {
 	const cmd = "session.overlay.open"
 	raw, err := c.on(ctx, cmd, o.Window, o.Session, args{Pane: o.Pane, URL: o.URL, MarkdownFile: o.Markdown, PDF: o.PDF,
-		Image: o.Image, TextFile: o.Text, SizePercent: o.SizePercent, FollowFile: o.Follow, Chromeless: o.Chromeless,
+		Image: o.Image, TextFile: o.Text, Folder: o.Folder, SizePercent: o.SizePercent, FollowFile: o.Follow, Chromeless: o.Chromeless,
 		JavaScript: o.JavaScript, Navigation: o.Navigation, Browse: o.Browse, Persistent: o.Persistent,
 		Session: o.Shown, TitleBar: o.TitleBar})
 	res, err := decode[struct {

@@ -15,6 +15,7 @@ func (a *App) overlayOpen(c *call, in struct {
 	PDF          string `json:"pdf"`
 	Image        string `json:"image"`
 	TextFile     string `json:"textFile"`
+	Folder       string `json:"folder"`
 	FollowFile   bool   `json:"followFile"`
 	Chromeless   bool   `json:"chromeless"`
 	JavaScript   bool   `json:"javascript"`
@@ -36,7 +37,8 @@ func (a *App) overlayOpen(c *call, in struct {
 	o := Overlay{ID: newID(), Pane: in.Pane, State: "loading", SizePercent: in.SizePercent, Follow: in.FollowFile,
 		Chromeless: in.Chromeless, JavaScript: in.JavaScript, Navigation: in.Navigation, Browse: in.Browse,
 		Persistent: in.Persistent}
-	sources := map[string]string{"url": in.URL, "markdown": in.MarkdownFile, "pdf": in.PDF, "image": in.Image, "text": in.TextFile}
+	sources := map[string]string{"url": in.URL, "markdown": in.MarkdownFile, "pdf": in.PDF, "image": in.Image, "text": in.TextFile,
+		"folder": in.Folder}
 	for kind, source := range sources {
 		if source == "" {
 			continue

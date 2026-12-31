@@ -101,6 +101,9 @@ import (
 //			OpenFileFunc: func(ctx context.Context, path string) error {
 //				panic("mock out the OpenFile method")
 //			},
+//			OpenFilesFunc: func(ctx context.Context, task int64) error {
+//				panic("mock out the OpenFiles method")
+//			},
 //			OpenProjectFunc: func(ctx context.Context, project string) error {
 //				panic("mock out the OpenProject method")
 //			},
@@ -296,6 +299,9 @@ type WindowMock struct {
 
 	// OpenFileFunc mocks the OpenFile method.
 	OpenFileFunc func(ctx context.Context, path string) error
+
+	// OpenFilesFunc mocks the OpenFiles method.
+	OpenFilesFunc func(ctx context.Context, task int64) error
 
 	// OpenProjectFunc mocks the OpenProject method.
 	OpenProjectFunc func(ctx context.Context, project string) error
@@ -616,6 +622,13 @@ type WindowMock struct {
 			// Path is the path argument value.
 			Path string
 		}
+		// OpenFiles holds details about calls to the OpenFiles method.
+		OpenFiles []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Task is the task argument value.
+			Task int64
+		}
 		// OpenProject holds details about calls to the OpenProject method.
 		OpenProject []struct {
 			// Ctx is the ctx argument value.
@@ -908,6 +921,7 @@ type WindowMock struct {
 	lockLeave        sync.RWMutex
 	lockLimits       sync.RWMutex
 	lockOpenFile     sync.RWMutex
+	lockOpenFiles    sync.RWMutex
 	lockOpenProject  sync.RWMutex
 	lockOpenReview   sync.RWMutex
 	lockOpenRevmux   sync.RWMutex
@@ -1982,6 +1996,42 @@ func (mock *WindowMock) OpenFileCalls() []struct {
 	mock.lockOpenFile.RLock()
 	calls = mock.calls.OpenFile
 	mock.lockOpenFile.RUnlock()
+	return calls
+}
+
+// OpenFiles calls OpenFilesFunc.
+func (mock *WindowMock) OpenFiles(ctx context.Context, task int64) error {
+	if mock.OpenFilesFunc == nil {
+		panic("WindowMock.OpenFilesFunc: method is nil but Window.OpenFiles was just called")
+	}
+	callInfo := struct {
+		Ctx  context.Context
+		Task int64
+	}{
+		Ctx:  ctx,
+		Task: task,
+	}
+	mock.lockOpenFiles.Lock()
+	mock.calls.OpenFiles = append(mock.calls.OpenFiles, callInfo)
+	mock.lockOpenFiles.Unlock()
+	return mock.OpenFilesFunc(ctx, task)
+}
+
+// OpenFilesCalls gets all the calls that were made to OpenFiles.
+// Check the length with:
+//
+//	len(mockedWindow.OpenFilesCalls())
+func (mock *WindowMock) OpenFilesCalls() []struct {
+	Ctx  context.Context
+	Task int64
+} {
+	var calls []struct {
+		Ctx  context.Context
+		Task int64
+	}
+	mock.lockOpenFiles.RLock()
+	calls = mock.calls.OpenFiles
+	mock.lockOpenFiles.RUnlock()
 	return calls
 }
 

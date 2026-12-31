@@ -86,6 +86,19 @@ func (h *hub) panel() string {
 	return ""
 }
 
+// folder is the folder whose files are open over the hub, "" for none.
+func (h *hub) folder() string {
+	h.t.Helper()
+	s, ok := h.app.Session("HUB")
+	require.True(h.t, ok)
+	for _, one := range s.Overlays {
+		if one.Kind == "folder" {
+			return one.Source
+		}
+	}
+	return ""
+}
+
 // overHub is the review that is open over the hub, "" for none.
 func (h *hub) overHub() string {
 	h.t.Helper()

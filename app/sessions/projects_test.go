@@ -10,6 +10,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/store"
 )
 
 func TestCheckout(t *testing.T) {
@@ -36,6 +37,41 @@ func TestCheckout_UnreadableLinkIsACheckoutOfItsOwn(t *testing.T) {
 	file(t, filepath.Join(at, ".git"), "gitdir: /home/user/app/.git/worktrees/fix")
 	require.NoError(t, os.Chmod(filepath.Join(at, ".git"), 0))
 	assert.Equal(t, at, Checkout(at))
+}
+
+func TestSessions_WorkFolderIsTheProjectOrOneOfItsWorktrees(t *testing.T) {
+	r := newRig(t)
+	app, other := r.repo(t, "app"), r.repo(t, "site")
+	tree, beside := filepath.Join(app, ".claude", "worktrees", "fix"), filepath.Join(r.p.Home, "app-fix")
+	for _, at := range []string{tree, beside} {
+		file(t, filepath.Join(at, ".git"), "gitdir: "+app+"/.git/worktrees/fix")
+	}
+	plain := filepath.Join(r.p.Home, "notes")
+	require.NoError(t, os.MkdirAll(filepath.Join(plain, "sub"), 0o700))
+	link := filepath.Join(r.p.Home, "link")
+	require.NoError(t, os.Symlink(app, link))
+	for _, tt := range []struct{ name, claude, pane, project, want string }{
+		{"a folder of the project", filepath.Join(app, "docs"), app, app, app},
+		{"a worktree in the project", filepath.Join(tree, "docs"), app, app, tree},
+		{"a worktree beside it", beside, app, app, beside},
+		{"a project behind a link", tree, link, link, tree},
+		{"a worktree that is gone", filepath.Join(app, ".claude", "worktrees", "gone"), app, app, app},
+		{"no log", "", tree, app, tree},
+		{"another project", other, app, app, app},
+		{"a folder of the system", "/etc", app, app, app},
+		{"a project outside of git", filepath.Join(plain, "sub"), plain, plain, plain},
+		{"outside of a project without git", "/etc", plain, plain, plain},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := ""
+			if tt.claude != "" {
+				path = filepath.Join(t.TempDir(), "a.jsonl")
+				file(t, path, `{"cwd":"`+tt.claude+`"}`+"\n")
+			}
+			assert.Equal(t, tt.want, r.WorkFolder(agterm.Session{Cwd: tt.pane}, path, store.Task{Project: tt.project}))
+		})
+	}
+	assert.Equal(t, tree, r.WorkFolder(agterm.Session{Cwd: tree}, filepath.Join(app, "no.jsonl"), store.Task{Project: app}), "a log that is gone")
 }
 
 func TestProjectsOf(t *testing.T) {

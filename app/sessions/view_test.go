@@ -24,6 +24,8 @@ func TestCenter_ViewTakesThePlaceOfTheLastOne(t *testing.T) {
 	require.NoError(t, c.OpenView(t.Context(), agterm.Overlay{Markdown: "/tmp/a.md"}))
 	assert.Equal(t, []string{pageURL, "/tmp/a.md"}, r.pages(c))
 	assert.Equal(t, []any{"", 60}, size())
+	require.NoError(t, c.OpenView(t.Context(), agterm.Overlay{Folder: "/home/user/app"}))
+	assert.Equal(t, []string{pageURL, "/home/user/app"}, r.pages(c))
 	require.NoError(t, c.CloseView(t.Context(), r.node(t, c.hub.Session)))
 	require.NoError(t, c.CloseView(t.Context(), r.node(t, c.hub.Session)))
 	assert.Equal(t, []string{pageURL}, r.pages(c))

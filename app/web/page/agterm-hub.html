@@ -50,7 +50,7 @@ kbd { font-size:11px; color:var(--faint) }
 .tool:hover { background:var(--line) }
 .tool:not(.wipe) kbd { margin-left:3px }
 .tool svg { display:block; width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round }
-.tool .terminal { margin:0; padding:0; color:var(--blue) }
+.tool .way { margin:0; padding:0; color:var(--blue) }
 .close { width:25px; justify-content:center; padding:0 }
 
 .app { height:100vh; container:app / inline-size; display:flex; flex-direction:column }
@@ -333,9 +333,12 @@ div.code { --names:108px; display:grid; grid-template-columns:var(--names) auto 
 .track i { flex:1; border-radius:1.5px; background:linear-gradient(90deg, var(--blue) var(--full), var(--line) var(--full)) }
 /* the usual gray is too close to the color of this row */
 .task.focus .track { --line:color-mix(in srgb, var(--sel) 84%, var(--ink)) }
-.terminal { display:block; margin:-10px; padding:10px; color:var(--faint) }
-.terminal svg { display:block; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round }
-.task:hover .terminal, .task.focus .terminal { color:var(--blue) }
+.way { display:block; margin:-10px; padding:10px; color:var(--faint) }
+.way svg { display:block; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round }
+.task:hover .way, .task.focus .way { color:var(--blue) }
+/* one under the other, so that the text of the row keeps its width */
+.ways { display:flex; flex-direction:column; gap:12px }
+.ways .way { margin:-6px -10px; padding:6px 10px }
 .glyph { display:inline-flex; flex:none; width:12px; height:12px }
 .glyph svg { width:12px; height:12px; overflow:visible; stroke:var(--edge); stroke-width:1px; paint-order:stroke }
 /* an outline, since what he put aside does not ask */
@@ -1967,9 +1970,10 @@ code { font-family:var(--mono); font-size:.92em }
     }))));
   }
 
-  function terminal() {
-    const i = el('span', 'terminal');
-    i.innerHTML = '<svg viewBox="0 0 16 16"><rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2"/><path d="M4.6 6l2 2-2 2M8.4 10h3"/></svg>';
+  // the icon of a way from a task to what it works with
+  function way(name) {
+    const i = el('span', 'way');
+    i.innerHTML = `<svg viewBox="0 0 16 16">${GLYPHS[name]}</svg>`;
     return i;
   }
   // on the Mac alone, so a phone goes there by the list of its own app
@@ -1978,6 +1982,12 @@ code { font-family:var(--mono); font-size:.92em }
     const b = button(`jump ${look}`, () => openSession(t.id), ...label);
     b.setAttribute('aria-label', `Open session for ${t.title}`);
     b.title = 'Open session, ⌃↵';
+    return b;
+  }
+  function filesButton(t, look, ...label) {
+    const b = button(`files ${look}`, () => openFiles(t.id), way('files'), ...label);
+    b.setAttribute('aria-label', `Open files of ${t.title}`);
+    b.title = 'Open files, ⌃⇧↵';
     return b;
   }
   function stopButton(t) {
@@ -2202,7 +2212,7 @@ code { font-family:var(--mono); font-size:.92em }
     const draft = t.id !== selected && draftOf(t.id);
     const row = el('article', cls, lamp(t), el('div', 'what', el('div', 'title', drawFlag(t), el('h3', '', t.heading), drawNumber(t), drawWheel(t), t.source ? el('span', 'source', t.source) : '', byTime() ? drawPlace(t) : ''), cutLine(el('p', '', t.snoozed && waits(t) && !goesOn(t) ? el('b', 'asks-you', t.state === 'needs' ? 'Asks: ' : 'Answered: ') : '', near(about(t))), () => about(t, inLines))),
       // every row of Completed would say it
-      el('div', 'stage', ...phase(t).filter((n) => !showDone || n.textContent !== PHASES.completed)), rowTime(t), opens(t) ? openButton(t, 'act', terminal()) : '');
+      el('div', 'stage', ...phase(t).filter((n) => !showDone || n.textContent !== PHASES.completed)), rowTime(t), opens(t) ? el('div', 'act ways', openButton(t, '', way('terminal')), filesButton(t, '')) : '');
     if (canChoose(t)) row.append(tick('check over', `Pick ${t.title}`, chosen.has(t.id), () => chooseTask(t), () => chooseTo(t)));
     row.dataset.id = t.id;
     drawnOf.set(row, t);
@@ -2622,7 +2632,7 @@ code { font-family:var(--mono); font-size:.92em }
       const line = el('div', 'state', colored(el('b', '', nameOf(t)), t), drawNumber(t), drawFlag(t), ...(asks || t.review || t.prompt ? [] : [phase(t, lamp(t))[0]]), t.reported && !quietState(t) ? el('span', '', `reported ${took(t.reported)}`) : '',
         spent(t) ? el('span', '', spent(t)) : '',
         t.kept ? el('span', '', `its companion ${t.kept}`) : '');
-      const parts = [el('div', 'top', linked(el('h2', '', t.heading)), opens(t) ? openButton(t, 'tool', terminal(), 'Open session') : '', pilots(t) ? pilotButton(t) : '', t.stops ? stopButton(t) : '', crossButton('Close, Esc', () => select(null))), line];
+      const parts = [el('div', 'top', linked(el('h2', '', t.heading)), opens(t) ? openButton(t, 'tool', way('terminal'), 'Open session') : '', opens(t) ? filesButton(t, 'tool', 'Files') : '', pilots(t) ? pilotButton(t) : '', t.stops ? stopButton(t) : '', crossButton('Close, Esc', () => select(null))), line];
       if (there(t) || ['stopped', 'paused', 'unknown'].includes(t.state)) parts.push(el('p', t.state === 'stopped' && !t.why || t.state === 'paused' ? 'answer-here quiet' : 'answer-here', there(t) ? t.line : plain(t.line, t.name)));
       if (t.again) parts.push(el('div', 'acts', canStart(t) ? button('tool', () => startAgain(t), startName(t)) : '', button('tool', () => takeOff(t), 'Take off the list')));
       if (items.length) parts.push(button('act plan-name', () => { planOpen = !planOpen; draw(true); }, `${planOpen ? '-' : '+'} ${plain(step(detail))}`));
@@ -4977,6 +4987,7 @@ code { font-family:var(--mono); font-size:.92em }
     takeBack(u.id, t.id, true);
   }
   const openSession = (task) => change('/api/open-session', { task });
+  const openFiles = (task) => change('/api/open-files', { task });
   const jump = (task) => change('/api/jump', { task });
   // with what he picked in its card so far
   function toReview(path, t) {
@@ -5230,6 +5241,7 @@ code { font-family:var(--mono); font-size:.92em }
     moon: '<path d="M13.2 9.700A5.700 5.700 0 1 1 6.300 2.800 4.500 4.500 0 0 0 13.200 9.700z"/>',
     page: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>', clock: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.6"/>',
     copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2A1.4 1.4 0 0 0 9.3 2.5H4A1.5 1.5 0 0 0 2.5 4v5.3a1.4 1.4 0 0 0 .7 1.2"/>',
+    files: '<path d="M5 4.500L1.500 8 5 11.500M11 4.500L14.500 8 11 11.500M9.300 3.200L6.700 12.800"/>',
     terminal: '<rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2"/><path d="M4.6 6l2 2-2 2M8.4 10h3"/>',
     wheel: '<circle cx="8" cy="8" r="5.9"/><circle cx="8" cy="8" r="1.6"/><path d="M2.2 7.2l4.2.5M13.8 7.2l-4.2.5M8 9.6v4.3"/>',
     out: '<path d="M6.5 3H4a1.2 1.2 0 0 0-1.2 1.2V12A1.2 1.2 0 0 0 4 13.2h7.8A1.2 1.2 0 0 0 13 12V9.5M9.5 2.8h3.7v3.7M13 3L7.7 8.3"/>',
@@ -5314,7 +5326,7 @@ code { font-family:var(--mono); font-size:.92em }
     const open = view === 'tasks' && t.id === selected && detail?.id === t.id, key = (name) => open ? name : '', over = isCompleted(t), about = itemAt(t.link), on = !byItself(t.pilot);
     return [
       [t.review && ['page', 'Open review', () => openReview(t)], t.review && !t.aside && ['clock', 'Put it aside', () => toReview('/api/aside', t)]],
-      [over && ['copy', 'Copy the result', () => copy(t.report)], opens(t) && ['terminal', 'Open session', () => openSession(t.id), key('⌃↵')], opens(t) && ['out', 'Open in agterm', () => jump(t.id)],
+      [over && ['copy', 'Copy the result', () => copy(t.report)], opens(t) && ['terminal', 'Open session', () => openSession(t.id), key('⌃↵')], opens(t) && ['files', 'Open files', () => openFiles(t.id), key('⌃⇧↵')], opens(t) && ['out', 'Open in agterm', () => jump(t.id)],
         typeof t.flagged === 'boolean' && ['flag', t.flagged ? 'Unflag' : 'Flag', () => change('/api/flag', { task: t.id, on: !t.flagged })],
         pilots(t) && ['wheel', `Turn autopilot ${on ? 'on' : 'off'}`, () => setPilot(t, on), key('⌃O')]],
       about && [['out', `Open ${about.name} on ${forgeOf(t.link)}`, () => web(t.link)], ['link', 'Copy its link', () => copy(t.link)]],
@@ -5639,7 +5651,7 @@ code { font-family:var(--mono); font-size:.92em }
       if (!e.repeat) { if (view === 'chat') askClear(); else if (chosenOnly()) askToStopChosen(); else askStop(); }
     } else if (e.key === 'Enter' && e.ctrlKey) {
       e.preventDefault();
-      if (view === 'tasks' && opens(current())) openSession(selected);
+      if (view === 'tasks' && opens(current())) (e.shiftKey ? openFiles : openSession)(selected);
     } else if (e.key === 'Enter' && form?.matches('.decisions') && (own && !message() || form.contains(document.activeElement))) {
       e.preventDefault();
       // by the card's own controls: while a selection holds it back, the review that waits by now can be another one

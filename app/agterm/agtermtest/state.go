@@ -106,7 +106,7 @@ type Mail struct {
 type Overlay struct {
 	ID     string
 	Pane   string // "" over the whole session
-	Kind   string // url, markdown, pdf, image, text, review or session, "" for a program
+	Kind   string // url, markdown, pdf, image, text, folder, review or session, "" for a program
 	Source string // the address, the path, or the id of the review or the session
 	State  string
 	Error  string

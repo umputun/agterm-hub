@@ -78,7 +78,8 @@ get one too.
 the steps, what the agent says and how much is left. Finished steps stay in the conversation. To watch the agent itself,
 press the terminal button of the task or ⌃↵: its session opens in a panel over the hub, both panes of a split included,
 and ⌘W closes it. When agterm cannot show it there, it goes to the session instead, or says why when you have the hub on
-another Mac.
+another Mac. The files button under it, or ⌃⇧↵, opens the files the task works on, with what it changed marked. That
+needs agterm 0.51.0.
 
 **5. When it needs you, its row turns orange.** A question comes with likely answers, one of them recommended, and with
 pictures when there is something to see. Pick one or write your own. Permissions, question dialogs and plans of Claude

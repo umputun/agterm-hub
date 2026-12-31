@@ -178,9 +178,10 @@ func (b *bench) stub() {
 		ReopenFunc: func(node agterm.Session, log string, _ store.Task) (store.Reopen, error) {
 			return store.Reopen{Conversation: stem(log), Cwd: node.Cwd}, nil
 		},
-		TrustFunc:    func(context.Context, sessions.Place, string) (bool, error) { return false, nil },
-		LimitsFunc:   func(context.Context) (sessions.Limits, error) { return sessions.Limits{}, nil },
-		ProjectsFunc: func(open []string) []string { return open },
+		WorkFolderFunc: func(node agterm.Session, _ string, _ store.Task) string { return node.Cwd },
+		TrustFunc:      func(context.Context, sessions.Place, string) (bool, error) { return false, nil },
+		LimitsFunc:     func(context.Context) (sessions.Limits, error) { return sessions.Limits{}, nil },
+		ProjectsFunc:   func(open []string) []string { return open },
 	}
 	b.center = &mocks.CenterMock{
 		ShowingFunc:   func() bool { return false },

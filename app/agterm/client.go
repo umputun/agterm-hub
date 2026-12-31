@@ -109,6 +109,7 @@ type args struct {
 	PDF          string `json:"pdf,omitempty"`
 	Image        string `json:"image,omitempty"`
 	TextFile     string `json:"textFile,omitempty"`
+	Folder       string `json:"folder,omitempty"`
 	FollowFile   bool   `json:"followFile,omitempty"`
 	Chromeless   bool   `json:"chromeless,omitempty"`
 	JavaScript   bool   `json:"javascript,omitempty"`
