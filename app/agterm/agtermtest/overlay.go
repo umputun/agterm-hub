@@ -63,21 +63,21 @@ func (a *App) overlayOpen(c *call, in struct {
 // panelOpen shows the terminals of another session over s.
 func (a *App) panelOpen(s *Session, shown string, o Overlay) (out, error) {
 	const cmd = "session.overlay.open: "
-	i := slices.IndexFunc(a.sessions, func(other *Session) bool { return other.ID == shown })
+	other := a.session(shown)
 	switch {
 	case o.Pane != "":
 		return nil, refuse(cmd + "--session takes only a size, --title-bar and --follow")
-	case i < 0:
+	case other == nil:
 		return nil, refuse("no such session: %s", shown)
-	case a.sessions[i] == s:
+	case other == s:
 		return nil, refuse(cmd + "a session cannot be shown over itself")
-	case a.sessions[i].Content != "":
+	case other.Content != "":
 		return nil, refuse(cmd + "that session has no running Live panes to show")
 	}
 	if err := a.slotFree(s, ""); err != nil {
 		return nil, err
 	}
-	o.Kind, o.Source = kindSession, shown
+	o.Kind, o.Source = kindSession, other.ID
 	s.Overlays = append(s.Overlays, o)
 	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil

@@ -357,3 +357,32 @@ func TestWindow_AHeldQuestionThatIsOverIsLetGoByTheRound(t *testing.T) {
 		})
 	}
 }
+
+func TestWindow_SessionOverThePageIsOnScreenWithIt(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name          string
+		front         func(b *bench) string
+		hidden, other bool
+		want          bool
+	}{
+		{"the hub in front", func(b *bench) string { return b.hub }, false, false, true},
+		{"another session in front", func(b *bench) string { return b.home }, false, false, false},
+		{"the panel is hidden", func(b *bench) string { return b.hub }, true, false, false},
+		{"on another Mac", func(b *bench) string { return b.home }, false, true, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := b.task("fix the lexer")
+				b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
+					s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: task.Session, Hidden: tt.hidden, Remote: tt.other}}
+				})
+				b.app.Select(tt.front(b))
+				l, err := b.read(b.ctx())
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, b.onScreen(l.sessions[task.Session], l))
+			})
+		})
+	}
+}

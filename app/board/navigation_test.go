@@ -131,14 +131,41 @@ func TestWindow_OpenSessionStaysOnThePage(t *testing.T) {
 }
 
 func TestWindow_OpenSessionStartsInThePaneThatAsks(t *testing.T) {
+	t.Parallel()
+	for _, asks := range []string{left, right} {
+		t.Run(asks, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := b.task("fix the lexer")
+				cSplit(b, task)
+				if asks == left {
+					cDialog(b, task, cQuestion("Which?", "a", "b"))
+				}
+				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+					s.Status, s.StatusPane, s.SplitFocused = statusBlocked, asks, asks == left
+				})
+				b.round()
+				require.Equal(t, asks, b.dialogOf(task.ID))
+				b.center.OpenViewFunc = func(context.Context, agterm.Overlay) error {
+					s, _ := b.app.Session(task.Session)
+					assert.Equal(t, asks == right, s.SplitFocused)
+					return nil
+				}
+				require.NoError(t, b.OpenSession(b.ctx(), task.ID))
+				assert.Len(t, b.center.OpenViewCalls(), 1)
+			})
+		})
+	}
+}
+
+func TestWindow_OpenSessionOfOneThatShowsAnother(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		cSplit(b, task)
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.SplitFocused = true })
-		cDialog(b, task, cQuestion("Which?", "a", "b"))
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+			s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: b.home}}
+		})
 		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
-		s, _ := b.app.Session(task.Session)
-		assert.False(t, s.SplitFocused)
+		assert.Len(t, b.center.OpenViewCalls(), 1)
 	})
 }
 
@@ -177,21 +204,6 @@ func TestWindow_OpenSessionEndsItsSnooze(t *testing.T) {
 		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
 		s, _ := b.app.Session(task.Session)
 		assert.Zero(t, s.SnoozedUntil)
-	})
-}
-
-func TestWindow_SessionOverAPageOutOfSightIsNotOnScreen(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
-			s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: task.Session}}
-		})
-		for _, front := range []string{b.home, b.hub} {
-			b.app.Select(front)
-			l, err := b.read(b.ctx())
-			require.NoError(t, err)
-			assert.Equal(t, front == b.hub, b.onScreen(l.sessions[task.Session], l))
-		}
 	})
 }
 

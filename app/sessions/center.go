@@ -38,7 +38,8 @@ type Center struct {
 	stale    string     // address of the page of the server before this one, "" once that is closed
 	viewed   string     // id of the last view that was opened over the page
 	oldRules string     // why the supervisor still has the rules of its start, "" when it has the current ones
-	lent     bool       // the page is on another device, or a review of another session lies in its place
+	lent     bool       // the page is on another device, where it does not open again once it ended there
+	owed     bool       // the page comes as soon as nothing lies in its place, on whatever device leads the pane
 }
 
 // Center is the hub of a window. Stale is the address of the page an earlier server left there, "" for none.
@@ -148,7 +149,7 @@ func (c *Center) clear(ctx context.Context, node agterm.Session) error {
 		}
 	}
 	// with a panel over the session agterm takes the focus for one of the panel
-	if node.HasSplit && node.InPanel() == "" {
+	if node.HasSplit && !node.UnderPanel() {
 		if err := c.w.FocusPane(ctx, c.w.window, node.ID, agterm.Left); err != nil {
 			return fmt.Errorf("go to the left pane: %w", err)
 		}
@@ -165,7 +166,7 @@ func (c *Center) uncover(ctx context.Context, tree agterm.Tree, node agterm.Sess
 		}
 	case tree.ReviewOver(node.ID) != "":
 		// it goes home by itself, and the page has to come then
-		c.lend(true)
+		c.owe()
 		if slices.Contains(node.HiddenOverlays, wholeHidden) {
 			return c.unhide(ctx, agterm.Whole)
 		}
@@ -191,22 +192,30 @@ func (c *Center) openPage(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("open the page: %w", err)
 	}
-	c.lend(false)
+	c.opened(false)
 	return nil
 }
 
 func (c *Center) own(p agterm.Page) bool { return p.URL == c.url }
 
-func (c *Center) lend(lent bool) {
+// opened notes that the page is there, on this Mac or on another device.
+func (c *Center) opened(lent bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.lent = lent
+	c.lent, c.owed = lent, false
 }
 
-func (c *Center) isLent() bool {
+func (c *Center) owe() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.lent
+	c.owed = true
+}
+
+// awaited tells whether the page has to come back by itself, and whether only to this Mac.
+func (c *Center) awaited() (awaited, here bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lent || c.owed, c.lent && !c.owed
 }
 
 // Restore opens the page after a launch of agterm or a start of the server, unless something is open there, and starts a
@@ -242,7 +251,7 @@ func (c *Center) restore(ctx context.Context) error {
 	opened, err := c.reopen(ctx)
 	if closed && !opened {
 		// something lies over the place of the page, such as a review, or agterm did not open it. It comes with a later round
-		c.lend(true)
+		c.owe()
 	}
 	return err
 }
@@ -278,7 +287,8 @@ func (c *Center) reopen(ctx context.Context) (opened bool, err error) {
 // vacant tells whether nothing is open over the session or its left pane, and no device that had the page leads that
 // pane, where it would open again.
 func (c *Center) vacant(node agterm.Session) bool {
-	return node.Vacant(agterm.Left) && (!c.isLent() || !node.LedElsewhere(agterm.Left))
+	_, here := c.awaited()
+	return node.Vacant(agterm.Left) && (!here || !node.LedElsewhere(agterm.Left))
 }
 
 // BringBack opens the page here again once it ended on another device that showed it, or once a review that lay in its
@@ -287,10 +297,10 @@ func (c *Center) vacant(node agterm.Session) bool {
 // does nothing, and the next round tries again.
 func (c *Center) BringBack(ctx context.Context, node agterm.Session) {
 	if i := slices.IndexFunc(node.Pages, c.own); i >= 0 {
-		c.lend(node.Pages[i].Remote)
+		c.opened(node.Pages[i].Remote)
 		return
 	}
-	if !c.isLent() || c.Showing() || !c.vacant(node) || !c.placing.try() {
+	if awaited, _ := c.awaited(); !awaited || c.Showing() || !c.vacant(node) || !c.placing.try() {
 		return
 	}
 	defer c.placing.leave()

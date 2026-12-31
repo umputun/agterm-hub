@@ -126,7 +126,8 @@ func (w *Window) jump(ctx context.Context, task int64, s *agterm.Session) error 
 
 // focus puts the keyboard of a session into one of its two panes, which brings one that the split hides into view.
 func (w *Window) focus(ctx context.Context, s *agterm.Session, at string) error {
-	if at == "" || !s.HasSplit {
+	// under a panel agterm takes the focus for one of the panel
+	if at == "" || !s.HasSplit || s.UnderPanel() {
 		return nil
 	}
 	if err := w.Agterm.FocusPane(ctx, w.id, s.ID, at); err != nil {

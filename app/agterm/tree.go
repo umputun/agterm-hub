@@ -222,7 +222,8 @@ func (t Tree) Covered() bool { return bool(t.Asks || t.Picks || t.Dashboard || t
 
 // PageCovered tells whether something lies over the page on the left pane of a session, so that no key reaches it.
 func (t Tree) PageCovered(s Session) bool {
-	return t.Covered() || s.ScratchShown || bool(s.Asks) || (s.Overlay || s.InPanel() != "") && !slices.Contains(s.HiddenOverlays, "session")
+	return t.Covered() || s.ScratchShown || bool(s.Asks) || s.UnderPanel() ||
+		s.Overlay && !slices.Contains(s.HiddenOverlays, "session")
 }
 
 // PageInFront tells whether the page on the left pane of a session has the keyboard of its window.
@@ -238,6 +239,11 @@ func (s Session) InPanel() string {
 		}
 	}
 	return ""
+}
+
+// UnderPanel tells whether a panel with another session is in sight over this one.
+func (s Session) UnderPanel() bool {
+	return s.InPanel() != "" && !slices.Contains(s.HiddenOverlays, "session")
 }
 
 // TopLevel tells whether it is a terminal of this Mac that stands under no other session.

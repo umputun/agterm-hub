@@ -43,7 +43,8 @@ func (c *Center) OpenView(ctx context.Context, o agterm.Overlay) error {
 }
 
 // CloseView closes what OpenView left over the page, which can be out of sight. A file the user opened there himself
-// stays. A page of revmux is known by its address too, as one of an earlier server.
+// stays. A page of revmux is known by its address too, as one of an earlier server. A session in a panel is closed whoever
+// opened it: agterm gives no id to know it by.
 func (c *Center) CloseView(ctx context.Context, node agterm.Session) error {
 	if err := c.viewing.enter(ctx); err != nil {
 		return err
