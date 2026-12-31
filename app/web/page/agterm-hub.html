@@ -1456,10 +1456,19 @@ code { font-family:var(--mono); font-size:.92em }
     if (word === 'Sent') signTimer = setTimeout(() => say(''), SENT_MS);
   }
 
+  // webkit can go on with an answer between its two looks at the sizes of a ResizeObserver, where a line that is drawn is an
+  // error of the page. A timer never ends there
+  async function answerOf(at, how) {
+    try {
+      const res = await fetch(at, how);
+      return [res, res.status === 304 ? null : await res.json()];
+    } finally {
+      await new Promise((done) => setTimeout(done));
+    }
+  }
   async function call(path, body, more = '') {
-    const res = await fetch(`${path}?t=${encodeURIComponent(token)}${more}`,
+    const [res, d] = await answerOf(`${path}?t=${encodeURIComponent(token)}${more}`,
       body ? { method: 'POST', body: body instanceof Blob ? body : JSON.stringify(body) } : {});
-    const d = await res.json();
     if (!res.ok) throw new Error(d.error || res.statusText);
     return d;
   }
@@ -1468,9 +1477,8 @@ code { font-family:var(--mono); font-size:.92em }
   async function readState(more) {
     // two of these can be on the way at once, and the answer of the other one is not what this one asks about
     const had = served;
-    const res = await fetch(`/api/state?t=${encodeURIComponent(token)}${more}`, { headers: had.tag ? { 'If-None-Match': had.tag } : {} });
+    const [res, d] = await answerOf(`/api/state?t=${encodeURIComponent(token)}${more}`, { headers: had.tag ? { 'If-None-Match': had.tag } : {} });
     if (res.status === 304) return had;
-    const d = await res.json();
     if (!res.ok) throw new Error(d.error || res.statusText);
     d.tag = res.headers.get('ETag');
     d.version = d.talk.version = ++states;
@@ -3328,9 +3336,8 @@ code { font-family:var(--mono); font-size:.92em }
       tell(p.kind === 'keys' ? 'Sending' : 'Answering in the session…');
       if (p.kind !== 'permission') { say(''); pressing.set(t.id, p); }
       try {
-        const res = await fetch(`/api/${p.kind === 'keys' ? 'press' : 'answer'}?t=${encodeURIComponent(token)}`, { method: 'POST',
+        const [res, d] = await answerOf(`/api/${p.kind === 'keys' ? 'press' : 'answer'}?t=${encodeURIComponent(token)}`, { method: 'POST',
           body: JSON.stringify({ task: t.id, key: p.key, ...(ask ? { picks } : { choice: picks[0].choices[0] }) }) });
-        const d = await res.json();
         if (res.ok) {
           seeWork(t.id);
           outcome(d.result === 'resolved' ? p.kind === 'keys' ? 'Sent' : 'Answered' : 'Sent. Open the session to see that it was taken');

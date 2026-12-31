@@ -287,3 +287,21 @@ func TestPage_AResizeLoopNamesThePartAndItsSizes(t *testing.T) {
 	assert.Contains(t, told, "grows 58x18 bar 0 scroll 18")
 	assert.Equal(t, []string{"playwright: ResizeObserver loop completed with undelivered notifications."}, p.wrong())
 }
+
+func TestPage_AnAnswerThatComesAsSizesAreToldIsDrawnAfterThem(t *testing.T) {
+	// regression: webkit went on with an answer between its two looks at the sizes, and the line it drew was an error of the page
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.openTask("two")
+	p.types("and the docs")
+	p.eval(`() => {
+	  const ask = window.fetch;
+	  window.fetch = (at, ...more) => at.includes('/api/send') ? new Promise((done) => {
+	    const refused = { ok: false, status: 409, json: async () => ({ error: 'Not now' }) };
+	    new ResizeObserver((_, own) => { own.disconnect(); done(refused); }).observe(document.getElementById('talk'));
+	  }) : ask(at, ...more);
+	}`)
+	p.press("Enter")
+	p.until("document.getElementById('said').textContent === 'Not sent. Not now' && !document.getElementById('box').readOnly")
+	assert.Empty(t, p.wrong())
+}
