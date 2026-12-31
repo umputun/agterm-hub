@@ -37,6 +37,8 @@ var faster = [][2]string{
       asking += counts;
       sent++;
       asked += counts && !args[0].includes('/api/task?');
+      // the network inspector of this webkit crashes at a 304 while another answer from the same address is on its way
+      if (!counts) args[0] += '&once=' + crypto.randomUUID();
       try { return await ask.apply(window, args); } finally { asking -= counts; sent--; }
     };
     // webkit reports a request that a reload cuts off as a page error, so nothing is sent any more and what a test does not

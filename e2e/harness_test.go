@@ -246,3 +246,27 @@ func TestPage_OpensNoMenuOfTheMacAndLeavesTheClipboardAlone(t *testing.T) {
 	p.eval("navigator.clipboard.writeText('mine')")
 	assert.Equal(t, "mine", p.str("window.copied"))
 }
+
+func TestPage_LivesOnWhenNothingIsNewWhileAnotherAnswerArrives(t *testing.T) {
+	// the network inspector of this webkit reads what it has of the other answer to the same address and crashes
+	h := newHub(t)
+	p := h.open()
+	h.front.stand("/api/state", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("X-Answer") {
+		case "half":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"half":`))
+			_ = http.NewResponseController(w).Flush()
+			<-t.Context().Done()
+		case "same":
+			w.WriteHeader(http.StatusNotModified)
+		default:
+			h.front.pass.ServeHTTP(w, r)
+		}
+	})
+	assert.InDelta(t, http.StatusNotModified, p.eval(`async () => {
+  const ask = (answer) => fetch('/api/state?', { headers: { 'X-Answer': answer } });
+  await (await ask('half')).body.getReader().read();
+  return (await ask('same')).status;
+}`), 0)
+}
