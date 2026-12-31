@@ -125,7 +125,7 @@ type Surface struct {
 	PendingMessages int    `json:"pendingMessages"`
 }
 
-// Page is a page, a file or a review open over a session. One of URL to Review says what it shows.
+// Page is a page, a file or a review open over a session. One of URL to Review says what it shows, none for a text file.
 type Page struct {
 	ID       string `json:"id"`
 	Pane     string `json:"pane"` // "" for one over the whole session
@@ -135,7 +135,6 @@ type Page struct {
 	Markdown string `json:"markdown"`
 	Document string `json:"document"`
 	PDF      string `json:"pdf"`
-	Text     string `json:"text"`
 	Review   string `json:"review"`
 	State    string `json:"state"` // loading, loaded or failed
 	Error    string `json:"error"`

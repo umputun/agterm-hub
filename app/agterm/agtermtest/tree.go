@@ -236,7 +236,11 @@ func putOverlays(res out, s *Session) {
 		if o.Kind == "" || o.Kind == kindSession {
 			continue
 		}
-		page := out{"id": o.ID, o.Kind: o.Source, "state": o.State, "javascript": o.JavaScript, "chromeless": o.Chromeless,
+		var source any = o.Source
+		if o.Kind == "text" {
+			source = out{"file": o.Source}
+		}
+		page := out{"id": o.ID, o.Kind: source, "state": o.State, "javascript": o.JavaScript, "chromeless": o.Chromeless,
 			"persistent": o.Persistent, "browse": o.Browse, "acceptFiles": false, "fileDrops": 0}
 		page.put("pane", o.Pane)
 		page.put("error", o.Error)

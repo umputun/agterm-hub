@@ -61,6 +61,19 @@ func TestClient_TreeHasEverythingThatIsOpen(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestClient_TreeWithATextFileOpen(t *testing.T) {
+	// agterm sends an object for a text, which was read as a string
+	app := agtermtest.Start(t)
+	id := app.AddSession(agtermtest.Session{Overlays: []agtermtest.Overlay{{ID: "P1", Kind: "text", Source: "/home/user/app/a.log", Pane: Left}}})
+	tree, err := New(app.Socket()).Tree(t.Context(), app.Window())
+	require.NoError(t, err)
+	s, ok := tree.Session(id)
+	require.True(t, ok)
+	require.Len(t, s.Pages, 1)
+	assert.Equal(t, "P1", s.Pages[0].ID)
+	assert.False(t, s.Vacant(Left))
+}
+
 func TestClient_WindowsAndTheirNames(t *testing.T) {
 	app := agtermtest.Start(t)
 	c, ctx := New(app.Socket()), t.Context()
