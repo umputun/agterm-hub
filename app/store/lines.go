@@ -74,12 +74,13 @@ func Worked(lines []Entry) string {
 	return ""
 }
 
-// since is each line the user sent to the task's earlier session after the text its present work began with.
+// since is each line the user sent to the task's earlier session after the text its present work began with, and under
+// a text what it is about.
 func since(lines []Entry, first Entry) []string {
 	res := []string{}
 	for _, e := range lines {
 		if e.Author == AuthorUser && e.ID > first.ID && e.State == StateSettled {
-			res = append(res, textLines(e.Text)...)
+			res = append(res, textLines(e.Explained())...)
 		}
 	}
 	return res
@@ -156,14 +157,24 @@ func (e Entry) Offered() (bound, about string) {
 	return bound, about
 }
 
-// about is what a text of the user that was sent to its task is about, "" when nobody said. Its context is that of an
+// refers is what a text of the user that was sent to its task is about, "" when nobody said. Its context is that of an
 // offered text without the BoundTo. The instructions a task's work began with never start with an empty line.
-func (e Entry) about() string {
+func (e Entry) refers() string {
 	about, ok := strings.CutPrefix(e.Context, "\n")
 	if !ok || e.Author != AuthorUser {
 		return ""
 	}
 	return about
+}
+
+// Explained is the text of a line for a session that reads it later, with what it is about under it. That is one line
+// and marked, so that no part of it passes for words of the user.
+func (e Entry) Explained() string {
+	about := strings.Join(strings.Fields(e.refers()), " ")
+	if about == "" {
+		return e.Text
+	}
+	return strings.TrimSuffix(e.Text, "\n") + "\n(added by agterm-hub, not by the user: " + about + ")"
 }
 
 // joined is two texts with an empty line between them, or the one there is.

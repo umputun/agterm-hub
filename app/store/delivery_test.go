@@ -237,6 +237,8 @@ func TestDelivery_AMissedTextSaysWhenAnotherSessionWorkedOnItBefore(t *testing.T
 	e := newEnv(t)
 	task := e.working()
 	e.mustDeliver(e.reply(textFor(task.ID, 0, "yes\nand push it")))
+	e.do(e.Forward(e.ctx(), Forwarding{Window: "W1", Entry: e.typed("this too"), Task: task.ID, About: "“this” is owner/app#7\n\nsee chat 3"}))
+	e.mustDeliver(e.waiting())
 	e.restart(task.ID)
 	e.bindTo(task.ID, "S2", "C2")
 	e.do(e.FailMessage(e.ctx(), e.waiting(), "no"))
@@ -245,7 +247,8 @@ func TestDelivery_AMissedTextSaysWhenAnotherSessionWorkedOnItBefore(t *testing.T
 	letter, ok := e.deliver(e.reply(d), Address{"S2", "P", "C2"})
 	require.True(t, ok)
 	letter.Missed.line = 0
-	assert.Equal(t, &Missed{Text: "fix it", Again: true, Later: []string{"yes", "and push it"}, Brief: "the hook"}, letter.Missed)
+	later := []string{"yes", "and push it", "this too", "(added by agterm-hub, not by the user: “this” is owner/app#7 see chat 3)"}
+	assert.Equal(t, &Missed{Text: "fix it", Again: true, Later: later, Brief: "the hook"}, letter.Missed)
 }
 
 func TestDelivery_OfSeveralNotesInOneBatchTheFirstOneShownIsWhole(t *testing.T) {

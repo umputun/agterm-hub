@@ -213,7 +213,7 @@ func (s *Store) TakeBack(ctx context.Context, window string, entry int64, unaske
 			c.has("SELECT 1 FROM log WHERE task = ? AND author = ? AND id > ? AND reason != ?", e.Task, AuthorUser, entry, ReasonOffered)) {
 			return errNoOffer
 		}
-		res = Draft{Window: window, View: box.View, Text: joined(e.about(), e.Text), Task: e.Task, Chat: box.Chat}
+		res = Draft{Window: window, View: box.View, Text: joined(e.refers(), e.Text), Task: e.Task, Chat: box.Chat}
 		if there {
 			lines := c.lines(e.Task)
 			res.Conversation = t.BoundTo(lines)

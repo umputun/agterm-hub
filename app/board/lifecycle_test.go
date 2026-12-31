@@ -249,6 +249,10 @@ func TestWindow_StartAgainTellsTheNewSessionOfTheLostOne(t *testing.T) {
 		require.ErrorIs(t, b.StartAgain(b.ctx(), task.ID), errHasSession)
 		cSends(b, task.ID, "merge it")
 		require.Equal(t, []string{"merge it"}, b.takes(task))
+		require.Equal(t, "ok", b.boss("forward", num(b.types(store.ViewTasks, "this too").ID), num(task.ID), "--brief", "“this” is owner/app#7"))
+		require.Equal(t, []string{"this too"}, b.takes(task))
+		const added = "\n> this too\n> (added by agterm-hub, not by the user: “this” is owner/app#7)"
+		assert.Contains(t, b.says(task, "history"), added)
 		reply := "The parser is done."
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), task.ID, store.Change{Reply: &reply}))
 		b.app.Close(task.Session)
@@ -261,7 +265,7 @@ func TestWindow_StartAgainTellsTheNewSessionOfTheLostOne(t *testing.T) {
 		mail := cMail(b, store.MailUser)
 		require.Len(t, mail, 1)
 		assert.Equal(t, "fix the lexer", mail[0].Text)
-		assert.Equal(t, startedBefore+" Its last word: The parser is done.\n\n"+words.Later+"\n> merge it\n\nthe brief", mail[0].Brief)
+		assert.Equal(t, startedBefore+" Its last word: The parser is done.\n\n"+words.Later+"\n> merge it"+added+"\n\nthe brief", mail[0].Brief)
 	})
 }
 
