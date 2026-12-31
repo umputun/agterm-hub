@@ -136,6 +136,9 @@ func (s *Store) FailMessage(ctx context.Context, id, reason string) error {
 // texts are the kinds of messages that answer the task or go on with it: those of the user, and an automatic answer.
 var texts = []string{MailUser, MailForward, MailPilot}
 
+// GoesOn is whether a message answers the task or has it go on.
+func (m Message) GoesOn() bool { return slices.Contains(texts, m.Kind) }
+
 // byUser is whether a message has the words of the user, which an automatic answer never counts as.
 func (m Message) byUser() bool { return m.Kind == MailUser || m.Kind == MailForward }
 

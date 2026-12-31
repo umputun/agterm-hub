@@ -31,6 +31,7 @@ type env struct {
 	t      *testing.T
 	record *store.Store
 	words  *words.Words
+	config *config.Config
 	socket string
 	folder string
 	after  chan store.Message
@@ -49,7 +50,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { assert.NoError(t, record.Close()) })
 	cfg, err := config.Load(filepath.Join(folder, "config"))
 	require.NoError(t, err)
-	e := &env{t: t, record: record, words: words.New(cfg, program), socket: filepath.Join(short, "s"), folder: folder, after: make(chan store.Message, 100)}
+	e := &env{t: t, record: record, words: words.New(cfg, program), config: cfg, socket: filepath.Join(short, "s"), folder: folder, after: make(chan store.Message, 100)}
 	e.start()
 	t.Cleanup(func() { e.stop() })
 	return e

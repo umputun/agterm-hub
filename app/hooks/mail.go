@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -31,6 +32,8 @@ type parcel struct {
 	*store.Delivery
 	text  string
 	shown []store.Message
+	of    string          // the conversation it is for
+	pilot store.PilotTurn // what the text says of autopilot
 }
 
 // wait lasts until there is mail while no turn runs. The reply starts a turn.
@@ -115,7 +118,7 @@ func (b *Broker) offer(ctx context.Context, p *pane, w *waiter) (*parcel, error)
 		<-p.hands
 		return nil, nil //nolint:nilnil // a turn began meanwhile
 	}
-	mail, err := b.claim(ctx, to)
+	mail, err := b.claim(ctx, to, false)
 	if mail == nil {
 		<-p.hands
 		return nil, err
@@ -150,7 +153,7 @@ func (b *Broker) midTurn(ctx context.Context, e Event, in payload) (reply Reply,
 	default:
 		return Reply{}, nil
 	}
-	mail, _ := b.claim(ctx, store.Address{Session: e.Session, Pane: e.PaneID, Conversation: in.Conversation})
+	mail, _ := b.claim(ctx, store.Address{Session: e.Session, Pane: e.PaneID, Conversation: in.Conversation}, true)
 	if mail == nil {
 		b.free(p)
 		return Reply{}, nil
@@ -165,8 +168,10 @@ func (b *Broker) midTurn(ctx context.Context, e Event, in payload) (reply Reply,
 	return Reply{Stdout: text}, settle
 }
 
-// claim is the mail for a conversation, nil for none. What Claude Code would cut off stays for the next hook.
-func (b *Broker) claim(ctx context.Context, to store.Address) (*parcel, error) {
+// claim is the mail for a conversation, nil for none. What Claude Code would cut off stays for the next hook. Words for
+// autopilot go to a session at work, and to an idle one only along with a text that has it go on: they must not start
+// work over a question that waits, or beside a note or a question of the supervisor.
+func (b *Broker) claim(ctx context.Context, to store.Address, works bool) (*parcel, error) {
 	d, err := b.Store.Claim(ctx, to)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -174,7 +179,7 @@ func (b *Broker) claim(ctx context.Context, to store.Address) (*parcel, error) {
 		}
 		return nil, err //nolint:wrapcheck // it was logged
 	}
-	res := &parcel{Delivery: d}
+	res := &parcel{Delivery: d, of: to.Conversation}
 	size := 0
 	for _, l := range d.Letters {
 		text := strings.TrimRight(b.shown(l), " \t\r\n")
@@ -189,11 +194,46 @@ func (b *Broker) claim(ctx context.Context, to store.Address) (*parcel, error) {
 		size += n
 		res.shown = append(res.shown, l.Message)
 	}
-	if len(res.shown) == 0 {
+	if works || slices.ContainsFunc(res.shown, store.Message.GoesOn) {
+		b.addPilot(ctx, to, res)
+	}
+	if res.text == "" {
 		d.Release()
 		return nil, nil //nolint:nilnil // no mail is no error
 	}
 	return res, nil
+}
+
+// addPilot puts the user's words for a turn of autopilot under the mail, when they fit there.
+func (b *Broker) addPilot(ctx context.Context, to store.Address, mail *parcel) {
+	turn, err := b.Store.PilotTurned(ctx, to)
+	if err != nil {
+		if ctx.Err() == nil {
+			warn("read the autopilot of a session", err)
+		}
+		return
+	}
+	if turn == store.PilotSame {
+		return
+	}
+	text := b.Words.Pilot(turn)
+	switch {
+	case text == "" && turn == store.PilotOff:
+		// or the words for on would not come again
+		b.told(ctx, to.Conversation, turn)
+	case text == "" || mail.text != "" && units(mail.text)+units(text)+2 > shownMax:
+	case mail.text == "":
+		mail.text, mail.pilot = text, turn
+	default:
+		mail.text, mail.pilot = mail.text+"\n\n"+text, turn
+	}
+}
+
+// told records what a session was told of autopilot.
+func (b *Broker) told(ctx context.Context, conversation string, turn store.PilotTurn) {
+	if err := b.Store.TellPilot(ctx, conversation, turn); err != nil {
+		log.Printf("[ERROR] hooks: what a session was told of autopilot is not in the record: %v", err)
+	}
 }
 
 // shown is a letter as its session reads it, with the text it was to begin with when it never got that.
@@ -233,6 +273,13 @@ func (b *Broker) settle(p *pane, mail *parcel, got bool) {
 	// the hook is gone by now or soon
 	ctx, cancel := context.WithTimeout(context.Background(), commitTime)
 	defer cancel()
+	if mail.pilot != store.PilotSame {
+		b.told(ctx, mail.of, mail.pilot)
+	}
+	if len(ids) == 0 {
+		mail.Release()
+		return
+	}
 	if err := mail.Commit(ctx, ids...); err != nil {
 		// the session has the text and will get it again, which is better than none
 		log.Printf("[ERROR] hooks: a delivery is not in the record: %v", err)

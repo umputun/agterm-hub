@@ -39,7 +39,7 @@ func TestWords_EachBuiltinTextIsFilled(t *testing.T) {
 	for text, data := range w.samples() {
 		t.Run(text, func(t *testing.T) {
 			got := w.fill(text, data)
-			assert.NotEmpty(t, got)
+			assert.Equal(t, strings.HasPrefix(text, "autopilot-"), got == "", "only those the user has to write are empty")
 			assert.NotContains(t, got, "{{")
 			assert.NotContains(t, got, "<no value>")
 			assert.NotRegexp(t, `(?i)\b(he|him|his)\b`, got)
@@ -220,6 +220,19 @@ func TestWords_ProblemsCostNothingWithoutATextOfTheUser(t *testing.T) {
 	assert.Less(t, testing.AllocsPerRun(5, func() { w.Problems() }), 1000.0)
 	replace(t, cfg, "past", "Fine.")
 	assert.Less(t, testing.AllocsPerRun(5, func() { w.Problems() }), 10_000.0)
+}
+
+func TestWords_AutopilotSaysNothingUntilTheUserWritesIt(t *testing.T) {
+	w, cfg := made(t)
+	for turn, name := range map[store.PilotTurn]string{store.PilotOn: "on", store.PilotOff: "off"} {
+		assert.Empty(t, w.Pilot(turn))
+		replace(t, cfg, "autopilot-"+name, "/my-skill "+name+"\n\nFrom {{.User}}.\n")
+		assert.Equal(t, "agterm-hub: The user turned autopilot "+name+" for this task. This is what they tell you with it, in their own words:\n"+
+			"> /my-skill "+name+"\n> \n> From the user.\n\n"+w.SkillUse("/my-skill"), w.Pilot(turn))
+		replace(t, cfg, "autopilot-"+name, " \n")
+		assert.Empty(t, w.Pilot(turn))
+	}
+	assert.Empty(t, w.Problems())
 }
 
 func TestWords_ADecisionFitsADialog(t *testing.T) {

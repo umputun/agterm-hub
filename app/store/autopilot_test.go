@@ -47,6 +47,57 @@ func TestStore_TheSwitchIsKeptByWindow(t *testing.T) {
 	}
 }
 
+func TestStore_AConversationIsToldWhenTheAutopilotOfItsTaskTurned(t *testing.T) {
+	yes, no := 1, -1
+	sql := func(query string, args ...any) func(*env, Task) {
+		return func(e *env, _ Task) {
+			_, err := e.write.Exec(query, args...)
+			e.do(err)
+		}
+	}
+	own := func(pilot *int) func(*env, Task) {
+		return func(e *env, t Task) { e.do(e.ChangeTask(e.ctx(), t.ID, Change{Pilot: pilot})) }
+	}
+	for _, tt := range []struct {
+		name     string
+		on, told bool
+		change   func(*env, Task)
+		want     PilotTurn
+	}{
+		{name: "off"},
+		{name: "on", on: true, want: PilotOn},
+		{name: "on and told", on: true, told: true},
+		{name: "off again", told: true, want: PilotOff},
+		{name: "on by itself", change: own(&yes), want: PilotOn},
+		{name: "taken over", on: true, told: true, change: own(&no), want: PilotOff},
+		{name: "never told of it", on: true, change: own(&no)},
+		{name: "paused", on: true, change: sql("UPDATE tasks SET stage = ?", StagePaused)},
+		{name: "stopped by the user", on: true, change: sql("UPDATE tasks SET stage = ?", StageHalted)},
+		{name: "finished", on: true, change: sql("UPDATE tasks SET result = 1")},
+		{name: "in a new conversation", on: true, told: true, change: sql("UPDATE piloted SET conversation = 'C0'"), want: PilotOn},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			task := e.working()
+			e.do(e.SetAutopilot(e.ctx(), "W1", tt.on))
+			if tt.told {
+				e.do(e.TellPilot(e.ctx(), task.Conversation, PilotOn))
+			}
+			if tt.change != nil {
+				tt.change(e, task)
+			}
+			to := Address{Session: task.Session, Pane: task.Pane, Conversation: task.Conversation}
+			got, err := e.PilotTurned(e.ctx(), to)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			e.do(e.TellPilot(e.ctx(), task.Conversation, got))
+			got, err = e.PilotTurned(e.ctx(), to)
+			require.NoError(t, err)
+			assert.Equal(t, PilotSame, got)
+		})
+	}
+}
+
 func TestStore_AnAutomaticAnswerClosesItsQuestionOnceItWasRead(t *testing.T) {
 	e := newEnv(t)
 	task := e.asked()

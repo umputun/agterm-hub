@@ -298,6 +298,103 @@ func (s *brokenStore) Waiting(context.Context, store.Caller) (store.Task, error)
 	return store.Task{}, errors.New("disk")
 }
 
+func (s *brokenStore) PilotTurned(context.Context, store.Address) (store.PilotTurn, error) {
+	return store.PilotSame, errors.New("disk")
+}
+
+func (s *brokenStore) TellPilot(context.Context, string, store.PilotTurn) error {
+	return errors.New("disk")
+}
+
+func (e *env) pilot(on bool) {
+	e.t.Helper()
+	require.NoError(e.t, e.record.SetAutopilot(e.t.Context(), "W1", on))
+}
+
+func (e *env) says(name, text string) {
+	e.t.Helper()
+	require.NoError(e.t, e.config.SetText("texts/"+name+".md", &text))
+}
+
+const (
+	saysOn  = "agterm-hub: The user turned autopilot on for this task. This is what they tell you with it, in their own words:\n> Go on alone."
+	saysOff = "agterm-hub: The user turned autopilot off for this task. This is what they tell you with it, in their own words:\n> Ask again."
+)
+
+func TestBroker_ASessionAtWorkIsToldOfAutopilotOnce(t *testing.T) {
+	e := newEnv(t)
+	e.works()
+	e.pilot(true)
+	assert.Equal(t, Reply{}, e.tell(event(ToolDone, 0, nil)), "there is no text for it")
+	e.says("autopilot-on", "Go on alone.")
+	e.says("autopilot-off", "Ask again.")
+	assert.Equal(t, saysOn, added(t, e.tell(event(ToolDone, 0, nil))))
+	assert.Equal(t, Reply{}, e.tell(event(ToolDone, 0, nil)))
+	e.pilot(false)
+	e.pilot(true)
+	assert.Equal(t, Reply{}, e.tell(event(ToolDone, 0, nil)), "nothing changed for the session")
+	e.pilot(false)
+	assert.Equal(t, saysOff, added(t, e.tell(event(ToolDone, 0, nil))))
+	assert.Equal(t, Reply{}, e.tell(event(ToolDone, 0, nil)))
+}
+
+func TestBroker_WithoutATextForOffTheOneForOnComesAgain(t *testing.T) {
+	e := newEnv(t)
+	e.works()
+	e.says("autopilot-on", "Go on alone.")
+	for range 2 {
+		e.pilot(true)
+		assert.Equal(t, saysOn, added(t, e.tell(event(ToolDone, 0, nil))))
+		e.pilot(false)
+		assert.Equal(t, Reply{}, e.tell(event(ToolDone, 0, nil)))
+	}
+}
+
+func TestBroker_WordsForAutopilotAWaiterDidNotPassOnComeAgain(t *testing.T) {
+	e := newEnv(t)
+	e.works()
+	e.says("autopilot-on", "Go on alone.")
+	e.pilot(true)
+	l := e.open(event(ToolDone, 0, nil))
+	assert.Contains(t, l.reply().Stdout, "Go on alone.")
+	require.NoError(t, l.Close())
+	e.eventually(func() bool { return e.tell(event(ToolDone, 0, nil)) != (Reply{}) })
+}
+
+func TestBroker_AnIdleSessionIsToldOfAutopilotOnlyWithATextThatHasItGoOn(t *testing.T) {
+	for _, tt := range []struct {
+		kind string
+		told bool
+	}{{store.MailUser, true}, {store.MailForward, true}, {store.MailPilot, true}, {store.MailAsk, false}, {store.MailNotice, false}, {store.MailTell, false}} {
+		t.Run(tt.kind, func(t *testing.T) {
+			e := newEnv(t)
+			e.works()
+			e.says("autopilot-on", "Go on alone.")
+			e.tell(event(Stop, 0, nil))
+			l := e.waits(0)
+			defer l.Close()
+			e.pilot(true)
+			e.Deliver("P1", false)
+			_, err := e.record.Post(t.Context(), store.Message{Kind: tt.kind, Text: "hello", Session: "S1", Pane: "P1", Conversation: "C1", Out: true})
+			require.NoError(t, err)
+			e.Deliver("P1", false)
+			got := l.reply().Stderr
+			assert.Contains(t, got, "hello")
+			assert.Equal(t, tt.told, strings.HasSuffix(got, "\n\n"+saysOn+"\n"), got)
+		})
+	}
+}
+
+func TestBroker_WordsForAutopilotThatDoNotFitComeWithTheNextHook(t *testing.T) {
+	e := newEnv(t)
+	e.works()
+	e.says("autopilot-on", "Go on alone.")
+	e.pilot(true)
+	e.post(strings.Repeat("x", shownMax-50))
+	assert.NotContains(t, added(t, e.tell(event(ToolDone, 0, nil))), "Go on alone.")
+	assert.Equal(t, saysOn, added(t, e.tell(event(ToolDone, 0, nil))))
+}
+
 func TestBroker_ARecordItCannotReadHoldsTheMailAndIsReadAgain(t *testing.T) {
 	e := newEnv(t)
 	broken := &brokenStore{}

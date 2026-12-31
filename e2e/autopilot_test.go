@@ -582,3 +582,32 @@ func TestPilot_APhoneHasTheButtonInTheBoxAndTheClockOnTheCard(t *testing.T) {
 	p.tap("#about .pilot")
 	p.until("document.querySelector('#about .pilot[aria-pressed=true]') !== null && " + clockRuns)
 }
+
+func TestPilot_ASessionReadsThePromptsForItOnceTheWheelIsPressed(t *testing.T) {
+	h := newHub(t)
+	one := h.work("S1", "one", "app")
+	p := h.open()
+	p.settings("Tasks")
+	for _, prompt := range [][2]string{{"on", "/my-skill go on alone"}, {"off", "Ask me again."}} {
+		row := ".prefs .setting [data-name='texts/autopilot-" + prompt[0] + ".md']"
+		p.click(row)
+		p.waitFor(".prefs .editing textarea")
+		p.fill(".prefs .editing textarea", prompt[1])
+		p.press("Meta+Enter")
+		p.waitFor(row)
+	}
+	p.press("Escape")
+	p.openTask("one")
+	c := h.claude("S1")
+	assert.Empty(t, c.takes())
+	p.press("Control+o")
+	p.untilHere("the task is on autopilot", func() bool { return h.task(one).Pilot == 1 })
+	got := c.takes()
+	assert.Contains(t, got, "turned autopilot on for this task")
+	assert.Contains(t, got, "\n> /my-skill go on alone\n\nWhere /name in this text is one of your skills")
+	assert.Empty(t, c.takes())
+	p.press("Control+o")
+	p.untilHere("the task asks again", func() bool { return h.task(one).Pilot == -1 })
+	assert.Contains(t, c.takes(), "turned autopilot off for this task")
+	assert.Empty(t, c.takes())
+}

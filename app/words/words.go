@@ -18,6 +18,7 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/store"
 )
 
 const (
@@ -125,6 +126,25 @@ func (w *Words) ReadAll() string { return w.fill("read-all", w.common()) }
 
 // Decide is what autopilot answers when nothing is recommended.
 func (w *Words) Decide() string { return w.fill("decide", w.common()) }
+
+// Pilot is what the user has a session told as autopilot is turned on or off for its task, "" for nothing.
+func (w *Words) Pilot(turn store.PilotTurn) string {
+	name, turned := "autopilot-on", "on"
+	if turn == store.PilotOff {
+		name, turned = "autopilot-off", "off"
+	}
+	c := w.common()
+	text := w.fill(name, c)
+	if text == "" {
+		return ""
+	}
+	res := fmt.Sprintf("%s %s turned autopilot %s for this task. This is what they tell you with it, in their own words:\n%s",
+		LabelHub, capital(c.User), turned, Quoted(text))
+	if calls := w.SkillUse(text); calls != "" {
+		res += "\n\n" + calls
+	}
+	return res
+}
 
 // ReviewItem is what a task starts with that reviews an item. It stands as the user's own words.
 func (w *Words) ReviewItem(it Item) string { return w.fill("review-item", itemText{w.common(), it}) }
@@ -240,7 +260,7 @@ func (w *Words) samples() map[string]any {
 		"neighbor": neighborText{c, Neighbor{Joins: true, Project: "app", Title: "fix the build", Task: 2, Session: "S2", Own: 1}},
 	}
 	for _, name := range []string{"supervisor", "chat", "report", "joined", "followed", "continues", "passed-on", "resumed",
-		"past", "read-all", "neighbor-again", "decide", "forwarded", "answer-first", "own-task", "skill",
+		"past", "read-all", "neighbor-again", "decide", "autopilot-on", "autopilot-off", "forwarded", "answer-first", "own-task", "skill",
 		"parts/stage", "parts/left", "parts/plan", "parts/confirm", "parts/other-work", "parts/new-task", "parts/commands",
 		"parts/pictures", "parts/outcome", "parts/complete", "parts/answer", "parts/moved"} {
 		res[name] = c

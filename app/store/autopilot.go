@@ -21,6 +21,52 @@ func (s *Store) SetAutopilot(ctx context.Context, window string, on bool) error 
 	})
 }
 
+// PilotTurn is what a session was not told yet of the autopilot of its task.
+type PilotTurn int
+
+// all turns of autopilot
+const (
+	PilotSame PilotTurn = 0
+	PilotOn   PilotTurn = 1
+	PilotOff  PilotTurn = -1
+)
+
+// PilotTurned compares the autopilot of the task a conversation is at with what that conversation was told last. So a
+// switch turned there and back is no turn, and one that was never told of autopilot is not told that it ended.
+func (s *Store) PilotTurned(ctx context.Context, to Address) (PilotTurn, error) {
+	return recall(ctx, s, keyOf("pilot turned", to), func(c *conn) PilotTurn {
+		at := []Task{}
+		c.all(&at, "SELECT * FROM tasks WHERE session = ? AND pane = ? AND conversation = ? AND conversation != '' AND archived = 0 AND result = 0",
+			to.Session, to.Pane, to.Conversation)
+		if len(at) != 1 || !at[0].goesOn() {
+			return PilotSame
+		}
+		on := at[0].Pilot > 0 || at[0].Pilot == 0 && c.has("SELECT 1 FROM autopilot WHERE window = ?", at[0].Window)
+		told := c.has("SELECT 1 FROM piloted WHERE conversation = ?", to.Conversation)
+		switch {
+		case on && !told:
+			return PilotOn
+		case told && !on:
+			return PilotOff
+		}
+		return PilotSame
+	})
+}
+
+// TellPilot keeps what a conversation was told of autopilot.
+func (s *Store) TellPilot(ctx context.Context, conversation string, turn PilotTurn) error {
+	return s.tx(ctx, "keep what a session was told of autopilot", func(c *conn) error {
+		switch turn {
+		case PilotOn:
+			c.exec("INSERT OR IGNORE INTO piloted (conversation) VALUES (?)", conversation)
+		case PilotOff:
+			c.exec("DELETE FROM piloted WHERE conversation = ?", conversation)
+		case PilotSame:
+		}
+		return nil
+	})
+}
+
 // AutoAnswer is what autopilot answers.
 type AutoAnswer struct {
 	ID     string // of the dialog or the review, not used for a question a task reported

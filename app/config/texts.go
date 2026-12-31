@@ -36,6 +36,8 @@ var texts = []Text{
 	{Name: "texts/judge-github.md", Group: textsYours, Title: "What needs you at GitHub", About: "how an agent decides which PRs, issues and discussions are listed under “Needs you”"},
 	{Name: "texts/judge-gitlab.md", Group: textsYours, Title: "What needs you at GitLab", About: "how it decides that for the issues at GitLab"},
 	{Name: "texts/decide.md", Group: textsYours, Title: "Autopilot without a pick", About: "what autopilot answers when the agent recommended nothing"},
+	{Name: "texts/autopilot-on.md", Group: textsYours, With: "autopilot-seconds", Title: "Autopilot goes on", About: "what a session is told when its task goes on autopilot, such as `/my-skill`. Empty: nothing"},
+	{Name: "texts/autopilot-off.md", Group: textsYours, With: "autopilot-seconds", Title: "Autopilot goes off", About: "what it is told when autopilot ends or you step in, if it got the text above. Empty: nothing"},
 	{Name: "texts/supervisor.md", Group: textsSupervisor, About: "the rules of the Claude under the page: its commands, what is work and what is a question"},
 	{Name: "texts/chat.md", Group: textsSupervisor, About: "the subagent that answers the questions of one chat, with the head Claude Code wants in such a file"},
 	{Name: "texts/report.md", Group: textsWork, About: "a new task: the commands that say where it stands, how to ask, how to finish"},
