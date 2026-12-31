@@ -128,6 +128,11 @@ func (p *page) back() {
 		_, _ = p.Evaluate("localStorage.clear()")
 	}
 	wrong := p.wrong()
+	if len(wrong) > 0 {
+		if sizes, err := p.Evaluate("(window.loops ?? []).join('\\n\\n')"); err == nil && sizes != "" {
+			p.t.Logf("the sizes before each resize loop:\n%v", sizes)
+		}
+	}
 	assert.Empty(p.t, wrong, "errors in the page")
 	if p.t.Failed() || !p.leave() {
 		pages.drop(p.tab)

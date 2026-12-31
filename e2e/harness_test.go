@@ -270,3 +270,20 @@ func TestPage_LivesOnWhenNothingIsNewWhileAnotherAnswerArrives(t *testing.T) {
   return (await ask('same')).status;
 }`), 0)
 }
+
+func TestPage_AResizeLoopNamesThePartAndItsSizes(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	p.eval(`{
+	  const n = Object.assign(document.createElement('div'), { id: 'grows' });
+	  n.style.cssText = 'position:fixed;width:40px;height:20px;border:1px solid';
+	  document.body.append(n);
+	  new ResizeObserver(() => { n.style.width = '60px'; }).observe(n);
+	}`)
+	p.until("window.loops.length > 0")
+	told := get[string](p, "window.loops[0]")
+	assert.Contains(t, told, "ms: grows 38x18")
+	assert.Contains(t, told, "the loop in 1100x760: ")
+	assert.Contains(t, told, "grows 58x18 bar 0 scroll 18")
+	assert.Equal(t, []string{"playwright: ResizeObserver loop completed with undelivered notifications."}, p.wrong())
+}

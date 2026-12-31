@@ -31,6 +31,34 @@ const apart = `
     navigator.clipboard.write = async (items) => { window.copied = items; };
   }`
 
+// loops keeps in window.loops what led to a resize observer loop: webkit's error names no element. Sizes are measured only
+// after the error, since a measure in the observer would settle the layout and could hide the loop.
+const loops = `
+  (() => {
+    window.loops = [];
+    const told = [], watched = new Set(), Observer = window.ResizeObserver;
+    const inner = (n) => {
+      const css = getComputedStyle(n), sum = (...names) => names.reduce((all, name) => all + parseFloat(css[name]), 0);
+      const bar = n.offsetWidth - n.clientWidth - sum('borderLeftWidth', 'borderRightWidth');
+      return (n.clientWidth - sum('paddingLeft', 'paddingRight')) + 'x' + (n.clientHeight - sum('paddingTop', 'paddingBottom')) + ' bar ' + bar + ' scroll ' + n.scrollHeight;
+    };
+    window.ResizeObserver = class extends Observer {
+      constructor(run) {
+        super((entries, own) => {
+          told.push(performance.now().toFixed() + ' ms: ' + entries.map((e) => e.target.id + ' ' + e.contentRect.width + 'x' + e.contentRect.height).join(', '));
+          if (told.length > 8) told.shift();
+          run(entries, own);
+        });
+      }
+      observe(n, ...more) { watched.add(n); super.observe(n, ...more); }
+    };
+    addEventListener('error', (e) => {
+      if (!e.message.includes('ResizeObserver loop')) return;
+      const now = [...watched].filter((n) => n.clientHeight).map((n) => n.id + ' ' + inner(n));
+      window.loops.push([...told, performance.now().toFixed() + ' ms, the loop in ' + innerWidth + 'x' + innerHeight + ': ' + now.join(', ')].join('\n'));
+    });
+  })();`
+
 // kind is what a page cannot change once it is open.
 type kind struct {
 	zone  string // "" for that of this machine
@@ -145,6 +173,9 @@ func (b *browser) page(k kind) (*tab, error) {
 	life.SetDefaultTimeout(float64(patience.Milliseconds()))
 	if err = life.AddInitScript(playwright.Script{Content: new(apart)}); err != nil {
 		return nil, fmt.Errorf("keep a page apart: %w", err)
+	}
+	if err = life.AddInitScript(playwright.Script{Content: new(loops)}); err != nil {
+		return nil, fmt.Errorf("record resize loops: %w", err)
 	}
 	page, err := life.NewPage()
 	if err != nil {

@@ -71,6 +71,8 @@ A test waits for a state, never for a time.
 - `p.noNews(func() { ... })` keeps the state of the page as it is during some steps.
 - `p.click` presses once the element itself can be hit. A press that hit it and gave no click fails the test, since the
   page lost it. So does an error of the page. For one that is expected read `p.wrong()`, which forgets it.
+- An error "ResizeObserver loop" names no part of the page. The log of the test then has the last sizes the page was told
+  of and those at the loop: a part with another size in both is the one that changed.
 - A test never touches the user's Mac. A copy goes to `window.copied`, and a right click that the page leaves to the Mac's
   own menu sets `window.native` in place of opening it. Never take these guards out of `pool_test.go`.
 - The clock of autopilot takes 3 s at least (`autopilot-seconds`). It is the only true wait.
