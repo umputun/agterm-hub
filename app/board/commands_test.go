@@ -224,18 +224,21 @@ func TestWindow_ATaskGoesToTheWindowThatHasItsProject(t *testing.T) {
 func TestWindow_WhichWindowGetsATask(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
-		name  string
-		here  bool     // it is open in the window that asks
-		known bool     // work can start there from the window that asks
-		there []string // the other windows that have it open, with the workspace it is in
-		want  string   // "" for the one that asks
+		name   string
+		here   bool     // it is open in the window that asks
+		known  bool     // work can start there from the window that asks
+		there  []string // the other windows that have it open, with the workspace it is in
+		closed string   // the other window that was closed after its last round
+		want   string   // "" for the one that asks
 	}{
-		{"open in both", true, true, []string{"b/work"}, ""},
-		{"a neighbor here", false, true, []string{"b/work"}, "b"},
-		{"a neighbor that nobody has open", false, true, nil, ""},
-		{"open in two others", false, false, []string{"c/work", "b/work"}, "b"},
-		{"a shell of the hub in the first", false, false, []string{"b/hub", "c/work"}, "c"},
-		{"only in a workspace to skip", false, true, []string{"b/scripts"}, ""},
+		{"open in both", true, true, []string{"b/work"}, "", ""},
+		{"a neighbor here", false, true, []string{"b/work"}, "", "b"},
+		{"a neighbor that nobody has open", false, true, nil, "", ""},
+		{"open in two others", false, false, []string{"c/work", "b/work"}, "", "b"},
+		{"a shell of the hub in the first", false, false, []string{"b/hub", "c/work"}, "", "c"},
+		{"only in a workspace to skip", false, true, []string{"b/scripts"}, "", ""},
+		{"the first of two is closed", false, false, []string{"b/work", "c/work"}, "b", "c"},
+		{"a neighbor here, the other window is closed", false, true, []string{"b/work"}, "b", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
@@ -252,7 +255,10 @@ func TestWindow_WhichWindowGetsATask(t *testing.T) {
 				}
 				for _, at := range tt.there {
 					name, workspace, _ := strings.Cut(at, "/")
-					b.beside(name, site, workspace)
+					other := b.beside(name, site, workspace)
+					if name == tt.closed {
+						b.app.ChangeWindow(other.id, func(w *agtermtest.Window) { w.Closed = true })
+					}
 				}
 				said := b.says(task, "new", site, "fix it", "fix the site")
 				if tt.want == "" {
@@ -278,7 +284,10 @@ func TestWindow_AProjectNobodyHasOpenIsRefusedWithoutThoseOfOtherWindows(t *test
 		for _, project := range []string{"/nowhere", home} {
 			said := b.says(task, "new", project, "fix it", "fix the site")
 			assert.Equal(t, "refused: PROJECT is one of these folders:\n"+b.project+
-				"\nor the full folder of a project that is open in another window", strings.ReplaceAll(said, b.dir+"\n", ""))
+				"\nor the full folder of a project that is open in another window with agterm-hub", strings.ReplaceAll(said, b.dir+"\n", ""))
+		}
+		for _, look := range b.sessions.ProjectsCalls() {
+			assert.NotContains(t, look.Open, "/nowhere")
 		}
 		assert.Contains(t, b.says(task, "new", site, "fix it", "not typed"), "refused: WORDS is one part")
 		assert.Contains(t, b.says(task, "new", "/nowhere", "fix it", "not typed"), "refused: WORDS is one part")

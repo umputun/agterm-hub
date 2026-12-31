@@ -439,11 +439,11 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 		return "", err
 	}
 	task := store.Task{Project: c.Args[0], Title: c.Args[1]}
-	if to := w.windowOf(task.Project); to != nil {
+	if to := w.windowOf(ctx, task.Project); to != nil {
 		return w.openIn(ctx, to, task, text)
 	}
 	if _, err = w.startsIn(task.Project); err != nil {
-		return "", refuse("%v\nor the full folder of a project that is open in another window", err)
+		return "", refuse("%v\nor the full folder of a project that is open in another window with agterm-hub", err)
 	}
 	task.Window = w.id
 	t, err := w.Store.Hand(ctx, task, text, w.Words.Handed(words.From{Task: from.ID, Title: from.Title}))
@@ -455,12 +455,19 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 
 // windowOf is the other window that has a project open, nil when this one has it too or none does. One where the user
 // opened it comes before one where the hub did.
-func (w *Window) windowOf(project string) *Window {
-	if w.opened(project) || !slices.Contains(w.Sessions.Projects([]string{project}), project) {
+func (w *Window) windowOf(ctx context.Context, project string) *Window {
+	if w.opened(project) {
 		return nil
 	}
-	others := slices.DeleteFunc(w.Others(), func(o *Window) bool { return !o.opened(project) })
-	if len(others) == 0 {
+	var others []*Window
+	for _, o := range w.Others() {
+		if o.opened(project) && o.isThere(ctx) {
+			others = append(others, o)
+		}
+	}
+	// the home folder and those above it are no project, also with a session in them. It reads folders, which for one that
+	// nobody has open can raise a prompt of macOS
+	if len(others) == 0 || !slices.Contains(w.Sessions.Projects([]string{project}), project) {
 		return nil
 	}
 	return slices.MinFunc(others, func(a, b *Window) int {
@@ -480,8 +487,14 @@ func (w *Window) opened(project string) bool {
 	return ok
 }
 
+// isThere tells whether the window still has its hub. What the last round saw outlives a window that was closed.
+func (w *Window) isThere(ctx context.Context) bool {
+	l, err := w.read(ctx)
+	return err == nil && l.sessions[w.Hub.Session] != nil
+}
+
 // openIn starts a task in another window. Its session is not told which task it comes from, since the record of one
-// window is not shown in another.
+// window is not shown in another. The busy of that window is not taken: two that ask each other would wait for good.
 func (w *Window) openIn(ctx context.Context, to *Window, task store.Task, text string) (string, error) {
 	text, err := w.carried(text, to)
 	if err != nil {
