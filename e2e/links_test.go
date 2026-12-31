@@ -218,6 +218,40 @@ func TestNumber_ALongTitleGivesWayToIt(t *testing.T) {
 	}
 }
 
+// a number, a wheel, a flag and a time stood on up to three lines
+func TestTitle_WhatStandsBesideItSharesOneMiddle(t *testing.T) {
+	h := newHub(t)
+	twoLines := strings.Repeat("a long title ", 15)
+	for id, title := range map[string]string{"S1": "short", "S2": twoLines} {
+		h.pilots(h.work(id, title, "app"), 1)
+		h.app.ChangeSession(id, func(s *agtermtest.Session) { s.Flagged = true })
+	}
+	h.sql("UPDATE tasks SET source = 'nightly', origin = 'nightly'")
+	h.found(item{number: 1, title: "short"})
+	h.found(item{number: 2, title: twoLines})
+	p := h.attention(look{scale: 2})
+	for _, tt := range []struct {
+		name, row string
+		opens     func()
+		parts     []string
+	}{
+		{"items", "#item-list .item", func() {}, []string{".place", ".age"}},
+		{"tasks by project", "#board .task", func() { p.click("#to-tasks") }, []string{".wheel", ".flag", ".source", ".age"}},
+		{"tasks by time", "#board .task", func() { p.click("#sort"); p.waitFor("#board .title .place") }, []string{".wheel", ".flag", ".source", ".place", ".age"}},
+	} {
+		tt.opens()
+		for _, width := range []int{1100, 900} {
+			p.size(width, 700)
+			for _, part := range tt.parts {
+				off := get[[]float64](p, fmt.Sprintf(`[...document.querySelectorAll(%q)].map((row) => {
+  const [a, b] = ['.number', %q].map((at) => row.querySelector(at).getBoundingClientRect()); return Math.abs(a.top + a.bottom - b.top - b.bottom) / 2; })`, tt.row, part))
+				require.Len(t, off, 2)
+				assert.Less(t, slices.Max(off), .3, "%s of %s at %d", part, tt.name, width)
+			}
+		}
+	}
+}
+
 func TestLink_OpensOverThisPageAndPlainHTTPOfAPublicHostBesideIt(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()

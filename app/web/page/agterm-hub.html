@@ -890,6 +890,7 @@ code { font-family:var(--mono); font-size:.92em }
     .task .source { margin-left:auto }
     .task .source + b { margin-left:0 }
     .task:not(.chat-row) > .age { grid-area:1 / 5; margin-left:14px }
+    .task:is(.item, :not(.chat-row)) > .age, .task .title > :is(.source, .place) { align-self:center }
     .age span, .task > .age:empty { display:none }
     .task:not(.chat-row) .phase { grid-area:2 / 2; margin-left:12px }
     .task .spent { grid-area:2 / 3; margin-left:10px }
@@ -906,9 +907,10 @@ code { font-family:var(--mono); font-size:.92em }
       .task > .check { margin-block:-7px }
       .task h3 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; margin-block:.075em; font-size:13px; line-height:1.2; white-space:normal; overflow-wrap:anywhere }
       .task .title { align-items:flex-start }
-      .task .title > :is(.number, .wheel, .flag, .place) { align-self:flex-start }
-      .task .title > .place { margin-top:1px }
-      .task.item .age { align-self:start }
+      .task .title > :is(.number, .wheel, .flag, .source, .place), .task:is(.item, :not(.chat-row)) > .age { align-self:start }
+      /* as high as the number, so all of them share its middle */
+      .task .title > :is(.source, .place), .task:is(.item, :not(.chat-row)) > .age { line-height:17px }
+      .task .title > :is(.wheel, .flag) { margin-top:1.5px }
       .task .track.long { margin-top:4px }
       .chat-row .what { min-height:37px }
       .tasks > .picks :is(kbd, .long) { display:none }
