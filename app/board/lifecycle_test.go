@@ -447,8 +447,8 @@ func TestWindow_SeveralTasksAreEndedOneByOne(t *testing.T) {
 // a note about another task has a short form, which counted as the first words of the task that waits to read it.
 func TestWindow_TaskWithAnUnreadNoteAboutAnotherOneCanBeStoppedAndSnoozed(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		b.task("write the docs")
+		task := b.opened("fix the lexer")
+		b.opened("write the docs")
 		require.Len(t, cMail(b, store.MailNotice), 1)
 		assert.Equal(t, stopsClose, b.rowAt(task.ID).Stops)
 		cSnooze(b, task.ID)
@@ -531,7 +531,7 @@ func TestWindow_PausedTaskGoesOnInItsConversation(t *testing.T) {
 		task := cPaused(b, "fix the lexer")
 		row := b.rowAt(task.ID)
 		assert.Equal(t, []any{store.StagePaused, "the lexer", true, ""}, []any{row.State, row.Line, row.Again, row.Stops})
-		assert.Empty(t, b.sessions.OpenCalls()[1:])
+		assert.Empty(t, b.sessions.OpenCalls())
 		assert.Equal(t, statusIdle, b.shows(StateQuery{}).Light)
 		b.after(time.Hour)
 		assert.NotNil(t, b.rowAt(task.ID), "it never leaves by itself")
@@ -540,7 +540,7 @@ func TestWindow_PausedTaskGoesOnInItsConversation(t *testing.T) {
 		require.NoError(t, b.StartAgain(b.ctx(), task.ID))
 		b.round()
 		b.round()
-		opened := b.sessions.OpenCalls()[1].O
+		opened := b.sessions.OpenCalls()[0].O
 		require.NotNil(t, opened.How)
 		assert.Equal(t, store.Reopen{Conversation: "talk of fix the lexer", Cwd: b.dir, Launcher: "claude-two", Peer: "codex"}, *opened.How)
 		now := cTask(b, task.ID)

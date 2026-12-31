@@ -113,7 +113,7 @@ func TestWindow_NothingWaitsLongerThanARoundToBeOut(t *testing.T) {
 
 func TestWindow_NoteAboutASessionThatIsGoneIsNeverOut(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		first, second := b.task("fix the lexer"), b.task("fix the parser")
+		first, second := b.opened("fix the lexer"), b.opened("fix the parser")
 		require.Len(t, b.bMail(first.Session), 1)
 		b.takes(first)
 		b.app.Close(second.Session)
@@ -391,8 +391,8 @@ func (b *bench) bAssignedDone(title string) {
 
 func TestWindow_NoteNobodyListensForIsDroppedInSilence(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		first := b.task("fix the lexer")
-		b.task("fix the parser")
+		first := b.opened("fix the lexer")
+		b.opened("fix the parser")
 		require.Len(t, b.bMail(first.Session), 1)
 		b.reports(first, store.Report{Kind: store.KindStage, Text: "reads", Context: store.StageAnalyzing})
 		b.ends(first, "")

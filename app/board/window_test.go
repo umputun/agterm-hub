@@ -256,16 +256,47 @@ func (b *bench) after(d time.Duration) {
 	b.round()
 }
 
-// task gives a task to a session of its own, which has read its first text and works.
+// task is a task in a session of its own, which has read its first text and works. It is as the rounds would leave it: opened
+// is the one that they do bring there.
 func (b *bench) task(title string) store.Task {
+	b.t.Helper()
+	t := b.assigned(title)
+	made, err := b.open(b.ctx(), sessions.Opening{Project: t.Project, Title: title})
+	require.NoError(b.t, err)
+	require.NoError(b.t, b.Store.BindSession(b.ctx(), t.ID, store.Opened{Session: made.Session, Pane: made.PaneID, Parent: made.Parent}))
+	require.NoError(b.t, b.Store.BindConversation(b.ctx(), t.ID, store.Bound{Conversation: stem(b.log(made.PaneID))}))
+	mail, err := b.Store.Undelivered(b.ctx(), b.id)
+	require.NoError(b.t, err)
+	for _, m := range mail {
+		if m.Task != nil && *m.Task == t.ID {
+			require.NoError(b.t, b.Store.LetOut(b.ctx(), m.ID))
+		}
+	}
+	return b.begins(title)
+}
+
+// opened is a task whose session the rounds open, as they do for the user.
+func (b *bench) opened(title string) store.Task {
+	b.t.Helper()
+	b.assigned(title)
+	b.round() // opens the session
+	b.round() // finds its conversation and its mail
+	return b.begins(title)
+}
+
+func (b *bench) assigned(title string) store.Task {
 	b.t.Helper()
 	entry, err := b.Store.Add(b.ctx(), store.Entry{Window: b.id, View: store.ViewTasks, Author: store.AuthorUser, Kind: store.KindText, Text: title, State: store.StateOpen}, nil)
 	require.NoError(b.t, err)
-	_, _, err = b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: title, Brief: "the brief"})
+	t, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: title, Brief: "the brief"})
 	require.NoError(b.t, err)
 	require.NoError(b.t, b.Store.FinishEntry(b.ctx(), b.id, entry))
-	b.round() // opens the session
-	b.round() // finds its conversation and its mail
+	return t
+}
+
+// begins has the session of a task read its first text and work on it.
+func (b *bench) begins(title string) store.Task {
+	b.t.Helper()
 	tasks, err := b.Store.Tasks(b.ctx(), b.id)
 	require.NoError(b.t, err)
 	for _, t := range tasks {

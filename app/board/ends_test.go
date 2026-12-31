@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -357,9 +358,22 @@ func TestWindow_ASessionTheUserWentOnWithStaysTheirs(t *testing.T) {
 	})
 }
 
+// bGoesOn has the time go by in which a result is filed and failing rounds end the window. Each round may fail at a task,
+// but not in the way that counts for that end.
+func (b *bench) bGoesOn() {
+	b.t.Helper()
+	for range 4 {
+		time.Sleep(goneAfter / 2)
+		if err := b.Round(b.ctx()); err != nil {
+			assert.False(b.t, errors.As(err, new(staleError)), "%v", err)
+		}
+		synctest.Wait()
+	}
+}
+
 func TestWindow_ACompanionThatCannotBeReadStaysOpenAndStopsNothingElse(t *testing.T) {
 	t.Parallel()
-	// its error ended every round before the filing and, after five minutes, the window
+	// its error ended every round before the filing and, once that had gone on for long, the window
 	for name, state := range map[string]string{"its log": rowUnknown, "its box": store.StageFinalizing} {
 		t.Run(name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
@@ -384,9 +398,7 @@ func TestWindow_ACompanionThatCannotBeReadStaysOpenAndStopsNothingElse(t *testin
 						return false, nil
 					}
 				}
-				over := b.aStarts()
-				time.Sleep(goneAfter + time.Minute)
-				assert.Empty(t, over, "the rounds go on")
+				b.bGoesOn()
 				assert.Equal(t, []bool{false, true}, []bool{b.aGone(bad), b.aGone(good)})
 				assert.Equal(t, []bool{false, true, true}, []bool{b.aFiled(bad), b.aFiled(good), b.aFiled(own)})
 				r := b.shows(StateQuery{})
@@ -396,7 +408,8 @@ func TestWindow_ACompanionThatCannotBeReadStaysOpenAndStopsNothingElse(t *testin
 					assert.Equal(t, keptUnread, r.Tasks[0].Kept)
 				}
 				broken.Store(false)
-				time.Sleep(2 * tick)
+				b.after(tick)
+				b.after(tick)
 				assert.True(t, b.aGone(bad))
 			})
 		})
@@ -415,15 +428,14 @@ func TestWindow_ACompanionThatCannotBeClosedStopsNothingElse(t *testing.T) {
 		assert.True(t, b.aTask(bad.ID).Opened)
 
 		b.app.Fail(agtermtest.Fault{Cmd: "session.close", Times: -1, Refuse: "not now"})
-		over := b.aStarts()
-		time.Sleep(goneAfter + time.Minute)
-		assert.Empty(t, over, "the rounds go on")
+		b.bGoesOn()
 		assert.True(t, b.aFiled(own))
 		r := b.shows(StateQuery{})
 		require.Len(t, r.Tasks, 1)
 		assert.Equal(t, []string{store.StageFinalizing, keptUnclosed}, []string{r.Tasks[0].State, r.Tasks[0].Kept})
 		b.app.Recover()
-		time.Sleep(2 * tick)
+		b.after(tick)
+		b.after(tick)
 		assert.True(t, b.aGone(bad))
 	})
 }

@@ -27,7 +27,7 @@ func (b *bench) aStarts() <-chan error {
 func TestWindow_TheRoundsEndWithTheSessionOfTheHub(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		over := b.aStarts()
-		time.Sleep(time.Minute)
+		time.Sleep(2 * tick)
 		assert.Empty(t, over)
 		b.app.Close(b.hub)
 		time.Sleep(2 * tick)
@@ -39,11 +39,11 @@ func TestWindow_TheRoundsEndWithTheSessionOfTheHub(t *testing.T) {
 func TestWindow_TheRoundsEndWhenAgtermStaysAway(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		over := b.aStarts()
-		time.Sleep(time.Minute)
+		time.Sleep(tick)
 		b.app.Fail(agtermtest.Fault{Cmd: "tree", Times: -1, Refuse: "away"})
 		time.Sleep(4 * time.Minute)
 		b.app.Recover()
-		time.Sleep(time.Minute)
+		time.Sleep(2 * tick)
 		b.app.Fail(agtermtest.Fault{Cmd: "tree", Times: -1, Refuse: "away"})
 		time.Sleep(4 * time.Minute)
 		assert.Empty(t, over, "a short absence is forgotten")
@@ -82,13 +82,11 @@ func TestWindow_APanicIsARoundThatFailed(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.task("fix the lexer")
 		b.aReads(func(string, transcript.Look) (transcript.Turn, error) { panic("oh") })
-		over := b.aStarts()
 		b.job(func() { panic("a job") })
-		time.Sleep(goneAfter - tick)
-		assert.Empty(t, over)
-		time.Sleep(3 * tick)
-		require.Len(t, over, 1)
-		assert.ErrorContains(t, <-over, "it broke: oh")
+		b.Wait()
+		err := b.Round(b.ctx())
+		require.ErrorContains(t, err, "it broke: oh")
+		assert.ErrorAs(t, err, new(staleError), "the window ends when that goes on")
 	})
 }
 
