@@ -122,12 +122,13 @@ func TestLimits_OpenAndCloseAndLeaveTheRestOfThePageAsItWas(t *testing.T) {
 	p.quiet()
 	assert.Zero(t, reads.Load())
 	button, key := func() { p.click("#to-limits") }, func() { p.press("Control+g") }
-	for _, way := range []struct {
+	for n, way := range []struct {
 		name         string
 		opens, leave func()
 	}{{"button", button, button}, {"key", key, key}, {"Escape", button, func() { p.press("Escape") }}, {"outside", button, func() { p.click("#name") }}} {
 		way.opens()
 		p.until(limitsOpen + " && document.querySelector('.limit') !== null")
+		p.untilHere("the limits are read", func() bool { return int(reads.Load()) > n })
 		way.leave()
 		p.until("!" + limitsOpen)
 		assert.Equal(t, "box", p.str(focused), way.name)
