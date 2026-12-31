@@ -4,7 +4,7 @@ They drive the page in a headless WebKit, over the true server (`hub.Run` in thi
 
 ```bash
 make e2e-install   # once: the driver of playwright and its WebKit, about 200 MB in the user's cache folder
-make e2e           # all of them
+make e2e           # all of them. A picture of each page that failed stays in .bin/_artifacts
 go test -tags e2e -count=1 -timeout 110s -run 'TestPicks_' -v ./e2e/   # some of them
 ```
 
@@ -13,7 +13,7 @@ go test -tags e2e -count=1 -timeout 110s -run 'TestPicks_' -v ./e2e/   # some of
 | `-pages 14` | tests that run at once |
 | `-browsers 4` | WebKit processes they share |
 | `-hublog` | shows what the servers log |
-| `-artifacts -outputdir DIR` | keeps a picture of the page for each test that failed |
+| `-artifacts -outputdir DIR` | keeps a picture of the page for each test that failed, in `DIR/_artifacts`. At GitHub it is an artifact of the run |
 
 `e2e/pictures.sh DIR` takes the pictures of the main README again, with the tasks that `shots_test.go` makes up. It takes
 about 20 seconds and needs agterm in the Applications folder and ImageMagick. These tests have the build tag `shots`, so

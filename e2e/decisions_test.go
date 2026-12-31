@@ -806,7 +806,7 @@ func TestDecisions_AnAnswerThatChangedOverTheQuestionTypedInIsSeenBeforeASubmit(
 		h.answersThere(id, map[string]agtermtest.Reply{"A1": pickOf(to)})
 		p.until("document.querySelector('#ask .got').textContent === " + quoted(to))
 		p.quiet()
-		assert.False(t, p.is(seen))
+		require.False(t, p.is(seen))
 	}
 	changes("Merge")
 	p.press("Meta+Enter")
@@ -816,7 +816,7 @@ func TestDecisions_AnAnswerThatChangedOverTheQuestionTypedInIsSeenBeforeASubmit(
 	changes("Hold")
 	// scrolled past by hand, which shows it too
 	for _, to := range []string{"[document.querySelector('#ask .fold'), 'start']", "[document.querySelector('#ask .decide'), 'end']"} {
-		p.eval("() => new Promise((done) => { const [n, block] = " + to + "; n.scrollIntoView({ block }); requestAnimationFrame(() => later(done)); })")
+		p.eval("() => new Promise((done) => { const [n, block] = " + to + "; document.getElementById('talk').addEventListener('scroll', done, { once: true }); n.scrollIntoView({ block }); })")
 	}
 	assert.False(t, p.is(seen))
 	p.press("Meta+Enter")

@@ -54,3 +54,12 @@ jobs:
 
       - name: test the page
         run: make e2e
+
+      - name: keep the pictures of the pages that failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pages-that-failed
+          path: .bin/_artifacts
+          include-hidden-files: true
+          if-no-files-found: ignore

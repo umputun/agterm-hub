@@ -20,7 +20,9 @@ test:
 	go tool cover -func=.bin/coverage_no_mocks.out
 
 e2e:
-	go test -tags e2e -count=1 -timeout 20m ./e2e/...
+	rm -rf .bin/_artifacts
+	mkdir -p .bin
+	go test -tags e2e -count=1 -timeout 20m -artifacts -outputdir .bin ./e2e/...
 
 e2e-install:
 	e2e/install.sh

@@ -138,7 +138,8 @@ func (p *page) back() {
 }
 
 func (p *page) picture() {
-	name := filepath.Join(p.t.ArtifactDir(), "page.png")
+	// a test can have two pages
+	name := filepath.Join(p.t.ArtifactDir(), fmt.Sprintf("page-%d.png", time.Now().UnixNano()))
 	if _, err := p.Screenshot(playwright.PageScreenshotOptions{Path: &name}); err == nil {
 		p.t.Logf("a picture of the page, kept with -artifacts: %s", name)
 	}
