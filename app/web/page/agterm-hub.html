@@ -2507,8 +2507,9 @@ code { font-family:var(--mono); font-size:.92em }
     else if (boardDue !== null) at.scrollTop = boardDue;
     else if (showDone) stay();
     boardEnded = toEnd;
-    // webkit reports no new size of a list that shows again within the frame it was hidden in
-    if (visible) boardDue = null; else { sizes.unobserve(at); sizes.observe(at); }
+    // webkit reports no new size of a list that shows again within the frame it was hidden in. watched anew at the start of a
+    // frame, since between two size checks of one it would be an error
+    if (visible) boardDue = null; else requestAnimationFrame(() => { sizes.unobserve(at); sizes.observe(at); });
     standBoard();
   }
   const picking = (at) => !!String(getSelection()) && at.contains(getSelection().anchorNode) && !/^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);

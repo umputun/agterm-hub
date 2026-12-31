@@ -421,3 +421,17 @@ func TestOrder_CompletedOpensFromChatAndChatLeadsBackToTheTasks(t *testing.T) {
 	assert.Equal(t, "to-tasks", p.str(openTab))
 	assert.Equal(t, []string{"one", "three", "two"}, p.titles())
 }
+
+// a list watched anew between two size checks of webkit was an error of the page
+func TestOrder_ADrawAsSizesAreToldKeepsTheHiddenListOutOfThem(t *testing.T) {
+	h := newHub(t)
+	h.work("S1", "one", "app")
+	p := h.open(phone)
+	p.tap(".task")
+	p.until("document.getElementById('talk').clientHeight > 0 && !document.getElementById('board').clientHeight")
+	p.eval(`new Promise((done) => new ResizeObserver(() => {
+	  document.getElementById('sort').click();
+	  requestAnimationFrame(() => requestAnimationFrame(done));
+	}).observe(document.getElementById('talk')))`)
+	assert.Empty(t, p.wrong())
+}
