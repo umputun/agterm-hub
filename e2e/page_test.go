@@ -23,6 +23,8 @@ import (
 const (
 	patience = 30 * time.Second       // the end of any wait. Only one that fails takes so long, so a slow machine has room
 	slice    = 120 * time.Millisecond // between two rounds of the server while a page waits
+	step     = 15 * time.Millisecond  // between two looks at something outside of the page, at first
+	longest  = 250 * time.Millisecond // between two looks once a wait takes long, such as for a clock of 3 s
 )
 
 // expressions for the tests of a page
@@ -159,7 +161,7 @@ func (p *page) picture() {
 // until waits until an expression is true. One that throws is not true yet.
 func (p *page) until(expr string) {
 	p.t.Helper()
-	script := fmt.Sprintf(`async (now) => {
+	script := fmt.Sprintf(`async ([now, pause]) => {
   const end = performance.now() + %d;
   let failed = '';
   for (;;) {
@@ -167,13 +169,18 @@ func (p *page) until(expr string) {
     if (performance.now() > end) return failed;
     window.nudge?.(now);
     now = false;
-    await new Promise((done) => (window.frame ?? requestAnimationFrame)(done));
+    await new Promise((done) => pause ? setTimeout(done, pause) : (window.frame ?? requestAnimationFrame)(done));
   }
 }`, slice.Milliseconds(), expr)
 	now, failed := true, ""
-	for end := time.Now().Add(patience); time.Now().Before(end); now = false {
+	began := time.Now()
+	for end := began.Add(patience); time.Now().Before(end); now = false {
+		pause := 0
+		if time.Since(began) > time.Second {
+			pause = int(longest.Milliseconds())
+		}
 		// a page that is just being loaded has nothing to say
-		res, err := p.Evaluate(script, now)
+		res, err := p.Evaluate(script, []any{now, pause})
 		if res == true {
 			return
 		}
@@ -189,18 +196,20 @@ func (p *page) until(expr string) {
 // untilHere waits for something that is no matter of the page, such as a line in the record.
 func (p *page) untilHere(what string, done func() bool) {
 	p.t.Helper()
-	for end := time.Now().Add(patience); time.Now().Before(end); p.turn() {
-		if done() {
-			return
-		}
-	}
-	require.Fail(p.t, "it never came true: "+what)
+	require.True(p.t, p.waits(done), "it never came true: "+what)
 }
 
-// turn is one step of a loop that waits for something.
-func (p *page) turn() {
-	p.h.round()
-	_, _ = p.Evaluate("async () => { window.nudge?.(true); await new Promise((done) => (window.later ?? setTimeout)(done, 15)); }")
+// waits has the server and the page look for news until done, first often and then less so.
+func (p *page) waits(done func() bool) bool {
+	pause := step
+	for end := time.Now().Add(patience); time.Now().Before(end); pause = min(pause*5/4, longest) {
+		if done() {
+			return true
+		}
+		p.h.round()
+		_, _ = p.Evaluate("async (ms) => { window.nudge?.(true); await new Promise((done) => (window.later ?? setTimeout)(done, ms)); }", int(pause.Milliseconds()))
+	}
+	return false
 }
 
 // eval runs a script in the page.
@@ -285,16 +294,14 @@ func (p *page) sees(selector string) bool {
 // shows waits until an element is there, and until it can be seen when that is asked for.
 func (p *page) shows(selector string, seen bool) {
 	p.t.Helper()
-	for end := time.Now().Add(patience); time.Now().Before(end); p.turn() {
+	require.True(p.t, p.waits(func() bool {
 		found, err := p.QuerySelector(selector)
 		if err != nil || found == nil {
-			continue
+			return false
 		}
-		if visible, err := found.IsVisible(); !seen || err == nil && visible {
-			return
-		}
-	}
-	require.Fail(p.t, "it never showed: "+selector)
+		visible, err := found.IsVisible()
+		return !seen || err == nil && visible
+	}), "it never showed: "+selector)
 }
 
 // waitFor waits until an element can be seen.
@@ -326,25 +333,22 @@ func (p *page) tap(selector string) {
 func (p *page) hit(selector string, press func(x, y float64) error) {
 	p.t.Helper()
 	p.takes()
-	for end := time.Now().Add(patience); time.Now().Before(end); p.turn() {
+	require.True(p.t, p.waits(func() bool {
 		own, err := p.QuerySelector(selector)
 		if err != nil || own == nil {
-			continue
+			return false
 		}
 		at, err := own.Evaluate(spot)
 		where, _ := at.([]any)
 		if err != nil || len(where) != 2 {
-			continue
+			return false
 		}
 		require.NoError(p.t, press(number(where[0]), number(where[1])))
 		// a page that is left by the press has nothing more to say
 		landed, err := p.Evaluate("window.landed ? landed() : true")
 		require.NotEqual(p.t, "lost", landed, "the page lost a press on "+selector)
-		if err != nil || landed == true {
-			return
-		}
-	}
-	require.Fail(p.t, "it could not be pressed: "+selector)
+		return err != nil || landed == true
+	}), "it could not be pressed: "+selector)
 }
 
 func number(value any) float64 {
