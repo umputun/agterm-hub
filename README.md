@@ -220,7 +220,7 @@ place of a built-in one. Seven are meant to be changed:
 | `work-item.md` | the same for an issue at GitLab |
 | `judge-github.md`, `judge-gitlab.md` | what counts as “needs you” in the lists. `agterm-hub judge LINK` tries it on one item |
 | `decide.md` | what autopilot says when the agent recommended nothing |
-| `autopilot-on.md`, `autopilot-off.md` | what a session is told when its task goes on or off autopilot, nothing until you write it |
+| `autopilot-on.md`, `autopilot-off.md` | what a session is told when its task goes on autopilot, and off it again when it got the first one. Empty until you write them |
 
 You can replace the others as well, but the hub counts on what they say. When a new version has a better text than the
 one you replaced, the hub shows what is new in it. See [texts](docs/texts.md).

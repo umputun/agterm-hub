@@ -298,7 +298,7 @@ func (s *brokenStore) Waiting(context.Context, store.Caller) (store.Task, error)
 	return store.Task{}, errors.New("disk")
 }
 
-func (s *brokenStore) PilotTurned(context.Context, store.Address) (store.PilotTurn, error) {
+func (s *brokenStore) PilotTurned(context.Context, store.Address, int64) (store.PilotTurn, error) {
 	return store.PilotSame, errors.New("disk")
 }
 
@@ -370,17 +370,26 @@ func TestBroker_AnIdleSessionIsToldOfAutopilotOnlyWithATextThatHasItGoOn(t *test
 			e := newEnv(t)
 			e.works()
 			e.says("autopilot-on", "Go on alone.")
+			e.pilot(true)
+			need := e.need("Merge it?")
+			assert.Equal(t, Reply{}, e.tell(event(ToolDone, 0, nil)), "the call that asked")
 			e.tell(event(Stop, 0, nil))
 			l := e.waits(0)
 			defer l.Close()
-			e.pilot(true)
-			e.Deliver("P1", false)
-			_, err := e.record.Post(t.Context(), store.Message{Kind: tt.kind, Text: "hello", Session: "S1", Pane: "P1", Conversation: "C1", Out: true})
+			m := store.Message{Kind: tt.kind, Text: "hello", Session: "S1", Pane: "P1", Conversation: "C1", Need: need, Out: true}
+			if tt.told {
+				task, err := e.record.Waiting(t.Context(), caller)
+				require.NoError(t, err)
+				m.Task = &task.ID
+			}
+			_, err := e.record.Post(t.Context(), m)
 			require.NoError(t, err)
 			e.Deliver("P1", false)
 			got := l.reply().Stderr
+			l.got()
 			assert.Contains(t, got, "hello")
 			assert.Equal(t, tt.told, strings.HasSuffix(got, "\n\n"+saysOn+"\n"), got)
+			assert.Equal(t, Reply{}, e.tell(event(ToolDone, 0, nil)))
 		})
 	}
 }

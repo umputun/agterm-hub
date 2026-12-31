@@ -61,6 +61,7 @@ func TestStore_AConversationIsToldWhenTheAutopilotOfItsTaskTurned(t *testing.T) 
 	for _, tt := range []struct {
 		name     string
 		on, told bool
+		text     bool
 		change   func(*env, Task)
 		want     PilotTurn
 	}{
@@ -74,6 +75,12 @@ func TestStore_AConversationIsToldWhenTheAutopilotOfItsTaskTurned(t *testing.T) 
 		{name: "paused", on: true, change: sql("UPDATE tasks SET stage = ?", StagePaused)},
 		{name: "stopped by the user", on: true, change: sql("UPDATE tasks SET stage = ?", StageHalted)},
 		{name: "finished", on: true, change: sql("UPDATE tasks SET result = 1")},
+		{name: "finished and goes on", on: true, text: true, change: sql("UPDATE tasks SET result = 1"), want: PilotOn},
+		{name: "with a question", on: true, change: sql("UPDATE tasks SET need = 1")},
+		{name: "with an answer to it", on: true, text: true, change: sql("UPDATE tasks SET need = 1"), want: PilotOn},
+		{name: "waiting", told: true, change: sql("UPDATE tasks SET stage = ?", StageWaiting)},
+		{name: "it never got its first text", on: true, change: sql("UPDATE log SET state = ?", StateFailed)},
+		{name: "that comes with another text", on: true, text: true, change: sql("UPDATE log SET state = ?", StateFailed), want: PilotOn},
 		{name: "in a new conversation", on: true, told: true, change: sql("UPDATE piloted SET conversation = 'C0'"), want: PilotOn},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,11 +94,15 @@ func TestStore_AConversationIsToldWhenTheAutopilotOfItsTaskTurned(t *testing.T) 
 				tt.change(e, task)
 			}
 			to := Address{Session: task.Session, Pane: task.Pane, Conversation: task.Conversation}
-			got, err := e.PilotTurned(e.ctx(), to)
+			id := int64(0)
+			if tt.text {
+				id = task.ID
+			}
+			got, err := e.PilotTurned(e.ctx(), to, id)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 			e.do(e.TellPilot(e.ctx(), task.Conversation, got))
-			got, err = e.PilotTurned(e.ctx(), to)
+			got, err = e.PilotTurned(e.ctx(), to, id)
 			require.NoError(t, err)
 			assert.Equal(t, PilotSame, got)
 		})

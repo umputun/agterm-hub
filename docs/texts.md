@@ -49,8 +49,9 @@ stands with them.
 | `autopilot-off.md` | what it is told when autopilot ends or you step in, if it got the text above. Empty: nothing |
 
 The two for autopilot are empty until you write something there. A session at work reads such a text after its next
-command, and one that waits gets it with your next text or answer: it is never woken for it. Turned on and off again
-before that, it reads neither. A new task on autopilot gets the text with its first words.
+command. One that asked you something gets it with the answer, and one that waits for something else when it goes on: it
+is never woken for it. Turned on and off again before that, it reads neither. A new task on autopilot gets the text with
+its first words.
 
 All others below are the inner workings: how the agents report to the page and to each other. The hub counts on them, and
 most people never change one.

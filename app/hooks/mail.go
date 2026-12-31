@@ -169,8 +169,8 @@ func (b *Broker) midTurn(ctx context.Context, e Event, in payload) (reply Reply,
 }
 
 // claim is the mail for a conversation, nil for none. What Claude Code would cut off stays for the next hook. Words for
-// autopilot go to a session at work, and to an idle one only along with a text that has it go on: they must not start
-// work over a question that waits, or beside a note or a question of the supervisor.
+// autopilot come along with a text that has the session go on. Alone they come only to a turn that runs, never as what
+// starts one.
 func (b *Broker) claim(ctx context.Context, to store.Address, works bool) (*parcel, error) {
 	d, err := b.Store.Claim(ctx, to)
 	if err != nil {
@@ -194,8 +194,12 @@ func (b *Broker) claim(ctx context.Context, to store.Address, works bool) (*parc
 		size += n
 		res.shown = append(res.shown, l.Message)
 	}
-	if works || slices.ContainsFunc(res.shown, store.Message.GoesOn) {
-		b.addPilot(ctx, to, res)
+	goesOn := slices.IndexFunc(res.shown, func(m store.Message) bool { return m.GoesOn() && m.Task != nil })
+	switch {
+	case goesOn >= 0:
+		b.addPilot(ctx, to, *res.shown[goesOn].Task, res)
+	case works:
+		b.addPilot(ctx, to, 0, res)
 	}
 	if res.text == "" {
 		d.Release()
@@ -204,9 +208,10 @@ func (b *Broker) claim(ctx context.Context, to store.Address, works bool) (*parc
 	return res, nil
 }
 
-// addPilot puts the user's words for a turn of autopilot under the mail, when they fit there.
-func (b *Broker) addPilot(ctx context.Context, to store.Address, mail *parcel) {
-	turn, err := b.Store.PilotTurned(ctx, to)
+// addPilot puts the user's words for a turn of autopilot under the mail, when they fit there. The task is as for
+// store.PilotTurned.
+func (b *Broker) addPilot(ctx context.Context, to store.Address, task int64, mail *parcel) {
+	turn, err := b.Store.PilotTurned(ctx, to, task)
 	if err != nil {
 		if ctx.Err() == nil {
 			warn("read the autopilot of a session", err)

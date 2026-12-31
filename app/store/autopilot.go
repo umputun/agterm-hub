@@ -31,17 +31,21 @@ const (
 	PilotOff  PilotTurn = -1
 )
 
-// PilotTurned compares the autopilot of the task a conversation is at with what that conversation was told last. So a
-// switch turned there and back is no turn, and one that was never told of autopilot is not told that it ended.
-func (s *Store) PilotTurned(ctx context.Context, to Address) (PilotTurn, error) {
-	return recall(ctx, s, keyOf("pilot turned", to), func(c *conn) PilotTurn {
-		at := []Task{}
-		c.all(&at, "SELECT * FROM tasks WHERE session = ? AND pane = ? AND conversation = ? AND conversation != '' AND archived = 0 AND result = 0",
-			to.Session, to.Pane, to.Conversation)
-		if len(at) != 1 || !at[0].goesOn() {
+// PilotTurned compares the autopilot of a task with what its conversation was told last. So a switch turned there and
+// back is no turn, and one that was never told of autopilot is not told that it ended.
+//
+// The task is the one a text is for that has it go on, or 0 for the one the conversation is at. With 0 there is no turn
+// while that task waits, since what the user says of autopilot must not start work over an open question.
+func (s *Store) PilotTurned(ctx context.Context, to Address, task int64) (PilotTurn, error) {
+	return recall(ctx, s, keyOf("pilot turned", to, task), func(c *conn) PilotTurn {
+		t, ok := c.task(task)
+		if task == 0 {
+			t, ok = c.busyWith(to)
+		}
+		if !ok {
 			return PilotSame
 		}
-		on := at[0].Pilot > 0 || at[0].Pilot == 0 && c.has("SELECT 1 FROM autopilot WHERE window = ?", at[0].Window)
+		on := t.Pilot > 0 || t.Pilot == 0 && c.has("SELECT 1 FROM autopilot WHERE window = ?", t.Window)
 		told := c.has("SELECT 1 FROM piloted WHERE conversation = ?", to.Conversation)
 		switch {
 		case on && !told:
@@ -51,6 +55,18 @@ func (s *Store) PilotTurned(ctx context.Context, to Address) (PilotTurn, error) 
 		}
 		return PilotSame
 	})
+}
+
+// busyWith is the one task a conversation can work on right now.
+func (c *conn) busyWith(at Address) (Task, bool) {
+	found := []Task{}
+	c.all(&found, "SELECT * FROM tasks WHERE session = ? AND pane = ? AND conversation = ? AND conversation != '' AND archived = 0 AND result = 0",
+		at.Session, at.Pane, at.Conversation)
+	if len(found) != 1 {
+		return Task{}, false
+	}
+	t := found[0]
+	return t, t.goesOn() && t.Need == 0 && t.Stage != StageWaiting && Handed(c.lines(t.ID)).State != StateFailed
 }
 
 // TellPilot keeps what a conversation was told of autopilot.

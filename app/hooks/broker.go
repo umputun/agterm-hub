@@ -28,7 +28,7 @@ type Store interface {
 	Claim(ctx context.Context, to store.Address) (*store.Delivery, error)
 	// Waiting is the task of a conversation while a question of it waits, else store.ErrNotFound.
 	Waiting(ctx context.Context, by store.Caller) (store.Task, error)
-	PilotTurned(ctx context.Context, to store.Address) (store.PilotTurn, error)
+	PilotTurned(ctx context.Context, to store.Address, task int64) (store.PilotTurn, error)
 	TellPilot(ctx context.Context, conversation string, turn store.PilotTurn) error
 }
 
