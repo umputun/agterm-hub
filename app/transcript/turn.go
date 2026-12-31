@@ -166,7 +166,10 @@ func (f *folder) add(e event) {
 		f.refused, t.Failure = nil, ""
 		// after a new login Claude Code tries a failed turn again, and no prompt says so. The words so far are the error's
 		if t.Cut == APIError {
-			t.Cut, t.Ended, t.Said, t.SaidAt, f.said = "", 0, "", 0, nil
+			t.Cut, t.Ended, t.Said, t.SaidAt, f.said, f.last = "", 0, "", 0, nil, None
+			if t.Started > 0 {
+				f.last = Running
+			}
 		}
 	}
 	for _, p := range e.parts {

@@ -188,6 +188,8 @@ func TestTurn_GoesOnByItselfAfterAnAPIError(t *testing.T) {
 		{"at work", []fields{userAt(0, "go"), failed, went}, false, Running, "", 0, []string{"a Bash go test"}},
 		{"at a call without its row yet", []fields{userAt(0, "go"), failed, begun}, false, Running, "", 0, []string{"a Bash go test"}},
 		{"its start is out of sight", []fields{failed, went}, true, Unknown, "", 0, []string{"a Bash go test"}},
+		{"after an end of the failed turn", []fields{userAt(0, "go"), failed, endedAt(1), went}, false, Running, "", 0, []string{"a Bash go test"}},
+		{"after such an end with its start out of sight", []fields{failed, endedAt(1), went}, true, Unknown, "", 0, []string{"a Bash go test"}},
 		{"another error", []fields{userAt(0, "go"), failed, went, resultAt(3, "a", false), again}, false, Stopped, APIError, base + 4, []string{}},
 		{"over", []fields{userAt(0, "go"), failed, went, resultAt(3, "a", false), endedAt(5)}, false, Ended, "", base + 5, []string{}},
 	}
