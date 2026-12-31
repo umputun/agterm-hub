@@ -43,6 +43,7 @@ type bench struct {
 	hub     string // the session of the supervisor
 	project string // the checkout of app
 	home    string // the session there, which gets the companions
+	others  []*Window
 
 	mu      sync.Mutex                  // for logs, since a session opens beside a round
 	logs    map[string]string           // the transcript of the Claude in each pane
@@ -105,8 +106,33 @@ func newBench(t *testing.T, app *agtermtest.App) *bench {
 		Settings: func() config.Settings { return b.set }, Now: time.Now, Finder: func(context.Context, string) error { return nil },
 		FindLog: func(conversation string) (string, bool) {
 			return "/logs/" + conversation + ".jsonl", conversation != ""
-		}})
+		}, Others: func() []*Window { return b.others }})
 	return b
+}
+
+// checkout makes a project beside app and gives its folder.
+func (b *bench) checkout(name string) string {
+	b.t.Helper()
+	res := filepath.Join(b.dir, name)
+	require.NoError(b.t, os.MkdirAll(filepath.Join(res, ".git"), 0o700))
+	return res
+}
+
+// beside adds another window with a hub, after a first round. It has a session of the project in the workspace.
+func (b *bench) beside(name, project, workspace string) *Window {
+	b.t.Helper()
+	id := b.app.AddWindow(agtermtest.Window{Name: name})
+	p := b.Params
+	p.Hub.Window = id
+	p.Hub.Session = b.app.AddSession(agtermtest.Session{Window: id, Name: "agterm-hub", Cwd: b.dir, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
+	p.Hub.Pane = b.pane(p.Hub.Session)
+	p.Images = images.New(filepath.Join(b.dir, "pictures of "+id), filepath.Join(b.dir, "home"))
+	b.app.AddSession(agtermtest.Session{Window: id, Name: filepath.Base(project), Workspace: workspace, Cwd: project})
+	require.NoError(b.t, b.Store.SaveHub(b.ctx(), p.Hub))
+	res := New(p)
+	require.NoError(b.t, res.Round(b.ctx()))
+	b.others = append(b.others, res)
+	return res
 }
 
 func (b *bench) turnOf(path string, _ transcript.Look) (transcript.Turn, error) {

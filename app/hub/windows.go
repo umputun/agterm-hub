@@ -96,7 +96,8 @@ func (s *Server) start(ctx context.Context, h store.Hub) (*window, error) {
 		Dialogs:  screen.New(panes{sessions.Terminal(client), client}, board.Turns{Logs: s.logs, Hooks: s.broker}, s.path("claims")),
 		Sessions: s.sessions, Center: s.sessions.Center(h, h.URL, stale), Items: s.forges, Summaries: s.summaries,
 		Images: images.New(filepath.Join(s.path("images"), h.Window), s.Home), Words: s.words, Settings: s.Config.Settings, Now: now, Since: s.began,
-		FindLog: s.findLog, ReadFacts: s.readFacts, Account: s.account, Finder: reveal, AgtermSettings: filepath.Join(s.Home, agtermSettings)})
+		FindLog: s.findLog, ReadFacts: s.readFacts, Account: s.account,
+		Others: func() []*board.Window { return s.beside(h) }, Finder: reveal, AgtermSettings: filepath.Join(s.Home, agtermSettings)})
 	s.mu.Lock()
 	s.windows[h.Window] = w
 	delete(s.waiting, h.Window)
@@ -213,6 +214,17 @@ func (s *Server) all() []*window {
 	res := make([]*window, 0, len(s.windows))
 	for _, w := range s.windows {
 		res = append(res, w)
+	}
+	return res
+}
+
+// beside are the boards of the other windows in the agterm of a hub.
+func (s *Server) beside(h store.Hub) []*board.Window {
+	var res []*board.Window
+	for _, w := range s.all() {
+		if w.hub.Window != h.Window && w.hub.Socket == h.Socket {
+			res = append(res, w.Window)
+		}
 	}
 	return res
 }

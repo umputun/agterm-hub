@@ -87,6 +87,7 @@ most people never change one.
 | `handed.md` | a new task that the session of another one opened, since you asked for it there. Ends with `report.md` |
 
 `tell.md` and `handed.md` have `{{.Task}}` and `{{.Title}}` of the task it comes from, `tell.md` also `{{.Text}}`.
+In `handed.md` both are empty, `{{.Task}}` as 0, for a task that a session of another window opened.
 `neighbor.md` has more placeholders: `{{.Joins}}` is whether the other task just started, `{{.Project}}` its project,
 empty when it is the same one, `{{.Title}}`, `{{.Task}}` its number, `{{.Session}}`, and `{{.Own}}` the number of the task
 that reads it. Its first line has to say which task it is about. Blank lines in it are left out.

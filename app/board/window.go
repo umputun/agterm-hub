@@ -180,6 +180,8 @@ type Params struct {
 	ReadFacts func(ctx context.Context, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error)
 	// Account is the name of the command that uses a config folder of Claude Code, "" for none
 	Account func(folder string) string
+	// Others gives the other windows of the same agterm that have a hub
+	Others func() []*Window
 	// Finder shows a file there, and opens and runs nothing of it
 	Finder         func(ctx context.Context, path string) error
 	AgtermSettings string // the file with agterm's own settings

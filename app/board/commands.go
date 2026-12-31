@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -429,23 +430,95 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
-	project, err := w.startsIn(c.Args[0])
-	if err != nil {
-		return "", err
-	}
 	if err = checkTitle(c.Args[1]); err != nil {
 		return "", err
 	}
+	// before the project, or a session with no text of the user could try out what other windows have open
 	text, err := w.typedTo(ctx, c, c.Args[2])
 	if err != nil {
 		return "", err
 	}
-	t, err := w.Store.Hand(ctx, store.Task{Window: w.id, Project: project, Title: c.Args[1]}, text,
-		w.Words.Handed(words.From{Task: from.ID, Title: from.Title}))
+	task := store.Task{Project: c.Args[0], Title: c.Args[1]}
+	if to := w.windowOf(task.Project); to != nil {
+		return w.openIn(ctx, to, task, text)
+	}
+	if _, err = w.startsIn(task.Project); err != nil {
+		return "", refuse("%v\nor the full folder of a project that is open in another window", err)
+	}
+	task.Window = w.id
+	t, err := w.Store.Hand(ctx, task, text, w.Words.Handed(words.From{Task: from.ID, Title: from.Title}))
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
 	return fmt.Sprintf("ok, task %d is on the user's page and starts in a session of its own. Go on with yours", t.ID), nil
+}
+
+// windowOf is the other window that has a project open, nil when this one has it too or none does. One where the user
+// opened it comes before one where the hub did.
+func (w *Window) windowOf(project string) *Window {
+	if w.opened(project) || !slices.Contains(w.Sessions.Projects([]string{project}), project) {
+		return nil
+	}
+	others := slices.DeleteFunc(w.Others(), func(o *Window) bool { return !o.opened(project) })
+	if len(others) == 0 {
+		return nil
+	}
+	return slices.MinFunc(others, func(a, b *Window) int {
+		byHub := func(o *Window) int {
+			if o.known.Load().homes[project].workspace == o.Settings().NewProjects {
+				return 1
+			}
+			return 0
+		}
+		return cmp.Or(byHub(a)-byHub(b), cmp.Compare(a.last.Load().name, b.last.Load().name), cmp.Compare(a.id, b.id))
+	})
+}
+
+// opened tells whether a project has a session in this window that a new one can go under.
+func (w *Window) opened(project string) bool {
+	_, ok := w.known.Load().homes[project]
+	return ok
+}
+
+// openIn starts a task in another window. Its session is not told which task it comes from, since the record of one
+// window is not shown in another.
+func (w *Window) openIn(ctx context.Context, to *Window, task store.Task, text string) (string, error) {
+	text, err := w.carried(text, to)
+	if err != nil {
+		return "", err
+	}
+	task.Window = to.id
+	t, err := w.Store.Hand(ctx, task, text, w.Words.Handed(words.From{}))
+	if err != nil {
+		return "", err //nolint:wrapcheck // Command says it
+	}
+	to.Wake()
+	at := "another window"
+	if name := to.last.Load().name; name != "" {
+		at = "the window “" + name + "”"
+	}
+	return fmt.Sprintf("ok, task %d is on the user's page of %s and starts there in a session of its own. Go on with yours", t.ID, at), nil
+}
+
+// carried is a text of the user with its pictures copied to another window, whose page shows only its own.
+func (w *Window) carried(text string, to *Window) (string, error) {
+	typed, names := w.Images.Split(text)
+	var res []string
+	if typed != "" {
+		res = append(res, typed)
+	}
+	for _, name := range names {
+		data, _, ok := w.Images.Read(name)
+		if !ok {
+			return "", refuse("A picture of that text is gone")
+		}
+		path, err := to.Images.Save(data)
+		if err != nil {
+			return "", fmt.Errorf("copy a picture: %w", err)
+		}
+		res = append(res, path)
+	}
+	return strings.Join(res, "\n"), nil
 }
 
 // typedTo is a part of what the user typed for the caller's task, with its pictures. The new task reads it as the user's

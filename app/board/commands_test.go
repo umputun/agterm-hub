@@ -1,7 +1,9 @@
 package board
 
 import (
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,12 +156,12 @@ func TestWindow_NothingIsAskedInTwoPlaces(t *testing.T) {
 func TestWindow_ASessionOpensATaskOfItsOwnForOtherWork(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		assert.Contains(t, b.says(task, "new", "/nowhere", "docs", "write the docs"), "refused: PROJECT is one of these folders:\n"+b.project)
 		assert.Equal(t, "refused: TITLE is up to 80 plain characters", b.says(task, "new", b.project, "docs\nmore", "write the docs"))
 		cSends(b, task.ID, "looks good\nwrite the user’s docs, after this one")
 		for _, words := range []string{"write the docs", "the brief", "fix the lexer", "looks good and write", `\n`} {
 			assert.Contains(t, b.says(task, "new", b.project, "write docs", words), "refused: WORDS is one part, copied exactly, of a text the user typed", words)
 		}
+		assert.Contains(t, b.says(task, "new", "/nowhere", "docs", "looks good"), "refused: PROJECT is one of these folders:\n"+b.project)
 		assert.Contains(t, b.says(task, "new", b.project, "write docs", "write the user's docs, after this one"), "is on the user's page and starts in a session of its own")
 		b.round()
 		b.round()
@@ -178,6 +180,108 @@ func TestWindow_ASessionOpensATaskOfItsOwnForOtherWork(t *testing.T) {
 		assert.Contains(t, lines[0].Context, "asked for this in the session of task 1, “fix the lexer”")
 		assert.Contains(t, lines[0].Context, "it approves nothing")
 		assert.Contains(t, lines[0].Context, b.Words.Report())
+	})
+}
+
+func TestWindow_ATaskGoesToTheWindowThatHasItsProject(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		site := b.checkout("site")
+		one, err := b.SaveImage(b.ctx(), []byte("\x89PNG\r\n\x1a\nxx"))
+		require.NoError(t, err)
+		cSends(b, task.ID, "fix the site\n"+one)
+		other := b.beside("sites", site, "work")
+
+		said := b.says(task, "new", site, "fix it", "fix the site")
+		assert.Contains(t, said, "is on the user's page of the window “sites” and starts there")
+		own, err := b.Store.Tasks(b.ctx(), b.id)
+		require.NoError(t, err)
+		require.Len(t, own, 1)
+		tasks, err := b.Store.Tasks(b.ctx(), other.id)
+		require.NoError(t, err)
+		require.Len(t, tasks, 1)
+		assert.Equal(t, []string{"fix it", site}, []string{tasks[0].Title, tasks[0].Project})
+		lines, err := b.Store.Lines(b.ctx(), other.id, tasks[0].ID)
+		require.NoError(t, err)
+		typed, names := other.Images.Split(lines[0].Text)
+		assert.Equal(t, "fix the site", typed)
+		require.Len(t, names, 1)
+		data, _, ok := other.Images.Read(names[0])
+		assert.True(t, ok)
+		assert.Equal(t, "\x89PNG\r\n\x1a\nxx", string(data))
+		assert.Contains(t, lines[0].Context, "asked for this in a session of another window")
+		assert.Contains(t, lines[0].Context, "it approves nothing")
+		assert.NotContains(t, lines[0].Context, "fix the lexer")
+		assert.NotContains(t, lines[0].Context, "agterm-hub task ")
+		select {
+		case <-other.wake:
+		default:
+			assert.Fail(t, "the other window was not woken")
+		}
+	})
+}
+
+func TestWindow_WhichWindowGetsATask(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		here  bool     // it is open in the window that asks
+		known bool     // work can start there from the window that asks
+		there []string // the other windows that have it open, with the workspace it is in
+		want  string   // "" for the one that asks
+	}{
+		{"open in both", true, true, []string{"b/work"}, ""},
+		{"a neighbor here", false, true, []string{"b/work"}, "b"},
+		{"a neighbor that nobody has open", false, true, nil, ""},
+		{"open in two others", false, false, []string{"c/work", "b/work"}, "b"},
+		{"a shell of the hub in the first", false, false, []string{"b/hub", "c/work"}, "c"},
+		{"only in a workspace to skip", false, true, []string{"b/scripts"}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				b.set.NewProjects, b.set.SkipWorkspaces = "hub", []string{"scripts"}
+				task := b.task("fix the lexer")
+				cSends(b, task.ID, "fix the site")
+				site := b.checkout("site")
+				if tt.here {
+					b.app.AddSession(agtermtest.Session{Name: "site", Workspace: "work", Cwd: site})
+					b.round()
+				}
+				if tt.known {
+					b.sessions.ProjectsFunc = func(open []string) []string { return append(slices.Clone(open), site) }
+				}
+				for _, at := range tt.there {
+					name, workspace, _ := strings.Cut(at, "/")
+					b.beside(name, site, workspace)
+				}
+				said := b.says(task, "new", site, "fix it", "fix the site")
+				if tt.want == "" {
+					assert.Contains(t, said, "is on the user's page and starts in a session of its own")
+					return
+				}
+				assert.Contains(t, said, "of the window “"+tt.want+"”")
+			})
+		})
+	}
+}
+
+func TestWindow_AProjectNobodyHasOpenIsRefusedWithoutThoseOfOtherWindows(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		cSends(b, task.ID, "fix the site")
+		site, home := b.checkout("site"), filepath.Join(b.dir, "home")
+		b.beside("sites", site, "work")
+		b.beside("", home, "work")
+		b.sessions.ProjectsFunc = func(open []string) []string {
+			return slices.DeleteFunc(slices.Clone(open), func(at string) bool { return at == home })
+		}
+		for _, project := range []string{"/nowhere", home} {
+			said := b.says(task, "new", project, "fix it", "fix the site")
+			assert.Equal(t, "refused: PROJECT is one of these folders:\n"+b.project+
+				"\nor the full folder of a project that is open in another window", strings.ReplaceAll(said, b.dir+"\n", ""))
+		}
+		assert.Contains(t, b.says(task, "new", site, "fix it", "not typed"), "refused: WORDS is one part")
+		assert.Contains(t, b.says(task, "new", "/nowhere", "fix it", "not typed"), "refused: WORDS is one part")
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/forge/program"
@@ -264,6 +265,15 @@ func TestServer_AddPutsASessionOnThePageOfItsWindow(t *testing.T) {
 		var refused store.RefusedError
 		require.ErrorAs(t, err, &refused, "%v", args)
 	}
+}
+
+func TestServer_WindowsBesideAHubAreThoseOfItsAgterm(t *testing.T) {
+	s := &Server{windows: map[string]*window{}}
+	for _, h := range []store.Hub{{Window: "a", Socket: "/one"}, {Window: "b", Socket: "/one"}, {Window: "c", Socket: "/two"}} {
+		s.windows[h.Window] = &window{hub: h, Window: board.New(board.Params{Hub: h})}
+	}
+	assert.Equal(t, []*board.Window{s.windows["b"].Window}, s.beside(store.Hub{Window: "a", Socket: "/one"}))
+	assert.Empty(t, s.beside(store.Hub{Window: "c", Socket: "/two"}))
 }
 
 func TestLook_SaysWhenThereIsNothing(t *testing.T) {
