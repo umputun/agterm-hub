@@ -23,11 +23,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// faster are the changes of the page under test: it saves a draft and asks for a new version sooner, counts its rounds and
-// starts one when a test waits for something. The page has no code for that itself.
+// faster are the changes of the page under test: it saves a draft sooner, counts its rounds and starts one when a test
+// waits for something. The page has no code for that itself.
 var faster = [][2]string{
 	{"DRAFT_MS = 300,", "DRAFT_MS = 20,"},
-	{"SOON_MS = 1000,", "SOON_MS = 100,"},
 	// before anything that asks as the page loads
 	{"SENT_MS = 2500;", `SENT_MS = 600000;
   window.later = setTimeout;
@@ -35,8 +34,8 @@ var faster = [][2]string{
   window.rounds = 0;
   {
     const ask = window.fetch, drop = clearTimeout;
-    // what the page waits for: its requests by path, but those of the regular rounds and for a new version, which go on all
-    // the time, and its timers that end in a moment, such as a draft's
+    // what the page waits for: its requests by path, but those of the regular rounds, which go on all the time, and its
+    // timers that end in a moment, such as a draft's
     const asks = new Map(), sends = new Set(), soon = new Map();
     let asked = 0, sent = 0, seen = 0, touched = false, regular = false;
     // the state requests whose answers the page has, by their addresses
@@ -49,10 +48,9 @@ var faster = [][2]string{
     };
     window.clearTimeout = (id) => { soon.delete(id); drop(id); };
     window.fetch = async (...args) => {
-      const path = new URL(args[0], location).pathname, posts = args[1]?.method === 'POST';
-      const counts = !regular && (posts || path !== '/api/update');
+      const counts = !regular, path = new URL(args[0], location).pathname;
       if (counts) asks.set(path, (asks.get(path) ?? 0) + 1);
-      if (posts) sends.add(path);
+      if (args[1]?.method === 'POST') sends.add(path);
       sent++;
       // an open prompt is read again in each round
       asked += counts && path !== '/api/task';
