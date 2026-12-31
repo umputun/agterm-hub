@@ -2,14 +2,18 @@ name: build
 
 on:
   push:
-    branches:
-    tags:
+    branches: [master]
   pull_request:
 
 permissions:
   contents: read
 
-# on macOS, the only system the hub is for
+# a new push to a pull request ends the checks of the one before it. A run of master has a group of its own
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# the tests run on macOS, the only system the hub is for
 jobs:
   build:
     runs-on: macos-latest
@@ -20,23 +24,23 @@ jobs:
         with:
           persist-credentials: false
 
+      # a cache is never written again under its name. The Makefile in it gives this job one with what its flags build
       - name: set up go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            Makefile
 
-      - name: build and test
-        run: |
-          go build -o /dev/null ./app/agterm-hub
-          go test -race -timeout=20m ./...
+      - name: build
+        run: go build -o /dev/null ./app/agterm-hub
 
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: "v2.16.0"
+      - name: test
+        run: make test
 
-  page:
-    runs-on: macos-latest
+  lint:
+    runs-on: ubuntu-latest
 
     steps:
       - name: checkout
@@ -49,17 +53,46 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: "v2.16.0"
+        env:
+          GOOS: darwin
+
+  page:
+    runs-on: macos-latest
+    strategy:
+      # each part tells of its own failures
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: set up go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            e2e/test.sh
+
       - name: install the browser
         run: make e2e-install
 
       - name: test the page
-        run: make e2e
+        run: make e2e PART=${{ matrix.part }}/3
 
       - name: keep the pictures of the pages that failed
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: pages-that-failed
+          name: pages-that-failed-${{ matrix.part }}
           path: .bin/_artifacts
           include-hidden-files: true
           if-no-files-found: ignore

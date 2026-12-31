@@ -5,6 +5,9 @@ TIMESTAMP=$(shell TZ=UTC0 git log -1 --date=format-local:%Y%m%dT%H%M%S --format=
 GIT_REV=$(shell printf "%s-%s-%s" "$(BRANCH)" "$(HASH)" "$(TIMESTAMP)")
 REV=$(if $(filter --,$(GIT_REV)),latest,$(GIT_REV))
 
+# sqlite/lib is the C of SQLite as Go: to check it as well takes most of the time of the tests and finds nothing of ours
+RACE=-race -gcflags=modernc.org/sqlite/lib=-race=false
+
 all: test build
 
 # mv gives the new binary an inode of its own: cp would rewrite the one a running server was
@@ -15,14 +18,13 @@ build:
 
 test:
 	mkdir -p .bin
-	go test -race -coverprofile=.bin/coverage.out ./...
+	go test $(RACE) -coverprofile=.bin/coverage.out ./...
 	grep -v "/mocks/" .bin/coverage.out > .bin/coverage_no_mocks.out
 	go tool cover -func=.bin/coverage_no_mocks.out
 
 e2e:
 	rm -rf .bin/_artifacts
-	mkdir -p .bin
-	go test -tags e2e -count=1 -timeout 20m -artifacts -outputdir .bin ./e2e/...
+	e2e/test.sh $(PART)
 
 e2e-install:
 	e2e/install.sh
