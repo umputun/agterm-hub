@@ -346,6 +346,16 @@ func TestLight_TheFirstInputEndsTheGreenOne(t *testing.T) {
 	}
 }
 
+func TestLight_AnEscapeInTheSettingsEndsItToo(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	p.press("Control+,")
+	p.waitFor(".prefs nav")
+	p.goesGreen("S1")
+	p.press("Escape")
+	p.untilHere("it is off", func() bool { return h.light() == "idle" })
+}
+
 func TestLight_ARefusedInputIsMadeUpByTheNextOne(t *testing.T) {
 	h := newHub(t)
 	p := h.open()

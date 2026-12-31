@@ -1932,10 +1932,11 @@ code { font-family:var(--mono); font-size:.92em }
   }
   const overlaid = () => $('large').open || $('stopping').open || $('prefs').open;
   // webkit closes a dialog at an Escape soon after one that was stopped, whatever its cancel says, so the key is stopped.
-  // The handler can close the dialog, and what stands behind it is not to get the key then
+  // The handler can close the dialog, and what stands behind it is not to get the key then. 229 is a key that an input
+  // method took, such as to drop what is typed in it, and isComposing can be false again by then
   function ownEscape(dialog) {
     window.addEventListener('keydown', (e) => {
-      if (!dialog.open || e.key !== 'Escape' || e.isComposing) return;
+      if (!dialog.open || e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       e.stopPropagation();
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
@@ -5634,7 +5635,7 @@ code { font-family:var(--mono); font-size:.92em }
   $('menu').onmousedown = $('menu').onwheel = (e) => e.preventDefault();
   for (const kind of ['blur', 'resize']) addEventListener(kind, () => closeMenu());
   // the green light in agterm's sidebar lasts until he does something here; a failed call is made again by his next input
-  for (const kind of ['keydown', 'paste', 'pointerdown']) document.addEventListener(kind, () => {
+  for (const kind of ['keydown', 'paste', 'pointerdown']) window.addEventListener(kind, () => {
     if (state.light !== 'completed') return;
     state.light = '';
     post('/api/touched', {}).catch(() => {});
