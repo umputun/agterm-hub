@@ -23,10 +23,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// faster are the changes of the page under test: it saves a draft sooner, counts its rounds and starts one when a test
-// waits for something. The page has no code for that itself.
+// faster are the changes of the page under test: it saves a draft and asks for a new version sooner, counts its rounds and
+// starts one when a test waits for something. The page has no code for that itself.
 var faster = [][2]string{
 	{"DRAFT_MS = 300,", "DRAFT_MS = 20,"},
+	{"SOON_MS = 1000,", "SOON_MS = 100,"},
 	// before anything that asks as the page loads
 	{"SENT_MS = 2500;", `SENT_MS = 600000;
   window.later = setTimeout;

@@ -78,7 +78,8 @@ The helpers wait by themselves until the page is through with what it does, so a
 delays an answer in a handler of its own says so with `h.front.delays(path)`, else the helpers wait for it.
 
 A test that passes on a fast Mac can still fail on a slow machine. `-late` finds it here: a run with 60 ms, 200 ms and
-400 ms has to pass as one without. It takes one to four minutes.
+400 ms has to pass as one without. It takes one to four minutes, so it is for a change of the helpers and for a failure
+at GitHub, not for each change.
 
 - `p.until(js)` waits until the expression is true, `p.untilHere` for something outside of the page, `p.waitFor` for an
   element. While they wait the server looks at everything all the time, so a change needs no `h.round()` before them.
@@ -103,7 +104,7 @@ seconds, as in `said("Done.", 0), ended(0)`.
 - What can break and would matter to the user: a lost or misdirected text, a wrong state, something they cannot reach or
   read. Never a color, a size, a label or the wording as such.
 - Several cases of one path go into one test or a table. What another test goes through already needs no test.
-- A rule of the server is tested in `app/`, where a test costs a small part of one here. Here is what only a browser can show.
+- What only a browser can show. A rule of the server is tested in `app/`, where a test costs a small part of one here.
 - The behavior of this server, where it differs from an older one by design.
 - When a test fails, find out whether the server, the page or the test is wrong. Never make it weaker, and never run it
   again until it passes.
