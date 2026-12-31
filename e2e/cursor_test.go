@@ -39,10 +39,10 @@ func (p *page) begun(script string) *page {
 func (p *page) empty() {
 	p.t.Helper()
 	p.quiet()
+	p.h.leaves(p)
 	_, err := p.Goto("about:blank")
 	require.NoError(p.t, err)
 	_ = p.wrong() // webkit tells of a request that this cut off as an error
-	p.eval("() => { window.quiet = async () => true; }")
 }
 
 // hidesTheBox puts a form in the place of the box until over is called.

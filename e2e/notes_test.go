@@ -37,7 +37,7 @@ func (p *page) slowTimers() {
 	p.eval(`() => {
   const real = window.setTimeout, waits = [];
   let now = 0;
-  window.setTimeout = (run, ms, ...args) => ms < 20000 ? real(run, ms, ...args) : waits.push([now + ms, run]);
+  window.setTimeout = (run, ms = 0, ...args) => ms < 20000 ? real(run, ms, ...args) : waits.push([now + ms, run]);
   window.passes = (ms) => { now += ms; for (const one of waits.filter(([at]) => at <= now)) { waits.splice(waits.indexOf(one), 1); one[1](); } };
 }`)
 }
@@ -45,6 +45,7 @@ func (p *page) slowTimers() {
 // passes lets so much time go by for the slow timers.
 func (p *page) passes(seconds int) {
 	p.t.Helper()
+	p.rounds() // a note is timed as it is drawn
 	p.quiet()
 	p.eval("(ms) => passes(ms)", seconds*1000)
 	p.quiet()

@@ -5,6 +5,7 @@ They drive the page in a headless WebKit, over the true server (`hub.Run` in thi
 ```bash
 make e2e-install   # once: the driver of playwright and its WebKit, about 200 MB in the user's cache folder
 make e2e           # all of them. A picture of each page that failed stays in .bin/_artifacts
+make e2e PART=2/3  # the second third of them. At GitHub three jobs run a third each
 go test -tags e2e -count=1 -timeout 110s -run 'TestPicks_' -v ./e2e/   # some of them
 ```
 
@@ -12,6 +13,7 @@ go test -tags e2e -count=1 -timeout 110s -run 'TestPicks_' -v ./e2e/   # some of
 |---|---|
 | `-pages 14` | tests that run at once |
 | `-browsers 4` | WebKit processes they share |
+| `-late 100ms` | delays each request of a page and each answer by a random time up to this one, see “Waiting” |
 | `-hublog` | shows what the servers log |
 | `-artifacts -outputdir DIR` | keeps a picture of the page for each test that failed, in `DIR/_artifacts`. At GitHub it is an artifact of the run |
 
@@ -64,10 +66,23 @@ A session has a short name, such as `S1`, and `h.app` takes it too. Its pane is 
 
 A test waits for a state, never for a time.
 
+The helpers wait by themselves until the page is through with what it does, so a test adds no wait of its own for that:
+
+- before a press or a key, until the page takes one: it takes none while a change is on its way to the server;
+- before a look at the page (`text`, `str`, `count`, `sees`, `Locator`) or at the record (`task`, `lines`, `draft`), until
+  every answer is there and drawn and drafts are saved;
+- before a reload or a restart, until the place of the page is saved too.
+
+`p.eval` runs at once. What a test holds back with `h.front.hold` is not waited for. A test that
+delays an answer in a handler of its own says so with `h.front.delays(path)`, else the helpers wait for it.
+
+A test that passes on a fast Mac can still fail on a slow machine. `-late` finds it here: a run with 60 ms, 200 ms and
+400 ms has to pass as one without. It takes one to four minutes.
+
 - `p.until(js)` waits until the expression is true, `p.untilHere` for something outside of the page, `p.waitFor` for an
   element. While they wait the server looks at everything all the time, so a change needs no `h.round()` before them.
-- `p.rounds()` lets the page ask twice, before saying that something did *not* change. `p.quiet()` waits until nothing is
-  asked for and drafts are saved.
+- `p.rounds()` lets the page ask twice, before saying that something did *not* change. `p.quiet()` is the wait of the
+  looks, for a test that goes on outside of the page.
 - `p.noNews(func() { ... })` keeps the state of the page as it is during some steps.
 - `p.click` presses once the element itself can be hit. A press that hit it and gave no click fails the test, since the
   page lost it. So does an error of the page. For one that is expected read `p.wrong()`, which forgets it.

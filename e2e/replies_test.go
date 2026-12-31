@@ -494,7 +494,7 @@ func TestReply_IsBroughtIntoViewWhenARoundReadsItBeforeTheAnswerToTheSend(t *tes
 	p.fillsTalk("one")
 	p.scrollsUp()
 	gate := make(chan struct{})
-	h.front.edits("/api/send", func(map[string]any) { <-gate })
+	h.front.edits("/api/send", func(map[string]any) { defer h.front.delays("/api/send")(); <-gate })
 	p.types("use blue")
 	p.press("Enter")
 	p.until("[...document.querySelectorAll('.turn.you .words')].at(-1)?.textContent === 'use blue' && document.getElementById('box').readOnly")

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,7 +91,8 @@ func TestCommand_APickStaysWhileThePromptCountsDown(t *testing.T) {
 	p := h.openAtPrompt()
 	p.press("Alt+Digit1")
 	p.eval("window.form = document.querySelector('#ask form')")
-	c.shows(strings.Replace(h.recordedScreen("cut"), "1:46", "1:45", 1), true)
+	left := time.Until(c.blocks)
+	p.untilHere("a second is gone", func() bool { return left-time.Until(c.blocks) > time.Second })
 	p.rounds()
 	p.quiet()
 	assert.True(t, p.is("window.form === document.querySelector('#ask form')"))

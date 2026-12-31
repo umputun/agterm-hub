@@ -175,6 +175,7 @@ func TestClear_WordsAfterAPickAnswerTheQuestionOnScreen(t *testing.T) {
 		p.quiet()
 		p.press("Alt+Digit1")
 		// marked words hold what is on screen
+		p.quiet()
 		require.NoError(t, p.Dblclick("#ask .md p", playwright.PageDblclickOptions{Position: &playwright.Position{X: 8, Y: 8}}))
 		c.run("need", "Delete it?")
 		p.until("document.querySelector('.task.focus').textContent.includes('Delete it?')")

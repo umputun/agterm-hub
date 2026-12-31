@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +22,6 @@ import (
 
 const (
 	patience = 30 * time.Second       // the end of any wait. Only one that fails takes so long, so a slow machine has room
-	calm     = 320 * time.Millisecond // without a request. A draft would be saved in that time
 	slice    = 120 * time.Millisecond // between two rounds of the server while a page waits
 )
 
@@ -81,6 +81,8 @@ type page struct {
 	*tab
 	t *testing.T
 	h *hub
+
+	stirred atomic.Bool // by a script or in another way that the page itself does not tell
 }
 
 // open opens the page of the window, which is there until the end of the test or subtest.
@@ -103,6 +105,8 @@ func (h *hub) open(looks ...look) *page {
 	require.NoError(h.t, one.SetViewportSize(l.width, l.height))
 	if h.opened && !l.again {
 		h.forgetPlace()
+	} else {
+		h.keepsPages()
 	}
 	h.opened = true
 	h.front.themed(l.theme)
@@ -117,10 +121,12 @@ func (p *page) load() {
 	require.NoError(p.t, err)
 	// the first news are drawn, and what the page opens by itself with them
 	p.until("window.rounds > 0")
+	p.h.shows(p)
 }
 
 // back gives the page to the next test, and fails this one for an error in it.
 func (p *page) back() {
+	p.h.leaves(p)
 	if p.t.Failed() {
 		p.picture()
 	} else {
@@ -200,6 +206,7 @@ func (p *page) turn() {
 // eval runs a script in the page.
 func (p *page) eval(script string, args ...any) any {
 	p.t.Helper()
+	defer p.stirred.Store(true)
 	res, err := p.Evaluate(script, args...)
 	require.NoError(p.t, err, script)
 	return res
@@ -208,7 +215,10 @@ func (p *page) eval(script string, args ...any) any {
 // get is the value of an expression, as JSON has it.
 func get[T any](p *page, expr string) (res T) {
 	p.t.Helper()
-	text, _ := p.eval("JSON.stringify(" + expr + ") ?? 'null'").(string)
+	p.settles()
+	value, err := p.Evaluate("JSON.stringify(" + expr + ") ?? 'null'")
+	require.NoError(p.t, err, expr)
+	text, _ := value.(string)
 	require.NoError(p.t, json.Unmarshal([]byte(text), &res), "%s is %s", expr, text)
 	return res
 }
@@ -295,13 +305,13 @@ func (p *page) click(selector string, keys ...string) {
 	p.t.Helper()
 	p.hit(selector, func(x, y float64) error {
 		for _, key := range keys {
-			if err := p.Keyboard().Down(key); err != nil {
+			if err := p.tab.Keyboard().Down(key); err != nil {
 				return err
 			}
 		}
-		err := p.Mouse().Click(x, y)
+		err := p.tab.Mouse().Click(x, y)
 		for _, key := range keys {
-			_ = p.Keyboard().Up(key)
+			_ = p.tab.Keyboard().Up(key)
 		}
 		return err
 	})
@@ -310,11 +320,12 @@ func (p *page) click(selector string, keys ...string) {
 // tap is a finger on an element, for a page with touch.
 func (p *page) tap(selector string) {
 	p.t.Helper()
-	p.hit(selector, func(x, y float64) error { return p.Touchscreen().Tap(int(x), int(y)) })
+	p.hit(selector, func(x, y float64) error { return p.tab.Touchscreen().Tap(int(x), int(y)) })
 }
 
 func (p *page) hit(selector string, press func(x, y float64) error) {
 	p.t.Helper()
+	p.takes()
 	for end := time.Now().Add(patience); time.Now().Before(end); p.turn() {
 		own, err := p.QuerySelector(selector)
 		if err != nil || own == nil {
@@ -356,7 +367,8 @@ func (p *page) press(keys ...string) {
 // without a key, and body itself takes no focus.
 func (p *page) types(text string) {
 	p.t.Helper()
-	require.NoError(p.t, p.Locator("body").PressSequentially(text))
+	p.takes()
+	require.NoError(p.t, p.tab.Locator("body").PressSequentially(text))
 }
 
 // fill puts a text into a field in place of what is there.
@@ -384,6 +396,7 @@ func (p *page) focus(selector string) {
 func (p *page) size(width, height int) {
 	p.t.Helper()
 	require.NoError(p.t, p.SetViewportSize(width, height))
+	p.stirred.Store(true)
 	// the page has its new size a moment later while the browser is busy, and the styles for it with the next frame
 	p.until(fmt.Sprintf("innerWidth === %d && innerHeight === %d", width, height))
 	p.frames()
@@ -429,29 +442,80 @@ func (p *page) rounds(count ...int) {
 	require.Equal(p.t, true, ended, "the page never had an answer to its rounds")
 }
 
-// quiet waits until nothing but the rounds is asked for, over a time in which a draft would be saved.
+// quiet waits until the page has all it asked for and has drawn it. Every look at the page or at the record does that by
+// itself, so a test needs it only before it does something outside of the page.
 func (p *page) quiet() {
 	p.t.Helper()
-	require.Equal(p.t, true, p.eval(fmt.Sprintf("quiet(%d)", calm.Milliseconds())), "the requests of the page never paused")
+	p.stirred.Store(true)
+	p.settles()
+}
+
+// settles is quiet, and costs next to nothing for a page that is ready already.
+func (p *page) settles() {
+	p.t.Helper()
+	p.ready(func(held string) string {
+		return fmt.Sprintf("window.quiet?.(%s, %d, %t) ?? []", held, slice.Milliseconds(), p.stirred.Swap(false))
+	})
+}
+
+// takes waits until the page takes a press, which it does not while a change is on its way.
+func (p *page) takes() {
+	p.t.Helper()
+	p.ready(func(held string) string {
+		return fmt.Sprintf("window.takes?.(%s, %d) ?? []", held, slice.Milliseconds())
+	})
+}
+
+func (p *page) ready(asks func(held string) string) {
+	p.t.Helper()
+	var waits any
+	for end := time.Now().Add(patience); time.Now().Before(end); {
+		// what a test holds back can change meanwhile
+		held, _ := json.Marshal(p.h.front.heldBack())
+		var err error
+		waits, err = p.Evaluate(asks(string(held)))
+		if left, _ := waits.([]any); err != nil || len(left) == 0 {
+			return // a page that is just being left or loaded waits for nothing
+		}
+	}
+	require.Fail(p.t, "the page never had an answer", "%v", waits)
+}
+
+// Mouse, Keyboard and Locator are those of the browser, for a page that is ready for them.
+func (p *page) Mouse() playwright.Mouse       { p.t.Helper(); p.takes(); return p.tab.Mouse() }
+func (p *page) Keyboard() playwright.Keyboard { p.t.Helper(); p.takes(); return p.tab.Keyboard() }
+func (p *page) Locator(selector string, options ...playwright.PageLocatorOptions) playwright.Locator {
+	p.t.Helper()
+	p.settles()
+	return p.tab.Locator(selector, options...)
 }
 
 // noNews has the page draw nothing new while steps run which need what is on screen to stay.
 func (p *page) noNews(steps func()) {
 	p.t.Helper()
 	const state = "/api/state"
+	p.quiet() // the page can have asked by itself too
 	release := p.h.front.hold(state)
 	defer release()
 	// what a round had asked for before is still drawn
 	p.untilHere("a round is held", func() bool { return p.h.front.holding(state) > 0 })
+	p.quiet() // the round before reads an open prompt after its news
 	p.eval("window.held = true")
 	steps()
 	p.eval("window.held = false")
 }
 
+// saves waits until the record has the texts of the page and its place, which goes with a round.
+func (p *page) saves() {
+	p.t.Helper()
+	p.rounds()
+	p.quiet()
+}
+
 // reload loads the page again, once its texts and its place are saved.
 func (p *page) reload() {
 	p.t.Helper()
-	p.quiet()
+	p.saves()
 	p.eval("halt()")
 	p.load()
 }
@@ -488,7 +552,7 @@ func (p *page) menu(selector string) []string {
 func (p *page) rightClick(x, y float64) error {
 	p.t.Helper()
 	p.eval("() => { window.asked = false; }")
-	err := p.Mouse().Click(x, y, playwright.MouseClickOptions{Button: playwright.MouseButtonRight})
+	err := p.tab.Mouse().Click(x, y, playwright.MouseClickOptions{Button: playwright.MouseButtonRight})
 	p.until("window.asked")
 	return err
 }

@@ -36,10 +36,13 @@ func (f *front) queues(path string) *queue {
 		q.mu.Lock()
 		q.gates = append(q.gates, gate)
 		q.mu.Unlock()
+		over := f.delays(path)
 		select {
 		case <-gate:
+			over()
 			f.pass.ServeHTTP(w, r)
 		case <-r.Context().Done():
+			over()
 		}
 	})
 	return q

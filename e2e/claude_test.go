@@ -33,6 +33,7 @@ type claude struct {
 	prompts   int      // how many dialogs it had
 	mail      []string // every text it got, newest last
 	listening context.CancelFunc
+	blocks    time.Time // when its prompt blocks itself, by the first screen that counts down
 }
 
 // row is a line of a transcript.

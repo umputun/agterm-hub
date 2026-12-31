@@ -7,14 +7,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -23,23 +27,48 @@ import (
 // waits for something. The page has no code for that itself.
 var faster = [][2]string{
 	{"DRAFT_MS = 300,", "DRAFT_MS = 20,"},
-	{"SENT_MS = 2500;", "SENT_MS = 1000;"},
+	{"SENT_MS = 2500;", "SENT_MS = 600000;"},
 	{"(async function loop() { await poll(); setTimeout(loop, POLL_MS); })();", `
   window.later = setTimeout;
   window.frame = requestAnimationFrame;
   window.rounds = 0;
   {
-    const ask = window.fetch;
-    let asking = 0, asked = 0, sent = 0;
+    const ask = window.fetch, drop = clearTimeout;
+    // what the page waits for: its requests by path, but those of the regular rounds, which go on all the time, and its
+    // timers that end in a moment, such as a draft's
+    const asks = new Map(), sends = new Set(), soon = new Map();
+    let asked = 0, sent = 0, seen = 0, touched = false, regular = false;
+    window.setTimeout = (run, ms = 0, ...args) => {
+      if (ms > 40) return window.later(run, ms, ...args);
+      const id = window.later(() => { try { run(...args); } finally { soon.delete(id); } }, ms);
+      soon.set(id, ms);
+      return id;
+    };
+    window.clearTimeout = (id) => { soon.delete(id); drop(id); };
     window.fetch = async (...args) => {
-      // the rounds go on all the time, and an open prompt is read again in each of them
-      const counts = !args[0].includes('/api/state');
-      asking += counts;
+      const counts = !regular, path = new URL(args[0], location).pathname;
+      if (counts) asks.set(path, (asks.get(path) ?? 0) + 1);
+      if (args[1]?.method === 'POST') sends.add(path);
       sent++;
-      asked += counts && !args[0].includes('/api/task?');
+      // an open prompt is read again in each round
+      asked += counts && path !== '/api/task';
+      const over = () => {
+        if (counts && asks.get(path) > 1) asks.set(path, asks.get(path) - 1); else if (counts) asks.delete(path);
+        sent--;
+      };
       // the network inspector of this webkit crashes at a 304 while another answer from the same address is on its way
-      if (!counts) args[0] += '&once=' + crypto.randomUUID();
-      try { return await ask.apply(window, args); } finally { asking -= counts; sent--; }
+      if (path === '/api/state') args[0] += '&once=' + crypto.randomUUID();
+      try {
+        const res = await ask.apply(window, args);
+        if (res.status === 304) { over(); return res; }
+        // an answer is there with its last word, and what is drawn of it can scroll
+        const read = res.json.bind(res);
+        res.json = async () => { try { return await read(); } finally { over(); touched = true; } };
+        return res;
+      } catch (e) {
+        over();
+        throw e;
+      }
     };
     // webkit reports a request that a reload cuts off as a page error, so nothing is sent any more and what a test does not
     // hold gets its answer
@@ -47,17 +76,51 @@ var faster = [][2]string{
       window.fetch = () => new Promise(() => {});
       for (let tries = 20; tries-- && sent;) await new Promise((done) => window.later(done, 10));
     };
-    window.quiet = async (tries) => {
-      // the page takes no press until the round after a request has ended, unless a test holds the rounds
-      for (let was = -1; tries-- && (asking || busy && !window.held || asked !== was);) {
-        was = asked;
-        // a timer of the page itself ends after the one of the draft, however busy the page is, and a scroll is told with a frame
-        await Promise.all([new Promise((done) => window.later(done, 25)), new Promise((done) => window.frame(done))]);
+    for (const type of ['keydown', 'pointerdown', 'input', 'wheel', 'paste']) addEventListener(type, () => { touched = true; }, true);
+    // both give what the page still waits for in the end, nothing when it is ready. What a test holds back is not waited for
+    const answers = (held) => {
+      const open = [...asks.keys()], res = open.filter((path) => !held.includes(path));
+      // an answer goes on in a timer without a time
+      if ([...soon.values()].includes(0)) res.push('what an answer leads to');
+      // the page takes no press until the round after a change has ended
+      if (busy && !held.includes('/api/state') && !open.some((path) => held.includes(path) && sends.has(path))) res.push('the end of a change');
+      return res;
+    };
+    const until = async (ms, left) => {
+      for (const end = performance.now() + ms; ;) {
+        const res = left();
+        if (!res.length) return res;
+        await new Promise((done) => window.frame(done));
+        if (performance.now() > end) return res;
       }
-      return tries >= 0;
+    };
+    // a draft that waits for its time is left waiting, as a user who types fast does
+    window.takes = (held, ms) => until(ms, () => answers(held));
+    window.quiet = (held, ms, stirred) => {
+      touched ||= stirred;
+      return until(ms, () => {
+        const res = answers(held);
+        if (soon.size) res.push('a timer');
+        if (res.length) return res;
+        // a scroll is told with a frame, and what it leads to can ask again
+        if (touched || seen !== asked) res.push('a frame');
+        touched = false;
+        seen = asked;
+        return res;
+      });
     };
     let runs = null, wanted = false, ended = 0;
-    const one = async () => { wanted = false; await poll(); runs = null; ended = performance.now(); window.rounds++; if (wanted) round(); };
+    const one = async () => {
+      wanted = false;
+      regular = true;
+      const read = poll(); // which asks before it returns
+      regular = false;
+      await read;
+      runs = null;
+      ended = performance.now();
+      window.rounds++;
+      if (wanted) round();
+    };
     // never two at once: a second call waits for the one that runs
     const round = () => runs ??= one();
     window.more = async (count) => { for (const end = window.rounds + count; window.rounds < end;) await round(); };
@@ -84,6 +147,8 @@ type front struct {
 	base   string // its address without a query
 	pass   *httputil.ReverseProxy
 	conns  *http.Transport
+	// settles waits until the open pages have sent what they are about to
+	settles func()
 
 	mu     sync.Mutex
 	target *url.URL
@@ -92,6 +157,7 @@ type front struct {
 	edit   map[string]func(map[string]any) // by path, what changes in a reply of the server
 	held   map[string]chan struct{}        // by path, closed once they may go on
 	waits  map[string]int                  // how many are held
+	late   map[string]int                  // how many a handler of a test keeps waiting
 	sent   []request
 }
 
@@ -100,7 +166,7 @@ func newFront(t *testing.T) *front {
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	f := &front{base: "http://" + listener.Addr().String() + "/", conns: &http.Transport{MaxIdleConnsPerHost: 8, DisableCompression: true},
-		stands: map[string]http.HandlerFunc{}, edit: map[string]func(map[string]any){}, held: map[string]chan struct{}{}, waits: map[string]int{}}
+		stands: map[string]http.HandlerFunc{}, edit: map[string]func(map[string]any){}, held: map[string]chan struct{}{}, waits: map[string]int{}, late: map[string]int{}}
 	f.pass = &httputil.ReverseProxy{Transport: f.conns, ModifyResponse: f.change, ErrorLog: nil,
 		Rewrite: func(r *httputil.ProxyRequest) {
 			f.mu.Lock()
@@ -155,11 +221,19 @@ func (f *front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if gate != nil {
 		<-gate
 	}
+	dawdle(r)
 	if stands != nil {
 		stands(w, r)
 		return
 	}
 	f.pass.ServeHTTP(w, r)
+}
+
+// dawdle keeps a request or its answer for a random time up to -late, as a busy machine does.
+func dawdle(r *http.Request) {
+	if *late > 0 && r.URL.Path != "/" {
+		time.Sleep(rand.N(*late)) //nolint:gosec // no secret
+	}
 }
 
 func (f *front) note(r *http.Request) {
@@ -178,6 +252,7 @@ func (f *front) note(r *http.Request) {
 // change puts the faster parts into the page as it goes through, and the edits of a test into other replies.
 func (f *front) change(res *http.Response) error {
 	path := res.Request.URL.Path
+	dawdle(res.Request)
 	f.mu.Lock()
 	edit := f.edit[path]
 	f.mu.Unlock()
@@ -242,6 +317,28 @@ func (f *front) hold(path string) (release func()) {
 	}
 }
 
+// heldBack are the paths a test keeps from their answers.
+func (f *front) heldBack() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.AppendSeq(slices.AppendSeq([]string{}, maps.Keys(f.held)), maps.Keys(f.late))
+}
+
+// delays says that a handler of a test keeps a request to a path waiting, until what it returns is called.
+func (f *front) delays(path string) (over func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.late[path]++
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.late[path]--
+		if f.late[path] == 0 {
+			delete(f.late, path)
+		}
+	}
+}
+
 func (f *front) holding(path string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -287,6 +384,7 @@ func (f *front) themed(colors []string) {
 
 // posts are the bodies the page sent to a path.
 func (f *front) posts(path string) []map[string]any {
+	f.settles()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	res := []map[string]any{}

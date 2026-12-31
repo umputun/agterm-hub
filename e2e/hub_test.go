@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -72,6 +73,7 @@ type world struct {
 	opened bool   // a page was open already
 
 	mu      sync.Mutex
+	pages   []*page            // that are open
 	claudes map[string]*claude // by session
 	keys    map[string]func(string)
 }
@@ -123,6 +125,7 @@ func newHub(t *testing.T, more ...setup) *hub {
 	require.NoError(t, h.pen.SaveHub(t.Context(), store.Hub{Window: h.window, Machine: machine, Socket: h.app.Socket(), Session: idOf("HUB"), Pane: "P-HUB", Launcher: "claude"}))
 	require.NoError(t, h.pen.SetMark(t.Context(), store.MarkAutopilot, true))
 	h.front = newFront(t)
+	h.front.settles = h.settles
 	// before the page is open, so that it is left while its server still runs, also when a test starts another one
 	t.Cleanup(func() {
 		h.front.close()
@@ -141,6 +144,40 @@ func newHub(t *testing.T, more ...setup) *hub {
 
 // at is the same hub for a subtest, whose failures and pages are its own.
 func (h *hub) at(t *testing.T) *hub { return &hub{world: h.world, t: t} }
+
+func (w *world) shows(p *page) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !slices.Contains(w.pages, p) {
+		w.pages = append(slices.Clone(w.pages), p)
+	}
+}
+
+func (w *world) leaves(p *page) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.pages = slices.DeleteFunc(slices.Clone(w.pages), func(one *page) bool { return one == p })
+}
+
+// keepsPages waits until the record has the texts and the place of each open page.
+func (w *world) keepsPages() {
+	for _, p := range w.shown() {
+		p.saves()
+	}
+}
+
+// settles waits until each open page has what it asked for, so that the record has it too.
+func (w *world) settles() {
+	for _, p := range w.shown() {
+		p.settles()
+	}
+}
+
+func (w *world) shown() []*page {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.pages
+}
 
 func (w *world) state(name string) string { return filepath.Join(w.params.Folder, name) }
 
@@ -185,6 +222,7 @@ func (h *hub) serve() {
 // restart ends the server and starts the next one on what it left. The page has to be loaded again.
 func (h *hub) restart() {
 	h.t.Helper()
+	h.keepsPages()
 	require.NoError(h.t, h.stop())
 	h.serve()
 	h.mu.Lock()
@@ -379,6 +417,7 @@ func (h *hub) three() (p *page, one, two, three int64) {
 
 func (h *hub) task(id int64) store.Task {
 	h.t.Helper()
+	h.settles()
 	res, err := h.record.Task(h.t.Context(), h.window, id)
 	require.NoError(h.t, err)
 	return res
@@ -387,6 +426,7 @@ func (h *hub) task(id int64) store.Task {
 // tasks are all of the window.
 func (h *hub) tasks() []store.Task {
 	h.t.Helper()
+	h.settles()
 	res, err := h.record.Tasks(h.t.Context(), h.window)
 	require.NoError(h.t, err)
 	return res
@@ -404,6 +444,7 @@ func (h *hub) taskTitles() []string {
 // lines are those of a task.
 func (h *hub) lines(task int64) []store.Entry {
 	h.t.Helper()
+	h.settles()
 	res, err := h.record.Lines(h.t.Context(), h.window, task)
 	require.NoError(h.t, err)
 	return res
@@ -412,6 +453,7 @@ func (h *hub) lines(task int64) []store.Entry {
 // entries are lines of the record.
 func (h *hub) entries(anyOf ...store.Filter) []store.Entry {
 	h.t.Helper()
+	h.settles()
 	res, err := h.record.Entries(h.t.Context(), h.window, anyOf...)
 	require.NoError(h.t, err)
 	return res
@@ -430,6 +472,7 @@ func (h *hub) newest(author string) store.Entry {
 // draft is the text the record keeps for a box.
 func (h *hub) draft(view string, chat, task int64) string {
 	h.t.Helper()
+	h.settles()
 	res, err := h.record.Draft(h.t.Context(), store.Box{Window: h.window, View: view, Chat: chat, Task: task})
 	require.NoError(h.t, err)
 	return res.Text
@@ -438,6 +481,7 @@ func (h *hub) draft(view string, chat, task int64) string {
 // drafts are the texts in the boxes of a view, by the item or the chat.
 func (h *hub) drafts(view string) map[int64]string {
 	h.t.Helper()
+	h.settles()
 	all, err := h.record.Drafts(h.t.Context(), h.window)
 	require.NoError(h.t, err)
 	res := map[int64]string{}
@@ -451,6 +495,7 @@ func (h *hub) drafts(view string) map[int64]string {
 
 func (h *hub) savedPlace() store.Place {
 	h.t.Helper()
+	h.settles()
 	res, err := h.record.Place(h.t.Context(), h.window)
 	require.NoError(h.t, err)
 	return res

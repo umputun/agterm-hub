@@ -9,12 +9,16 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/hooks"
 )
+
+// recordedLeft is the time left in a recorded screen whose prompt blocks itself.
+const recordedLeft = "in 1:46,"
 
 const rule = "────────────────────────────────────────────────────────────\n"
 
@@ -140,8 +144,17 @@ func permission(command, about string) string {
 
 // shows puts a screen into the pane of a Claude. One that waits has the session need the user.
 func (c *claude) shows(screen string, waits bool) {
+	if c.blocks.IsZero() && strings.Contains(screen, recordedLeft) {
+		c.blocks = time.Now().Add(106 * time.Second)
+	}
+	blocks := c.blocks
+	// for the server one that stands still is soon that of another prompt
+	counts := func(screen string) string {
+		left := max(0, time.Until(blocks).Round(time.Second))
+		return strings.Replace(screen, recordedLeft, fmt.Sprintf("in %d:%02d,", int(left.Minutes()), int(left.Seconds())%60), 1)
+	}
 	c.h.app.ChangeSession(c.session, func(s *agtermtest.Session) {
-		s.Left.Screen, s.Left.Cursor = screen, 2
+		s.Left.Screen, s.Left.Cursor, s.Left.Live = screen, 2, counts
 		for line := range strings.Lines(screen) {
 			if before, _, found := strings.Cut(line, "❯"); waits && found {
 				s.Left.Cursor = len([]rune(before))

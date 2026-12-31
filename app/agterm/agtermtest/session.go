@@ -603,11 +603,14 @@ func (a *App) sessionText(c *call, in struct {
 		return nil, err
 	}
 	text := p.Screen
-	if in.All {
-		text = p.Scrollback + p.Screen
+	if p.Live != nil {
+		text = p.Live(text)
+	}
+	if in.All || in.Lines != nil {
+		text = p.Scrollback + text
 	}
 	if in.Lines != nil {
-		lines := strings.Split(strings.TrimRight(p.Scrollback+p.Screen, " \n"), "\n")
+		lines := strings.Split(strings.TrimRight(text, " \n"), "\n")
 		text = strings.Join(lines[max(0, len(lines)-*in.Lines):], "\n")
 	}
 	return out{"pane": place, "text": text}, nil

@@ -90,6 +90,7 @@ type Pane struct {
 	Shell      string // name of the shell that has the pane, "" for a program and as long as nobody knows
 	PID        int
 	Mail       []Mail
+	Live       func(screen string) string // draws the screen as it is at a read, for one with a clock. It must not call the App
 
 	settles int // reads of the tree until its terminal is there
 }

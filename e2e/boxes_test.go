@@ -290,8 +290,10 @@ func TestBoxes_ATaskIsNotTakenOffTheListWhileItsBoxHasAText(t *testing.T) {
 	gone, answered := make(chan struct{}), make(chan struct{})
 	h.front.stand("/api/drop", func(w http.ResponseWriter, r *http.Request) {
 		h.off(one)
+		over := h.front.delays("/api/drop")
 		close(answered)
 		<-gone
+		over()
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("{}"))
 	})
@@ -326,7 +328,7 @@ func TestBoxes_ATextOfATaskOnNoListJoinsTheOneForNewWork(t *testing.T) {
 		h.off(one)
 		p := h.open()
 		p.until(boxIs + "'a new one\\nuse blue'")
-		p.quiet()
+		p.untilHere("the joined text is saved", func() bool { return len(h.taskDrafts()) == 1 })
 		assert.Equal(t, map[int64]string{0: "a new one\nuse blue"}, h.taskDrafts())
 	})
 	t.Run("during a look at Chat", func(t *testing.T) {

@@ -15,11 +15,11 @@ import (
 func TestClient_ReadsAPane(t *testing.T) {
 	app := agtermtest.Start(t)
 	id := app.AddSession(agtermtest.Session{Left: agtermtest.Pane{ID: paneID, Scrollback: "one\ntwo\n", Screen: "three\n\u276f \n\n", Cursor: 2},
-		Right: &agtermtest.Pane{Screen: "codex"}})
+		Right: &agtermtest.Pane{Screen: "codex 1", Live: func(screen string) string { return strings.Replace(screen, "1", "2", 1) }}})
 	c, ctx, window := New(app.Socket()), t.Context(), app.Window()
 	for want, r := range map[string]TextRequest{
 		"three\n\u276f \n\n":           {Pane: paneID},
-		"codex":                        {Pane: Right},
+		"codex 2":                      {Pane: Right},
 		"one\ntwo\nthree\n\u276f \n\n": {Pane: Left, All: true},
 		"three\n\u276f":                {Pane: Left, Lines: 2},
 	} {
