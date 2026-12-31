@@ -657,8 +657,8 @@ func TestMenu_TheTitleOfAnItemInAChatIsNeverQuotedWithTheWordsAroundIt(t *testin
 	p.press("Control+j")
 	p.click(".chat-row")
 	p.until("document.querySelectorAll('.started > b').length === 2")
+	p.until("[...document.querySelectorAll('.started > b')].some((n) => n.textContent.includes('run this'))")
 	for title, want := range map[string][]string{"run this": {"Copy", "Search for it"}, "fix the hook": {"Copy", "Quote in the box", "New task from it", "Search for it"}} {
-		p.until("[...document.querySelectorAll('.started > b')].some((n) => n.textContent.includes(" + quoted(title) + "))")
 		p.eval("(title) => [...document.querySelectorAll('.started > b')].forEach((n) => n.id = n.textContent.includes(title) ? 'marked' : '')", title)
 		assert.Equal(t, want, p.menuAt(p.marks("#marked", 0, 5, true)), title)
 		p.press("Escape")
