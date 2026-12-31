@@ -223,6 +223,26 @@ func TestDecisions_ACardShowsOneQuestionAndLeadsThroughAllOfThem(t *testing.T) {
 	assert.Equal(t, map[string]string{"A1": "Merge with `squash`", "A3": "docs, tests", "A4": `"v2"`}, answersOf(h.submitted(id)))
 }
 
+func TestDecisions_TheArrowsTurnTheQuestions(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.decides()
+	for i, step := range []struct {
+		key   string
+		open  float64
+		focus string
+	}{
+		{"ArrowLeft", 1, ""}, {"ArrowRight", 2, "d1"}, {"ArrowRight", 3, "d2"}, {"ArrowRight", 3, "d2"}, {"ArrowUp", 2, "d1"},
+		{"ArrowDown", 3, "d2"}, {"ArrowLeft", 2, "d1"}, {"ArrowLeft", 1, "d0"}, {"ArrowLeft", 1, "d0"},
+	} {
+		p.press(step.key)
+		assert.InDelta(t, step.open, p.num(openAsk), 0, "%s, press %d", step.key, i+1)
+		assert.Equal(t, step.focus, p.str("document.activeElement.name || ''"), "%s, press %d", step.key, i+1)
+	}
+	assert.Equal(t, "to-tasks", p.str("document.querySelector('.tab.on').id"))
+	assert.Equal(t, []string{"docs"}, get[[]string](p, tickedAsk))
+}
+
 func TestDecisions_EnterGoesToTheAnswersBeforeItOpensTheReview(t *testing.T) {
 	// it opened the review over a card nobody had read
 	h := newHub(t)

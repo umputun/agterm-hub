@@ -5,6 +5,8 @@ package e2e
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -202,6 +204,34 @@ func TestThread_APostMadeToStopThePageOpens(t *testing.T) {
 	}
 	p.openItem("post 5")
 	assert.True(t, p.is("document.querySelector('#thread').textContent.includes('There is more of it on GitHub.')"))
+}
+
+func TestThread_AnIssueAtGitLabHasItsPicturesAndIsHiddenAndShownAgain(t *testing.T) {
+	h := newHub(t)
+	folder := h.state("pictures")
+	require.NoError(t, os.MkdirAll(folder, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(folder, "s.png"), png, 0o600))
+	talk := thread("![the screen](/uploads/a/my%20shot.png) and <img src=\"/uploads/a/my%20shot.png\" width=\"20\"> and ![lost](/uploads/a/lost.png)")
+	talk.References = []forge.Reference{{Source: "owner/other#7", URL: "https://gitlab.com/owner/other/-/issues/7", At: "2026-12-01T11:00:00Z", Author: "carol", Body: "see app#5"}}
+	h.found(item{number: 5, forge: forge.GitLab, kind: "issue", uploads: map[string]string{"/uploads/a/my shot.png": "s.png"}, thread: talk})
+	h.atForge(gitlabHost)
+	p := h.open()
+	p.click("#to-gitlab")
+	p.openItem("add a flag")
+	p.until("document.querySelector('#thread img')?.naturalWidth > 0")
+	assert.Equal(t, 2, p.count("#thread img"))
+	assert.Equal(t, []string{"alice · description", "carol · in owner/other#7", "bob"}, p.each(".by", "n.textContent.replace(/ · .* ago/, '')"))
+	p.click("#thread img >> nth=0")
+	assert.True(t, p.is("document.getElementById('large').open"))
+	p.press("Escape")
+	p.quiet()
+	p.click("text=Hide until it changes")
+	p.until("document.getElementById('item').hidden && !document.querySelector('#item-list .item')")
+	p.click("text=Hidden 1")
+	p.openItem("add a flag")
+	p.menu("#item-list >> text=add a flag")
+	p.choose("Show it again")
+	p.until("document.querySelector('.part')?.textContent === 'Needs you 1'")
 }
 
 func TestThread_HTMLInAPostIsItsText(t *testing.T) {

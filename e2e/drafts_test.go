@@ -293,3 +293,31 @@ func (h *hub) failed(text string, chat int64) {
 		return nil
 	})
 }
+
+func TestDraft_TheErrorOfOneThatWasNotSavedOutlastsAFailedRound(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	h.front.stand(draftAt, broken)
+	p.types("a")
+	p.until(sayings + ".startsWith('Draft not saved')")
+	h.front.stand(stateAt, broken)
+	p.rounds()
+	h.front.stand(stateAt, nil)
+	p.rounds()
+	assert.Contains(t, p.said(), "Draft not saved")
+	h.front.stand(draftAt, nil)
+}
+
+func TestKeys_WorkWhileTheFirstStateIsNotHere(t *testing.T) {
+	h := newHub(t)
+	h.work("S1", "one", "app")
+	p := h.open()
+	h.front.stand(stateAt, broken)
+	p.reload()
+	p.until(sayings + ".startsWith('Cannot refresh')")
+	p.press("ArrowUp", "Escape", "Control+f", "o", "Escape")
+	p.click("#to-done")
+	p.click("#to-tasks")
+	h.front.stand(stateAt, nil)
+	p.until("document.querySelectorAll('.event').length === 1 && " + sayings + " === ''")
+}

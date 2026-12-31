@@ -78,3 +78,39 @@ func TestOpening_StaysWhereTheUserIs(t *testing.T) {
 		})
 	}
 }
+
+func TestOpening_WaitsForADialogToClose(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	entry := p.gives("fix the footer")
+	p.settings("Tasks")
+	p.becomes(entry, "footer")
+	assert.Empty(t, p.title())
+	p.press("Escape")
+	p.until(openTitle + " === 'footer'")
+}
+
+func TestOpening_ShowsTheRowThatAStatusHides(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	h.claude("S1").run("need", "Which one?")
+	p.until("document.querySelector('.task.needs-words') !== null")
+	entry := p.gives("fix the footer")
+	p.click("#statuses [data-status=needs]")
+	p.until("document.querySelectorAll('.task').length === 1")
+	p.becomes(entry, "footer")
+	assert.Equal(t, "footer", p.title())
+	assert.Contains(t, p.titles(), "footer")
+}
+
+func TestOpening_LeavesTheKeyboardToATerminal(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	entry := p.gives("fix the footer")
+	p.eval("() => { document.hasFocus = () => false; }")
+	p.becomes(entry, "footer")
+	assert.Equal(t, "footer", p.title())
+	assert.False(t, p.is("document.activeElement.id === 'box'"))
+	p.eval("() => { delete document.hasFocus; dispatchEvent(new Event('focus')); }")
+	p.until("document.activeElement.id === 'box'")
+}

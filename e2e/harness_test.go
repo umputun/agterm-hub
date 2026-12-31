@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,19 +11,6 @@ import (
 )
 
 // One way through each part of the harness that the tests of a topic may not use.
-
-func TestPilot_AQuestionGetsItsRecommendedAnswerOnceItsClockIsOver(t *testing.T) {
-	h := newHub(t, setup{settings: map[string]string{"autopilot-seconds": "3"}})
-	id := h.work("S1", "one", "app")
-	h.change(func(ctx context.Context, s *store.Store) error {
-		return s.ChangeTask(ctx, id, store.Change{Pilot: new(1)})
-	})
-	h.claude("S1").run("need", "Which look?", "Light", "Dark (Recommended)")
-	p := h.open()
-	p.until("document.querySelector('.task.counting h3')?.textContent === 'one'")
-	p.untilHere("the answer reaches the session", func() bool { return len(h.entries(store.Filter{Kinds: []string{store.KindPilot}})) == 1 })
-	assert.Contains(t, h.claude("S1").takes(), "Dark")
-}
 
 func TestBox_APastedPictureGoesAlongWithTheText(t *testing.T) {
 	h := newHub(t)
@@ -36,6 +22,15 @@ func TestBox_APastedPictureGoesAlongWithTheText(t *testing.T) {
 	p.until("document.getElementById('box').value === ''")
 	assert.Regexp(t, `(?s)^look at this\n.*\.png\n.*\.png$`, h.newest(store.AuthorUser).Text)
 	assert.Len(t, h.pictures(), 2)
+}
+
+func TestCalm_AnEmptyListTellsTheDay(t *testing.T) {
+	h := newHub(t)
+	h.calm(ran{"Fix the lexer", "app", []spent{{3, 2, "implementing"}, {2, 1, "reviewing"}}}, ran{"Read the docs", "docs", []spent{{1.5, 1, "analyzing"}}})
+	p := h.open(look{})
+	p.waitFor(".calm")
+	assert.Equal(t, []string{"2done today", "2h 30mof work", "2h 0mthe longest task", "2at once at most"}, p.texts(".figures div"))
+	assert.Equal(t, []string{"app", "docs"}, p.texts(".hours .own .place"))
 }
 
 func TestPage_OpensNoMenuOfTheMacAndLeavesTheClipboardAlone(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -200,6 +201,36 @@ func TestBoxes_OnlyANewTaskBegunAtACompletedOneIsSeparateWork(t *testing.T) {
 	assert.Equal(t, []any{"after a look at another one", int64(0), ""}, last())
 }
 
+// continues has a completed task go on with a text in that session, which has no Claude yet.
+func (h *hub) continues(task int64, text, session string) {
+	h.t.Helper()
+	entry := h.asked(text).ID
+	h.change(func(ctx context.Context, s *store.Store) error {
+		if err := s.Forward(ctx, store.Forwarding{Window: h.window, Entry: entry, Task: task, Brief: "go on"}); err != nil {
+			return err
+		}
+		return s.BindSession(ctx, task, store.Opened{Session: idOf(session), Pane: "P-" + session, Parent: h.task(task).Parent})
+	})
+}
+
+func TestBoxes_AContinuedTaskWhoseClaudeDidNotStartIsStartedAgain(t *testing.T) {
+	h := newHub(t)
+	p, one, _, _ := h.three()
+	h.over("S1")
+	h.continues(one, "now the docs", "GONE")
+	p.until("[...document.querySelectorAll('.task')].some((n) => n.textContent.includes('Its Claude did not start'))")
+	p.openTask("one")
+	p.click("#about button:text-is('Start again')")
+	p.untilHere("a new session has the text", func() bool {
+		id := h.task(one).Session
+		h.mu.Lock()
+		c := h.claudes[id]
+		h.mu.Unlock()
+		return c != nil && strings.Contains(strings.Join(c.got(), "\n"), "now the docs")
+	})
+	p.until("document.querySelector('.task .phase.works') !== null && !document.getElementById('about').textContent.includes('did not start')")
+}
+
 func TestBoxes_ATaskIsNotTakenOffTheListWhileItsBoxHasAText(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -331,6 +362,20 @@ func TestBoxes_ATextPutBackNeverTakesThePlaceOfAnotherOne(t *testing.T) {
 	p.until(boxIs + "'a new one' && " + boundTo + " === 'New task' && " + boxFree)
 	p.openTask("two")
 	assert.Equal(t, "later", p.box())
+}
+
+func TestBoxes_APickLeftAtATaskNeverKeepsAnUnsentTextFromItsBox(t *testing.T) {
+	h := newHub(t)
+	p, one, _, _ := h.three()
+	h.comesBack(one, "use blue")
+	h.claude("S1").run("need", "Push it?", "Yes")
+	p.openTask("one")
+	p.until("document.querySelector('#ask .choice') !== null")
+	p.press("Alt+Digit1")
+	assert.Equal(t, "Yes", p.box())
+	p.openTask("three")
+	p.click(rowOf(one) + " .unsent button")
+	p.until(openTitle + " === 'one' && " + boxIs + "'use blue' && " + boxFree)
 }
 
 func TestBoxes_ATextSentFromMovedWorkIsNotUnsentAgain(t *testing.T) {

@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -93,6 +94,38 @@ func TestSkills_HalfANameIsNotSentBeforeTheListIsThereOrAfterAClickBesideIt(t *t
 	p.press("Enter")
 	assert.Equal(t, "/commit ", p.box())
 	assert.Zero(t, h.newest(store.AuthorUser).ID)
+}
+
+// openAt is a page that comes up with this task open.
+func (h *hub) openAt(task int64, looks ...look) *page {
+	h.t.Helper()
+	l := look{}
+	if len(looks) > 0 {
+		l = looks[0]
+	}
+	at := store.NewPlace(h.window)
+	at.Task = task
+	require.NoError(h.t, h.pen.SavePlace(h.t.Context(), at))
+	h.reread()
+	l.again = true
+	return h.open(l)
+}
+
+func TestSkills_AWholeOneInATextThatCameBackIsSentToItsTaskAtOnce(t *testing.T) {
+	h := newHub(t)
+	task := h.work("S1", "one", "app")
+	h.claude("S1").lists([2]string{"web", "Look at the web"})
+	h.boss.lists([2]string{"commit", "Save the work"})
+	h.change(func(ctx context.Context, s *store.Store) error {
+		return s.SaveDraft(ctx, store.Draft{Window: h.window, View: store.ViewTasks, Text: "/web", Task: task, Conversation: h.claude("S1").conversation})
+	})
+	p := h.openAt(task)
+	p.until("document.getElementById('box').value === '/web' && " + openTitle + " === 'one'")
+	p.until(fmt.Sprintf("performance.getEntriesByType('resource').some((r) => /skills.*task=%d$/.test(r.name))", task))
+	p.press("Enter")
+	p.until(boxEmpty)
+	assert.Equal(t, "/web", h.newest(store.AuthorUser).Text)
+	assert.Equal(t, task, h.newest(store.AuthorUser).Task)
 }
 
 func TestSkills_ATextThatFitsNoneIsSentAtOnceAlsoWhenTheListCannotBeRead(t *testing.T) {

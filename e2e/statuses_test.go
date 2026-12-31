@@ -415,3 +415,13 @@ func TestFlag_IsReachedByKeyWhenAllTasksHaveOneStatus(t *testing.T) {
 		assert.Equal(t, step.status, p.str("document.querySelector('.status[aria-pressed=true]')?.dataset.status || ''"), step.key)
 	}
 }
+
+func TestFlag_IsNotOfferedForATaskWithoutItsSession(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	h.app.Close("S1")
+	p.waitFor(".task.stopped")
+	assert.NotContains(t, p.menu(".task >> text=one"), "Flag")
+	p.press("Escape")
+	assert.Contains(t, p.menu(".task >> text=two"), "Flag")
+}

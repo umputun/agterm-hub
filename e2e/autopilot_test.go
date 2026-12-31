@@ -409,6 +409,38 @@ func TestPilot_TurnedOnOverAQuestionItLeavesAnAnswerThatWasBegun(t *testing.T) {
 	}
 }
 
+func TestPilot_WhatItChoseStandsInTheConversation(t *testing.T) {
+	h := newHub(t, setup{settings: map[string]string{"autopilot-seconds": "3"}})
+	p, _, _ := h.clocked("Which look?", "Dark (Recommended)", "Light")
+	p.opensClocked()
+	p.eval(`() => { window.asked = []; new MutationObserver(() => { if (document.querySelector('.task.needs, #attention:not([hidden])')) window.asked.push(document.querySelector('.task.focus .phase').textContent); })
+		.observe(document.getElementById('app'), { subtree: true, childList: true, attributes: true }); }`)
+	p.until("document.querySelector('#ask .choice') === null")
+	assert.Contains(t, h.claude("S2").takes(), "Dark")
+	h.claude("S2").run("stage", "implementing", "dark it is")
+	p.until("document.querySelector('.turn.auto') !== null && document.querySelector('.task.focus .phase').textContent === 'Implementing'")
+	assert.Equal(t, []string{"Chose", "Dark"}, []string{p.text(".turn.auto .label"), p.text(".turn.auto .words")})
+	talk := p.each("#lines .turn", "n.querySelector('.words, .md').textContent.trim()")
+	require.GreaterOrEqual(t, len(talk), 3)
+	assert.Equal(t, []string{"Which look?", "Dark", "dark it is"}, talk[len(talk)-3:])
+	assert.Empty(t, p.str("window.asked.join()"), "it asks the user at no moment")
+}
+
+func TestPilot_AnAnswerThatCouldNotBeGivenAsksTheUser(t *testing.T) {
+	h := newHub(t, setup{settings: map[string]string{"autopilot-seconds": "3"}})
+	h.twoTasks()
+	id := h.review("S2", agtermtest.Review{Title: "Doc", Cards: []agtermtest.Card{decide(5, "Which look?", "Dark (Recommended)", "Light")}})
+	p := h.open()
+	p.until(counting + " === 'two'")
+	p.opensClocked()
+	h.app.Fail(agtermtest.Fault{Cmd: "review.submit", Drop: true, Undone: true})
+	p.until("document.querySelector('#clockline.failed') !== null && document.querySelector('.task.needs') !== null")
+	assert.Equal(t, []string{"Autopilot could not answer this", "1 needs you"}, []string{p.text("#clockline b"), p.text("#attention")})
+	p.click("#ask .choice >> text=Light")
+	p.press("Meta+Enter")
+	assert.Equal(t, []string{"Light"}, h.submitted(id)["A1"].Picks)
+}
+
 func TestPilot_APhoneHasTheButtonInTheBoxAndTheClockOnTheCard(t *testing.T) {
 	h := newHub(t, longClock)
 	_, two := h.twoTasks()

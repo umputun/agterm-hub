@@ -132,3 +132,28 @@ func TestSearch_BegunAsThePageLoadsKeepsTheKeyboard(t *testing.T) {
 	}
 	assert.Equal(t, []string{"three", "query", ""}, []string{p.searchWords(), p.str(typesInto), p.box()})
 }
+
+func TestSearch_ItsKeysLeadToTheMatchesAndBackToTheBox(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.types("half a text")
+	p.searchesFor("app")
+	assert.Equal(t, []string{"one", "three"}, p.titles())
+	assert.Equal(t, "half a text", p.box())
+	p.press("Control+u")
+	assert.Equal(t, []string{"", "half a text", "query"}, []string{p.searchWords(), p.box(), p.str(typesInto)})
+	p.types("app")
+	p.press("Tab")
+	assert.Equal(t, "box", p.str(typesInto))
+	assert.Len(t, p.titles(), 2)
+	p.press("Control+u", "Control+f", "ArrowDown")
+	assert.Equal(t, []string{"one", "box"}, []string{p.title(), p.str(typesInto)})
+	p.press("ArrowDown")
+	assert.Equal(t, "three", p.title())
+	assert.Equal(t, []string{"one", "three"}, p.titles())
+	p.press("ArrowDown")
+	assert.Empty(t, p.title())
+	p.press("Control+f", "Escape")
+	assert.Equal(t, []string{"", "box"}, []string{p.searchWords(), p.str(typesInto)})
+	assert.Len(t, p.titles(), 3)
+}

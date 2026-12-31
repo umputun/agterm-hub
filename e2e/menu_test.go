@@ -119,6 +119,21 @@ func TestMenu_OpensASessionOverTheHubOrInAgterm(t *testing.T) {
 	h.eventually("the session in front", func() bool { s, _ := h.app.Session("S1"); return s.Selected })
 }
 
+func TestMenu_AHeldKeyOpensTheFilesOnce(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.openTask("one")
+	down := func(key string) { require.NoError(t, p.Keyboard().Down(key)) }
+	p.asks("/api/open-files", func() { down("Control"); down("Shift"); down("Enter") })
+	down("Enter")
+	p.quiet()
+	for _, key := range []string{"Enter", "Shift", "Control"} {
+		require.NoError(t, p.Keyboard().Up(key))
+	}
+	p.asks("/api/open-session", func() { p.press("Control+Enter") })
+	assert.Len(t, h.front.posts("/api/open-files"), 1)
+}
+
 func TestMenu_ActsByKeyAndWhatGoesOnBehindItWaits(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -316,6 +331,31 @@ func TestMenu_ActsOnWhatWasOnScreenWhenItWasOpened(t *testing.T) {
 	p.asks("/api/leave", func() { p.choose("Move to Done") })
 	assert.Zero(t, h.task(one).Archived)
 	assert.Less(t, h.task(one).Seen, result)
+}
+
+func TestMenu_HideIsForTheVersionThatWasSeen(t *testing.T) {
+	h := newHub(t)
+	const early, last = "2026-12-01T00:00:00Z", "2026-12-04T00:00:00Z"
+	id := h.found(item{number: 5, title: "one", changed: early})
+	p := h.attention()
+	p.openItem("one")
+	p.quiet()
+	hides := func() any {
+		return p.asks("/api/hide", func() { p.choose("Hide until it changes") })["changed"]
+	}
+	p.menu("#item-about h2")
+	h.found(item{number: 5, title: "one", changed: later, thread: thread("came in under the menu")})
+	p.rounds(4)
+	assert.Equal(t, early, hides())
+	p.until("document.getElementById('said').textContent.startsWith('Not hidden')")
+	assert.True(t, p.sees("#item"))
+	p.press("Escape")
+	h.front.forget()
+	h.found(item{number: 5, title: "one", changed: last})
+	p.rounds()
+	p.menu("#item-list h3")
+	assert.Equal(t, last, hides())
+	assert.Equal(t, last, h.hidden(id))
 }
 
 func TestMenu_OfARowHeldByASelectionIsAboutWhatItShows(t *testing.T) {
@@ -597,6 +637,15 @@ func TestMenu_LosesNothingThatWasNotSent(t *testing.T) {
 	assert.Equal(t, ownAnswer, p.text("#stopping .below p"))
 	assert.Empty(t, h.front.posts("/api/review-link"))
 	assert.Empty(t, h.front.posts("/api/stop"))
+}
+
+func TestMenu_ClosedByAnotherWindowLeavesTheKeyboardThere(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.menu(".task >> text=one")
+	p.eval("() => { document.hasFocus = () => false; document.addEventListener('focusin', () => { window.took = true; }); dispatchEvent(new Event('blur')); }")
+	assert.False(t, p.sees("#menu"))
+	assert.False(t, p.is("window.took"))
 }
 
 func TestMenu_FiltersByTheProjectUntilTheNextSearch(t *testing.T) {

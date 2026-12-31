@@ -142,6 +142,27 @@ func TestPrefs_ATextThatCannotBeReadIsNotSavedOver(t *testing.T) {
 	assert.NoFileExists(t, path)
 }
 
+func TestPrefs_ATextThatIsLeftWhileItIsSavedIsSaved(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	p.settings("Prompts for the agents")
+	p.click(inner)
+	p.click(".prefs .text >> text=past.md")
+	p.waitFor(".prefs textarea")
+	p.fill(".prefs textarea", "mine")
+	release := h.front.hold("/api/settings-text")
+	p.press("Meta+Enter")
+	p.click(".prefs .below .tool >> text=Back")
+	p.waitFor(".prefs .text")
+	assert.False(t, p.is(noDraft))
+	release()
+	p.until(noDraft)
+	text, err := h.config.Text("texts/past.md")
+	require.NoError(t, err)
+	assert.Equal(t, "mine", text)
+	assert.Contains(t, p.text(".prefs .text:has-text('past.md')"), "Yours")
+}
+
 func TestPrefs_ATextOpensFromTheSettingsItBelongsToAndLeadsBackThere(t *testing.T) {
 	h := newHub(t)
 	p := h.open()
