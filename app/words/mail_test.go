@@ -51,7 +51,6 @@ func TestShown_WhatIsAddedToAText(t *testing.T) {
 		{"/commit", store.MailUser, "a\n\n" + calls, []string{"a", "", calls}},
 		{"make it blue", store.MailForward, "", []string{first}},
 		{"/release", store.MailForward, "", []string{first, calls}},
-		{"fix this", store.MailForward, "“this” is the header", []string{"“this” is the header", first}},
 		{"make it blue", store.MailJob, "", nil},
 		{"run /commit", store.MailJob, "", nil},
 		{"make it blue", store.MailAsk, "", nil},
@@ -67,6 +66,16 @@ func TestShown_WhatIsAddedToAText(t *testing.T) {
 				assert.Equal(t, "> "+strings.Join(tt.added, "\n> "), below)
 			}
 		})
+	}
+}
+
+func TestShown_WhatATextIsAboutStandsBeforeTheInstructions(t *testing.T) {
+	w, _ := made(t)
+	first, own := w.fill("answer-first", w.common()), w.fill("own-task", w.common())
+	for kind, rules := range map[string][]string{store.MailForward: {first}, store.MailUser: {first, own}} {
+		got := w.Shown(store.Message{Kind: kind, Text: "fix this", About: "“this” is the header"})
+		_, below, _ := strings.Cut(got, "\n\n"+LabelAdded+"\n")
+		assert.Equal(t, "> “this” is the header\n> \n> "+strings.Join(rules, "\n> "), below)
 	}
 }
 

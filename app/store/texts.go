@@ -90,12 +90,13 @@ func (s *Store) Forward(ctx context.Context, f Forwarding) error {
 			c.settleTyped(f.Entry)
 		}
 		if f.Brief != "" {
-			if _, err := c.renew(&t, words, f.Brief); err != nil {
+			if _, err := c.renew(&t, words, joined(f.About, f.Brief)); err != nil {
 				return err
 			}
 		} else {
-			line := c.addEntry(Entry{Window: f.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: words, Task: f.Task, State: StateOpen})
-			c.mailTask(t, Message{Kind: MailForward, Text: words, Brief: f.About, Log: line})
+			line := c.addEntry(Entry{Window: f.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: words, Task: f.Task, State: StateOpen,
+				Context: offer("", f.About)})
+			c.mailTask(t, Message{Kind: MailForward, Text: words, Log: line})
 		}
 		c.addEntry(tell)
 		// the user looks for what he sent on the page, also at a task that was kept off it. a finished one in its own
@@ -136,7 +137,6 @@ type Offered struct {
 	Entry        int64
 	Conversation string
 	Need         int64  // the last question of the task at that time
-	About        string // what the text is about, "" when nobody said
 	Brief        string // the instructions for a new session, for a finished task whose session is gone
 	GoesOn       string // what a paused task reads first as it goes on
 }
@@ -153,9 +153,10 @@ func (s *Store) SendOffered(ctx context.Context, o Offered) (string, error) {
 		if _, open := c.openTurn(e.Task); open {
 			return errUnseen
 		}
+		_, about := e.Offered()
 		c.exec("DELETE FROM log WHERE id = ?", e.ID)
 		id, err = c.reply(Draft{Window: o.Window, View: ViewTasks, Text: e.Text, Task: e.Task, Conversation: o.Conversation, Need: o.Need},
-			with{about: o.About, brief: o.Brief, goesOn: o.GoesOn})
+			with{about: about, brief: o.Brief, goesOn: o.GoesOn})
 		return err
 	})
 	return id, err
@@ -189,7 +190,8 @@ func (s *Store) DropOffered(ctx context.Context, window string, entry int64) err
 
 // TakeBack moves a text of the user that went nowhere into the box it was typed in, when that box is empty, and returns
 // what the box then holds. A chat it was all of ends with that, and it goes into the box for a new one. A text the
-// supervisor was to place goes into the box for new work.
+// supervisor was to place goes into the box for new work. What the text is about stands before it there, where the
+// user can change it: a draft has no other place for that, and the last lines of a text are its pictures.
 //
 // It still answers the question it was written for. Unasked, it moves only while that question waits and nothing else
 // was sent since. A likely answer that was picked stays one while its question waits, and no draft keeps it. Of a paused
@@ -211,7 +213,7 @@ func (s *Store) TakeBack(ctx context.Context, window string, entry int64, unaske
 			c.has("SELECT 1 FROM log WHERE task = ? AND author = ? AND id > ? AND reason != ?", e.Task, AuthorUser, entry, ReasonOffered)) {
 			return errNoOffer
 		}
-		res = Draft{Window: window, View: box.View, Text: e.Text, Task: e.Task, Chat: box.Chat}
+		res = Draft{Window: window, View: box.View, Text: joined(e.about(), e.Text), Task: e.Task, Chat: box.Chat}
 		if there {
 			lines := c.lines(e.Task)
 			res.Conversation = t.BoundTo(lines)
@@ -293,7 +295,7 @@ func (c *conn) reply(d Draft, w with) (string, error) {
 		return "", err
 	}
 	if w.brief != "" {
-		return c.renew(&t, d.Text, w.brief)
+		return c.renew(&t, d.Text, joined(w.about, w.brief))
 	}
 	if t.Result != 0 && len(c.current(t.caller(), false)) > 0 {
 		return "", RefusedError(ReasonBusy)
@@ -305,13 +307,13 @@ func (c *conn) reply(d Draft, w with) (string, error) {
 	if _, open := c.openTurn(t.ID); open && t.Need != 0 {
 		return "", errUnseen
 	}
-	pick := ""
+	how := offer("", w.about)
 	if d.Picked {
-		pick = ContextPick
+		how = ContextPick
 	}
 	line := c.addEntry(Entry{Window: d.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: d.Text, Task: t.ID, ReplyTo: d.Need,
-		State: StateOpen, Context: pick})
-	id := c.mailTask(t, Message{Kind: MailUser, Text: d.Text, Brief: w.about, Log: line, Need: d.Need})
+		State: StateOpen, Context: how})
+	id := c.mailTask(t, Message{Kind: MailUser, Text: d.Text, Log: line, Need: d.Need})
 	c.closeTurns(t.ID)
 	t.Archived = 0
 	c.saveTask(t)

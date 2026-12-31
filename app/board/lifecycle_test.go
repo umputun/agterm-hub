@@ -574,17 +574,36 @@ func TestWindow_WhatATextIsAboutWaitsWithItUnderAPausedTask(t *testing.T) {
 		cReopens(b, "")
 		return task, b.rowAt(task.ID).Unsent[0]
 	}
-	sent := func(b *bench) [2]string {
-		mail, err := b.Store.Undelivered(b.ctx(), b.id)
+	reads := func(b *bench, task store.Task) [3]string {
+		b.round() // opens the session
+		b.round() // finds its conversation
+		b.round() // lets its mail out
+		now := cTask(b, task.ID)
+		d, err := b.Store.Claim(b.ctx(), store.Address{Session: now.Session, Pane: now.Pane, Conversation: now.Conversation})
 		require.NoError(b.t, err)
-		require.NotEmpty(b.t, mail)
-		return [2]string{mail[len(mail)-1].Text, mail[len(mail)-1].Brief}
+		require.NotEmpty(b.t, d.Letters)
+		defer d.Release()
+		got := d.Letters[len(d.Letters)-1]
+		return [3]string{got.Text, got.About, got.Brief}
 	}
 	t.Run("sent", func(t *testing.T) {
 		inWindow(t, func(b *bench) {
-			_, text := paused(b)
+			task, text := paused(b)
 			require.NoError(t, b.SendOffered(b.ctx(), text.ID, text.Conversation, 0))
-			assert.Equal(t, [2]string{"deal with this too", about + "\n\n" + b.Words.AnswerFirst()}, sent(b))
+			assert.Equal(t, [3]string{"deal with this too", about, ""}, reads(b, task))
+		})
+	})
+	t.Run("sent once the task went on", func(t *testing.T) {
+		inWindow(t, func(b *bench) {
+			task, _ := paused(b)
+			require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
+			b.round()
+			b.round()
+			b.takes(cTask(b, task.ID))
+			text := b.rowAt(task.ID).Unsent[0]
+			require.NoError(t, b.SendOffered(b.ctx(), text.ID, text.Conversation, 0))
+			assert.NotEmpty(t, b.rowAt(task.ID).Stops, "it can be stopped with the text on its way")
+			assert.Equal(t, [3]string{"deal with this too", about, ""}, reads(b, task))
 		})
 	})
 	t.Run("sent once the task went on, finished and closed", func(t *testing.T) {
@@ -599,9 +618,10 @@ func TestWindow_WhatATextIsAboutWaitsWithItUnderAPausedTask(t *testing.T) {
 			b.ends(now, "fixed")
 			b.app.Close(now.Session)
 			b.round()
+			cReopens(b, "new")
 			text := b.rowAt(task.ID).Unsent[0]
 			require.NoError(t, b.SendOffered(b.ctx(), text.ID, text.Conversation, 0))
-			assert.Equal(t, [2]string{"deal with this too", about + "\n\n" + b.Words.Continues()}, sent(b))
+			assert.Equal(t, [3]string{"deal with this too", "", about + "\n\n" + b.Words.Continues()}, reads(b, task))
 		})
 	})
 }

@@ -115,8 +115,8 @@ func (s *Store) Restart(ctx context.Context, a Again) error {
 		}
 		first := began(lines)
 		brief := first.Context
-		if brief == "" && first.ID != lines[0].ID {
-			brief = a.Brief
+		if about := first.about(); (brief == "" || about != "") && first.ID != lines[0].ID {
+			brief = joined(about, a.Brief)
 		}
 		// kept with the text, since a later one has to bring it when this delivery fails
 		c.exec("UPDATE log SET state = ?, reason = '', context = ? WHERE id = ?", StateSettled, brief, first.ID)

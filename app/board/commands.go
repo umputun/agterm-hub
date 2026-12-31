@@ -199,13 +199,14 @@ func minutesIn(args []string) (rest []string, minutes int, err error) {
 
 // briefIn takes --brief with its text out of the arguments. An empty one is none.
 func briefIn(args []string) (rest []string, brief string, err error) {
+	isFlag := func(arg string) bool { return arg == "--brief" || strings.HasPrefix(arg, "--brief=") }
 	rest = slices.Clone(args)
-	if at := slices.Index(rest, "--brief"); at >= 0 && at+1 < len(rest) {
+	if at := slices.Index(rest, "--brief"); at >= 0 && at+1 < len(rest) && !isFlag(rest[at+1]) {
 		brief = strings.TrimSpace(rest[at+1])
 		rest = slices.Delete(rest, at, at+2)
 	}
 	// a second one, or --brief=x, would else be taken for the words of the user
-	if slices.ContainsFunc(rest, func(arg string) bool { return arg == "--brief" || strings.HasPrefix(arg, "--brief=") }) {
+	if slices.ContainsFunc(rest, isFlag) {
 		return nil, "", refuse("--brief is what their words are about, given once as --brief 'text'")
 	}
 	return rest, brief, nil

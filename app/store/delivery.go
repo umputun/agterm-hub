@@ -130,6 +130,10 @@ func (b *batch) letter(m Message) (Letter, bool) {
 		}
 		b.reopens = t.ID
 	}
+	// instructions already have it in them
+	if line, ok := b.entry(t.Window, m.Log); ok && m.Brief == "" {
+		res.About = line.about()
+	}
 	res.Missed = b.missed(t.ID)
 	return res, true
 }

@@ -425,14 +425,8 @@ func (w *Window) forward(ctx context.Context, c Call) (string, error) {
 			return "", err
 		}
 	}
-	if f.Brief != "" {
-		f.Brief = withRules(brief, f.Brief)
-	}
 	return "", w.Store.Forward(ctx, f) //nolint:wrapcheck // Command says it
 }
-
-// withRules puts what a text is about, "" when nobody said, before the rules for its session.
-func withRules(about, rules string) string { return strings.TrimSpace(about + "\n\n" + rules) }
 
 // takes tells whether a task can get a text at all, with the instructions for a new session when it needs one.
 func (w *Window) takes(ctx context.Context, t store.Task) (brief string, err error) {

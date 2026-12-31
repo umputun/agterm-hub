@@ -245,6 +245,7 @@ type Message struct {
 	Delivered    *float64 `db:"delivered"`
 	Routes       *int64   `db:"routes"` // for a notice: the task of the companion it is about
 	Brief        string   `db:"brief"`  // instructions that go with it, for a notice its short form
+	About        string   `db:"-"`      // what its text is about, which its line keeps and only Claim fills in
 	Log          int64    `db:"log"`
 	Need         int64    `db:"need"` // the last question the task had asked when the text was begun, 0 for a forwarded one
 	// Out tells whether its session may have it, which a round of the board decides. See LetOut

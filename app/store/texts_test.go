@@ -463,33 +463,58 @@ func TestStore_ARemarkForAPausedTaskWaitsUnderIt(t *testing.T) {
 }
 
 func TestStore_WhatARemarkIsAboutGoesWithIt(t *testing.T) {
-	about := "“this” is owner/app#7\n\nsee chat 3"
+	const about = "“this” is owner/app#7\n\nsee chat 3"
 	forward := func(e *env, task Task) {
 		e.do(e.Forward(e.ctx(), Forwarding{Window: "W1", Entry: e.typed("deal with this too"), Task: task.ID, About: about}))
 	}
-	briefs := func(e *env) []string {
-		mail := e.mail()
-		res := make([]string, len(mail))
-		for i, m := range mail {
-			res[i] = m.Brief
-		}
-		return res
+	read := func(e *env, at Address) [3]string {
+		got, ok := e.deliver(e.waiting(), at)
+		require.True(e.t, ok)
+		return [3]string{got.Text, got.About, got.Brief}
 	}
-	t.Run("a task at work", func(t *testing.T) {
-		e := newEnv(t)
-		forward(e, e.working())
-		assert.Equal(t, []string{about}, briefs(e))
-	})
-	t.Run("a paused task", func(t *testing.T) {
-		e := newEnv(t)
+	pausedWith := func(e *env) (Task, Entry) {
 		task := e.working()
 		e.do(e.Pause(e.ctx(), task, Reopen{Conversation: "C1"}))
 		forward(e, task)
-		offered := e.failed()[0]
+		return task, e.failed()[0]
+	}
+	t.Run("to a task at work", func(t *testing.T) {
+		e := newEnv(t)
+		forward(e, e.working())
+		assert.Equal(t, [3]string{"deal with this too", about, ""}, read(e, address))
+	})
+	t.Run("to a paused task", func(t *testing.T) {
+		e := newEnv(t)
+		task, offered := pausedWith(e)
 		conversation, kept := offered.Offered()
 		assert.Equal(t, [3]string{"deal with this too", "C1", about}, [3]string{offered.Text, conversation, kept})
-		e.do(e.send(Offered{Entry: offered.ID, Conversation: "C1", GoesOn: "go on", About: about}))
-		assert.Equal(t, []string{"", about}, briefs(e))
+		e.do(e.send(Offered{Entry: offered.ID, Conversation: "C1", GoesOn: "go on"}))
+		e.bindTo(task.ID, "S2", "C1")
+		assert.Equal(t, [3]string{"deal with this too", about, ""}, read(e, Address{"S2", "P", "C1"}))
+	})
+	t.Run("to a new session of a finished task", func(t *testing.T) {
+		e := newEnv(t)
+		task, offered := pausedWith(e)
+		_, err := e.write.Exec("UPDATE tasks SET stage = '', result = 1 WHERE id = ?", task.ID)
+		require.NoError(t, err)
+		e.do(e.send(Offered{Entry: offered.ID, Conversation: "C1", Brief: "report"}))
+		e.bindTo(task.ID, "S2", "C1")
+		assert.Equal(t, [3]string{"deal with this too", "", about + "\n\nreport"}, read(e, Address{"S2", "P", "C1"}))
+	})
+	t.Run("into the box when it was not read", func(t *testing.T) {
+		e := newEnv(t)
+		forward(e, e.working())
+		e.do(e.FailMessage(e.ctx(), e.waiting(), "it ended"))
+		assert.Equal(t, about+"\n\ndeal with this too", e.takeBack(e.failed()[0].ID).Text)
+	})
+	t.Run("to the next session of work that went on with it", func(t *testing.T) {
+		e := newEnv(t)
+		task := e.working()
+		e.report(KindResult, "fixed", "")
+		forward(e, task)
+		read(e, address)
+		e.do(e.Restart(e.ctx(), Again{Task: task.ID, Brief: "how to go on", Words: func(_ []string, brief string) string { return brief }}))
+		assert.Equal(t, about+"\n\nhow to go on", e.mail()[0].Brief)
 	})
 }
 

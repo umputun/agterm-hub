@@ -156,6 +156,24 @@ func (e Entry) Offered() (bound, about string) {
 	return bound, about
 }
 
+// about is what a text of the user that was sent to its task is about, "" when nobody said. Its context is that of an
+// offered text without the BoundTo. The instructions a task's work began with never start with an empty line.
+func (e Entry) about() string {
+	about, ok := strings.CutPrefix(e.Context, "\n")
+	if !ok || e.Author != AuthorUser {
+		return ""
+	}
+	return about
+}
+
+// joined is two texts with an empty line between them, or the one there is.
+func joined(first, second string) string {
+	if first == "" || second == "" {
+		return first + second
+	}
+	return first + "\n\n" + second
+}
+
 // Fits is whether a text with this BoundTo is for the task as it is now.
 func (t Task) Fits(bound string, lines []Entry) bool {
 	if start, ok := strings.CutPrefix(bound, starting); ok {

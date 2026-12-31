@@ -114,9 +114,6 @@ func (w *Words) Continues() string { return w.fill("continues", w.common()) }
 // PassedOn is Continues for a text that the supervisor passed on.
 func (w *Words) PassedOn() string { return w.fill("passed-on", w.common()) }
 
-// AnswerFirst asks for an answer to a text before the work on it.
-func (w *Words) AnswerFirst() string { return w.fill("answer-first", w.common()) }
-
 // Resumed tells the session of a paused task that it goes on.
 func (w *Words) Resumed() string { return w.fill("resumed", w.common()) }
 

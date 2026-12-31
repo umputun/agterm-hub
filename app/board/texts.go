@@ -334,15 +334,11 @@ func (w *Window) SendOffered(ctx context.Context, entry int64, conversation stri
 		return err
 	}
 	o := store.Offered{Window: w.id, Entry: entry, Conversation: conversation, Need: need}
-	_, about := line.Offered()
-	if about != "" {
-		o.About = withRules(about, w.Words.AnswerFirst())
-	}
 	switch {
 	case moved(t):
 		return errTakenOffer
 	case w.closed(t, l):
-		o.Brief = withRules(about, w.Words.Continues())
+		o.Brief = w.Words.Continues()
 		_, err = w.Store.SendOffered(ctx, o)
 		return w.replied(err)
 	}

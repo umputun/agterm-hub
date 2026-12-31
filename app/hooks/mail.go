@@ -215,9 +215,6 @@ func (b *Broker) shown(l store.Letter) string {
 	if l.Missed.Brief != "" {
 		parts = append(parts, l.Missed.Brief)
 	}
-	if m.Kind == store.MailForward && m.Brief != "" {
-		parts = append([]string{m.Brief}, parts...)
-	}
 	m.Brief = strings.Join(parts, "\n\n")
 	return b.Words.Shown(m)
 }

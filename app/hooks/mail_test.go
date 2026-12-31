@@ -278,10 +278,13 @@ func TestBroker_AMissedTextSaysWhatAnEarlierSessionGot(t *testing.T) {
 }
 
 func TestBroker_ARemarkKeepsWhatItIsAboutBesideAMissedText(t *testing.T) {
-	e := newEnv(t)
-	got := e.shown(store.Letter{Kind: store.MailForward, Text: "fix this", Brief: "“this” is the header",
-		Missed: &store.Missed{Text: "fix it", Brief: "the brief"}})
-	assert.Contains(t, got, strings.Join([]string{words.LabelAdded, "> “this” is the header", "> ", "> " + words.Missed, "> ", "> > fix it", "> ", "> the brief"}, "\n"))
+	for _, kind := range []string{store.MailForward, store.MailUser} {
+		e := newEnv(t)
+		got := e.shown(store.Letter{Kind: kind, Text: "fix this", About: "“this” is the header",
+			Missed: &store.Missed{Text: "fix it", Brief: "the brief"}})
+		_, added, _ := strings.Cut(got, words.LabelAdded+"\n")
+		assert.Equal(t, strings.Join([]string{"> “this” is the header", "> ", "> " + words.Missed, "> ", "> > fix it", "> ", "> the brief"}, "\n"), added)
+	}
 }
 
 type brokenStore struct{ tries atomic.Int64 }

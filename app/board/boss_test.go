@@ -172,26 +172,28 @@ func TestWindow_AForwardSaysWhatTheWordsAreAbout(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		id, mail := num(task.ID), func() store.Message {
-			all, err := b.Store.Undelivered(b.ctx(), b.id)
+			b.round()
+			d, err := b.Store.Claim(b.ctx(), store.Address{Session: task.Session, Pane: task.Pane, Conversation: task.Conversation})
 			require.NoError(t, err)
-			require.NotEmpty(t, all)
-			return all[len(all)-1]
+			require.NotEmpty(t, d.Letters)
+			defer d.Release()
+			return d.Letters[len(d.Letters)-1].Message
 		}
 		e := num(b.types(store.ViewTasks, "deal with this too. Also: write docs").ID)
-		for _, wrong := range [][]string{{"--brief"}, {"--brief", "a", "--brief", "b"}, {"--brief=a"}} {
-			assert.Contains(t, b.boss(append([]string{"forward", e, id}, wrong...)...), "refused: ", "%v", wrong)
+		for _, wrong := range [][]string{{"--brief"}, {"--brief", "--brief"}, {"--brief", "a", "--brief"}, {"--brief", "--brief=a"}, {"--brief=a"}} {
+			assert.Contains(t, b.boss(append([]string{"forward", e, id}, wrong...)...), "refused: --brief is what their words are about", "%v", wrong)
 		}
 		assert.Equal(t, "ok", b.boss("forward", e, id, "deal with this too.", "--brief", "“this” is owner/app#7"))
-		assert.Equal(t, [2]string{"deal with this too.", "“this” is owner/app#7"}, [2]string{mail().Text, mail().Brief})
+		assert.Equal(t, [2]string{"deal with this too.", "“this” is owner/app#7"}, [2]string{mail().Text, mail().About})
 		assert.NotEmpty(t, b.rowAt(task.ID).Stops, "it can be stopped with a remark on its way")
 
 		e = num(b.types(store.ViewTasks, "and that").ID)
 		assert.Equal(t, "ok", b.boss("forward", e, id, "--brief", "“that” is the parser"))
-		assert.Equal(t, [2]string{"and that", "“that” is the parser"}, [2]string{mail().Text, mail().Brief})
+		assert.Equal(t, [2]string{"and that", "“that” is the parser"}, [2]string{mail().Text, mail().About})
 
 		e = num(b.types(store.ViewTasks, "make it blue").ID)
 		assert.Equal(t, "ok", b.boss("forward", e, id, "--brief", ""))
-		assert.Equal(t, [2]string{"make it blue", ""}, [2]string{mail().Text, mail().Brief})
+		assert.Equal(t, [2]string{"make it blue", ""}, [2]string{mail().Text, mail().About})
 	})
 }
 
