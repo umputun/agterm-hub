@@ -223,8 +223,7 @@ func TestRun_TheKeyStartsAServerThatOutlivesIt(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
-// release puts a program with that version where the link leads, in the folders of a Homebrew cask:
-// Linux names the running program by its file, and only there does the hub find the link again.
+// release uses the folders of a cask, where the hub finds the link when Linux gives only the file.
 func release(t *testing.T, link, version string) {
 	t.Helper()
 	folder := filepath.Join(filepath.Dir(filepath.Dir(link)), "Caskroom", "agterm-hub", version)
