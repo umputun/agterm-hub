@@ -223,11 +223,13 @@ func TestRun_TheKeyStartsAServerThatOutlivesIt(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
-// release puts a program with that version where the link leads.
+// release puts a program with that version where the link leads, in the folders of a Homebrew cask:
+// Linux names the running program by its file, and only there does the hub find the link again.
 func release(t *testing.T, link, version string) {
 	t.Helper()
-	folder := filepath.Join(filepath.Dir(link), version)
+	folder := filepath.Join(filepath.Dir(filepath.Dir(link)), "Caskroom", "agterm-hub", version)
 	require.NoError(t, os.MkdirAll(folder, 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Dir(link), 0o700))
 	self, err := os.Executable()
 	require.NoError(t, err)
 	data, err := os.ReadFile(self)
@@ -245,7 +247,7 @@ func TestServer_GoesOnAsANewerReleaseInTheSameProcess(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(own, "config"), []byte("look-for-updates = false\n"), 0o600))
 	app := agtermtest.Start(t)
 	t.Setenv("AGTERM_SOCKET", app.Socket())
-	link := filepath.Join(filepath.Dir(state), "agterm-hub")
+	link := filepath.Join(filepath.Dir(state), "bin", "agterm-hub")
 	release(t, link, "1.2.0")
 	server := exec.CommandContext(t.Context(), link, "server") //nolint:gosec // a copy of the binary of the tests
 	var said bytes.Buffer
