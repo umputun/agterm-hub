@@ -31,6 +31,30 @@ func TestCenter_ViewTakesThePlaceOfTheLastOne(t *testing.T) {
 	assert.Equal(t, []string{pageURL}, r.pages(c))
 }
 
+func TestCenter_RevmuxPageIsSmallerThanOtherPanels(t *testing.T) {
+	page := "http://127.0.0.1:4200/" + strings.Repeat("A2", 13) + "/"
+	tests := []struct {
+		name        string
+		url         string
+		panel, want int
+	}{
+		{name: "revmux", url: page, panel: 95, want: 85},
+		{name: "revmux with smaller panels", url: page, panel: 60, want: 60},
+		{name: "other page of this Mac", url: "http://127.0.0.1:4200/", panel: 95, want: 95},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			r.set.PanelSize = tt.panel
+			c := r.center(nil)
+			require.NoError(t, c.OpenView(t.Context(), agterm.Overlay{URL: tt.url}))
+			s, _ := r.app.Session(c.hub.Session)
+			require.Len(t, s.Overlays, 1)
+			assert.Equal(t, tt.want, s.Overlays[0].SizePercent)
+		})
+	}
+}
+
 func TestCenter_ViewLeavesWhatTheUserOpened(t *testing.T) {
 	r := newRig(t)
 	c := r.center(func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{Kind: "text", Source: "/tmp/his.txt"}} })

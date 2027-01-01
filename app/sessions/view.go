@@ -12,8 +12,11 @@ import (
 // revmuxPage is the address of a page of revmux, which is known without the id it was opened with.
 var revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
 
+// revmuxSize is the most of the hub a page of revmux takes, in percent.
+const revmuxSize = 85
+
 // OpenView opens a web page, a file, a folder or a session over the page of the hub, in place of the last one. Its size is
-// a setting and its place always the same, whatever the caller says.
+// a setting, with a limit for a page of revmux, and its place always the same, whatever the caller says.
 func (c *Center) OpenView(ctx context.Context, o agterm.Overlay) error {
 	if err := c.viewing.enter(ctx); err != nil {
 		return err
@@ -32,6 +35,9 @@ func (c *Center) OpenView(ctx context.Context, o agterm.Overlay) error {
 	}
 	o.Window, o.Session, o.Pane = c.w.window, c.hub.Session, agterm.Whole
 	o.SizePercent = c.sessions.p.Settings().PanelSize
+	if revmuxPage.MatchString(o.URL) {
+		o.SizePercent = min(o.SizePercent, revmuxSize)
+	}
 	id, err := c.w.OpenOverlay(ctx, o)
 	if err != nil {
 		return fmt.Errorf("open it over the page: %w", err)
