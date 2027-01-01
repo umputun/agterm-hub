@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -428,6 +429,48 @@ func TestGitHub_AFailedQueryKeepsTheItems(t *testing.T) {
 	}
 	require.ErrorIs(t, g.check(), errNoRepos)
 	assert.Equal(t, map[string]string{"owner/app pr 5": sectionNeeds}, g.shown())
+}
+
+// GitHub refuses most queries then and still answers some, which made a check without an answer for most repos a good one
+func TestGitHub_AUsedUpLimitEndsTheCheckAndSaysUntilWhen(t *testing.T) {
+	refused := &program.ExitError{Code: 1, Errors: "gh: API rate limit already exceeded for user ID 1."}
+	until := time.Date(2026, 12, 2, 18, 40, 11, 0, time.Local)
+	headers := func(left int) error {
+		return &program.ExitError{Code: 1, Errors: refused.Errors,
+			Output: fmt.Appendf(nil, "HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: %d\r\nX-Ratelimit-Reset: %d\r\n\r\n{}", left, until.Unix())}
+	}
+	repos := make([]string, inventoryRepos+1)
+	for i := range repos {
+		repos[i] = fmt.Sprintf("owner/app%d", i)
+	}
+	for _, tc := range []struct {
+		name, refuses string
+		left          int
+		want          string
+	}{
+		{"what changed in some repos", fmt.Sprintf("gh api graphql -f query=query { viewer { login } r0: repository(owner: \"owner\", name: \"app%d\"", inventoryRepos), 0,
+			"GitHub takes no more queries until 18:40, the limit for an hour is used up"},
+		{"a repo", "gh pr list --repo owner/app0", 0, "GitHub takes no more queries until 18:40, the limit for an hour is used up"},
+		{"a repo, with no time that is sure", "gh pr list --repo owner/app0", 7, "GitHub takes no more queries for now"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGitHubTest(t)
+			first := g.hub.repo(repos[0]).add(kindPR, 5)
+			for _, repo := range repos[1:] {
+				g.hub.repo(repo)
+			}
+			require.NoError(t, g.check(repos...))
+			first.updated = day2
+			g.hub.fails[tc.refuses], g.hub.fails["gh api graphql -i"] = refused, headers(tc.left)
+			require.EqualError(t, g.check(repos...), tc.want)
+			assert.Empty(t, g.board().Unread)
+			assert.Equal(t, day1, g.row(5).Changed)
+
+			clear(g.hub.fails)
+			require.NoError(t, g.check(repos...))
+			assert.Equal(t, day2, g.row(5).Changed)
+		})
+	}
 }
 
 func TestGitHub_NamesTheReposItDoesNotKnow(t *testing.T) {

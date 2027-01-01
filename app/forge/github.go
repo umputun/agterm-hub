@@ -86,7 +86,7 @@ func (g *gitHub) check(ctx context.Context) error {
 	}
 	found, err := g.inventory(ctx)
 	if err != nil {
-		return err
+		return g.limited(ctx, err)
 	}
 	if err = g.appoint(); err != nil {
 		return err
@@ -125,9 +125,31 @@ func (g *gitHub) check(ctx context.Context) error {
 		return g.read(ctx, due[n], stocks[due[n].Repo])
 	})
 	if err != nil {
-		return err
+		return g.limited(ctx, err)
 	}
 	return g.hidden(ctx, watched)
+}
+
+// limited adds to a refusal for the limit of queries until when it stands, and leaves another failure as it is. The
+// headers of a refused query say it. gh api rate_limit can give the time and the count of another limit.
+func (g *gitHub) limited(ctx context.Context, err error) error {
+	if !errors.Is(err, errLimit) {
+		return err
+	}
+	out, asked := g.run.Run(ctx, program.Command{Args: []string{"gh", "api", "graphql", "-i", "-f", "query={ viewer { login } }"}, Limit: ghLimit})
+	if exit, ok := errors.AsType[*program.ExitError](asked); ok {
+		out = exit.Output
+	}
+	headers := map[string]string{}
+	for line := range strings.Lines(string(out)) {
+		name, value, _ := strings.Cut(line, ":")
+		headers[strings.ToLower(name)] = strings.TrimSpace(value)
+	}
+	until, wrong := strconv.ParseInt(headers["x-ratelimit-reset"], 10, 64)
+	if wrong != nil || headers["x-ratelimit-remaining"] != "0" {
+		return err
+	}
+	return shownError(fmt.Sprintf("GitHub takes no more queries until %s, the limit for an hour is used up", time.Unix(until, 0).Format("15:04")))
 }
 
 // hidden takes over what other tools hid or showed again. A file that cannot be read leaves its repo as it is.
@@ -207,6 +229,9 @@ func (g *gitHub) inventory(ctx context.Context) (map[string]stock, error) {
 	var failed error
 	for _, part := range parts {
 		found, err := g.stocks(ctx, part)
+		if errors.Is(err, errLimit) {
+			return nil, err
+		}
 		if err != nil {
 			failed = err
 			continue
@@ -288,7 +313,8 @@ func graphQL(ctx context.Context, run Runner, limit time.Duration, query string,
 	return nil
 }
 
-// read has one repo judged and keeps its items. A failure is kept with the repo and stops no other.
+// read has one repo judged and keeps its items. A failure is kept with the repo and stops no other, but for a used up
+// limit, which all others would fail for too.
 func (g *gitHub) read(ctx context.Context, read report, one stock) error {
 	limited, cancel := context.WithTimeout(ctx, repoLimit)
 	defer cancel()
@@ -297,7 +323,11 @@ func (g *gitHub) read(ctx context.Context, read report, one stock) error {
 		return fmt.Errorf("read a repo: %w", ctx.Err())
 	}
 	if err != nil {
-		return g.items.fail(ctx, read, shown(told(read.Repo, err, errRepo), errRepo))
+		err = told(read.Repo, err, errRepo)
+		if errors.Is(err, errLimit) {
+			return err
+		}
+		return g.items.fail(ctx, read, shown(err, errRepo))
 	}
 	read.Error = failure
 	return g.items.keep(ctx, read, found)

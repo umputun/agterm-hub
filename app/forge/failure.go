@@ -28,6 +28,7 @@ const (
 	errNoGlab      = shownError("The glab command is not installed")
 	errGlabLogin   = shownError("glab is not signed in. Run glab auth login")
 	errNoList      = shownError("The list could not be read")
+	errLimit       = shownError("GitHub takes no more queries for now")
 )
 
 // shown is what the page says of a failure, and other when it is none that has words of its own.
@@ -38,7 +39,8 @@ func shown(err error, other shownError) string {
 	return other.Error()
 }
 
-// told logs a failure and gives it words for the page: that of a program which is missing or signed out, else other.
+// told logs a failure and gives it words for the page: that of a program which is missing or signed out or of a limit
+// that is used up, else other.
 func told(what string, err error, other shownError) error {
 	log.Printf("[WARN] %s: %s", what, program.Tail(err))
 	missing, login := errNoGh, errGhSignedOut
@@ -51,6 +53,9 @@ func told(what string, err error, other shownError) error {
 	exit, ok := errors.AsType[*program.ExitError](err)
 	if !ok {
 		return other
+	}
+	if other != errGitLab && strings.Contains(exit.Errors, "rate limit") {
+		return errLimit
 	}
 	// gh has a code of its own for that, glab only words
 	if other != errGitLab && exit.Code == 4 || other == errGitLab && (strings.Contains(exit.Errors, "glab auth login") || strings.Contains(exit.Errors, "401")) {

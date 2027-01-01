@@ -13,6 +13,10 @@ them. What a task posts there, its agent does, by your rules.
 4. Open the list. No list is read before that. From then on the hub looks every 10 minutes, and at once when you press
    the time of the last check.
 
+GitHub takes only so many queries of an account in an hour, those of all programs counted together. When they are used up,
+the list stays as it was and says over its items until when GitHub takes no more. The next check after that reads what is
+missing.
+
 `agterm-hub doctor` says which list is missing and why.
 
 ## What is on the list
