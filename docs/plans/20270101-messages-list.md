@@ -146,7 +146,8 @@ Output:
 - An id of a post is unique in its conversation, that of a conversation in all the adapter brings. Times are numbers, seconds since 1970, with fractions where the app has them; one that can only be milliseconds is refused.
 - `thread` is taken as it is: the post can be another reply, or one the hub does not have. A post that names itself has none.
 - The output is the JSON alone; what else the adapter says goes to its error output. With nothing new `conversations` is an empty list.
-- For a channel an adapter gives each thread that concerns the user as a conversation of its own, such as `c7:p40` with the name `#design`. One conversation for a busy channel would mix what has nothing to do with each other.
+- What makes one conversation is up to the adapter. A small channel can come as a whole, as a chat does. For a busy one each thread that concerns the user is better as a conversation of its own, such as `c7:p40` with the name `#design`, since one for all would mix what has nothing to do with each other.
+- `kind` is for the page and says nothing of how much a post is meant for the user: teams use a channel as a group of three, where nobody writes a name.
 - Only conversations with something new, each with its new and changed posts and with what is needed to understand them, such as the start of a thread. A post that came before is taken as its new version. A deleted one only loses its text and files: who wrote it, when and where stays as it was, and one the hub never had is left alone. The first run brings the last days.
 - `kind` is `direct`, `group` or `channel`. `thread` is the id of the post it answers.
 - Required are `id`, `kind` and `name` of a conversation, and `id`, `author`, `at` and `text` of a post, where the text may be empty beside `files`. A deleted post needs its `id` alone. All else can be left out, since not every app has threads, edits or links. Without a link there is no “Open the message” and none in the prompt.
@@ -180,6 +181,8 @@ Once a day, also while the setting is empty, this is deleted: requests closed or
 ### The judge
 
 It is asked about a conversation with news by others, and about one where only the user wrote when a request is open there. News of the user alone with nothing open is taken as read with no question.
+
+Only what somebody wants from the user is a request. In a channel or a group the judge tells that from the talk: by a name, by who is answered, or since the user is the one who does such things. A post without the name of the user can be for the user, and one that asks somebody else by name is not.
 
 It gets the name of the user, the kind and name of the conversation, the projects by name, the requests still open (number, title, action, ids of their posts), and the posts: the 100 newest of the last 7 days, those of the open requests, and the starts of the threads of both. Posts of closed requests are marked as settled. A text is cut at 4000 characters.
 
@@ -338,6 +341,7 @@ Exports (justification per item: who outside the package calls this?):
 - [ ] `docs/messages.md`: what that part lists, and what is kept, for how long and where the words go; the package in `layout.md`, also under “Shared and local”, since it starts the adapter only through `Runner`
 - [ ] tests of `Try`: the example of the docs passes; a wrong post is named by its place with no word of it; an adapter with no cursor; no `mine` at all
 - [ ] tests of the feed: a post with the required fields alone, one with a file and no text, a deleted one with its id alone; a changed text with no time of an edit; milliseconds; the same posts again with no cursor ask no judge; an edit, a deletion and a repeated post; a wrong id, kind and link; an error with its last line; a changed command; the cursor stays when saving fails
+- [ ] try `judge-messages.md` by hand with a real judge on made-up chats: a channel of three with no name in the text, a request to somebody else in it, two topics at once, a first line with nothing to act on yet
 - [ ] tests of the judge: two requests in one chat and in one message; a later message closes one and leaves the other; a follow-up to a closed one; an answer that leaves one or one of its posts out, or names an unknown post or number; hidden stays hidden after a new wording and after the user's own reply, and comes back after news; a picked project stays; news on one brings no other back; a judge that is down for more than three checks loses nothing; posts the judge was not given have it asked no second time; the user deletes an own post and nothing hidden comes back; three answers that are not usable, then news; two projects of the same folder name in two windows
 - [ ] a test of the wait, on a made-up clock: of two requests in one chat the complete one shows at once and the other is held; the rest of it comes and it shows whole; it shows after the wait with no more news and no second question, and when the adapter fails, which is then not started again before its usual time; it is settled before and never shows
 - [ ] a test of the delete: a closed request goes after 30 days with its posts, also when a task was started from its box; one with a text in its box and an open one stay
