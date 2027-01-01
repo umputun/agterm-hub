@@ -31,6 +31,42 @@ func TestNewestEvents(t *testing.T) {
 	}, got)
 }
 
+// a session that corrected its result had two lines of a completed task, while the counter over them said one
+func TestNewestEvents_ACorrectedResultShowsOnce(t *testing.T) {
+	const now = 10 * eventsSeconds
+	for _, tt := range []struct {
+		name    string
+		between []store.Entry
+		want    []int64
+	}{
+		{"nothing in between", nil, []int64{1, 9}},
+		{"only what comes with the first one", []store.Entry{{Kind: store.KindDone}, {Kind: store.KindSaid}, {Kind: store.KindTurn}}, []int64{1, 9}},
+		{"a text of the user", []store.Entry{{Kind: store.KindDone}, {Author: store.AuthorUser, Kind: store.KindText}}, []int64{1, 2, 9}},
+		{"a stage", []store.Entry{{Kind: store.KindStage}}, []int64{1, 2, 9}},
+		{"a question", []store.Entry{{Kind: store.KindNeed}}, []int64{1, 2, 3, 9}},
+		{"a new session", []store.Entry{{Kind: store.KindRenewed}}, []int64{1, 2, 9}},
+		{"a dialog that autopilot answered", []store.Entry{{Kind: store.KindPilot, State: store.StateSettled}}, []int64{1, 2, 9}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lines := []store.Entry{{ID: 1, Kind: store.KindText}, {ID: 2, Kind: store.KindResult}}
+			for i, e := range tt.between {
+				e.ID = int64(3 + i)
+				lines = append(lines, e)
+			}
+			lines = append(lines, store.Entry{ID: 9, Kind: store.KindResult})
+			for i := range lines {
+				lines[i].Created = now - 60 + float64(lines[i].ID)
+			}
+			events := newestEvents([]store.Task{{ID: 1}}, map[int64][]store.Entry{1: lines}, now)
+			got := make([]int64, 0, len(events))
+			for _, e := range events {
+				got = append(got, e.ID)
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 func TestRunOf(t *testing.T) {
 	stage := func(at float64, context string) store.Entry {
 		return store.Entry{Author: store.AuthorSession, Kind: store.KindStage, Context: context, Created: at}
