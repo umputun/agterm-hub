@@ -46,3 +46,31 @@ func TestVerdict_NextIsNotSaidTwice(t *testing.T) {
 	assert.Empty(t, verdict{Verdict: "keep", OwedBy: byMaintainer, Reason: "Review it now", Action: "review it"}.next())
 	assert.Empty(t, verdict{Verdict: "uncertain", Reason: "a", Action: "b"}.next())
 }
+
+func TestVerdict_AnOpenItemNobodyActsOnIsToBeClosed(t *testing.T) {
+	drop := verdict{Verdict: "drop", Reason: "thanks", DropBasis: "thanks", Evidence: "e2"}
+	waits := verdict{Verdict: "keep", OwedBy: byContributor, Action: "answer", Reason: "waiting on contributor: answer"}
+	talk := thread(discussionNews, "me", "alice")
+	talk.Kind = kindDiscussion
+	pr := thread(authorUpdates, "me", "alice")
+	pr.Kind = kindPR
+	for _, tc := range []struct {
+		name   string
+		c      candidate
+		said   verdict
+		closes bool
+	}{
+		{"issue", thread(issueUpdates, "me", "alice"), drop, true},
+		{"PR", pr, drop, true},
+		{"discussion", talk, drop, false},
+		{"own plan nobody wrote on", thread(ownIssues), drop, false},
+		{"he wrote last", thread(assignedIssues, "alice", "me"), drop, false},
+		{"somebody owes something", thread(issueUpdates, "me", "alice"), waits, false},
+	} {
+		want := tc.said
+		if tc.closes {
+			want = verdict{Verdict: "keep", OwedBy: byMaintainer, Action: toClose, Reason: "nobody has the next step: " + toClose}
+		}
+		assert.Equal(t, want, tc.said.orClose(tc.c), tc.name)
+	}
+}

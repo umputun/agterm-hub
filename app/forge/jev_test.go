@@ -32,6 +32,8 @@ func yes(likely float64) reply { return reply{Type: typeNoul, Noul: &likely} }
 
 func choose(name string) reply { return reply{Type: typeChoice, Choice: name, Confidence: 1} }
 
+func unsure(name string) reply { return reply{Type: typeChoice, Choice: name, Confidence: 0.5} }
+
 // quiet is what jev says of a thread that asks nothing, with some answers changed.
 func quiet(more replies) replies {
 	res := replies{"owner": choose("nobody"), "missing": choose(noneOfThem), "basis": choose("no_request"), "resolved": yes(0), "contributor_pending": yes(0),
@@ -72,7 +74,13 @@ func TestSheet_Owner(t *testing.T) {
 		want string
 	}{
 		{"open request to the user", thread(issueUpdates, "me", "alice"), replies{"kind_e2": choose("request")}, byMaintainer},
-		{"opinion after his answer", thread(issueUpdates, "me", "alice"), replies{"owner": choose("maintainer")}, "nobody"},
+		{"his answers came and the work is his", thread(issueUpdates, "me", "alice"), replies{"owner": choose("maintainer")}, byMaintainer},
+		{"the same, a little unsure", thread(issueUpdates, "me", "alice"), replies{"owner": unsure("maintainer")}, byMaintainer},
+		{"not sure that nobody is next", thread(issueUpdates, "me", "alice"), replies{"owner": unsure("nobody")}, "cannot_tell"},
+		{"somebody else owes it", thread(discussionNews, "me", "alice"), replies{"owner": choose("contributor")}, byContributor},
+		{"not sure, but he wrote last", thread(issueUpdates, "alice", "me"), replies{"owner": unsure("nobody")}, "nobody"},
+		{"own plan nobody wrote on", thread(ownIssues), replies{"owner": choose("maintainer")}, "nobody"},
+		{"note of the team that leaves him work", team, replies{"owner": choose("maintainer")}, "nobody"},
 		{"opening answered by somebody", thread(issueUpdates, "bob"), replies{"kind_opening": choose("request"), "handled_opening": choose("settled")}, "nobody"},
 		{"opening still open", thread(issueUpdates), replies{"kind_opening": choose("request")}, byMaintainer},
 		{"contributor owes work", thread(issueUpdates, "me", "alice"), replies{"contributor_pending": pending, "kind_e2": choose("promise")}, byContributor},
@@ -89,6 +97,8 @@ func TestSheet_Owner(t *testing.T) {
 		{"he promised work", thread(issueUpdates, "alice", "me"), replies{"maint_promise": yes(0.8)}, byMaintainer},
 		{"request older than the entries asked about", thread(issueUpdates, "alice"), replies{"older_open": yes(0.9)}, byMaintainer},
 		{"cannot tell comes first", thread(unreviewedPRs, "alice"), replies{"owner": choose("cannot_tell")}, "cannot_tell"},
+		{"PR whose author says that all is fixed", thread(authorUpdates, "me", "alice"), nil, byMaintainer},
+		{"PR whose author still works on it", thread(authorUpdates, "me", "alice"), replies{"contributor_pending": pending, "kind_e2": choose("promise")}, byContributor},
 		{"new PR with bots alone", thread(unreviewedPRs, "coveralls"), nil, byMaintainer},
 		{"new PR still in work", thread(unreviewedPRs, "alice"), replies{"contributor_pending": pending, "kind_e1": choose("promise")}, byContributor},
 		{"commits after his review", thread(reviewedCommits, "me", "alice"), nil, byMaintainer},

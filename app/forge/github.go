@@ -397,6 +397,7 @@ func weigh(ctx context.Context, j *judge, repo string, c candidate) (said *verdi
 	if err != nil {
 		return nil, nil, err
 	}
+	own = own.orClose(c)
 	return &own, res.Failed, nil
 }
 

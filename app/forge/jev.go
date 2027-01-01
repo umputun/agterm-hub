@@ -25,10 +25,12 @@ type Doer interface {
 const (
 	jevURL   = "https://api.typesafe.ai/v1/systemone"
 	jevModel = "jev-1.13.0" // the limits of the questions are tuned for it, and an alias moves
-	jevLimit = 15 * time.Second
-	jevTries = 2
-	jevBytes = 4 << 20
-	keyBytes = 4 << 10
+	// goes up with each change of what the code makes of the answers, or kept verdicts would stay as they are
+	jevReading = "2"
+	jevLimit   = 15 * time.Second
+	jevTries   = 2
+	jevBytes   = 4 << 20
+	keyBytes   = 4 << 10
 
 	statusOverloaded = 529
 )
@@ -49,7 +51,7 @@ type jev struct {
 }
 
 func (j jev) goesBy() string {
-	return strings.Join([]string{judgeJev, j.model, j.text, strconv.FormatBool(j.gitlab)}, "\x00")
+	return strings.Join([]string{judgeJev, jevReading, j.model, j.text, strconv.FormatBool(j.gitlab)}, "\x00")
 }
 
 func (j jev) ask(ctx context.Context, payload []byte) (json.RawMessage, error) {
@@ -243,7 +245,7 @@ var (
 const onHold = "hold"
 
 // owner is who makes the next move. An unanswered request to the user or a promise of his comes first, then what a
-// contributor still owes, then what the kind of item says by itself.
+// contributor still owes, then what the kind of item says by itself. Nobody is next only if the whole thread says so too.
 func (s sheet) owner(c candidate, r replies) string {
 	if r.choice("owner") == "cannot_tell" {
 		return "cannot_tell"
@@ -274,7 +276,15 @@ func (s sheet) owner(c candidate, r replies) string {
 	if c.updateDue() || pending {
 		return byContributor
 	}
-	return s.byBucket(c, r)
+	who := s.byBucket(c, r)
+	if who != "nobody" || !c.othersLast() {
+		return who
+	}
+	// answers to his questions ask nothing by themselves, and still the next step can be his
+	if r.choice("owner") != byMaintainer && r["owner"].Confidence < s.Limits.Sure {
+		return "cannot_tell"
+	}
+	return r.choice("owner")
 }
 
 // asked is whether somebody still waits for an answer of the user.
@@ -324,7 +334,7 @@ func (s sheet) ofOwnPR(c candidate, r replies) string {
 // byBucket is who has the next step when nothing in the thread says so.
 func (s sheet) byBucket(c candidate, r replies) string {
 	switch c.Bucket {
-	case unreviewedPRs, approvedOpen, reviewedCommits:
+	case unreviewedPRs, authorUpdates, approvedOpen, reviewedCommits:
 		return byMaintainer
 	case unreviewed, assignedIssues:
 		if c.Bucket == unreviewed && c.role() == roleTeam || r.likely("resolved", 0) > s.Limits.Yes {

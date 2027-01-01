@@ -100,6 +100,17 @@ func (v verdict) checkDrop(c candidate) error {
 	return errors.New("handoff not verified complete")
 }
 
+const toClose = "decide whether to close it"
+
+// orClose is what is left of a drop when the item is an issue or a PR that somebody else had the last word on: open
+// with nothing to do for anybody, it is done or stuck. A discussion is not there to be closed.
+func (v verdict) orClose(c candidate) verdict {
+	if v.Verdict != "drop" || c.Kind == kindDiscussion || !c.othersLast() {
+		return v
+	}
+	return verdict{Verdict: "keep", OwedBy: byMaintainer, Action: toClose, Reason: "nobody has the next step: " + toClose}
+}
+
 // next is the step that is owed, for the open item, "" when the reason says it already.
 func (v verdict) next() string {
 	action := strings.TrimSpace(v.Action)

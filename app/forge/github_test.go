@@ -483,8 +483,8 @@ func TestGitHub_AnItemThatWasNotJudgedIsJudgedAtTheNextCheck(t *testing.T) {
 func TestGitHub_WhatAJudgeSaidBeforeItFailed(t *testing.T) {
 	g := newGitHubTest(t)
 	app := g.hub.repo("owner/app")
-	kept, dropped := app.add(kindIssue, 5), app.add(kindIssue, 6)
-	app.add(kindIssue, 7)
+	kept, dropped := app.add(kindIssue, 5), app.add(kindDiscussion, 6)
+	app.add(kindDiscussion, 7)
 	g.hub.judge = func(c candidate) (object, error) {
 		if c.Number == 5 {
 			return keepVerdict(byContributor, "Alice tests it", "test it"), nil
@@ -498,7 +498,7 @@ func TestGitHub_WhatAJudgeSaidBeforeItFailed(t *testing.T) {
 	kept.comments, dropped.comments = []object{comment("alice", day2, "and now?")}, []object{comment("alice", day2, "and now?")}
 	g.hub.judge = func(candidate) (object, error) { return nil, errors.New("down") }
 	require.NoError(t, g.check("owner/app"))
-	assert.Equal(t, map[string]string{"owner/app issue 5": sectionNeeds, "owner/app issue 6": sectionNeeds}, g.shown())
+	assert.Equal(t, map[string]string{"owner/app issue 5": sectionNeeds, "owner/app discussion 6": sectionNeeds}, g.shown())
 	assert.Equal(t, "No answer from you yet", g.row(5).Reason)
 	assert.Equal(t, []Unread{{Repo: "owner/app", Error: "2 not judged"}}, g.board().Unread)
 }

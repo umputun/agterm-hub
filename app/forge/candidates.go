@@ -417,6 +417,14 @@ func (c candidate) mine(all []judged) int {
 	return -1
 }
 
+// othersLast is whether somebody else had the last word. The opening counts as one, but for a note of the team.
+func (c candidate) othersLast() bool {
+	if humans := c.humans(); len(humans) > 0 {
+		return humans[len(humans)-1].Author != c.Login
+	}
+	return !c.ownOpening() && c.role() != roleTeam
+}
+
 func (c candidate) ownOpening() bool {
 	return c.Bucket == ownIssues || c.Bucket == ownPRs || c.Kind == kindDiscussion && c.Author == c.Login
 }

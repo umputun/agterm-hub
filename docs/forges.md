@@ -28,7 +28,9 @@ are named by.
 ## Who decides what needs you
 
 A judge reads the thread of each item that changed and puts it under Needs you or under Waiting, with the reason. An
-item that did not change is not judged again. These are the judges:
+item that did not change is not judged again. When somebody else wrote last on an open issue or PR and nobody has the
+next step, it is under Needs you, to decide whether to close it. A discussion like that is not listed. jev has to be
+sure of it from the whole thread, or the discussion is under Needs you too. These are the judges:
 
 | Judge | What it reads, and where that goes |
 |---|---|

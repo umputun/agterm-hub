@@ -8,7 +8,7 @@ limits:
   earlier: 3000       # characters of each entry before them
   entries: 20         # how many entries get questions of their own
   yes: 0.5            # a yes counts from here on
-  sure: 0.6           # under it the answer about a GitLab issue does not count
+  sure: 0.6           # under it "nobody has the next move" and the answer about a GitLab issue do not count
 
 questions:
   owner:
