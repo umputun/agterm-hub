@@ -320,7 +320,7 @@ func (w *Window) asks(ctx context.Context, t store.Task, s found, turn transcrip
 		return true
 	}
 	_, asks := w.stands(s.Session, turn)
-	return asks && !w.Dialogs.LeftOver(ctx, st)
+	return asks && !w.Dialogs.LeftOver(ctx, st) && !w.panelWaits(s, turn, true)
 }
 
 // obstacle is why the session of a task cannot take a message now, nil when it can.

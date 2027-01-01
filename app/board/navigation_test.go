@@ -214,17 +214,24 @@ func TestWindow_OpenSessionGoesToThePanelThatIsOpenThere(t *testing.T) {
 }
 
 func TestWindow_OpenSessionKeepsAReviewPutAsideOffThePanel(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := b.task("fix the lexer")
-		cReview(b, task, agtermtest.Review{Pane: left, Later: 5})
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Overlays = append(s.Overlays, agtermtest.Overlay{ID: "O1"}) })
-		b.app.ForgetRequests()
-		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
-		assert.Empty(t, b.app.Requests("review.move"))
-		s, _ := b.app.Session(task.Session)
-		require.Len(t, s.Overlays, 2)
-		assert.Equal(t, []bool{true, false}, []bool{s.Overlays[0].Hidden, s.Overlays[1].Hidden})
-	})
+	t.Parallel()
+	for _, places := range [][2]string{{left, ""}, {"", left}} {
+		t.Run(places[0]+" under "+places[1], func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := b.task("fix the lexer")
+				cReview(b, task, agtermtest.Review{Pane: places[0], Later: 5})
+				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+					s.Overlays = append(s.Overlays, agtermtest.Overlay{ID: "O1", Pane: places[1]})
+				})
+				b.app.ForgetRequests()
+				require.NoError(t, b.OpenSession(b.ctx(), task.ID))
+				assert.Empty(t, b.app.Requests("review.move"))
+				s, _ := b.app.Session(task.Session)
+				require.Len(t, s.Overlays, 2)
+				assert.Equal(t, []bool{true, false}, []bool{s.Overlays[0].Hidden, s.Overlays[1].Hidden})
+			})
+		})
+	}
 }
 
 func TestWindow_OpenSessionStaysOnAPageOfAnotherMac(t *testing.T) {

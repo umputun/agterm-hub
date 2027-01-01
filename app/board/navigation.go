@@ -106,7 +106,7 @@ func (w *Window) OpenFiles(ctx context.Context, task int64) error {
 }
 
 // Jump leaves the page for the task's session, with the review the user is to answer in front, else with the keyboard in
-// the pane that asks.
+// the pane that asks or has a panel open.
 func (w *Window) Jump(ctx context.Context, task int64) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
@@ -198,6 +198,10 @@ func (w *Window) showHome(ctx context.Context, s *agterm.Session, id string, und
 		}
 	case !own.Hidden && !own.Waiting:
 		err = w.Agterm.HideOverlay(ctx, w.id, s.ID, own.Pane)
+		if place, open := s.OpenProgram(); err == nil && open && own.Pane == agterm.Whole {
+			// agterm hides what lies over the panes along with what lies over the session
+			err = w.Agterm.ShowOverlay(ctx, w.id, s.ID, place)
+		}
 	}
 	if err != nil {
 		log.Printf("[DEBUG] review %s is not shown at its session: %v", id, err)

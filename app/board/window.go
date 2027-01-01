@@ -217,7 +217,7 @@ type Window struct {
 	// when the reviews of a session's left pane, and those of both panes of a finished one, were first seen gone. It is
 	// infinite while one is open
 	reviewClosed, reviewGone map[string]float64
-	panelGone                map[string]float64 // since when a program lies over a session, infinite while none does
+	panelSince               map[string]float64 // when a program was first seen over a session the user does not look at
 	began                    map[int64]float64  // when the Claude of a session was first seen
 	leftOpen                 map[int64]string   // why the last look at a finished task's input box left its session open
 	leaving                  map[int64]int64    // the results of the tasks the user read and left
@@ -319,7 +319,7 @@ const (
 // New makes a window that nobody has looked at yet.
 func New(p Params) *Window {
 	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1),
-		reviewClosed: map[string]float64{}, reviewGone: map[string]float64{}, panelGone: map[string]float64{}, began: map[int64]float64{}, leftOpen: map[int64]string{},
+		reviewClosed: map[string]float64{}, reviewGone: map[string]float64{}, panelSince: map[string]float64{}, began: map[int64]float64{}, leftOpen: map[int64]string{},
 		leaving: map[int64]int64{}, filing: map[filing]float64{}, his: map[filing]bool{}, atWork: map[conversation]bool{},
 		working: map[string]holder{}, forgotten: map[string]holder{}, texts: map[string]*review.Text{}, visits: map[string]string{},
 		opening: map[int64]float64{}, answered: map[int64]int{}, given: map[string]string{}, saving: make(chan struct{}, 1), lit: newLight(), untold: map[int64]bool{}}

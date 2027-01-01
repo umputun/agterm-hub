@@ -2197,7 +2197,8 @@ code { font-family:var(--mono); font-size:.92em }
     b.setAttribute('aria-label', b.title = label);
     return b;
   }
-  // a review or a dialog hides the task's own question, so nothing typed here can be meant for that
+  // a review, a panel or a dialog hides the task's own question, so nothing typed here can be meant for that. A panel takes
+  // no text itself, so without a question one still goes to the task
   const covered = (t) => !!(t.review || t.prompt || t.dialog || t.panel && t.question);
   // what he starts or goes on with is not completed, so the filter would hide it from him
   // for new work there is no task yet

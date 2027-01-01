@@ -226,17 +226,19 @@ func (w *Window) unseen(ctx context.Context, t store.Task, l *look) error {
 func (w *Window) uncovered(ctx context.Context, t store.Task, l *look) error {
 	w.hold(ctx, t.Session, l)
 	s := l.sessions[t.Session]
-	if first := w.firstReview(ctx, s); first != nil && (t.Need == 0 || !first.Aside()) {
+	panel := false
+	if s != nil {
+		// the row is from the last round, and the panel can have closed since
+		_, open := s.OpenProgram()
+		panel = open && slices.ContainsFunc(w.rows, func(r *Row) bool { return r.ID == t.ID && r.Panel })
+	}
+	if first := w.firstReview(ctx, s); first != nil && (t.Need == 0 && !panel || !first.Aside()) {
 		return errReviewOpen
 	}
 	if s != nil && t.Need > 0 && s.Status == statusBlocked && s.StatusPane == right {
 		return errOtherAgent
 	}
-	if s == nil || t.Need == 0 {
-		return nil
-	}
-	// the row is from the last round, and the panel can have closed since
-	if _, open := s.OpenProgram(); open && slices.ContainsFunc(w.rows, func(r *Row) bool { return r.ID == t.ID && r.Panel }) {
+	if t.Need > 0 && panel {
 		return errPanelOpen
 	}
 	return nil

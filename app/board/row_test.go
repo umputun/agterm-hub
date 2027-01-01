@@ -97,10 +97,10 @@ func TestWindow_APanelOverTheSessionNeedsTheUser(t *testing.T) {
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "copies the key", Context: store.StageImplementing, Minutes: 5})
 		works := []any{store.StageImplementing, false, "copies the key"}
 		waits := []any{rowNeeds, true, "A panel open in its session waits for you"}
-		b.round()
 
 		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "O1"}} })
-		assert.Equal(t, works, shown(), "it can be gone in a moment")
+		b.Window = New(b.Params)
+		assert.Equal(t, works, shown(), "it can be gone in a moment, also right after the server started")
 		time.Sleep(6 * time.Second)
 		b.aTurn(task).Calls = []transcript.Call{{ID: "c", Name: "Bash", Input: map[string]any{"command": "./copy-key"}}}
 		assert.Equal(t, waits, shown())
@@ -119,7 +119,55 @@ func TestWindow_APanelOverTheSessionNeedsTheUser(t *testing.T) {
 		b.app.Select(task.Session)
 		assert.Equal(t, works, shown(), "the user has it before them")
 		b.app.Select(b.hub)
+		b.round()
+		time.Sleep(6 * time.Second)
 		assert.Equal(t, waits, shown())
+		b.app.Select(task.Session)
+		assert.Equal(t, works, shown())
+		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Left.Lead, s.Mirrors = "follower", 1 })
+		b.round()
+		time.Sleep(6 * time.Second)
+		assert.Equal(t, waits, shown(), "the user has the page on another Mac")
+	})
+}
+
+func TestWindow_APromptBesideAPanelStaysOnThePage(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		cSplit(b, task)
+		shown := func() []any {
+			r := b.aRow(task)
+			return []any{r.Panel, r.Dialog}
+		}
+		asks := func(panel, pane string) {
+			b.aSession(task, func(s *agtermtest.Session) {
+				s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: panel}}
+				s.Status, s.StatusPane = statusBlocked, pane
+			})
+		}
+		asks(right, left)
+		b.round()
+		time.Sleep(6 * time.Second)
+		assert.Equal(t, []any{false, left}, shown())
+		asks(left, left)
+		assert.Equal(t, []any{true, ""}, shown(), "the panel lies over the prompt")
+		asks(left, right)
+		assert.Equal(t, []any{false, right}, shown())
+	})
+}
+
+func TestWindow_ATextGoesToATaskUnderAPanel(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: left, Kind: "document", Title: "Plan", Later: b.now()})
+		b.aSession(task, func(s *agtermtest.Session) {
+			s.Overlays = append(s.Overlays, agtermtest.Overlay{ID: "O1"})
+			s.Status, s.StatusPane = statusBlocked, left
+		})
+		b.round()
+		time.Sleep(6 * time.Second)
+		require.True(t, b.aRow(task).Panel)
+		require.NoError(t, b.bSend(b.bDraft(task.ID, "is it stuck?")))
 	})
 }
 
