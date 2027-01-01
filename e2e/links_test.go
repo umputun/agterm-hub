@@ -368,6 +368,36 @@ func TestLink_AFileOpensOverThisPage(t *testing.T) {
 	p.until("document.body.innerText.includes('The file cannot open here: unreadable text file: /tmp/x')")
 }
 
+func TestLink_TheTitleOfATaskLeadsToItsPR(t *testing.T) {
+	const link = "#about h2 a"
+	h := newHub(t)
+	h.checkout("app")
+	title := "PR #5: " + strings.Repeat("a long title ", 12) + "ends"
+	h.work("S1", title, "app")
+	fix := h.work("S2", "Fix the hook", "app")
+	p := h.open()
+	p.openTask(title)
+	assert.Equal(t, []string{"Open here", "Open in the browser", "Copy link"}, p.menu(link))
+	p.press("Escape")
+	p.asks("/api/web", func() { p.click(link) })
+	p.asks("/api/web", func() { p.focus(link); p.press("Enter") })
+	p.openTask("Fix the hook")
+	assert.Zero(t, p.count(link))
+	h.sql("UPDATE tasks SET prs = ? WHERE id = ?", "https://github.com/owner/app/pull/7", fix)
+	p.waitFor(link)
+	p.asks("/api/web", func() { p.click(link) })
+	assert.Len(t, p.Context().Pages(), 1)
+	for _, at := range []look{phone, phoneOf(844, 340)} {
+		p = h.open(at)
+		p.tapTask(title)
+		p.asks("/api/web", func() { p.tap(link) })
+		assert.True(t, p.is(`(() => { const a = document.querySelector('#about h2 a'), { left, right, top, bottom } = a.getBoundingClientRect(), x = (left + right) / 2, y = (top + bottom) / 2;
+  return [[-20, 0], [20, 0], [0, -20], [0, 20]].every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) === a); })()`), "a finger hits it at %d", at.width)
+	}
+	const five, seven = "https://github.com/owner/app/pull/5", "https://github.com/owner/app/pull/7"
+	assert.Equal(t, []string{five, five, seven, five, five}, h.openedOver("url"))
+}
+
 func TestLink_ARevmuxPageOpensOverThisPage(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()

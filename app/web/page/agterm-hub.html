@@ -362,6 +362,11 @@ div.code { --names:108px; display:grid; grid-template-columns:var(--names) auto 
 /* its cross ends where the buttons of the bar over it do */
 .about .top { display:flex; align-items:flex-start; gap:8px; margin-right:-8px }
 .about h2 { flex:1; min-width:0; font-weight:600; font-size:15.5px; line-height:1.4; overflow-wrap:anywhere }
+.about h2:has(.item-link) { padding-right:22px }
+/* out of the text, where it could wrap alone */
+.item-link { position:absolute; margin:4px 0 0 7px; color:var(--blue) }
+.item-link:hover { color:var(--ink) }
+.item-link svg { display:block; width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
 #chat h2 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
 .about .act { font-size:12px }
 .state { display:flex; flex-wrap:wrap; align-items:center; gap:2px 9px; margin-top:3px; font:12px/1.5 var(--mono); color:var(--dim) }
@@ -1067,6 +1072,7 @@ code { font-family:var(--mono); font-size:.92em }
   .about > :not(.top) { margin-left:12px }
   .about .top { align-items:center; gap:4px; margin-right:0 }
   .about h2 { font-size:16px; padding:6px 0 }
+  .item-link::after { content:''; position:absolute; inset:50% auto auto 50%; width:44px; height:44px; transform:translate(-50%, -50%) }
   .about .close { order:-1; background:none }
   .about .close svg { display:none }
   .about .close::before { content:''; width:11px; height:11px; margin-left:5px; border:solid var(--blue); border-width:0 0 2.2px 2.2px; transform:rotate(45deg) }
@@ -1144,7 +1150,10 @@ code { font-family:var(--mono); font-size:.92em }
 @media (max-height: 480px) and (pointer: coarse) {
   .about .state, .owed { display:none }
   .about { padding-block:0 }
-  .about h2 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .about h2 { position:relative; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  /* a cut title cuts what a finger can hit too */
+  .about h2:has(.item-link) { padding:11px 44px 11px 0 }
+  .item-link { right:14.5px }
   .about .acts { margin-bottom:8px }
 }
 /* the keyboard is up, and the conversation needs the rest. by the height and not by the focus: a tap on a button ends
@@ -2703,11 +2712,11 @@ code { font-family:var(--mono); font-size:.92em }
   const awaited = (t) => t.need > 0 && waits(t) && !covered(t) && askNeed !== t.need && !(detail && detail.lines.some((l) => l.id === t.need));
   function drawAbout(t, asks) {
     const items = (detail.steps && detail.steps.items) || [], done = detail.steps.done;
-    put($('about'), [t.id, olderShown(), nameOf(t), t.added, t.heading, t.state, unreadAnswer(t), t.clock, pilots(t) && byItself(t.pilot), t.kept, t.blink, t.answered, t.line, t.again, t.why, t.stops, t.snoozed, t.flagged, t.dialog, t.prompt, t.review, t.aside, t.notes, t.there, !!asks, detail.steps, t.steps, t.stage, t.reported && took(t.reported), spent(t), planOpen, state.style, settings.files], () => {
+    put($('about'), [t.id, olderShown(), nameOf(t), t.added, t.heading, t.state, unreadAnswer(t), t.clock, pilots(t) && byItself(t.pilot), t.kept, t.blink, t.answered, t.line, t.again, t.why, t.stops, t.snoozed, t.flagged, t.dialog, t.prompt, t.review, t.aside, t.notes, t.there, !!asks, detail.steps, t.steps, t.stage, t.reported && took(t.reported), spent(t), planOpen, state.style, settings.files, t.link], () => {
       const line = el('div', 'state', colored(el('b', '', nameOf(t)), t), drawNumber(t), drawFlag(t), ...(asks || t.review || t.prompt ? [] : [phase(t, lamp(t))[0]]), t.reported && !quietState(t) ? el('span', '', `reported ${took(t.reported)}`) : '',
         spent(t) ? el('span', '', spent(t)) : '',
         t.kept ? el('span', '', `its companion ${t.kept}`) : '');
-      const parts = [el('div', 'top', linked(el('h2', '', t.heading)), opens(t) ? openButton(t, 'tool', way('terminal'), 'Open session') : '', opens(t) && settings.files ? filesButton(t, 'tool', 'Files') : '', pilots(t) ? pilotButton(t) : '', t.stops ? stopButton(t) : '', crossButton('Close, Esc', () => select(null))), line];
+      const parts = [el('div', 'top', linked(el('h2', '', t.heading, itemLink(t))), opens(t) ? openButton(t, 'tool', way('terminal'), 'Open session') : '', opens(t) && settings.files ? filesButton(t, 'tool', 'Files') : '', pilots(t) ? pilotButton(t) : '', t.stops ? stopButton(t) : '', crossButton('Close, Esc', () => select(null))), line];
       if (there(t) || ['stopped', 'paused', 'unknown'].includes(t.state)) parts.push(el('p', t.state === 'stopped' && !t.why || t.state === 'paused' ? 'answer-here quiet' : 'answer-here', there(t) ? t.line : plain(t.line, t.name)));
       if (t.again) parts.push(el('div', 'acts', canStart(t) ? button('tool', () => startAgain(t), startName(t)) : '', button('tool', () => takeOff(t), 'Take off the list')));
       if (items.length) parts.push(button('act plan-name', () => { planOpen = !planOpen; draw(true); }, `${planOpen ? '-' : '+'} ${plain(step(detail))}`));
@@ -5400,6 +5409,14 @@ code { font-family:var(--mono); font-size:.92em }
     const [, repo, kind, number] = URL.canParse(url) && new URL(url).pathname.match(/^\/([\w./-]+?)\/(?:-\/)?(pulls?|merge_requests|issues|work_items|discussions)\/(\d+)(?=\/|$)/) || [];
     return number && { repo, kind, name: `${/^pull/.test(kind) ? 'PR' : kind === 'merge_requests' ? 'MR' : kind === 'discussions' ? 'discussion' : 'issue'} ${number}`, number };
   }
+  const openName = (url) => `Open ${itemAt(url).name} on ${forgeOf(url)}`;
+  function itemLink(t) {
+    if (!itemAt(t.link)) return '';
+    const a = el('a', 'item-link'), name = openName(t.link);
+    a.innerHTML = `<svg viewBox="0 0 16 16">${GLYPHS.out}</svg>`;
+    a.setAttribute('aria-label', name);
+    return Object.assign(a, { href: t.link, title: name, target: '_blank', rel: 'noopener noreferrer' });
+  }
   const menuOpen = () => !$('menu').hidden;
   const opensMenu = (e) => !touch && (e.button === 2 || e.button === 0 && e.ctrlKey);
   const copy = (text) => navigator.clipboard.writeText(text).then(() => true, (e) => { say(`Not copied. ${e.message}`, true); return false; });
@@ -5469,7 +5486,7 @@ code { font-family:var(--mono); font-size:.92em }
     return [
       [canStart(t) && [t.state === 'paused' ? 'play' : 'again', startName(t), () => startAgain(t)], t.review && ['page', 'Open review', () => openReview(t)],
         opens(t) && ['terminal', 'Open session', () => openSession(t.id), key('⌃↵')], opens(t) && ['files', 'Open files', () => openFiles(t.id), key('⌃⇧↵')], opens(t) && ['out', 'Show in agterm', () => jump(t.id)],
-        about && ['out', `Open ${about.name} on ${forgeOf(t.link)}`, () => web(t.link)]],
+        about && ['out', openName(t.link), () => web(t.link)]],
       [pilots(t) && ['wheel', `Turn autopilot ${on ? 'on' : 'off'}`, () => setPilot(t, on), key('⌃O')],
         typeof t.flagged === 'boolean' && ['flag', t.flagged ? 'Unflag' : 'Flag', () => change('/api/flag', { task: t.id, on: !t.flagged })], t.snoozed && ['moon', 'Bring it back now', () => snooze([t], '')],
         t.stops && ['moon', t.snoozed ? 'Snooze again' : 'Snooze', [snoozeTimes([t])], key('⌃Z')], t.review && !t.aside && ['clock', 'Put the review aside', () => toReview('/api/aside', t)]],
@@ -5556,7 +5573,8 @@ code { font-family:var(--mono); font-size:.92em }
     change('/api/review-link', { repo, kind, number: Number(number) }, 'Not started. ', () => { seeWork(); sign('Sent'); });
   }
   function linkMenu(url, n) {
-    const theirs = theirWords(n), about = !theirs && itemAt(url), reviews = about && new URL(url).hostname === 'github.com';
+    // the open task works on the item of its title already
+    const theirs = theirWords(n), about = !theirs && itemAt(url), reviews = about && !n.matches('.item-link') && new URL(url).hostname === 'github.com';
     return [
       [!theirs && isRevmux(url) ? ['page', 'Open here', () => change('/api/revmux', { url })] : !theirs && opensHere(url) && ['page', 'Open here', () => web(url)], ['out', 'Open in the browser', () => browse(url)]],
       // the repo is named, since a session wrote the link
@@ -5699,7 +5717,7 @@ code { font-family:var(--mono); font-size:.92em }
       e.preventDefault();
       if (!String(getSelection())) followTask(+task.dataset.task);
     }
-    const link = e.target.closest('.md a'), url = link?.getAttribute('href') || '';
+    const link = e.target.closest('.md a, .item-link'), url = link?.getAttribute('href') || '';
     if (isRevmux(url)) {
       e.preventDefault();
       change('/api/revmux', { url });
