@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 
@@ -21,7 +20,7 @@ func TestBox_AnOpenChatStaysAtItsEndAsTheBoxGrowsOrTheWindowGetsShorter(t *testi
 	p.click(".chat-row")
 	p.until("document.querySelectorAll('.reply li').length === 60")
 	p.quiet()
-	h.front.stand("/api/state", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	h.front.stand("/api/state", broken)
 	p.until("document.getElementById('said').textContent.startsWith('Cannot refresh') && " + chatAtEnd)
 	h.front.stand("/api/state", nil)
 	for _, word := range []string{"one", "two", "three"} {

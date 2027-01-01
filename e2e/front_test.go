@@ -183,8 +183,13 @@ func newFront(t *testing.T) *front {
 				r.Out.Header.Del("If-None-Match")
 			}
 		},
-		// the page left while its server ended
-		ErrorHandler: func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) },
+		// the page left while its server ended. A load of the page itself fails at once, where a cut one would be waited for
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, _ error) {
+			if r.URL.Path == "/" {
+				panic(http.ErrAbortHandler)
+			}
+			broken(w, r)
+		},
 	}
 	f.server = &http.Server{Handler: f, ReadHeaderTimeout: patience}
 	go func() { _ = f.server.Serve(listener) }()
@@ -418,5 +423,11 @@ func answer(code int, body any) http.HandlerFunc {
 	}
 }
 
-// broken ends a connection without a reply.
-func broken(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+// broken cuts a reply after its headers. macOS sends a GET again that is cut before them, and macOS 26 can lose it then, so
+// the page waits for it for good.
+func broken(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Length", "2")
+	w.WriteHeader(http.StatusOK)
+	_ = http.NewResponseController(w).Flush()
+	panic(http.ErrAbortHandler)
+}
