@@ -414,7 +414,7 @@ func (t Task) unfinished(author string) error {
 	return refusef("Not finished. Your plan has %d of %d steps done:\n%s\n"+
 		"If the open ones are done or no longer part of this task, run plan again with the steps as they are now, then finish. "+
 		"If one has to wait for something outside this session, start a background command that watches for it and end the turn, "+
-		"after stage waiting only when that is a long wait and not CI, a build, a merge or a deploy. "+
+		"after stage waiting only when that is a long wait and not CI, a build, a merge or a deploy under way. "+
 		"Otherwise do them first.", plan.Done, len(plan.Items), strings.Join(steps, "\n"))
 }
 

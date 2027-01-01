@@ -262,7 +262,8 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *look) (string, 
 		res += "\n\nIt reported before that it waits:\n\n" + words.Quoted(t.Line)
 	case store.StageFinalizing:
 		// unlike a wait, this stage outlives a question, which takes the line of the task
-		said, bad := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{t.ID}, Kinds: []string{store.KindStage}, Context: store.StageFinalizing})
+		said, bad := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorSession},
+			Kinds: []string{store.KindStage}, Context: store.StageFinalizing, Until: e.Ended()})
 		if bad != nil {
 			return "", fmt.Errorf("read what task %d reported: %w", t.ID, bad)
 		}

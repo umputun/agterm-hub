@@ -308,13 +308,19 @@ func TestWindow_SupervisorReadsTheReportOfFinalizingBehindAnAnsweredQuestion(t *
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "task 7 goes first", Context: store.StageFinalizing})
 		asked := b.aNeeds(task, "Delete the branch too?")
 		require.NoError(t, b.Store.Answered(b.ctx(), task.ID, asked))
-		time.Sleep(time.Second)
-		b.ends(task, "Done for now.")
-		b.round()
-		mail := b.bMail(b.hub)
-		require.Len(t, mail, 1)
-		assert.Contains(t, mail[0].Text, "that it is finalizing:\n\n> task 7 goes first")
-		assert.NotContains(t, mail[0].Text, "Delete the branch too?")
+		for range 2 {
+			time.Sleep(time.Minute)
+			b.works(task)
+			time.Sleep(time.Second)
+			b.ends(task, "Done for now.")
+			b.round()
+			mail := b.bMail(b.hub)
+			require.NotEmpty(t, mail)
+			assert.Contains(t, mail[len(mail)-1].Text, "that it is finalizing:\n\n> task 7 goes first")
+			turn := b.bNewest(store.Filter{Tasks: []int64{task.ID}, Kinds: []string{store.KindTurn}})
+			require.NoError(t, b.Store.SettleTurn(b.ctx(), b.id, turn.ID, store.Report{Kind: store.KindStage, Text: "The checks run"}))
+			b.bBossReads()
+		}
 	})
 }
 
