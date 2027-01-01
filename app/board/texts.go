@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	log "github.com/go-pkgz/lgr"
@@ -22,6 +23,7 @@ const (
 	errUnseen     = store.RefusedError("It said something that is not on the page yet. Press again once you see it")
 	errReviewOpen = store.RefusedError("A review page waits for you there")
 	errOtherAgent = store.RefusedError("Its other agent waits for you there")
+	errPanelOpen  = store.RefusedError("A panel open in its session waits for you there")
 	reportShown   = 300 // how much of a result the supervisor gets with a text typed at its task
 )
 
@@ -229,6 +231,13 @@ func (w *Window) uncovered(ctx context.Context, t store.Task, l *look) error {
 	}
 	if s != nil && t.Need > 0 && s.Status == statusBlocked && s.StatusPane == right {
 		return errOtherAgent
+	}
+	if s == nil || t.Need == 0 {
+		return nil
+	}
+	// the row is from the last round, and the panel can have closed since
+	if _, open := s.OpenProgram(); open && slices.ContainsFunc(w.rows, func(r *Row) bool { return r.ID == t.ID && r.Panel }) {
+		return errPanelOpen
 	}
 	return nil
 }

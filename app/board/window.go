@@ -217,9 +217,10 @@ type Window struct {
 	// when the reviews of a session's left pane, and those of both panes of a finished one, were first seen gone. It is
 	// infinite while one is open
 	reviewClosed, reviewGone map[string]float64
-	began                    map[int64]float64 // when the Claude of a session was first seen
-	leftOpen                 map[int64]string  // why the last look at a finished task's input box left its session open
-	leaving                  map[int64]int64   // the results of the tasks the user read and left
+	panelGone                map[string]float64 // since when a program lies over a session, infinite while none does
+	began                    map[int64]float64  // when the Claude of a session was first seen
+	leftOpen                 map[int64]string   // why the last look at a finished task's input box left its session open
+	leaving                  map[int64]int64    // the results of the tasks the user read and left
 	filing                   map[filing]float64
 	his                      map[filing]bool         // finished tasks whose session the user went on with
 	atWork                   map[conversation]bool   // what works on an unfinished task
@@ -292,6 +293,7 @@ const (
 	waiterBackSeconds  = 10.0 // from a start of the server until the waiting hooks found it
 	askSeconds         = 3.0  // between a question that was delivered and the turn it began
 	runsSeconds        = 600.0
+	panelSeconds       = 5.0 // how long a panel is open before it counts as one that waits for the user
 	resultMax          = 12000
 	textMax            = 64 << 10 // bytes of one text of the user
 	closedMax          = 60       // how many filed tasks are looked at for a session to close
@@ -317,7 +319,7 @@ const (
 // New makes a window that nobody has looked at yet.
 func New(p Params) *Window {
 	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1),
-		reviewClosed: map[string]float64{}, reviewGone: map[string]float64{}, began: map[int64]float64{}, leftOpen: map[int64]string{},
+		reviewClosed: map[string]float64{}, reviewGone: map[string]float64{}, panelGone: map[string]float64{}, began: map[int64]float64{}, leftOpen: map[int64]string{},
 		leaving: map[int64]int64{}, filing: map[filing]float64{}, his: map[filing]bool{}, atWork: map[conversation]bool{},
 		working: map[string]holder{}, forgotten: map[string]holder{}, texts: map[string]*review.Text{}, visits: map[string]string{},
 		opening: map[int64]float64{}, answered: map[int64]int{}, given: map[string]string{}, saving: make(chan struct{}, 1), lit: newLight(), untold: map[int64]bool{}}

@@ -184,6 +184,49 @@ func TestWindow_OpenSessionGoesToOneThatAgtermCannotShow(t *testing.T) {
 	})
 }
 
+func TestWindow_OpenSessionGoesToThePanelThatIsOpenThere(t *testing.T) {
+	t.Parallel()
+	for _, pane := range []string{"", left, right} {
+		t.Run(pane, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := b.task("fix the lexer")
+				cSplit(b, task)
+				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+					s.SplitFocused, s.Overlays = pane == left, []agtermtest.Overlay{{ID: "O1", Pane: pane}}
+				})
+				b.app.Select(b.hub)
+				require.NoError(t, b.OpenSession(b.ctx(), task.ID))
+				assert.Equal(t, task.Session, cSelected(b))
+				assert.Empty(t, b.center.OpenViewCalls(), "agterm would show the session without it")
+				s, _ := b.app.Session(task.Session)
+				assert.Equal(t, pane == right, s.SplitFocused)
+				if pane == "" {
+					assert.Empty(t, b.app.Requests("session.focus"))
+				}
+
+				b.app.Select(b.hub)
+				b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Left.Lead, s.Mirrors = "follower", 1 })
+				require.ErrorIs(t, b.OpenSession(b.ctx(), task.ID), errPanelThere)
+				assert.Equal(t, b.hub, cSelected(b), "the user has the page on another Mac")
+			})
+		})
+	}
+}
+
+func TestWindow_OpenSessionKeepsAReviewPutAsideOffThePanel(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		cReview(b, task, agtermtest.Review{Pane: left, Later: 5})
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Overlays = append(s.Overlays, agtermtest.Overlay{ID: "O1"}) })
+		b.app.ForgetRequests()
+		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
+		assert.Empty(t, b.app.Requests("review.move"))
+		s, _ := b.app.Session(task.Session)
+		require.Len(t, s.Overlays, 2)
+		assert.Equal(t, []bool{true, false}, []bool{s.Overlays[0].Hidden, s.Overlays[1].Hidden})
+	})
+}
+
 func TestWindow_OpenSessionStaysOnAPageOfAnotherMac(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")

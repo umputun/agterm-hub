@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -82,6 +83,67 @@ func TestWindow_ADialogInTheSessionNeedsTheUser(t *testing.T) {
 		assert.Equal(t, rowWorking, b.aRow(task).State)
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return true }
 		assert.Equal(t, []any{rowNeeds, left, "k", "Turn it on?"}, shown(), "a prompt that no hook tells of")
+	})
+}
+
+func TestWindow_APanelOverTheSessionNeedsTheUser(t *testing.T) {
+	// a script that asked for a password in one left its task at work, so the user took it for hung
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		shown := func() []any {
+			r := b.aRow(task)
+			return []any{r.State, r.Panel, r.Line}
+		}
+		b.reports(task, store.Report{Kind: store.KindStage, Text: "copies the key", Context: store.StageImplementing, Minutes: 5})
+		works := []any{store.StageImplementing, false, "copies the key"}
+		waits := []any{rowNeeds, true, "A panel open in its session waits for you"}
+		b.round()
+
+		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "O1"}} })
+		assert.Equal(t, works, shown(), "it can be gone in a moment")
+		time.Sleep(6 * time.Second)
+		b.aTurn(task).Calls = []transcript.Call{{ID: "c", Name: "Bash", Input: map[string]any{"command": "./copy-key"}}}
+		assert.Equal(t, waits, shown())
+		assert.Equal(t, statusBlocked, b.aLight())
+
+		b.aSession(task, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
+		assert.Equal(t, waits, shown(), "the status is from the prompt before the command that runs")
+
+		b.ends(task, "type it there")
+		b.aRuns(task)
+		assert.Equal(t, waits, shown(), "its command went on behind the turn")
+		b.aRests(task)
+		assert.Equal(t, works, shown(), "nothing of the session runs, so the user opened it")
+
+		b.aRuns(task)
+		b.app.Select(task.Session)
+		assert.Equal(t, works, shown(), "the user has it before them")
+		b.app.Select(b.hub)
+		assert.Equal(t, waits, shown())
+	})
+}
+
+func TestWindow_AQuestionOfAClaudeComesBeforeAPanel(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.round()
+		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "O1"}} })
+		b.round()
+		time.Sleep(6 * time.Second)
+		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: left, Kind: "document", Title: "Plan", Later: b.now()})
+		assert.True(t, b.aRow(task).Panel, "a review put aside waits for nobody")
+		b.aAsks(task, "Which size?")
+		r := b.aRow(task)
+		assert.Equal(t, []any{false, left, "Which size?"}, []any{r.Panel, r.Dialog, r.Line})
+		b.aTurn(task).Ask = nil
+		asked := b.aNeeds(task, "commit it?")
+		r = b.aRow(task)
+		assert.Equal(t, []any{true, int64(0), asked}, []any{r.Panel, r.Need, r.Question})
+		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "yes")), errPanelOpen)
+		b.aSession(task, func(s *agtermtest.Session) {
+			s.Overlays = slices.DeleteFunc(s.Overlays, func(o agtermtest.Overlay) bool { return o.ID == "O1" })
+		})
+		require.NoError(t, b.bSend(b.bDraft(task.ID, "yes")), "it closed since the last round")
 	})
 }
 

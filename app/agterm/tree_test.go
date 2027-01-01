@@ -212,6 +212,37 @@ func TestSession_CoveredAndVacantPanes(t *testing.T) {
 	}
 }
 
+func TestSession_OpenProgram(t *testing.T) {
+	program := func(pane string) agtermtest.Overlay { return agtermtest.Overlay{ID: "O1", Pane: pane} }
+	tbl := []struct {
+		name  string
+		over  []agtermtest.Overlay
+		place string
+		open  bool
+	}{
+		{"nothing", nil, "", false},
+		{"over the session", []agtermtest.Overlay{program(Whole)}, Whole, true},
+		{"over a pane", []agtermtest.Overlay{program(Right)}, Right, true},
+		{"beside a page", []agtermtest.Overlay{{ID: "P1", Pane: Left, Kind: "url", Source: "http://127.0.0.1:1/"}, program(Right)}, Right, true},
+		{"out of sight", []agtermtest.Overlay{{ID: "O1", Hidden: true}}, "", false},
+		{"out of sight over a pane", []agtermtest.Overlay{{ID: "O1", Pane: Left, Hidden: true}}, "", false},
+		{"a page", []agtermtest.Overlay{{ID: "P1", Kind: "url", Source: "http://127.0.0.1:1/"}}, "", false},
+		{"a review", []agtermtest.Overlay{{ID: "P1", Pane: Left, Kind: "review", Source: "R1"}}, "", false},
+		{"another session", []agtermtest.Overlay{{Kind: "session", Source: "S1"}}, "", false},
+	}
+	for _, tt := range tbl {
+		t.Run(tt.name, func(t *testing.T) {
+			app := agtermtest.Start(t)
+			id := app.AddSession(agtermtest.Session{Right: &agtermtest.Pane{}, Overlays: tt.over})
+			tree, err := New(app.Socket()).Tree(t.Context(), app.Window())
+			require.NoError(t, err)
+			s, _ := tree.Session(id)
+			place, open := s.OpenProgram()
+			assert.Equal(t, []any{tt.place, tt.open}, []any{place, open})
+		})
+	}
+}
+
 func TestTree_ReviewOverAnotherSession(t *testing.T) {
 	app := agtermtest.Start(t)
 	hub, task := app.AddSession(agtermtest.Session{}), app.AddSession(agtermtest.Session{Status: "active"})

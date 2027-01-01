@@ -1632,7 +1632,7 @@ code { font-family:var(--mono); font-size:.92em }
     checkmark: '<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M1.4 6.4 4.6 9.6 10.6 2.4" stroke="var(--edge)" stroke-width="3.2"/><path d="M1.4 6.4 4.6 9.6 10.6 2.4" stroke-width="2.2"/></g>',
   };
   // what the page cannot answer is answered in the session
-  const there = (t) => t.dialog && !t.prompt;
+  const there = (t) => t.panel || t.dialog && !t.prompt;
   // an answer on its way is no longer his to give, though the session has not picked it up
   const waits = (t) => unreadAnswer(t) || t.state === 'needs' && !t.aside && !(t.need && t.answered);
   const replied = (t) => t.state === 'needs' && !t.aside && !waits(t);
@@ -2198,7 +2198,7 @@ code { font-family:var(--mono); font-size:.92em }
     return b;
   }
   // a review or a dialog hides the task's own question, so nothing typed here can be meant for that
-  const covered = (t) => !!(t.review || t.prompt || t.dialog);
+  const covered = (t) => !!(t.review || t.prompt || t.dialog || t.panel && t.question);
   // what he starts or goes on with is not completed, so the filter would hide it from him
   // for new work there is no task yet
   function seeWork(id = null) {
@@ -2712,7 +2712,7 @@ code { font-family:var(--mono); font-size:.92em }
   const awaited = (t) => t.need > 0 && waits(t) && !covered(t) && askNeed !== t.need && !(detail && detail.lines.some((l) => l.id === t.need));
   function drawAbout(t, asks) {
     const items = (detail.steps && detail.steps.items) || [], done = detail.steps.done;
-    put($('about'), [t.id, olderShown(), nameOf(t), t.added, t.heading, t.state, unreadAnswer(t), t.clock, pilots(t) && byItself(t.pilot), t.kept, t.blink, t.answered, t.line, t.again, t.why, t.stops, t.snoozed, t.flagged, t.dialog, t.prompt, t.review, t.aside, t.notes, t.there, !!asks, detail.steps, t.steps, t.stage, t.reported && took(t.reported), spent(t), planOpen, state.style, settings.files, t.link], () => {
+    put($('about'), [t.id, olderShown(), nameOf(t), t.added, t.heading, t.state, unreadAnswer(t), t.clock, pilots(t) && byItself(t.pilot), t.kept, t.blink, t.answered, t.line, t.again, t.why, t.stops, t.snoozed, t.flagged, t.dialog, t.panel, t.prompt, t.review, t.aside, t.notes, t.there, !!asks, detail.steps, t.steps, t.stage, t.reported && took(t.reported), spent(t), planOpen, state.style, settings.files, t.link], () => {
       const line = el('div', 'state', colored(el('b', '', nameOf(t)), t), drawNumber(t), drawFlag(t), ...(asks || t.review || t.prompt ? [] : [phase(t, lamp(t))[0]]), t.reported && !quietState(t) ? el('span', '', `reported ${took(t.reported)}`) : '',
         spent(t) ? el('span', '', spent(t)) : '',
         t.kept ? el('span', '', `its companion ${t.kept}`) : '');

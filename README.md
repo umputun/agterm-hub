@@ -78,14 +78,16 @@ the settings.
 **4. The hub shows how it goes.** Tool calls, diffs and logs stay in the terminal. What reaches the hub is the stage,
 the steps, what the agent says and how much is left. Finished steps stay in the conversation. To watch the agent itself,
 press the terminal button of the task or ⌃↵: its session opens in a panel over the hub, both panes of a split included,
-and ⌘W closes it. When agterm cannot show it there, it goes to the session instead, or says why when you have the hub on
-another Mac. “Open files” in the menu of a task, or ⌃⇧↵, opens the files it works on, with what it changed marked. That
-needs agterm 0.51.0. The settings can put a button for it on each task too, and take the terminal button off the list.
+and ⌘W closes it. When agterm cannot show it there, as with a panel open in that session, it goes to the session
+instead, or says why when you have the hub on another Mac. “Open files” in the menu of a task, or ⌃⇧↵, opens the files
+it works on, with what it changed marked. That needs agterm 0.51.0. The settings can put a button for it on each task
+too, and take the terminal button off the list.
 
 **5. When it needs you, its row turns orange.** A question comes with likely answers, one of them recommended, and with
 pictures when there is something to see. Pick one or write your own. Permissions, question dialogs and plans of Claude
-Code show in the same way, and your answer goes into the real dialog of the session. “2 need you” in the bar leads from
-one to the next.
+Code show in the same way, and your answer goes into the real dialog of the session. A panel that a session opened over
+itself, such as a script that asks for a password, turns the row orange too, and “Answer in its session” takes you there.
+“2 need you” in the bar leads from one to the next.
 
 ![An open task that asks how the sign-in error should look, with a picture of before and after and three answers](docs/images/question.png)
 

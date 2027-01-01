@@ -286,6 +286,23 @@ func (s Session) Covered(place string) bool {
 	return s.Overlay || bool(s.Asks) || slices.Contains(s.PaneOverlays, place)
 }
 
+// OpenProgram is the place of a program that lies in sight over the session, or over one of its panes: no page, no review
+// and no other session. agterm does not tell whether it waits for input or only shows something.
+func (s Session) OpenProgram() (place string, ok bool) {
+	page := func(place string) bool {
+		return slices.ContainsFunc(s.Pages, func(p Page) bool { return p.Pane == place && !p.Remote })
+	}
+	if s.Overlay && s.InPanel() == "" && !page(Whole) && !slices.Contains(s.HiddenOverlays, "session") {
+		return Whole, true
+	}
+	for _, at := range s.PaneOverlays {
+		if !page(at) && !slices.Contains(s.HiddenOverlays, at) {
+			return at, true
+		}
+	}
+	return "", false
+}
+
 // Vacant tells whether a page can open over a pane: nothing is open there or over the session, also out of sight.
 func (s Session) Vacant(place string) bool {
 	return !s.Overlay && s.InPanel() == "" && !slices.Contains(s.PaneOverlays, place) &&
