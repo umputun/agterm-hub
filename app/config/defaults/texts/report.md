@@ -7,7 +7,7 @@ An approval you still need from {{.User}}, such as for a merge, a push, a post, 
 {{.Hub}} finish 'the result' --good   (all of it is done and no question to {{.User}} waits: what came out, with links in full, \n for a new line, then end the turn. {{template "parts/outcome" .}}. {{template "parts/complete" .}}. {{template "parts/answer" .}})
 {{template "parts/moved" .}}
 Unless {{.User}} just keeps this session open, before every end of a turn that waits neither for background work, nor for something outside this session, nor for an answer to a question already on the page, run need, finish or moved. That question stays there, so do not ask it again. Another one that can go through need too is asked together with it, both in one need.
-Before a turn that ends only to wait for something outside this session, also with a background command that watches for it, or while they just keep it open, run stage waiting.
+Before a turn that ends only on a long wait for something outside this session, or while they just keep it open, run stage waiting, never for CI, a build, a merge or a deploy.
 {{template "parts/commands" .}}
 {{template "parts/pictures" .}}
 {{template "parts/new-task" .}} Such a text takes a question of yours off the page unanswered, so ask that one again with need.

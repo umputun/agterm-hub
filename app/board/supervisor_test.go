@@ -276,6 +276,48 @@ func TestWindow_SupervisorReadsAboutATurnWithoutAReport(t *testing.T) {
 	})
 }
 
+func TestWindow_SupervisorReadsWhatATaskSaidItWaitsFor(t *testing.T) {
+	t.Parallel()
+	for stage, want := range map[string]string{
+		store.StageWaiting:      "It reported before that it waits:\n\n> task 7 goes first",
+		store.StageFinalizing:   "It reported before that it is finalizing:\n\n> task 7 goes first",
+		store.StageImplementing: "",
+	} {
+		t.Run(stage, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := b.task("fix the lexer")
+				b.reports(task, store.Report{Kind: store.KindStage, Text: "task 7 goes first", Context: stage})
+				time.Sleep(time.Second)
+				b.ends(task, "Done for now.")
+				b.round()
+				mail := b.bMail(b.hub)
+				require.Len(t, mail, 1)
+				if want == "" {
+					assert.NotContains(t, mail[0].Text, "It reported before")
+					return
+				}
+				assert.Contains(t, mail[0].Text, want)
+			})
+		})
+	}
+}
+
+func TestWindow_SupervisorReadsTheReportOfFinalizingBehindAnAnsweredQuestion(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.reports(task, store.Report{Kind: store.KindStage, Text: "task 7 goes first", Context: store.StageFinalizing})
+		asked := b.aNeeds(task, "Delete the branch too?")
+		require.NoError(t, b.Store.Answered(b.ctx(), task.ID, asked))
+		time.Sleep(time.Second)
+		b.ends(task, "Done for now.")
+		b.round()
+		mail := b.bMail(b.hub)
+		require.Len(t, mail, 1)
+		assert.Contains(t, mail[0].Text, "that it is finalizing:\n\n> task 7 goes first")
+		assert.NotContains(t, mail[0].Text, "Delete the branch too?")
+	})
+}
+
 func TestWindow_SupervisorReadsTheQuestionThatAlreadyWaits(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")

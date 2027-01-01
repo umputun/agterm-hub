@@ -162,7 +162,7 @@ func (h *hub) day() {
 			{19, "plan", []string{"2", "collect the colors", "dark colors for the text", "dark colors for the code", "review and merge"}},
 			stage(9, "implementing", "The text is done, now the colors of the code samples")}})
 	h.does(job{session: "S5", title: "Move the examples into a folder of their own", project: "site", workspace: "open source", words: "move examples out of the readme into examples/", began: 65, full: .93,
-		reports: []told{stage(60, "implementing", "Moving the examples and the links to them"), stage(6, "waiting", "PR 18 is open and merges when its checks pass")}})
+		reports: []told{stage(60, "implementing", "Moving the examples and the links to them"), stage(6, "waiting", "PR 18 is open and goes in after the release on Friday")}})
 	// a session whose turn goes on does not wait
 	c := h.claude("S5")
 	c.talk(prompt("go", 3900), said("PR 18 is open.", 365), ended(359))

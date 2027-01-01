@@ -253,11 +253,22 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *look) (string, 
 		res += "\n\nSomething it started still runs in its session and can wake it, such as a review, a test run or a wait, so it is not finished. " +
 			"Settle it as need only when the reply asks the user something, and as stage when you cannot tell."
 	case there && !runs(s.Session):
-		res += "\n\nNothing runs in its session that would wake it: settle it as waiting only when the reply, or its report before, names a timer or another session " +
-			"that will, or when the user keeps the session open and it needs nothing from them. Any other wait is need."
+		res += "\n\nNothing runs in its session that would wake it: settle it as waiting, or as finalizing for its own approved merge, checks or deploy, " +
+			"only when the reply, or its report before, names a timer or another session that will, or as waiting when the user " +
+			"keeps the session open and it needs nothing from them. Any other wait is need."
 	}
-	if t.Stage == store.StageWaiting {
+	switch t.Stage {
+	case store.StageWaiting:
 		res += "\n\nIt reported before that it waits:\n\n" + words.Quoted(t.Line)
+	case store.StageFinalizing:
+		// unlike a wait, this stage outlives a question, which takes the line of the task
+		said, bad := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{t.ID}, Kinds: []string{store.KindStage}, Context: store.StageFinalizing})
+		if bad != nil {
+			return "", fmt.Errorf("read what task %d reported: %w", t.ID, bad)
+		}
+		if len(said) > 0 {
+			res += "\n\nIt reported before that it is finalizing:\n\n" + words.Quoted(said[0].Text)
+		}
 	}
 	asked, err := w.entry(ctx, t.Need)
 	if err != nil || asked.ID == 0 {

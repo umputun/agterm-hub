@@ -227,7 +227,7 @@ func (s *Store) SettleTurn(ctx context.Context, window string, turn int64, r Rep
 			return refusef("Turn %d is settled: the task reported since, or got new work", turn)
 		}
 		if r.Kind == KindResult && r.Context != StageMoved && e.Reason == ReasonRuns {
-			return RefusedError("Not finished: something it started still runs in its session. Settle it as waiting or stage")
+			return RefusedError("Not finished: something it started still runs in its session. Settle it as stage, finalizing or waiting")
 		}
 		t, ok := c.task(e.Task)
 		if !ok {
@@ -413,7 +413,8 @@ func (t Task) unfinished(author string) error {
 	}
 	return refusef("Not finished. Your plan has %d of %d steps done:\n%s\n"+
 		"If the open ones are done or no longer part of this task, run plan again with the steps as they are now, then finish. "+
-		"If one has to wait for something outside this session, start a background command that watches for it, run stage waiting and end the turn. "+
+		"If one has to wait for something outside this session, start a background command that watches for it and end the turn, "+
+		"after stage waiting only when that is a long wait and not CI, a build, a merge or a deploy. "+
 		"Otherwise do them first.", plan.Done, len(plan.Items), strings.Join(steps, "\n"))
 }
 

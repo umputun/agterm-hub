@@ -27,8 +27,8 @@ const (
 )
 
 const (
-	waitingOnly = "Waiting is only for something outside this session, or for a session the user keeps open while you need nothing from them. " +
-		"It is never for a review or your own test run. For what you need from the user, run need. " +
+	waitingOnly = "Waiting is only for a long wait on something outside this session, or for a session the user keeps open while you need nothing from them. " +
+		"It is never for CI, a build, a merge, a deploy, a review or your own test run. For what you need from the user, run need. " +
 		"For the others, report the stage the work is in now."
 	leftOut = "--left %d was left out: it is the minutes of work until all of the task is done, and you said %.0f with %.0f minutes of work since. " +
 		"If you meant steps, or only this phase, run this again with the minutes for all of the task. If it is right, go on."

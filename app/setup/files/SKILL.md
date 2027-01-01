@@ -57,10 +57,11 @@ apostrophe. Only the Claude in the left pane can add its own session.
   report `stage finalizing`. A release, a later task or another session's work never delays it: mention it in the
   result. Only a step of this task's own that has to wait for one keeps the task open, such as an install after a
   release.
-- **When only something outside the session is left**, such as a nightly run or a push somebody still has to make, report
-  `stage waiting 'what it waits for'`, with the time when it is known, before the turn ends. Start a background command
-  that watches for it where one can, since nothing else wakes the session. Report the same when the user only keeps the
-  session open and you need nothing from them.
+- **When only a long wait for something outside the session is left**, such as a nightly run or a push somebody still has
+  to make, report `stage waiting 'what it waits for'`, with the time when it is known, before the turn ends. Never for CI,
+  a build, a merge or a deploy: the user reads it as long-term, so those keep their stage. In both cases start a
+  background command that watches for it where one can, since nothing else wakes the session. Report `stage waiting` too
+  when the user only keeps the session open and you need nothing from them.
 - **It prints nothing**: no agterm-hub runs in this window. Say so and go on with the work.
 
 ## Set up and configure
