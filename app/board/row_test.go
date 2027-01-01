@@ -192,6 +192,21 @@ func TestWindow_ABlockedStatusThatIsLeftOverHidesNoQuestion(t *testing.T) {
 	})
 }
 
+// the next command of a session whose permission had timed out was shown as one that waits for the user.
+func TestWindow_ASessionThatWentOnAfterItsPromptWaitsForNobody(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.aSession(task, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
+		b.aTurn(task).Calls = []transcript.Call{{ID: "c", Name: "Bash", Input: map[string]any{"command": "ls"}, At: b.now() + 2}}
+		b.aTurn(task).ResultAt = b.now() + 1
+		b.dialogs.LeftOverFunc = func(_ context.Context, st screen.Status) bool { return st.WentOn }
+		assert.Equal(t, rowNeeds, b.aRow(task).State)
+		asked := b.now()
+		b.hooks.PromptedFunc = func(string) float64 { return asked }
+		assert.Equal(t, rowWorking, b.aRow(task).State)
+	})
+}
+
 func TestWindow_AReviewComesBeforeAQuestion(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")

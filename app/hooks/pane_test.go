@@ -226,6 +226,19 @@ func TestBroker_Status(t *testing.T) {
 	}
 }
 
+func TestBroker_PromptedIsKeptAfterThePromptIsOver(t *testing.T) {
+	now := store.Now() - 9
+	e := newEnv(t)
+	assert.Zero(t, e.Prompted("C1"))
+	e.tell(bash(Permission, now, "make", nil))
+	e.tell(bash(Permission, now+1, "ls", fields{"agent_id": "a1"}))
+	assert.Zero(t, e.Prompted("C1"), "a subagent asks")
+	e.tell(bash(ToolDone, now+2, "ls", fields{"agent_id": "a1"}))
+	e.tell(bash(ToolFailed, now+2, "pwd", nil))
+	assert.InDelta(t, now, e.Prompted("C1"), 0.001)
+	assert.Zero(t, e.Prompted("C9"))
+}
+
 func TestBroker_AnotherConversationStartsFromNothing(t *testing.T) {
 	// regression: the last turn of the conversation before hid the first events of the new one
 	e := newEnv(t)

@@ -83,6 +83,23 @@ func (p *pane) done(e Event, in payload, now float64) {
 	p.ran = p.ran[max(0, len(p.ran)-ranMax):]
 }
 
+// Prompted is when the Claude of a conversation itself last asked for a permission, 0 when that is not known or a prompt
+// of a subagent is open.
+func (b *Broker) Prompted(conversation string) float64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.of(conversation)
+	if p == nil {
+		return 0
+	}
+	for agent := range p.Blocks {
+		if agent != "" {
+			return 0
+		}
+	}
+	return p.Prompted
+}
+
 // Commands are the shell commands that the Claude of a conversation and its subagents asked a permission for and that
 // are not known to be over, newest first. No hook tells of one that was refused, so a dialog that is not on the screen
 // says that those before it are over too.

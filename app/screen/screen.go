@@ -123,6 +123,7 @@ type Status struct {
 	Look
 	Turn     Turn   // without a question that is not Drawn
 	Blocked  bool   // the status of the session says that this pane waits
+	WentOn   bool   // its Claude has gone on since it last asked for a permission
 	Works    bool   // something of the session runs, as an agent can after the turn that started it
 	Reported bool   // the task has a result or a question, or this is the supervisor
 	Waited   bool   // the row said in the last round that this pane waits

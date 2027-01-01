@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -45,6 +46,7 @@ type Turn struct {
 	Ask        *Ask       // the question dialog that is open
 	Unanswered []Question // of a dialog the user closed, which ended the turn
 	Calls      []Call     // the other calls without a result, in the order they began
+	ResultAt   float64    // when the newest result of this turn came, 0 for none
 	PRs        []string   // links of the PRs the session opened or wrote to, sorted
 
 	results map[string]bool
@@ -61,10 +63,17 @@ func (t Turn) LastTyped() Text {
 // Answered tells whether the call with this id has its result.
 func (t Turn) Answered(id string) bool { return t.results[id] }
 
+// WentOn is whether what the Claude itself waited with at a time is over: a result came since, and no call from before
+// that time is still open. Without the start of its turn such a call can be out of sight.
+func (t Turn) WentOn(at float64) bool {
+	return t.State == Running && t.Ask == nil && at >= t.Started && t.ResultAt > at && !slices.ContainsFunc(t.Calls, func(c Call) bool { return c.At <= at })
+}
+
 // Call is a tool call.
 type Call struct {
 	ID    string
 	Name  string
+	At    float64        // when it began
 	Input map[string]any // texts over 8000 characters are cut, but for a command
 }
 
@@ -157,6 +166,7 @@ func (f *folder) add(e event) {
 	}
 	if e.starts {
 		t.Started, t.Noticed, t.Ended, t.Cut, t.Failure, t.Said, t.SaidAt, t.Unanswered = e.at, e.noted, 0, "", "", "", 0, nil
+		t.ResultAt = 0
 		f.open, f.said, f.refused, f.last = nil, nil, nil, Running
 	}
 	if e.ended {
@@ -189,13 +199,9 @@ func (f *folder) part(p part, at float64) {
 		}
 	case partCall:
 		f.lead[p.call.ID], f.said = strings.Join(f.said, "\n\n"), nil
-		if i := f.find(p.call.ID); i >= 0 {
-			f.open[i] = p.call
-			return
-		}
-		f.open = append(f.open, p.call)
+		f.put(*p.call)
 	case partResult:
-		t.results[p.id], f.refused = true, nil
+		t.results[p.id], t.ResultAt, f.refused = true, max(t.ResultAt, at), nil
 		i := f.find(p.id)
 		if i < 0 {
 			return
@@ -213,6 +219,17 @@ func (f *folder) part(p part, at float64) {
 			t.Unanswered = f.refused
 		}
 	}
+}
+
+// put has a call open. One that is open already began with its first row.
+func (f *folder) put(call Call) {
+	i := f.find(call.ID)
+	if i < 0 {
+		f.open = append(f.open, &call)
+		return
+	}
+	call.At = f.open[i].At
+	f.open[i] = &call
 }
 
 func (f *folder) find(id string) int {

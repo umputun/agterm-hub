@@ -82,6 +82,8 @@ type Hooks interface {
 	Drop(id string)
 	// Commands are those that wait for a permission in a conversation, the newest first.
 	Commands(conversation string) []screen.Command
+	// Prompted is when the Claude of a conversation last asked for a permission itself, 0 when that is not known or a subagent asks.
+	Prompted(conversation string) float64
 	// Status is what the supervisor's own hooks reported last.
 	Status(session string) string
 }

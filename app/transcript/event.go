@@ -56,7 +56,7 @@ func (m marks) event(r *row, off int64) (event, bool) {
 	}
 	switch r.Type {
 	case rowCallStarted:
-		e.parts = []part{{kind: partBegun, call: r.Input.call(r.CallID, r.Name)}}
+		e.parts = []part{{kind: partBegun, call: r.call(r.Input, r.CallID, r.Name)}}
 	case rowAssistant:
 		e.parts = said(r)
 		blocks := slices.DeleteFunc(slices.Clone(r.Message.Content.blocks), func(b block) bool { return b.Type == "" })
@@ -83,6 +83,13 @@ func (r *row) failure() string {
 	return ""
 }
 
+// call is a call that began with a row.
+func (r *row) call(in input, id, name string) *Call {
+	res := in.call(id, name)
+	res.At = float64(r.Timestamp)
+	return res
+}
+
 // said is what Claude wrote and called in a row. The text of an API error is Claude Code's own and no words of Claude.
 func said(r *row) []part {
 	if r.APIError {
@@ -92,7 +99,7 @@ func said(r *row) []part {
 	for _, b := range r.Message.Content.blocks {
 		switch b.Type {
 		case blockCall:
-			res = append(res, part{kind: partCall, call: b.Input.call(b.ID, b.Name)})
+			res = append(res, part{kind: partCall, call: r.call(b.Input, b.ID, b.Name)})
 		case blockText:
 			if strings.TrimSpace(b.Text) != "" {
 				res = append(res, part{kind: partSaid, text: stripNoise(b.Text)})

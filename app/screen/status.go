@@ -63,21 +63,24 @@ func (d *Driver) Unsaid(ctx context.Context, st Status) bool {
 	return len(v.choices(caret)) > 0
 }
 
-// LeftOver is whether a blocked status of the task's Claude says nothing any more: its turn ended with a report, or it
-// runs what the user allowed.
+// LeftOver is whether a blocked status of the task's Claude says nothing any more: its turn ended with a report, it runs
+// what the user allowed, or it went on after a prompt that timed out, for which Claude Code runs no hook.
 func (d *Driver) LeftOver(ctx context.Context, st Status) bool {
 	// an agent it started can ask after the turn that reported
 	if st.Turn.State == Ended && st.Reported && !d.promptOpen(ctx, st.Pane) {
 		return true
 	}
-	if st.Turn.AskID != "" || st.Covered || len(st.Turn.Calls) == 0 {
+	if st.Turn.AskID != "" || st.Covered {
 		return false
 	}
-	d.mu.Lock()
-	runs := d.allowed[st.Turn.Calls[len(st.Turn.Calls)-1].ID]
-	d.mu.Unlock()
-	// an agent it started can ask again under the same call
-	return runs && !d.promptOpen(ctx, st.Pane)
+	over := st.WentOn
+	if n := len(st.Turn.Calls); n > 0 && !over {
+		d.mu.Lock()
+		over = d.allowed[st.Turn.Calls[n-1].ID]
+		d.mu.Unlock()
+	}
+	// an agent it started can ask again
+	return over && !d.promptOpen(ctx, st.Pane)
 }
 
 // Drawn is whether the question of a turn is on the screen. One that is only in the log can still be refused by a check

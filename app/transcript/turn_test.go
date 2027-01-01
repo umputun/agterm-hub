@@ -78,6 +78,32 @@ func TestTurn_CallThatOnlyStartedIsOpen(t *testing.T) {
 	}
 }
 
+// a permission that timed out runs no hook, and its session counted as one that waits.
+func TestTurn_WentOn(t *testing.T) {
+	ask := claudeAt(2, callBlock("a", "Bash", fields{"command": "make"}), callBlock("b", "Read", fields{}))
+	next := claudeAt(6, callBlock("c", "Bash", fields{"command": "ls"}))
+	begun := rowAt(2, "call-started", fields{"toolUseId": "b", "name": "Read", "input": fields{}})
+	late := claudeAt(6, callBlock("b", "Read", fields{}))
+	for name, tt := range map[string]struct {
+		rows []fields
+		want bool
+	}{
+		"it waits":                       {[]fields{ask}, false},
+		"the call beside it ended":       {[]fields{ask, resultAt(5, "b", false)}, false},
+		"the row of a call came late":    {[]fields{begun, claudeAt(2, callBlock("a", "Bash", fields{})), resultAt(5, "a", true), late}, false},
+		"both ended":                     {[]fields{ask, resultAt(5, "b", false), resultAt(5, "a", true)}, true},
+		"the next call runs":             {[]fields{ask, resultAt(5, "b", false), resultAt(5, "a", true), next}, true},
+		"a question beside it is open":   {[]fields{ask, claudeAt(3, callBlock("q", toolAsk, fields{})), resultAt(5, "b", false), resultAt(5, "a", true)}, false},
+		"another turn began":             {[]fields{ask, resultAt(5, "b", false), resultAt(5, "a", true), userAt(6, "and this"), next, resultAt(7, "c", false)}, false},
+		"the results are from before it": {[]fields{ask, resultAt(3, "b", false), resultAt(3, "a", false)}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tt.want, turnFrom(t, false, nil, append([]fields{userAt(0, "fix it")}, tt.rows...)...).WentOn(base+4))
+		})
+	}
+	assert.False(t, turnFrom(t, true, nil, resultAt(5, "b", false)).WentOn(base+4), "its start is out of sight")
+}
+
 func TestTurn_OpenQuestions(t *testing.T) {
 	ask := callBlock("q", "AskUserQuestion", fields{"questions": []any{
 		fields{"question": "Rebase?", "header": "Git", "options": []any{fields{"label": "Yes", "description": "rewrites history"}, fields{"label": "No"}}},

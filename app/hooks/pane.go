@@ -51,6 +51,7 @@ type talk struct {
 	Stated       float64            `json:"stated"`            // when the status became what it is
 	Blocks       map[string]float64 `json:"blocks,omitempty"`  // who has an open prompt since when, "" for the Claude itself
 	Allowed      float64            `json:"allowed,omitempty"` // the last prompt of a subagent that is known to be over
+	Prompted     float64            `json:"prompted"`          // when the Claude itself last asked for a permission, also once that is over
 	Asked        *transcript.Asked  `json:"asked,omitempty"`
 	Stopped      int64              `json:"stopped,omitempty"`  // the question that a review was stopped for
 	Commands     []recorded         `json:"commands,omitempty"` // newest first
@@ -224,6 +225,9 @@ func (p *pane) hides(agent string) float64 {
 
 // blocked says that a prompt of the Claude itself or of a subagent opened.
 func (p *pane) blocked(agent string, at, now float64) {
+	if agent == "" {
+		p.Prompted = newest(p.Prompted, at, now)
+	}
 	if before(at, p.hides(agent), now) {
 		return
 	}

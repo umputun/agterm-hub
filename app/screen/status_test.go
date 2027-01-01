@@ -117,6 +117,23 @@ func TestDriver_LeftOverWhileAnAllowedCallRuns(t *testing.T) {
 	})
 }
 
+func TestDriver_LeftOverOnceItsClaudeWentOn(t *testing.T) {
+	inBubble(t, "", func(t *testing.T, f *fake) {
+		f.shows("Running", 2)
+		st := f.status()
+		st.WentOn = true
+		assert.True(t, f.LeftOver(t.Context(), st))
+		f.runs("b")
+		st.Turn = f.turn
+		assert.True(t, f.LeftOver(t.Context(), st))
+		st.Covered = true
+		assert.False(t, f.LeftOver(t.Context(), st))
+		st.Covered = false
+		f.shows(screens.Get("permission"), 1)
+		assert.False(t, f.LeftOver(t.Context(), st), "an agent asks")
+	})
+}
+
 func TestDriver_Drawn(t *testing.T) {
 	const idle = "esc to interrupt"
 	sized := screens.Get("size")

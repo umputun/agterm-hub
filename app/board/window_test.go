@@ -150,6 +150,7 @@ func (b *bench) stub() {
 		CutOffFunc:   func(string, transcript.Turn, float64) bool { return false },
 		DeliverFunc:  func(pane string, _ bool) { b.rung = append(b.rung, pane) },
 		AskedFunc:    func(conversation string) *transcript.Asked { return b.asked[conversation] },
+		PromptedFunc: func(string) float64 { return 0 },
 		HeldFunc:     func(string) (hooks.Held, bool) { return hooks.Held{}, false },
 		DropFunc:     func(string) {},
 		CommandsFunc: func(string) []screen.Command { return nil },

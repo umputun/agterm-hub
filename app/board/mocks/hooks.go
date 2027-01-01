@@ -44,6 +44,9 @@ import (
 //			LogFunc: func(pane string) string {
 //				panic("mock out the Log method")
 //			},
+//			PromptedFunc: func(conversation string) float64 {
+//				panic("mock out the Prompted method")
+//			},
 //			StatusFunc: func(session string) string {
 //				panic("mock out the Status method")
 //			},
@@ -83,6 +86,9 @@ type HooksMock struct {
 
 	// LogFunc mocks the Log method.
 	LogFunc func(pane string) string
+
+	// PromptedFunc mocks the Prompted method.
+	PromptedFunc func(conversation string) float64
 
 	// StatusFunc mocks the Status method.
 	StatusFunc func(session string) string
@@ -145,6 +151,11 @@ type HooksMock struct {
 			// Pane is the pane argument value.
 			Pane string
 		}
+		// Prompted holds details about calls to the Prompted method.
+		Prompted []struct {
+			// Conversation is the conversation argument value.
+			Conversation string
+		}
 		// Status holds details about calls to the Status method.
 		Status []struct {
 			// Session is the session argument value.
@@ -167,6 +178,7 @@ type HooksMock struct {
 	lockHeld     sync.RWMutex
 	lockListens  sync.RWMutex
 	lockLog      sync.RWMutex
+	lockPrompted sync.RWMutex
 	lockStatus   sync.RWMutex
 	lockTakes    sync.RWMutex
 }
@@ -472,6 +484,38 @@ func (mock *HooksMock) LogCalls() []struct {
 	mock.lockLog.RLock()
 	calls = mock.calls.Log
 	mock.lockLog.RUnlock()
+	return calls
+}
+
+// Prompted calls PromptedFunc.
+func (mock *HooksMock) Prompted(conversation string) float64 {
+	if mock.PromptedFunc == nil {
+		panic("HooksMock.PromptedFunc: method is nil but Hooks.Prompted was just called")
+	}
+	callInfo := struct {
+		Conversation string
+	}{
+		Conversation: conversation,
+	}
+	mock.lockPrompted.Lock()
+	mock.calls.Prompted = append(mock.calls.Prompted, callInfo)
+	mock.lockPrompted.Unlock()
+	return mock.PromptedFunc(conversation)
+}
+
+// PromptedCalls gets all the calls that were made to Prompted.
+// Check the length with:
+//
+//	len(mockedHooks.PromptedCalls())
+func (mock *HooksMock) PromptedCalls() []struct {
+	Conversation string
+} {
+	var calls []struct {
+		Conversation string
+	}
+	mock.lockPrompted.RLock()
+	calls = mock.calls.Prompted
+	mock.lockPrompted.RUnlock()
 	return calls
 }
 
