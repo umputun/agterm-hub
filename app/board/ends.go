@@ -254,7 +254,7 @@ func (w *Window) inUse(t store.Task, s *agterm.Session, turn transcript.Turn, l 
 	case w.onScreen(s, l):
 		return keptOnScreen
 	// a review can be out of sight or over another session, and ends with this one
-	case s.Overlay || len(s.Pages) > 0 || len(s.Reviews) > 0:
+	case s.Overlay || len(s.PaneOverlays) > 0 || len(s.Pages) > 0 || len(s.Reviews) > 0:
 		return keptPage
 	// the answer to a review wakes the session a moment after its page closed, and it shows idle until then
 	case turn.Ended < gone && now < gone+startSeconds:

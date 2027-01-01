@@ -263,6 +263,8 @@ func TestWindow_ASessionStaysOpenWhileSomethingInItIsLeft(t *testing.T) {
 			s.Overlays = []agtermtest.Overlay{{Pane: right, Kind: "url", Hidden: true}}
 		})
 		stays("a page out of sight", keptPage)
+		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: left}} })
+		stays("a program over one pane", keptPage)
 		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = nil })
 
 		b.aSession(task, func(s *agtermtest.Session) { s.ActivePanes = []string{right} })
