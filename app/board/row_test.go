@@ -204,6 +204,8 @@ func TestWindow_ASessionThatWentOnAfterItsPromptWaitsForNobody(t *testing.T) {
 		asked := b.now()
 		b.hooks.PromptedFunc = func(string) float64 { return asked }
 		assert.Equal(t, rowWorking, b.aRow(task).State)
+		b.aSession(task, func(s *agtermtest.Session) { s.StatusPane = "scratch" })
+		assert.Equal(t, rowNeeds, b.aRow(task).State, "an agent in another terminal of it asks")
 	})
 }
 

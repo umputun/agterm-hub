@@ -84,12 +84,12 @@ func (p *pane) done(e Event, in payload, now float64) {
 }
 
 // Prompted is when the Claude of a conversation itself last asked for a permission, 0 when that is not known or a prompt
-// of a subagent is open.
+// of a subagent can be open. Which of its calls asked is not known, so one that asked in this turn counts to its end.
 func (b *Broker) Prompted(conversation string) float64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.of(conversation)
-	if p == nil {
+	if p == nil || p.agentPrompted > p.Turned {
 		return 0
 	}
 	for agent := range p.Blocks {
@@ -97,7 +97,7 @@ func (b *Broker) Prompted(conversation string) float64 {
 			return 0
 		}
 	}
-	return p.Prompted
+	return p.prompted
 }
 
 // Commands are the shell commands that the Claude of a conversation and its subagents asked a permission for and that

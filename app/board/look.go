@@ -232,7 +232,7 @@ func (w *Window) dialog(t store.Task, s found, turn transcript.Turn) screen.Stat
 	res := screen.Status{Look: w.lookAt(t, s.Session, left, s.log), Turn: screenTurn(s.log, turn),
 		Blocked: s.Status == statusBlocked && w.owner(s.Session) == left, Works: runs(s.Session),
 		Reported: t.Need > 0 || t.Result > 0 || t.Session == w.Hub.Session}
-	if at := w.Hooks.Prompted(stem(s.log)); at > 0 {
+	if at := w.Hooks.Prompted(stem(s.log)); at > 0 && res.Blocked {
 		res.WentOn = turn.WentOn(at)
 	}
 	for _, r := range w.last.Load().rows {
