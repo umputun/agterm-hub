@@ -245,7 +245,7 @@ var (
 const onHold = "hold"
 
 // owner is who makes the next move. An unanswered request to the user or a promise of his comes first, then what a
-// contributor still owes, then what the kind of item says by itself. Nobody is next only if the whole thread says so too.
+// contributor still owes, then what the kind of item and the whole thread say.
 func (s sheet) owner(c candidate, r replies) string {
 	if r.choice("owner") == "cannot_tell" {
 		return "cannot_tell"
@@ -276,15 +276,24 @@ func (s sheet) owner(c candidate, r replies) string {
 	if c.updateDue() || pending {
 		return byContributor
 	}
-	who := s.byBucket(c, r)
+	return s.byThread(c, r)
+}
+
+// byThread is who has the next step when no entry by itself says so: what the kind of item says, unless the thread as a
+// whole says something else. Answers to questions of the user ask nothing, and still the next step can be his.
+func (s sheet) byThread(c candidate, r replies) string {
+	who, whole := s.byBucket(c, r), r.choice("owner")
+	sure := r["owner"].Confidence >= s.Limits.Sure && !c.Truncated
+	if c.Bucket == authorUpdates && whole == byContributor && sure {
+		return whole
+	}
 	if who != "nobody" || !c.othersLast() {
 		return who
 	}
-	// answers to his questions ask nothing by themselves, and still the next step can be his
-	if r.choice("owner") != byMaintainer && r["owner"].Confidence < s.Limits.Sure {
+	if whole != byMaintainer && !sure {
 		return "cannot_tell"
 	}
-	return r.choice("owner")
+	return whole
 }
 
 // asked is whether somebody still waits for an answer of the user.

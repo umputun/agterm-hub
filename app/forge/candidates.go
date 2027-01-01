@@ -422,7 +422,7 @@ func (c candidate) othersLast() bool {
 	if humans := c.humans(); len(humans) > 0 {
 		return humans[len(humans)-1].Author != c.Login
 	}
-	return !c.ownOpening() && c.role() != roleTeam
+	return c.Author != c.Login && c.role() != roleTeam
 }
 
 func (c candidate) ownOpening() bool {

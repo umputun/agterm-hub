@@ -54,6 +54,8 @@ func TestVerdict_AnOpenItemNobodyActsOnIsToBeClosed(t *testing.T) {
 	talk.Kind = kindDiscussion
 	pr := thread(authorUpdates, "me", "alice")
 	pr.Kind = kindPR
+	assigned := thread(assignedIssues, "codecov")
+	assigned.Author = "me"
 	for _, tc := range []struct {
 		name   string
 		c      candidate
@@ -64,6 +66,7 @@ func TestVerdict_AnOpenItemNobodyActsOnIsToBeClosed(t *testing.T) {
 		{"PR", pr, drop, true},
 		{"discussion", talk, drop, false},
 		{"own plan nobody wrote on", thread(ownIssues), drop, false},
+		{"own issue assigned to him with a bot on it", assigned, drop, false},
 		{"he wrote last", thread(assignedIssues, "alice", "me"), drop, false},
 		{"somebody owes something", thread(issueUpdates, "me", "alice"), waits, false},
 	} {

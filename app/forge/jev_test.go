@@ -66,6 +66,8 @@ func TestSheet_Owner(t *testing.T) {
 	team.OpenerRole = roleTeam
 	reviewed := thread(unreviewed)
 	reviewed.Linked = []change{{Number: 9, ReviewState: "CHANGES_REQUESTED", Entries: []judged{{Author: "me", At: day3}}}}
+	long := thread(discussionNews, "me", "alice")
+	long.Truncated = true
 	pending := yes(0.9)
 	for _, tc := range []struct {
 		name string
@@ -77,6 +79,7 @@ func TestSheet_Owner(t *testing.T) {
 		{"his answers came and the work is his", thread(issueUpdates, "me", "alice"), replies{"owner": choose("maintainer")}, byMaintainer},
 		{"the same, a little unsure", thread(issueUpdates, "me", "alice"), replies{"owner": unsure("maintainer")}, byMaintainer},
 		{"not sure that nobody is next", thread(issueUpdates, "me", "alice"), replies{"owner": unsure("nobody")}, "cannot_tell"},
+		{"a part of the thread is missing", long, nil, "cannot_tell"},
 		{"somebody else owes it", thread(discussionNews, "me", "alice"), replies{"owner": choose("contributor")}, byContributor},
 		{"not sure, but he wrote last", thread(issueUpdates, "alice", "me"), replies{"owner": unsure("nobody")}, "nobody"},
 		{"own plan nobody wrote on", thread(ownIssues), replies{"owner": choose("maintainer")}, "nobody"},
@@ -98,6 +101,7 @@ func TestSheet_Owner(t *testing.T) {
 		{"request older than the entries asked about", thread(issueUpdates, "alice"), replies{"older_open": yes(0.9)}, byMaintainer},
 		{"cannot tell comes first", thread(unreviewedPRs, "alice"), replies{"owner": choose("cannot_tell")}, "cannot_tell"},
 		{"PR whose author says that all is fixed", thread(authorUpdates, "me", "alice"), nil, byMaintainer},
+		{"PR whose author waits for somebody", thread(authorUpdates, "me", "alice"), replies{"owner": choose("contributor")}, byContributor},
 		{"PR whose author still works on it", thread(authorUpdates, "me", "alice"), replies{"contributor_pending": pending, "kind_e2": choose("promise")}, byContributor},
 		{"new PR with bots alone", thread(unreviewedPRs, "coveralls"), nil, byMaintainer},
 		{"new PR still in work", thread(unreviewedPRs, "alice"), replies{"contributor_pending": pending, "kind_e1": choose("promise")}, byContributor},
