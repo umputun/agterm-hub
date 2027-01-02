@@ -29,6 +29,7 @@ import (
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
@@ -51,6 +52,17 @@ const (
 	Origins = "built-in"
 )
 
+// Runner runs a program to its end and gives what it printed. A proc.Exec is one.
+type Runner interface {
+	// Run fails with exec.ErrNotFound without the program, and with a proc.ExitError when it failed.
+	Run(ctx context.Context, cmd proc.Command) ([]byte, error)
+}
+
+// Doer sends a request. An http.Client is one.
+type Doer interface {
+	Do(req *http.Request) (*http.Response, error)
+}
+
 // Params are what a Server works with.
 type Params struct {
 	Folder  string // the state folder
@@ -59,8 +71,8 @@ type Params struct {
 	Program string // the hub as the sessions and their hooks call it
 	Version string // of this program. A client with another one has the server end, and a newer release takes over by itself
 	Config  *config.Config
-	Run     forge.Runner                              // starts gh, glab, git and the models that judge or write a summary
-	Client  forge.Doer                                // asks what has no program
+	Run     Runner                                    // starts gh, glab, git and the models that judge or write a summary
+	Client  Doer                                      // asks what has no program
 	Pick    func(ctx context.Context) (string, error) // has the user pick a folder, "" for none
 	Setup   func(key, socket string) Setup            // the setup for an agterm, with the key the user picked or ""
 	// Installed is what setup put into the agents, nil when nobody looks after it

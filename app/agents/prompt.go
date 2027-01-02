@@ -2,19 +2,9 @@ package agents
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"time"
-
-	"github.com/umputun/agterm-hub/app/proc"
 )
-
-//go:generate moq -out mocks/runner.go -pkg mocks -skip-ensure -fmt goimports . Runner
-
-// Runner runs a command to its end and gives what it printed. A proc.Exec is one.
-type Runner interface {
-	Run(ctx context.Context, cmd proc.Command) ([]byte, error)
-}
 
 // Prompt is one question to an agent that answers once and ends, with its tools off as far as it lets them be: others can
 // have written the input.

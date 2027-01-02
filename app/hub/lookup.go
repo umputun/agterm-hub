@@ -106,7 +106,7 @@ func approval(ctx context.Context, st *store.Store, args []string) (string, erro
 // origins are the addresses of the projects, which is all of the forges that a lookup needs.
 type origins struct {
 	board.Forges
-	run forge.Runner
+	run Runner
 }
 
 // Address is host/owner/repo of a project.

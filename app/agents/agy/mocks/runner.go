@@ -10,18 +10,18 @@ import (
 	"github.com/umputun/agterm-hub/app/proc"
 )
 
-// RunnerMock is a mock implementation of agents.Runner.
+// RunnerMock is a mock implementation of agy.Runner.
 //
 //	func TestSomethingThatUsesRunner(t *testing.T) {
 //
-//		// make and configure a mocked agents.Runner
+//		// make and configure a mocked agy.Runner
 //		mockedRunner := &RunnerMock{
 //			RunFunc: func(ctx context.Context, cmd proc.Command) ([]byte, error) {
 //				panic("mock out the Run method")
 //			},
 //		}
 //
-//		// use mockedRunner in code that requires agents.Runner
+//		// use mockedRunner in code that requires agy.Runner
 //		// and then make assertions.
 //
 //	}

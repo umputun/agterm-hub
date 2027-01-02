@@ -10,9 +10,16 @@ import (
 	"github.com/umputun/agterm-hub/app/proc"
 )
 
+//go:generate moq -out mocks/runner.go -pkg mocks -skip-ensure -fmt goimports . Runner
+
+// Runner runs Claude Code to its end and gives what it printed. A proc.Exec is one.
+type Runner interface {
+	Run(ctx context.Context, cmd proc.Command) ([]byte, error)
+}
+
 // Headless is a Claude Code that answers one question and ends.
 type Headless struct {
-	Run     agents.Runner
+	Run     Runner
 	Command proc.Model
 }
 

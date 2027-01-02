@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agents"
-	"github.com/umputun/agterm-hub/app/agents/mocks"
+	"github.com/umputun/agterm-hub/app/agents/agy/mocks"
 	"github.com/umputun/agterm-hub/app/proc"
 )
 

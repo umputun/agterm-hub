@@ -12,13 +12,20 @@ import (
 	"github.com/umputun/agterm-hub/app/proc"
 )
 
+//go:generate moq -out mocks/runner.go -pkg mocks -skip-ensure -fmt goimports . Runner
+
 // noTools denies all that Antigravity has a rule for. It has none for its web search, whose words go to Google, which
 // gets the input from the question itself.
 const noTools = `{"permissions":{"deny":["command(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","download_url(*)","mcp(*)"]}}`
 
+// Runner runs Antigravity to its end and gives what it printed. A proc.Exec is one.
+type Runner interface {
+	Run(ctx context.Context, cmd proc.Command) ([]byte, error)
+}
+
 // Headless is an Antigravity that answers one question and ends.
 type Headless struct {
-	Run     agents.Runner
+	Run     Runner
 	Command proc.Model
 }
 
