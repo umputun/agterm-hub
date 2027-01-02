@@ -84,7 +84,10 @@ func (s *Setup) all(r *receipt) []Agent {
 }
 
 // Ready tells whether setup got through and each agent of the settings can start.
-func (s *Setup) Ready() bool { return !s.receipt().Begun && s.startable() }
+func (s *Setup) Ready() bool {
+	// the note is read last: a setup that begins meanwhile writes it together with what an agent goes by
+	return s.startable() && !s.receipt().Begun
+}
 
 // startable tells whether each agent of the settings can start, by what it says itself.
 func (s *Setup) startable() bool {
