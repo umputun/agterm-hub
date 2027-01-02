@@ -27,8 +27,9 @@ const (
 const errKind = store.RefusedError("Only PNG and JPEG images can be sent")
 
 var (
+	// pastedName is the file of a pasted picture: 32 hex digits and its ending.
 	pastedName = regexp.MustCompile(`^[0-9a-f]{32}\.(?:png|jpg)$`)
-	// the line of the log and the place in it
+	// copyName is the file of a copied picture, 120-2.png for the third one of the line 120 of the log.
 	copyName = regexp.MustCompile(`^(\d+)-\d\.(?:png|jpg)$`)
 )
 
@@ -230,7 +231,6 @@ func (im *Images) named(texts []string) map[string]bool {
 	return res
 }
 
-// under tells whether a path is a folder or somewhere in it.
 func under(path, folder string) bool {
 	folder = strings.TrimSuffix(folder, "/")
 	return path == folder || strings.HasPrefix(path, folder+"/")

@@ -28,9 +28,10 @@ type Agterm interface {
 	Restoring(ctx context.Context) (agterm.Restoring, error)
 }
 
+// versionNumbers is the first number of a version with up to two more after dots: 1.2.3, 1.2 or 1.
 var versionNumbers = regexp.MustCompile(`(\d+)(?:\.(\d+))?(?:\.(\d+))?`)
 
-// ownKey is the key in the hub's line of the keymap.
+// ownKey is the line of the keymap that has the hub's key, which is the group: command "agterm-hub" ctrl+a>h.
 var ownKey = regexp.MustCompile(`^command "` + name + `"\s+(\S+)`)
 
 func (s *Setup) agtermctl() string {

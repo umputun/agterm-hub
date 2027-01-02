@@ -32,7 +32,8 @@ effort: low
 `
 )
 
-// skill is a /name between other words, but no path. Claude Code runs one by itself only when it is typed into its own box.
+// skill is a /name between other words, as in "fix it /review", but no path such as /home/user: a slash after the name makes
+// it one. Claude Code runs a skill by itself only when it is typed into its own box.
 var skill = regexp.MustCompile(`(?:^|[\s\v\p{Z}\x{85}])/[a-z][\p{L}\p{N}_:.-]*(?:[^\p{L}\p{N}_:./-]|$)`)
 
 // AddPrompt names the tools of Claude Code for a role.

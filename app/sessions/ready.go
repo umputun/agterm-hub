@@ -24,6 +24,7 @@ const (
 )
 
 var (
+	// notFound is what the shells say of a command that is not there.
 	notFound = regexp.MustCompile(`(?i)not found|unknown command|no such file`)
 )
 

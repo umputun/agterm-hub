@@ -30,7 +30,7 @@ type Setup interface {
 
 const serverCheck = "Server"
 
-// the plugin has a new version each second until it is written
+// pluginVersion is 1.0. and the second the plugin is written in, so a new one each second until it is written.
 var pluginVersion = regexp.MustCompile(`\b1\.0\.\d{9,}\b`)
 
 // SetupAgents are the setups of the agents by their names. The comment of coder has the other places that name them.

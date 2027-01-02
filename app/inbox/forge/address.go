@@ -14,6 +14,8 @@ import (
 
 const gitLimit = 20 * time.Second
 
+// originParts takes the address of a remote apart into its host, which is the first or the second group, and the path:
+// https://user@example.com:8443/owner/app.git, git@example.com:owner/app or example.com/owner/app.
 var originParts = regexp.MustCompile(`^(?:\w+://(?:[^@/]+@)?([^/:]+)(?::\d+)?/|(?:[^@/]+@)?([^/:]+)[:/])(.+?)(?:\.git)?/?$`)
 
 // Address is an origin without its protocol, user, port and ending, as github.com/owner/app.

@@ -343,10 +343,11 @@ func (s *Server) questionRoutes(r *routegroup.Bundle) {
 	}))
 }
 
-// webAddress is the protocol of an address and the rest, which starts with a host.
+// webAddress takes an address into http or https and the rest. A host has to follow, so "http://" and "http:///x" are none.
 var webAddress = regexp.MustCompile(`^((?i:https?))(://[^/?#:].*)$`)
 
-// revmuxPage is an address revmux itself prints. It comes from the words of a session, so nothing else is opened.
+// revmuxPage is the address of a page as revmux prints it, http://127.0.0.1:PORT/ID/ with an ID of 26 letters and digits.
+// It comes from the words of a session, so nothing else is opened.
 var revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
 
 func (s *Server) placeRoutes(r *routegroup.Bundle) {
@@ -393,6 +394,7 @@ func (s *Server) placeRoutes(r *routegroup.Bundle) {
 	}))
 }
 
+// repoName is owner/app, two words with one slash.
 var repoName = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 
 func (s *Server) itemRoutes(r *routegroup.Bundle) {

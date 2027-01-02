@@ -14,8 +14,10 @@ const (
 )
 
 var (
+	// boxStart is the first row of the input box, with what is typed there.
 	boxStart = pattern(`^\s*❯\s*(.*?)\s*$`)
-	boxEnd   = pattern(`^\s*[─—-]{10,}\s*$`)
+	// boxEnd is the rule under the box.
+	boxEnd = pattern(`^\s*[─—-]{10,}\s*$`)
 )
 
 // Typing is whether the box of an agent holds a text that was not sent: its caret is past where an empty box has it, or

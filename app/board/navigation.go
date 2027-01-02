@@ -39,9 +39,11 @@ const (
 )
 
 var (
-	// the exact shape that revmux prints: the address is a session's words
+	// revmuxPage is the address of a page as revmux prints it, http://127.0.0.1:PORT/ID/ with an ID of 26 letters and digits.
+	// It comes from the words of a session, so nothing else is opened.
 	revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
-	webPage    = regexp.MustCompile(`(?i)^https?://\S+$`)
+	// webPage is any address with http or https, up to the end and without a space.
+	webPage = regexp.MustCompile(`(?i)^https?://\S+$`)
 )
 
 // wish is a task that a request from outside wants open on the page.

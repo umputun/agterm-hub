@@ -9,7 +9,8 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 )
 
-// revmuxPage is the address of a page of revmux, which is known without the id it was opened with.
+// revmuxPage is the address of a page as revmux prints it, http://127.0.0.1:PORT/ID/ with an ID of 26 letters and digits.
+// Its overlay is known by that, without the id it was opened with.
 var revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
 
 // OpenView opens a web page, a file, a folder or a session over the page of the hub, in place of the last one. Its size is

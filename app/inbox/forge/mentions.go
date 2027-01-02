@@ -24,8 +24,10 @@ func mentions(text, source string, target glIssue, host string) bool {
 }
 
 var (
+	// inPath is a text that ends inside a path or a word, so a name right after it is only a part of a longer one.
 	inPath = regexp.MustCompile(`[\w./-]$`)
-	digit  = regexp.MustCompile(`^\d`)
+	// digit is a text that goes on with a digit, so the #1 before it is the start of #12.
+	digit = regexp.MustCompile(`^\d`)
 )
 
 // names tells if a text has a name that ends with a number, not as the start of a longer one and, with apart, not as

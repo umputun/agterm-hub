@@ -11,6 +11,8 @@
 - Logging is `log "github.com/go-pkgz/lgr"`, `log.Printf("[WARN] ...")`, all lowercase.
 - Comments say why, never what, in lowercase. Godoc on everything exported, a line or two, starting with the name.
   Nothing about history, plans or tickets. Wrap at about 100 columns.
+- A regular expression is the exception: its comment says what it matches, with an example, and what its groups are. None
+  for one that reads like a word. A private name that says it all gets no comment.
 - A list that goes to the page is never nil: the page calls `.length` on it.
 - Cut text by runes, never by bytes.
 

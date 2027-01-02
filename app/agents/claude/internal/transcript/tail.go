@@ -14,6 +14,8 @@ import (
 // checkedBytes is how much of the end of what was read is compared with the file before it is read on.
 const checkedBytes = 512
 
+// itemLink is the address of an item: its host, the path of its repo, its kind and its number. GitLab has /-/ before
+// the kind.
 var itemLink = regexp.MustCompile(`https://([\w.-]+)/([\w./-]+?)/(?:-/)?(pulls?|merge_requests|issues|work_items|discussions)/(\d+)\b`)
 
 // tail is the end of a log, read on from where the last read ended. A long turn grows to megabytes, which each round of

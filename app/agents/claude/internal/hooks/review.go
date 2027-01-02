@@ -10,11 +10,14 @@ import (
 )
 
 var (
-	// noCall is an escaped sign, a comment and text in quotes, but not one with a $(...) or a backtick in it, which runs
+	// noCall is a part of a command that runs nothing: an escaped sign, a comment, or text in quotes. Double quotes with a
+	// $(...) or a backtick in them are not one, since that runs.
 	noCall = regexp.MustCompile("\\\\.|'[^']*'|\"(?:[^\"\\\\$`]|\\\\.|\\$[^(])*\"|(?:^|\\s)#[^\\n]*")
-	// reviewCall can have variables set before it and options of agtermctl in it
+	// reviewCall is "agtermctl review open" where a command starts, with what follows it up to the next command as the group.
+	// It can have variables set before it, a path, and options of agtermctl in it.
 	reviewCall = regexp.MustCompile("(?:^|[;&|({!`\\n])\\s*(?:\\w+=\\S*\\s+)*(?:\\S*/)?agtermctl(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)??)*\\s+review\\s+open\\b([^;&|\\n]*)")
-	asksHelp   = regexp.MustCompile(`\s(?:-h|--help)\b`)
+	// asksHelp is -h or --help.
+	asksHelp = regexp.MustCompile(`\s(?:-h|--help)\b`)
 )
 
 // beside denies a command that opens a review while the task of its session has a question open, so that the user finds a

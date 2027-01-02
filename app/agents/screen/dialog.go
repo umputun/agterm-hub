@@ -18,6 +18,7 @@ const (
 	permissionAsks = "Do you want to proceed?"
 )
 
+// optionRow is an option "❯ 2. [✔] Yes": its number, what is in its box, if it has one, and its label.
 var optionRow = pattern(`^\s*(?:❯\s*)?(\d+)\.\s+(?:\[(.)\]\s+)?(.*?)\s*$`)
 
 // option is a numbered row of a dialog, with what is in its box.

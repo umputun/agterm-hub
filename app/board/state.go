@@ -640,6 +640,7 @@ type Look struct {
 }
 
 var (
+	// hexColor is a color as #1a2b3c.
 	hexColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 	shapes   = []string{"circle", "square", "triangle", "triangle-down", "play", "diamond", "capsule", "seal", "star", "bolt", "bell", "checkmark"}
 )

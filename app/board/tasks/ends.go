@@ -31,7 +31,6 @@ const (
 // filedMax is how many filed tasks are looked at for a session to close.
 const filedMax = 60
 
-// conversation is one conversation of a session.
 type conversation struct{ session, id string }
 
 // EndsStore is the part of the record that Ends needs.

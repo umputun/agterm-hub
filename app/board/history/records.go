@@ -37,7 +37,9 @@ type Records struct {
 }
 
 var (
-	words1  = regexp.MustCompile(`[\p{L}\p{N}_]`)
+	// wordSign is a letter, a digit or _. A word of a search without one is only punctuation.
+	wordSign = regexp.MustCompile(`[\p{L}\p{N}_]`)
+	// numbers is a word of digits alone.
 	numbers = regexp.MustCompile(`^\p{Nd}+$`)
 )
 
@@ -49,7 +51,7 @@ type query struct {
 func (r Records) query(asked string) query {
 	res := query{links: r.Rows.Hosts().Refs(asked)}
 	for word := range strings.FieldsSeq(strings.ToLower(forge.WithoutLinks(asked))) {
-		if words1.MatchString(word) {
+		if wordSign.MatchString(word) {
 			res.words = append(res.words, strings.TrimLeft(word, "#"))
 		}
 	}

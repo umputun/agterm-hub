@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// assigned is a variable set before a command, as NAME=value.
 var assigned = regexp.MustCompile(`^[A-Za-z_]\w*=`)
 
 // envValues are the options of env that take the next word with them.

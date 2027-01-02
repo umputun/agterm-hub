@@ -6,11 +6,12 @@ import (
 )
 
 var (
+	// unshownFile is what stands before the name of a file with a merge conflict: "diff --cc " or "* Unmerged path ".
 	unshownFile = regexp.MustCompile(`^(?:diff --\w+|\* Unmerged path) `)
-	movedTo     = regexp.MustCompile(`(?m)^(?:rename|copy) to (.*)`)
+	// movedTo is the new path of a renamed or copied file.
+	movedTo = regexp.MustCompile(`(?m)^(?:rename|copy) to (.*)`)
 )
 
-// file is one file of a patch.
 type file struct {
 	path   string
 	status string   // A, M, D or R

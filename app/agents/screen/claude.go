@@ -21,16 +21,25 @@ const (
 )
 
 var (
+	// countdownText is the warning that a prompt blocks itself, broken over lines anywhere: how far it is indented, then the
+	// minutes, if any, and the seconds.
 	countdownText = pattern(`(?m)^( *)⚠\s` + strings.NewReplacer(" ", `\s+`, "TIME", `(?:(\d+)[:m]\s*)?(\d+)s?`).Replace(
 		"Claude Code will automatically block this request in TIME, to avoid holding up an unattended session"))
-	asksNext     = pattern(`^\s+Do you want to `)
-	asksLater    = pattern(`\n *Do you want to `)
-	reportHint   = pattern(`\s{2,}ctrl\+x r to report unwanted prompt$`)
+	// asksNext is the question of a prompt as the next thing on the screen, asksLater one further down.
+	asksNext  = pattern(`^\s+Do you want to `)
+	asksLater = pattern(`\n *Do you want to `)
+	// reportHint is a hint at the end of a row that is no part of it.
+	reportHint = pattern(`\s{2,}ctrl\+x r to report unwanted prompt$`)
+	// hookSettings is what Claude Code says of a hook that asked for the prompt. Its last rows only name the settings.
 	hookSettings = pattern(`(?m)^( │ Hook \w+:[^\s]+ requires confirmation(?s:.)*?)(?:\n │)? \[settings\]\n settings\.json to update hooks$`)
-	menuBar      = regexp.MustCompile(`^ *│(?: |$)`)
-	menuStart    = regexp.MustCompile(`^ *│?`)
-	blankRows    = regexp.MustCompile(`\n{3,}`)
-	bashRow      = regexp.MustCompile(`^ Bash command(?: · (from the .+ agent))?$`)
+	// menuBar is the bar before a row of a preview, with the space after it.
+	menuBar = regexp.MustCompile(`^ *│(?: |$)`)
+	// menuStart is how far a row is indented, with its bar if it has one.
+	menuStart = regexp.MustCompile(`^ *│?`)
+	// blankRows is two and more empty rows.
+	blankRows = regexp.MustCompile(`\n{3,}`)
+	// bashRow is the head of a prompt about a command, with the subagent that runs it, if any.
+	bashRow = regexp.MustCompile(`^ Bash command(?: · (from the .+ agent))?$`)
 )
 
 // countdown finds the warning of Claude Code itself in a screen: the one right over the last question, since one in a

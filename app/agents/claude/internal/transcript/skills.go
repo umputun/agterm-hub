@@ -21,8 +21,9 @@ import (
 const typedOnly = "only a line that the user types starts it"
 
 var (
+	// listedSkill is a line of the list of skills, "- name (args): what it does": its name, which can have colons, and the text.
 	listedSkill = regexp.MustCompile(`(?m)^- ([^\s:]+(?::[^\s:]+)*)(?: \([^)]*\))?(?:: (.*))?$`)
-	// plain, quoted or folded onto the next line
+	// description is that line of the head of a skill: plain, quoted or folded onto the next line.
 	description = regexp.MustCompile(`(?m)^description:[ \t]*(?:[>|][-+]?[ \t]*\n[ \t]+)?(.+)$`)
 )
 

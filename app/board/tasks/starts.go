@@ -81,7 +81,6 @@ func NewStarts(p StartsParams) *Starts {
 	return &Starts{p: p, began: map[int64]float64{}, opening: map[int64]float64{}}
 }
 
-// place is where the sessions of this window are.
 func (st *Starts) place() sessions.Place {
 	return sessions.Place{Window: st.p.Hub.Window, Socket: st.p.Hub.Socket}
 }

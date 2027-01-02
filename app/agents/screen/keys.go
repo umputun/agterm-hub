@@ -31,14 +31,19 @@ var (
 )
 
 var (
-	markRow     = pattern(`^\s*[❯›>]\s`)
+	// markRow is a row of a menu with the mark before it, markSign the mark of any row of a text.
+	markRow = pattern(`^\s*[❯›>]\s`)
+	// numberedRow is an option "❯ 2. Yes": what is before the number, the number, the dot with its spaces, and the label.
 	numberedRow = pattern(`^(\s*(?:[❯›>]\s*)?)(\d+)(\.\s+)(.*)$`)
 	markSign    = pattern(`(?m)^(\s*)[❯›>](\s)`)
-	callSign    = pattern(`(?m)^(\s*)[⏺•◦](\s)`)
-	boxSign     = regexp.MustCompile(`^\[[ ✔]\]`)
-	escWord     = regexp.MustCompile(`\besc\b`)
-	enterWord   = regexp.MustCompile(`\benter\b`)
-	asksRow     = pattern(`^\s*(?:Do you want|Would you like) to `)
+	// callSign is the dot before what an agent said or ran.
+	callSign = pattern(`(?m)^(\s*)[⏺•◦](\s)`)
+	// boxSign is the box of an option that can be ticked.
+	boxSign   = regexp.MustCompile(`^\[[ ✔]\]`)
+	escWord   = regexp.MustCompile(`\besc\b`)
+	enterWord = regexp.MustCompile(`\benter\b`)
+	// asksRow is the start of a question of a prompt.
+	asksRow = pattern(`^\s*(?:Do you want|Would you like) to `)
 )
 
 // numbered is a row that starts with a number. at and textAt are the columns of the number and of what follows it.

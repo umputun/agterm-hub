@@ -171,9 +171,13 @@ func (s said) judged(id string) judged {
 }
 
 var (
-	bareNumber     = regexp.MustCompile(`#(\d+)\b`)
-	linkedItem     = regexp.MustCompile(`github\.com/([^/\s]+/[^/\s]+)/(?:pull|issues)/(\d+)\b`)
-	linkedDiscuss  = regexp.MustCompile(`github\.com/[^/\s]+/[^/\s]+/discussions/(\d+)\b`)
+	// bareNumber is #12 anywhere.
+	bareNumber = regexp.MustCompile(`#(\d+)\b`)
+	// linkedItem is the address of a PR or an issue at GitHub, with its repo and its number.
+	linkedItem = regexp.MustCompile(`github\.com/([^/\s]+/[^/\s]+)/(?:pull|issues)/(\d+)\b`)
+	// linkedDiscuss is the address of a discussion at GitHub, with its number.
+	linkedDiscuss = regexp.MustCompile(`github\.com/[^/\s]+/[^/\s]+/discussions/(\d+)\b`)
+	// notBeforeABare is the end of what stands before a #12 that belongs to something else, as in owner/app#12 or in a link.
 	notBeforeABare = regexp.MustCompile(`[\w/]$`)
 )
 

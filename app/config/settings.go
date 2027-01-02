@@ -148,7 +148,9 @@ func (o Option) clean(value string) (string, error) {
 }
 
 var (
+	// repoEntry is owner/app, where neither part is only dots.
 	repoEntry = regexp.MustCompile(`^\.*[\w-][\w.-]*/\.*[\w-][\w.-]*$`)
+	// hostEntry is a host without a protocol, a port or a path, such as gitlab.example.com.
 	hostEntry = regexp.MustCompile(`^[\w.-]+$`)
 )
 

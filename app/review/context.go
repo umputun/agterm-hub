@@ -12,11 +12,14 @@ import (
 const contextMax = 700
 
 var (
-	// a heading or a rule, which starts the part of a document a question is about
+	// partStart is a heading, or a rule of three and more -, * or _. It starts the part of a document a question is about.
 	partStart = regexp.MustCompile(`^ {0,3}(?:#{1,6}\s|-(?: *-){2,} *$|\*(?: *\*){2,} *$|_(?: *_){2,} *$)`)
+	// fenceOpen is the first line of a block of code, ``` or ~~~ with any language after it.
 	fenceOpen = regexp.MustCompile("^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$")
-	blankRow  = regexp.MustCompile(`\n[ \t]*\n`)
-	asksLast  = regexp.MustCompile(`\?[*_\s]*$`)
+	// blankRow is what stands between two paragraphs.
+	blankRow = regexp.MustCompile(`\n[ \t]*\n`)
+	// asksLast is a question mark at the end, also under emphasis as in **Why?**.
+	asksLast = regexp.MustCompile(`\?[*_\s]*$`)
 )
 
 // contextOf is the short text a question is pinned to: what stands between the last heading or rule and its line,

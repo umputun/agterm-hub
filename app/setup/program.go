@@ -98,7 +98,7 @@ func Program(executable string) string {
 	return executable
 }
 
-// plain is a word no shell reads anything into.
+// plain is a word no shell reads anything into, such as /home/user/app or a=b. Any other one is quoted.
 var plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
 
 // Quote makes one word of a shell command of any text.

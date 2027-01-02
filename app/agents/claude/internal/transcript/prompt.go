@@ -25,12 +25,14 @@ const (
 )
 
 var (
+	// hookMail is a text that a hook gave a session at the end of its turn, which Claude Code shows as an error of that hook.
 	hookMail = regexp.MustCompile(`(?s)Stop hook blocking error from command "[^\n]*?": (.*?)</system-reminder>`)
-	// another session types into the box too, and its label has no-break spaces that a line of the user lacks
+	// agentLine is the label of a text that another session typed into the box. It has no-break spaces that a line of the user
+	// lacks.
 	agentLine = regexp.MustCompile("^From(\u00a0[^\n]+?:\u00a0| another agent session:)")
-	// Claude Code wraps a long typed line in this block
+	// pasted is the block Claude Code wraps a long typed line in: its id, the text, and the id again.
 	pasted = regexp.MustCompile(`(?s)^<pasted_content id="([^"]*)">\s*(.*?)\s*</pasted_content id="([^"]*)">$`)
-	// a copy or a broadcast between agents starts with the names of both sides
+	// betweenAgents is a copy or a broadcast between agents, which starts with the names of both sides: "one → two: ".
 	betweenAgents = regexp.MustCompile(`^\S+ → \S+: `)
 )
 

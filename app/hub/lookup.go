@@ -30,6 +30,7 @@ var usages = map[string]string{"tasks": "tasks [WORDS]", "task": "task NUMBER", 
 
 const pendingPause = 200 * time.Millisecond
 
+// taskNumber is a number of a task. 18 digits always fit into an int64.
 var taskNumber = regexp.MustCompile(`^\d{1,18}$`)
 
 // Look runs one of the Lookups and gives what it prints.

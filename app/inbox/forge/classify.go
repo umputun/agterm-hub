@@ -153,11 +153,13 @@ func lastBy(one item, who func(author string) bool) string {
 	return ""
 }
 
-// covering is a PR that says which issue or discussion it answers. A bare mention does not count: it can name one only
-// to contrast with it.
+// covering is where a PR says which issue or discussion it answers, as "fixes #12", "closes: owner/app#12" or "resolves
+// https://example.com/owner/app/issues/12". The groups are the repo and the number of the short form, then the repo, the
+// kind and the number of a link. A bare mention does not count: it can name one only to contrast with it.
 var covering = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|relate[sd] to|requested in)(?:\s*:\s*|\s+)` +
 	`(?:([\w.-]+/[\w.-]+)?#(\d+)|https?://[^/\s]+/([^\s#]+?)/(?:-/)?(issues|discussions)/(\d+))\b`)
 
+// negated is a text that ends with "not " or "n't ", so what covering found after it says the opposite: "does not fix #12".
 var negated = regexp.MustCompile(`(?i)(?:\bnot |n't )$`)
 
 // covers are the keys of the open issues and discussions the body of a PR says it answers.
@@ -232,5 +234,4 @@ func isBot(author string) bool {
 	return strings.HasSuffix(author, "[bot]") || strings.HasPrefix(author, "app/") || bots[author]
 }
 
-// sorted are the keys of a map in order.
 func sorted[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }

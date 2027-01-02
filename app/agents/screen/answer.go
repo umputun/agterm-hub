@@ -31,6 +31,7 @@ const (
 	promptChanged = "the session's prompt changed; check it in the session"
 )
 
+// markedNumber is the number of the option the mark is on.
 var markedNumber = pattern(`^❯\s*(\d+)\. `)
 
 // asking is an open question dialog of a turn.

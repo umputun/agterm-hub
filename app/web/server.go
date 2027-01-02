@@ -230,6 +230,7 @@ type windowKey struct{}
 // window is the one of the page that asks.
 func window(r *http.Request) Window { return r.Context().Value(windowKey{}).(Window) }
 
+// ownHost is 127.0.0.1 with a port, which is the group.
 var ownHost = regexp.MustCompile(`^127\.0\.0\.1:(\d{1,5})$`)
 
 // allowed lets only a page of the hub in. The port may be another one, since a phone or another Mac forwards the page

@@ -22,9 +22,14 @@ const (
 var merges = []string{kindPR, "mr", "pull request", "merge request", "merge_requests"}
 
 var (
+	// itemWords is an item named by kind and number, such as "PR #12" or "app issue 12", with the word before it, which can be
+	// the name of its repo.
 	itemWords = regexp.MustCompile(`(?i)(?:([\p{L}\p{N}_.-]+) )?\b(PR|MR|pull request|merge request|issue|discussion|ticket) #?(\d+)`)
-	linkWord  = regexp.MustCompile(`\S*` + itemLink.String() + `\S*`)
-	itemLink  = regexp.MustCompile(`https://([\w.-]+)/([\w./-]+?)/(?:-/)?(pulls?|merge_requests|issues|work_items|discussions)/(\d+)\b`)
+	// linkWord is a whole word with a link to an item in it, with any brackets and dots around.
+	linkWord = regexp.MustCompile(`\S*` + itemLink.String() + `\S*`)
+	// itemLink is the address of an item: its host, the path of its repo, its kind and its number. GitLab has /-/ before
+	// the kind.
+	itemLink = regexp.MustCompile(`https://([\w.-]+)/([\w./-]+?)/(?:-/)?(pulls?|merge_requests|issues|work_items|discussions)/(\d+)\b`)
 )
 
 // Named is a PR, issue or discussion a title names.

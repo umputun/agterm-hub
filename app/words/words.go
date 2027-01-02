@@ -94,7 +94,7 @@ type told struct {
 	of map[string]string
 }
 
-// plain is a path no shell reads anything into.
+// plain is a word no shell reads anything into, such as /home/user/app or a=b. Any other one is quoted.
 var plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
 
 // New takes the full path of the running program, which the sessions call.

@@ -110,7 +110,6 @@ func holdsHome(folder, home string) bool {
 	return inside(folder, home)
 }
 
-// inside is whether a path is a folder or below it.
 func inside(folder, path string) bool {
 	rel, err := filepath.Rel(folder, path)
 	return err == nil && filepath.IsLocal(rel)

@@ -12,7 +12,7 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-// numbered is a title that names items by their numbers and nothing else.
+// numbered is a title that names items by their numbers and nothing else: "PR #12" or "PR #12, Issue #7".
 var numbered = regexp.MustCompile(`^(?:PR|Issue|Discussion) #\d+(?:, (?:PR|Issue|Discussion) #\d+)*$`)
 
 // Hosts are the forges whose links name an item, as the settings have them.

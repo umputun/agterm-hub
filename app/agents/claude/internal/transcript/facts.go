@@ -15,15 +15,19 @@ import (
 var (
 	// a row without one of these says nothing here, and most rows are too long to parse for that
 	factRows = [][]byte{[]byte(`"assistant"`), []byte(`"tool_result"`), []byte(`"pr-link"`)}
-	// its other commands, such as web, name a round too and start none
+	// revmux is a start of a review round, revmux or launch-revmux.sh with options after it, which are the group. Its other
+	// commands, such as web, name a round too and start none.
 	revmux = regexp.MustCompile(`(?:^|[\s;&|(/])(?:launch-)?revmux(?:\.sh)?["']?\s+(-[^\n;&|]*)`)
-	// of a round, the task and the name of the run
+	// taskFlag is --task NAME or --task=NAME of a round.
 	taskFlag = regexp.MustCompile(`(?:^|\s)--task[= ]\s*(\S+)`)
-	runFlag  = regexp.MustCompile(`(?:^|\s)--run[= ]\s*(\S+)`)
-	// Claude Code writes a pr-link row only for GitHub. These print the address of what they made last, after its text
+	// runFlag is --run NAME or --run=NAME of a round.
+	runFlag = regexp.MustCompile(`(?:^|\s)--run[= ]\s*(\S+)`)
+	// creates is "tea pulls create", "tea pr create" or "glab mr create". Claude Code writes a pr-link row only for GitHub.
+	// These print the address of what they made last, after its text.
 	creates = regexp.MustCompile(`(?:^|[\s;&|(/])(?:tea\s+(?:pulls?|pr)|glab\s+mr)\s+create\b`)
-	made    = regexp.MustCompile(`https://[\w.-]+/[\w./-]+?/(?:pulls|merge_requests)/\d+\b`)
-	// what a review page prints once it was answered
+	// made is the address of a PR at Gitea or an MR at GitLab.
+	made = regexp.MustCompile(`https://[\w.-]+/[\w./-]+?/(?:pulls|merge_requests)/\d+\b`)
+	// reviewed is what a review page prints once it was answered, with the id of the page.
 	reviewed = regexp.MustCompile(`(?m)^webrev: page ([0-9A-F-]{36})\b`)
 )
 
@@ -225,7 +229,6 @@ func flag(name *regexp.Regexp, args string) string {
 	return strings.Trim(m[1], `'"`)
 }
 
-// add puts a value into a list that does not have it yet.
 func add(list *[]string, value string) {
 	if !slices.Contains(*list, value) {
 		*list = append(*list, value)

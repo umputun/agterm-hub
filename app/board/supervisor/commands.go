@@ -89,6 +89,7 @@ func (cs *Commands) chat(ctx context.Context, c tasks.Call) (string, error) {
 	return history.Whole(strings.Join(said, "\n\n"), cs.p.Words.ReadAll()), nil
 }
 
+// agentID is an id of a subagent as Claude Code gives it: letters, digits, _ and -.
 var agentID = regexp.MustCompile(`^[\w-]+$`)
 
 func (cs *Commands) keepAgent(ctx context.Context, c tasks.Call) (string, error) {

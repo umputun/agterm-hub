@@ -7,10 +7,11 @@ import (
 )
 
 var (
-	// released is what a build of a release says of itself, such as v1.2.0-abc1234-20260102T150405
+	// released is what a build of a release says of itself, such as v1.2.0-abc1234-20260102T150405.
 	released = regexp.MustCompile(`^v(\d{1,9}\.\d{1,9}\.\d{1,9})-[0-9a-f]{7,40}-\d{8}T\d{6}$`)
-	tagged   = regexp.MustCompile(`^v(\d{1,9}\.\d{1,9}\.\d{1,9})$`)
-	numbers  = regexp.MustCompile(`\d+`)
+	// tagged is the tag of a release, such as v1.2.0. Both have the numbers as the group.
+	tagged  = regexp.MustCompile(`^v(\d{1,9}\.\d{1,9}\.\d{1,9})$`)
+	numbers = regexp.MustCompile(`\d+`)
 )
 
 // Release is the version of a released build, such as 1.2.0, and "" of any other one.

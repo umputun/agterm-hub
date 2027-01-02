@@ -368,7 +368,6 @@ func (w *Window) TellFacts(ctx context.Context) (bool, error) {
 	return w.facts.Tell(ctx)
 }
 
-// place is where the sessions of this window are.
 func (w *Window) place() sessions.Place { return sessions.Place{Window: w.id, Socket: w.Hub.Socket} }
 
 // wordsFor are the texts as the agent of this name reads them.

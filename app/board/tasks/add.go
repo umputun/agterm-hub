@@ -23,6 +23,7 @@ type Adding struct {
 	Agent   string // the name of the agent that asks
 }
 
+// sourceName is the name a program gives itself with --from: 1 to 30 lowercase letters, digits and dashes, no dash first.
 var sourceName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,29}$`)
 
 // Check refuses what no window would take.

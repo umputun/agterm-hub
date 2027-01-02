@@ -155,7 +155,6 @@ func (s *Setup) Doctor(ctx context.Context) []Check {
 	return res
 }
 
-// keyCheck is the name of the check of the key.
 const keyCheck = "Key in agterm"
 
 // agtermAt is the agterm that runs.

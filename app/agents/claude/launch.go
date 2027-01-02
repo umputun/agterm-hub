@@ -38,7 +38,9 @@ const (
 )
 
 var (
-	plain  = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
+	// plain is a word no shell reads anything into, such as /home/user/app or a=b. Any other one is quoted.
+	plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
+	// marked is the caret that starts a line, with the spaces before it: an input box, or the picked row of a menu.
 	marked = regexp.MustCompile(`(?m)^[ \t]*❯`)
 )
 

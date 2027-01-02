@@ -11,11 +11,14 @@ const (
 )
 
 var (
-	barRow = regexp.MustCompile(`^ │(?: |$)`) // before each row of a reason and of most commands
+	// barRow is the bar before each row of a reason and of most commands.
+	barRow = regexp.MustCompile(`^ │(?: |$)`)
+	// cutRow is "↑ 12 more lines", which stands for rows that do not fit on the screen.
 	cutRow = pattern(`^\s*↑ (\d+) more lines?\s*$`)
 	// what the last rows of a prompt say, each hint as it was measured, so that a notice beside them is not taken for one
 	hint = `(?:tab to amend|enter to confirm|esc to cancel|press enter to confirm or esc to cancel|ctrl\+x r to report unwanted prompt` +
 		`|ctrl\+x ctrl\+k twice to stop background agents|ctrl\+g to edit in [^·]+ · [^\s]+\.md)`
+	// footRow is a last row that has hints alone, with dots between them.
 	footRow = pattern(`(?i)^` + hint + `(?: · ` + hint + `)*$`)
 )
 

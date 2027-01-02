@@ -18,8 +18,10 @@ import (
 	log "github.com/go-pkgz/lgr"
 )
 
+// upload is a file put into a text at GitLab, /uploads/0123...cdef/shot.png: its id of 32 hex digits and its name.
 var upload = regexp.MustCompile(`/uploads/([0-9a-f]{32})/([^)\s"'<>]+)`)
 
+// escapes is an escape of an address such as %2F, or a % that starts none.
 var escapes = regexp.MustCompile(`%[0-9a-fA-F]{2}|%`)
 
 // pictureTypes are the kinds of pictures that are kept, by the ending of the name.

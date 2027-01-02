@@ -37,6 +37,7 @@ func Prose(value string, limit int) (string, error) {
 	return Text(strings.ReplaceAll(value, `\n`, "\n"), limit)
 }
 
+// digits is a number of a task or an entry. 18 digits always fit into an int64.
 var digits = regexp.MustCompile(`^\d{1,18}$`)
 
 // Number is an argument that names an entry, a task or a part by its number.
@@ -61,8 +62,10 @@ func Numbers(values ...string) ([]int64, error) {
 }
 
 var (
+	// minutesGiven is 1 to 9999 without a zero in front.
 	minutesGiven = regexp.MustCompile(`^[1-9]\d{0,3}$`)
-	leftFlag     = regexp.MustCompile(`^--left(=.*)?$`)
+	// leftFlag is --left, whose minutes are the next argument, or --left=20.
+	leftFlag = regexp.MustCompile(`^--left(=.*)?$`)
 )
 
 // minutesIn takes the minutes of work left out of a report's arguments, 0 for none given.
@@ -102,11 +105,12 @@ func Likely(choices []string) (string, error) {
 	return string(data), nil
 }
 
-// Recommended is the mark of a recommended answer.
+// Recommended is the mark at the end of a recommended answer: "Keep it (recommended)".
 var Recommended = regexp.MustCompile(`(?i)\(recommended\)$`)
 
 func isRecommended(choice string) bool { return Recommended.MatchString(strings.TrimSpace(choice)) }
 
+// plainTitle is a title of 1 to 80 letters, digits, spaces and . , : # / ( ) + - _, with a letter, a digit or _ first.
 var plainTitle = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{N}_ .,:#/()+-]{0,79}$`)
 
 // CheckTitle refuses a title that is not one short plain line.

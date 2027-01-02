@@ -24,6 +24,7 @@ const (
 	ownWords = 2.0
 )
 
+// mergeLink is the address of a PR or an MR, without what follows the number, such as /files.
 var mergeLink = regexp.MustCompile(`^https://[\w.-]+/[\w./-]+?/(?:-/)?(?:pulls?|merge_requests)/\d+`)
 
 // facts is how the work up to a result went, as the page shows it. The logs are gone for the ones without logged.

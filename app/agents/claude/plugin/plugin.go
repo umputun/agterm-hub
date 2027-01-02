@@ -212,7 +212,6 @@ func (p *Plugin) hook(hook string) string {
 
 func (p *Plugin) folder() string { return filepath.Join(p.Folder, "plugin") }
 
-// file is one of the plugin.
 type file struct {
 	path string
 	from string // the built-in file it is made from

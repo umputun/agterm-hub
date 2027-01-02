@@ -46,6 +46,7 @@ const (
 	errPicture = store.RefusedError("There is no such picture")
 )
 
+// repoName is owner/app, two words with one slash.
 var repoName = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 
 // isRepo tells whether a text is owner/name at GitHub. A stranger can have written it, and in a path of the API dots

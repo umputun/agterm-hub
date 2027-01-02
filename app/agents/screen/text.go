@@ -42,7 +42,6 @@ func skip(s string, n int) string {
 	return ""
 }
 
-// indentOf is how many blank characters a line starts with.
 func indentOf(line string) int {
 	return size(line) - size(strings.TrimLeftFunc(line, unicode.IsSpace))
 }
@@ -58,7 +57,6 @@ func clip(text string, limit int) string {
 	return text
 }
 
-// tailOf is the last characters of a text.
 func tailOf(text string, limit int) string { return skip(text, max(0, size(text)-limit)) }
 
 // isRule is whether a line is nothing but one of the lines that part a dialog, wherever it starts.
@@ -122,6 +120,7 @@ func expandTabs(line string) string {
 	return b.String()
 }
 
+// chunk is a word or the spaces between two.
 var chunk = pattern(`\s+|[^\s]+`)
 
 // wrappedRows is how many rows a line takes when it breaks between words, and in one that is wider than a row.

@@ -48,7 +48,6 @@ func (c *conn) all(dest any, query string, args ...any) {
 	}
 }
 
-// has tells whether a query finds a row.
 func (c *conn) has(query string, args ...any) bool {
 	var found bool
 	c.one(&found, "SELECT EXISTS ("+query+")", args...)
