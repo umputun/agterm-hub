@@ -231,11 +231,21 @@ type Place struct {
 	Task        int64   `db:"task" json:"task"`
 	Chat        int64   `db:"chat" json:"chat"`
 	Sorted      bool    `db:"sorted" json:"sorted"`
-	TasksSorted bool    `db:"tasks_sorted" json:"tasks_sorted"`
+	TasksSorted Order   `db:"tasks_sorted" json:"tasks_sorted"`
 	FullNames   bool    `db:"full_names" json:"full_names"`
 	SortedLists Names   `db:"sorted_lists" json:"sorted_lists"` // the lists of items that stand by project
 	Split       float64 `db:"split" json:"split"`
 }
+
+// Order is how the list of tasks stands.
+type Order int
+
+// The orders of the list of tasks. The first two were a bool in the record once, so their numbers stay.
+const (
+	ByNumber Order = iota
+	ByProject
+	ByStatus
+)
 
 // Names are names in one column.
 type Names []string
@@ -265,7 +275,7 @@ func (n Names) Value() (driver.Value, error) {
 
 // NewPlace is the place in a window where the page was never open.
 func NewPlace(window string) Place {
-	return Place{Window: window, View: ViewTasks, TasksSorted: true, FullNames: true, SortedLists: Names{}, Split: 0.5}
+	return Place{Window: window, View: ViewTasks, TasksSorted: ByProject, FullNames: true, SortedLists: Names{}, Split: 0.5}
 }
 
 // Message is one text for the agent in one pane.

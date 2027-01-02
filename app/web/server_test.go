@@ -403,7 +403,7 @@ func TestServer_RunEndsWithItsContext(t *testing.T) {
 	html, err := io.ReadAll(res.Body)
 	require.NoError(t, err)
 	assert.Equal(t, 200, res.StatusCode)
-	assert.Contains(t, string(html), `"tasks_sorted":true`)
+	assert.Contains(t, string(html), `"tasks_sorted":1`)
 
 	cancel()
 	require.NoError(t, <-done)

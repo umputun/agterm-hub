@@ -4,9 +4,11 @@ package e2e
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -168,9 +170,9 @@ func TestOrder_EachListHasItsOwnAlsoAfterARestart(t *testing.T) {
 	p.click("#to-tasks")
 	assert.Equal(t, "flat 0", icon())
 	p.press("Control+j", "Control+s")
-	p.savesPlace(func(at *store.Place) { at.View, at.Sorted, at.TasksSorted = "chat", true, false })
+	p.savesPlace(func(at *store.Place) { at.View, at.Sorted, at.TasksSorted = "chat", true, store.ByNumber })
 	p.press("Control+j")
-	p.savesPlace(func(at *store.Place) { at.Sorted, at.TasksSorted = true, false })
+	p.savesPlace(func(at *store.Place) { at.Sorted, at.TasksSorted = true, store.ByNumber })
 	h.restart()
 	p.load()
 	p.until(rowCount + " === 3")
@@ -209,6 +211,70 @@ func TestOrder_TasksInOneListStandAsTheyWereGiven(t *testing.T) {
 	p.until(doneToday + " === '1' && document.querySelector('.task.complete') !== null")
 	p.quiet()
 	assert.Equal(t, []string{"one", "two", "three", "a fourth thing"}, p.titles())
+}
+
+// groups are the headings of the list with the tasks under each.
+func (p *page) groups() []string {
+	p.t.Helper()
+	return get[[]string](p, `[...document.querySelectorAll('#board .project')].map((n) =>
+	  n.querySelector('h2').textContent + ': ' + [...n.querySelectorAll('h3')].map((t) => t.textContent).join(', '))`)
+}
+
+func TestOrder_ByStatusHasWhatNeedsTheUserOnTop(t *testing.T) {
+	h := newHub(t)
+	h.work("S1", "works", "app")
+	p := h.open()
+	kinds := []map[string]any{{"heading": "works", "state": "working"}, {"heading": "waits", "state": "waiting"}, {"heading": "asks", "state": "needs"},
+		{"heading": "done", "state": "completed"}, {"heading": "aside", "state": "needs", "aside": true}, {"heading": "paused", "state": "paused"},
+		{"heading": "stopped", "state": "stopped"}, {"heading": "snoozed", "state": "needs", "snoozed": store.Now() + 3600}, {"heading": "asks too", "state": "needs"}}
+	h.front.edits("/api/state", func(reply map[string]any) {
+		first, tasks := reply["tasks"].([]any)[0].(map[string]any), []any{}
+		for n, kind := range kinds {
+			one := maps.Clone(first)
+			maps.Copy(one, kind)
+			one["id"] = n + 1
+			tasks = append(tasks, one)
+		}
+		reply["tasks"] = tasks
+	})
+	h.claude("S1").run("stage", "reviewing", "reading it")
+	p.listHas(8)
+	p.press("Control+s", "Control+s")
+	want := []string{"Needs you: asks, asks too", "Completed: done, stopped", "At work: works", "Waiting: waits, aside, paused"}
+	assert.Equal(t, want, p.groups())
+	assert.Equal(t, 8, p.count("#board .title .place"))
+	assert.Contains(t, p.attr("#sort", "title"), "Sorted by status")
+	p.savesPlace(func(at *store.Place) { at.TasksSorted = store.ByStatus })
+	h.restart()
+	p.load()
+	p.listHas(8)
+	assert.Equal(t, want, p.groups())
+	p.press("Control+s")
+	assert.Equal(t, []string{"app"}, p.texts("#board h2"))
+}
+
+func TestOrder_ARowStaysUnderTheMouseUntilItLeavesTheList(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.press("Control+s", "Control+s")
+	assert.Equal(t, []string{"At work: one, two, three"}, p.groups())
+	const row = ".task:has(h3:text-is('two'))"
+	require.NoError(t, p.Locator(row).Hover())
+	h.claude("S3").run("need", "Push it?")
+	p.until("document.querySelector('.task.needs-words') !== null")
+	p.press("Shift")
+	p.rounds()
+	assert.Equal(t, []string{"At work: one, two, three"}, p.groups())
+	p.click(row)
+	assert.Equal(t, "two", p.title())
+	require.NoError(t, p.Mouse().Move(1, 1))
+	assert.Equal(t, []string{"Needs you: three", "At work: one, two"}, p.groups())
+
+	require.NoError(t, p.Locator(row).Hover())
+	h.claude("S1").run("need", "Merge it?")
+	p.until("document.querySelectorAll('.task.needs-words').length === 2")
+	p.press("Escape")
+	assert.Equal(t, []string{"Needs you: one, three", "At work: two"}, p.groups())
 }
 
 // a list watched anew between two size checks of webkit was an error of the page
