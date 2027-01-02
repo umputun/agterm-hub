@@ -422,6 +422,9 @@ func TestPlugin_FindsClaude(t *testing.T) {
 	assert.Equal(t, "/bin/claude2", d.at().program())
 	d.settings.Claude, d.programs = []string{"claude3 --verbose"}, []string{"claude3"}
 	assert.Equal(t, "/bin/claude3", d.at().program())
+	// regression: node was asked about the plugins of the Claude it runs
+	d.settings.Claude, d.programs = []string{"node --max-old-space-size=4096 /opt/cli.js"}, []string{"node"}
+	assert.Empty(t, d.at().program())
 	d.programs = nil
 	assert.Empty(t, d.at().program())
 	path := filepath.Join(d.Home, ".local", "bin", "claude")

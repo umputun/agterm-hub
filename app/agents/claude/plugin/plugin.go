@@ -355,10 +355,13 @@ func (p *Plugin) folders() []string {
 func (p *Plugin) path(dir string) string { return cmp.Or(dir, filepath.Join(p.Home, ".claude")) }
 
 // program is that of Claude Code, "" when there is none. A command of the settings can be a script or an alias
-// with a folder of its own, so the plain program goes first.
+// with a folder of its own, so the plain program goes first. The runtime of a script, such as node, cannot answer for it.
 func (p *Plugin) program() string {
 	names := []string{"claude"}
 	for _, a := range p.Settings().Accounts(p.Home) {
+		if config.NameOf(a.Line) != a.Name {
+			continue
+		}
 		if line := config.Command(a.Line); len(line) == 1 || len(line) > 1 && strings.HasPrefix(line[1], "-") {
 			names = append(names, line[0])
 		}

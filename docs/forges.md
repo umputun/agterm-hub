@@ -38,7 +38,7 @@ sure of it from the whole thread, or the discussion is under Needs you too. Thes
 
 | Judge | What it reads, and where that goes |
 |---|---|
-| `claude`, `codex`, `agy` | the thread, on your own subscription, with no tools |
+| `claude`, `codex`, `agy` | the thread, on your own subscription, with no tools. Only `agy` can still search the web |
 | `jev` | the thread, which goes to typesafe.ai. It needs a key in a file of its own |
 | `rules` | only who wrote last. Nothing leaves this Mac |
 
