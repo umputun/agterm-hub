@@ -29,6 +29,8 @@ func TestParseControl(t *testing.T) {
 		{"tasks", Controlling{Name: "tasks", Front: true}, ""},
 		{"task 12", Controlling{Name: "task", Tasks: []int64{12}, Front: true}, ""},
 		{"snooze 12 13 --for 4h", Controlling{Name: "snooze", Tasks: []int64{12, 13}, For: "4h", Front: true}, ""},
+		{"task 012", Controlling{Name: "task", Tasks: []int64{12}, Front: true}, ""},
+		{"stop 012 08", Controlling{Name: "stop", Tasks: []int64{12, 8}, Front: true}, ""},
 		{"stop 12 13", Controlling{Name: "stop", Tasks: []int64{12, 13}, Front: true}, ""},
 		{"show --no-front 12", Controlling{Name: "show", Tasks: []int64{12}}, ""},
 		{"stop", Controlling{}, "the required argument `TASK (at least 1 argument)` was not provided"},
@@ -215,4 +217,10 @@ func TestServer_ControlOpensATaskInTheRightWindow(t *testing.T) {
 	}
 	_, err = r.ask(store.Caller{}, Control, "new", "--project="+r.Home, "--title=fix it", "fix it")
 	require.EqualError(t, err, board.ErrNoProject.Error())
+
+	r.app.ChangeWindow(behind, func(w *agtermtest.Window) { w.Closed = true })
+	_, err = r.ask(store.Caller{}, Control, "new", "--project="+apart, "--title=fix it", "fix it")
+	require.EqualError(t, err, errNoWindow.Error())
+	_, err = r.ask(store.Caller{}, Control, "task", "5")
+	require.EqualError(t, err, "There is no task 5")
 }

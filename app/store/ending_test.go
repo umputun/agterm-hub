@@ -2,6 +2,7 @@ package store
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -399,4 +400,19 @@ func TestStore_ATaskTakenOffTheListLeavesNoTextOfAProgramWaiting(t *testing.T) {
 	assert.Equal(t, [][2]string{{"fix it", ReasonLost}, {"and the docs", ReasonLost}}, reasons(e.failed()))
 	assert.Empty(t, e.mail())
 	assert.Empty(t, e.lines(Filter{States: []string{StateOpen}}))
+}
+
+func TestStore_ATaskIsTakenOffTheListOnceNoHookShowsATextOfAProgram(t *testing.T) {
+	e := newEnv(t)
+	task := e.opened()
+	e.mustDeliver(e.waiting())
+	e.program(task.ID, "and the docs")
+	mid := e.waiting()
+	d := e.claim(address)
+	dropped := make(chan error, 1)
+	go func() { dropped <- e.DropTask(t.Context(), "W1", task.ID, 0) }()
+	require.Never(t, func() bool { return len(dropped) > 0 }, 50*time.Millisecond, 10*time.Millisecond)
+	e.do(d.Commit(e.ctx(), mid))
+	require.NoError(t, <-dropped)
+	assert.Empty(t, e.failed())
 }

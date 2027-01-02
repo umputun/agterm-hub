@@ -27,7 +27,8 @@ Settings and texts are plain files in `~/.config/agterm-hub`, tasks are in `~/Li
 ## More
 
 - [README](https://raw.githubusercontent.com/umputun/agterm-hub/master/README.md): why it is there, the way of a task, how it works, what can be changed, the keys, what to know about autopilot and privacy
-- [Programs](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/programs.md): open a task on the page from another program
+- [Programs](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/programs.md): put a session on the page from another program, and run a command when a session took a text
+- [Commands](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/commands.md): control tasks from a script with `agterm-hub ctl`, what it prints and its exit codes
 - [Limits](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/limits.md): the weekly limits of the agents
 - [Updates](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/updates.md): how the hub looks for a new version and installs it
 - [Rules of the code](https://github.com/umputun/agterm-hub/tree/master/.claude/rules): packages, style and tests, for a change to the hub itself

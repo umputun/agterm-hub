@@ -36,6 +36,8 @@ const (
 // aText stands for the text of a program while go-flags reads the line.
 const aText = "TEXT"
 
+var errNoWindow = store.RefusedError("The agterm window that takes that folder is closed, or has no agterm-hub")
+
 const errAway = store.RefusedError("agterm does not answer agterm-hub right now, so this is not recorded. Run it again in a minute")
 
 // Controlling is the command line of ctl.
@@ -82,11 +84,11 @@ func ParseControl(args []string) (Controlling, error) {
 	}
 	var one struct {
 		Args struct {
-			Task int64 `positional-arg-name:"TASK" description:"the number the page shows beside the title"`
+			Task int64 `positional-arg-name:"TASK" base:"10" description:"the number the page shows beside the title"`
 		} `positional-args:"yes" required:"yes"`
 	}
 	type tasks struct {
-		Tasks []int64 `positional-arg-name:"TASK" required:"1" description:"the numbers the page shows beside the titles"`
+		Tasks []int64 `positional-arg-name:"TASK" base:"10" required:"1" description:"the numbers the page shows beside the titles"`
 	}
 	var many struct {
 		Args tasks `positional-args:"yes"`
@@ -98,7 +100,7 @@ func ParseControl(args []string) (Controlling, error) {
 	var show struct {
 		NoFront bool `long:"no-front" description:"select nothing in agterm. It is refused unless the page is in front already"`
 		Args    struct {
-			Task int64 `positional-arg-name:"TASK" description:"the number the page shows beside the title"`
+			Task int64 `positional-arg-name:"TASK" base:"10" description:"the number the page shows beside the title"`
 		} `positional-args:"yes" required:"yes"`
 	}
 	var begin struct {
@@ -110,14 +112,14 @@ func ParseControl(args []string) (Controlling, error) {
 	}
 	var send struct {
 		Args struct {
-			Task int64  `positional-arg-name:"TASK" description:"the number the page shows beside the title"`
+			Task int64  `positional-arg-name:"TASK" base:"10" description:"the number the page shows beside the title"`
 			Text string `positional-arg-name:"TEXT" description:"up to 8000 characters, always the last argument"`
 		} `positional-args:"yes" required:"yes"`
 	}
 	var answer struct {
-		Question int64 `long:"question" value-name:"ID" required:"yes" description:"the id of the question, as the command task prints it"`
+		Question int64 `long:"question" base:"10" value-name:"ID" required:"yes" description:"the id of the question, as the command task prints it"`
 		Args     struct {
-			Task int64  `positional-arg-name:"TASK" description:"the number the page shows beside the title"`
+			Task int64  `positional-arg-name:"TASK" base:"10" description:"the number the page shows beside the title"`
 			Text string `positional-arg-name:"TEXT" description:"up to 8000 characters, always the last argument"`
 		} `positional-args:"yes" required:"yes"`
 	}
@@ -240,7 +242,9 @@ func (s *Server) readable() (running []*window, missing []string, err error) {
 	if len(running) == 0 && len(missing) > 0 || slices.ContainsFunc(running, func(w *window) bool { return !w.Ready() }) {
 		return nil, nil, ctl.ErrStarting
 	}
-	slices.SortFunc(running, byName)
+	slices.SortFunc(running, func(a, b *window) int {
+		return cmp.Or(cmp.Compare(a.Name(), b.Name()), cmp.Compare(a.hub.Window, b.hub.Window))
+	})
 	slices.Sort(missing)
 	return running, missing, nil
 }
@@ -361,6 +365,11 @@ func (s *Server) openTask(ctx context.Context, n board.NewTask) (any, error) {
 	}
 	to := board.PickWindow(ctx, n.Project, boards)
 	if to == nil {
+		// a window goes on for minutes after it was closed, and a task in it would not start
+		taking = slices.DeleteFunc(taking, func(w *window) bool { return !w.IsThere(ctx) })
+		if len(taking) == 0 {
+			return nil, errNoWindow
+		}
 		to = s.front(ctx, taking).Window
 	}
 	task, err := to.OpenTask(ctx, n)
@@ -410,10 +419,9 @@ func (s *Server) sendText(ctx context.Context, c Controlling) (any, error) {
 	res := outcome{Task: task}
 	if err != nil {
 		res.Error = err.Error()
+		if _, ok := errors.AsType[store.RefusedError](err); !ok {
+			log.Printf("[WARN] ctl %s of task %d failed: %v", c.Name, task, err)
+		}
 	}
 	return outcomes{Tasks: []outcome{res}}, nil
-}
-
-func byName(a, b *window) int {
-	return cmp.Or(cmp.Compare(a.Name(), b.Name()), cmp.Compare(a.hub.Window, b.hub.Window))
 }

@@ -44,6 +44,7 @@ const (
 	errOthersFirst  = store.RefusedError("Something else waits for the user in its session first, which a program cannot answer")
 	errFlown        = store.RefusedError("Autopilot has answered it already")
 	errSaidMore     = store.RefusedError("Its session said something since that is not on the page yet. Try again in a moment")
+	errUsersAlone   = store.RefusedError("That question is for the user alone: its session did not ask it with need")
 	errUnread       = store.RefusedError("Its session could not be read. The page says why")
 )
 
@@ -127,6 +128,8 @@ func (w *Window) Control(ctx context.Context, c Control) []Refusal {
 	case CtlSnooze:
 		return append(res, w.Snooze(ctx, fit, c.For)...)
 	case CtlUnsnooze:
+		// the session of a finished task can work on another one by now, whose snooze this would end
+		fit = slices.DeleteFunc(fit, func(id int64) bool { r := w.listed(id); return r != nil && r.Flagged == nil })
 		return append(res, w.Snooze(ctx, fit, "")...)
 	case CtlPause:
 		return append(res, w.Stop(ctx, w.seen(fit), pickPause)...)
@@ -344,7 +347,7 @@ func (w *Window) TaskDetails(ctx context.Context, id int64) (TaskDetails, error)
 		switch {
 		case e.ID == t.Result:
 			res.Result = e.Text
-		case !dropped && r.State == rowNeeds && e.ID == t.Need && e.ID == r.Need && !r.Answered:
+		case !dropped && e.ID == t.Need && r.asks(e):
 			res.Question = &QuestionInfo{ID: e.ID, Text: e.Text, Answers: append([]string{}, e.Choices()...)}
 		}
 	}
@@ -404,6 +407,9 @@ func (w *Window) SendText(ctx context.Context, task int64, text string) error {
 		if err := w.reads(t, r); err != nil {
 			return err
 		}
+		if err := w.keepSaid(ctx, t, r); err != nil {
+			return err
+		}
 		return w.Store.PostProgram(ctx, store.ProgramText{Window: w.id, Task: t.ID, Text: text})
 	})
 }
@@ -432,8 +438,15 @@ func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
 		if err != nil {
 			return err
 		}
-		if err := w.waitsWith(t, r, a.Question); err != nil {
+		if err := w.waitsWith(ctx, t, r, a.Question); err != nil {
 			return err
+		}
+		if r.end != nil {
+			// a round waits for what still runs there before it does this
+			if err := w.recordTurn(ctx, r); err != nil {
+				return err
+			}
+			return errSaidMore
 		}
 		if err := w.uncovered(ctx, t, l); err != nil {
 			return err
@@ -452,7 +465,7 @@ func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
 }
 
 // waitsWith refuses an answer to a question that is not the one a task waits with.
-func (w *Window) waitsWith(t store.Task, r *Row, question int64) error {
+func (w *Window) waitsWith(ctx context.Context, t store.Task, r *Row, question int64) error {
 	if err := w.reads(t, r); err != nil {
 		return err
 	}
@@ -466,10 +479,20 @@ func (w *Window) waitsWith(t store.Task, r *Row, question int64) error {
 		return errOtherAsk
 	case r.Need != question:
 		return errOthersFirst
-	case r.end != nil:
-		return errSaidMore
+	}
+	asked, err := w.entry(ctx, question)
+	if err != nil {
+		return err
+	}
+	if asked.Author != store.AuthorSession {
+		return errUsersAlone
 	}
 	return nil
+}
+
+// asks tells whether a program may answer this question of the task right now.
+func (r *Row) asks(e store.Entry) bool {
+	return r.State == rowNeeds && r.Need == e.ID && !r.Answered && !r.cut && e.Author == store.AuthorSession
 }
 
 // reads refuses a text for a task that has no session to read it.
@@ -487,7 +510,7 @@ func (w *Window) reads(t store.Task, r *Row) error {
 		return errPausedText
 	case t.Stage == store.StageHalted:
 		return errStoppedText
-	case r.Why == whyCut:
+	case r.cut:
 		return errCutOffText
 	case r.Why == whyUnheard:
 		return errUnheard
@@ -514,7 +537,7 @@ func (r *Row) publicState() string {
 	switch {
 	case r.State == rowNeeds && r.Aside:
 		return "waiting"
-	case r.State == rowNeeds && r.Answered:
+	case r.State == rowNeeds && r.Need > 0 && r.Answered:
 		return "working"
 	case r.State == rowNeeds, r.State == rowUnknown, r.State == store.StagePaused:
 		return r.State

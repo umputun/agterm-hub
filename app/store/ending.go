@@ -149,6 +149,7 @@ func (s *Store) DropTask(ctx context.Context, window string, task, lost int64) e
 		}
 		c.settleStart(c.lines(task))
 		// those of the user were refused above, and what a program sent would wait for good
+		c.waitForShown(t.ID)
 		unread := []string{}
 		c.all(&unread, "SELECT id FROM messages WHERE task = ? AND kind = ? AND delivered IS NULL ORDER BY rowid", t.ID, MailProgram)
 		for _, id := range unread {

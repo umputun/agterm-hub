@@ -46,8 +46,8 @@ agterm-hub ctl new --project ~/app --title 'Fix the nightly build' 'The nightly 
 
 - The folder is one that `ctl projects` lists, and a relative one counts from where the command is run. The task goes to the
   window that has the project open, else to the front window of agterm, else to the first one that can take the folder.
-- The title is up to 80 letters, digits, spaces and `. , : # / ( ) + -`. The supervisor and other sessions read it, so never
-  put words of others there, such as the title of an issue.
+- The title is up to 80 letters, digits, spaces and `_ . , : # / ( ) + -`, and starts with a letter, a digit or `_`. The
+  supervisor and other sessions read it, so never put words of others there, such as the title of an issue.
 - A text has up to 8000 characters and is always the last argument, also one that starts with `-`. In a script, put it in
   double quotes: `"$text"`.
 - **No text of a program counts as yours.** The session reads it quoted, and that it approves nothing. It asks you on the page
@@ -70,8 +70,8 @@ id=$(agterm-hub ctl task 12 | jq -r '.question.id // empty')
 
 - The id of the question goes along, so an answer never lands on a later one. When another question waits by then, or an answer
   is on its way already, the command is refused.
-- Only a question that the session asked on the page can be answered. A dialog, a permission or a review is for you alone, also
-  when it covers such a question.
+- Only a question that the session reported itself can be answered, not one the supervisor made of its words. A dialog, a
+  permission or a review is for you alone, also when it covers such a question.
 - **The answer approves nothing**, as any text of a program. It can pick one of two ways to do the work. To “Merge it?” a yes of
   a program is not enough, and the session asks you again.
 - On autopilot its clock for this question ends, and it goes on with the next one. Once autopilot has answered, a program is
@@ -118,15 +118,15 @@ name and its meaning.
 | `moved` | another session took it over |
 | `unknown` | its session could not be read |
 
-`missing` has the ids of the windows whose agterm does not answer. Their tasks are left out, which does not mean that they are
-gone.
+`missing` has the ids of the windows whose agterm has not answered for about 5 minutes. Their tasks are left out, which does
+not mean that they are gone. Until then the tasks are listed as they last stood.
 
 `ctl task 12` prints one task with these fields and
 
 | Field | Meaning |
 |---|---|
 | `hidden` | whether a script added it and it has not needed you yet |
-| `question` | `{"id": 481, "text": "Merge it?", "answers": ["Yes", "No"]}` while a question of the task waits and its session can take the answer, else `null`. It is `null` for a dialog or a review too |
+| `question` | `{"id": 481, "text": "Merge it?", "answers": ["Yes", "No"]}` while a question that `ctl answer` takes waits, else `null`. The task can need you all the same, such as for a dialog or a review |
 | `steps`, `steps_done` | its plan, and how many steps of it are done |
 | `result` | the text of its result, or `""` |
 

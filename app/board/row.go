@@ -114,6 +114,7 @@ type Row struct {
 	typed      float64 // when the user wrote there last
 	over       bool    // its turn ended and nothing says so on the page
 	still      bool    // nothing runs in its session
+	cut        bool    // its turn was cut off, also while a question of it waits
 	end        *ending
 }
 
@@ -406,7 +407,7 @@ func (w *Window) liveRow(ctx context.Context, t store.Task, s found, l *look, li
 	// a key can leave the prompt of the other pane open with no status of its own, and this row is all that shows it
 	w.lookForPrompt(ctx, t, s, turn)
 	r.Blink = s.StatusBlink
-	r.Held = t.Result > 0 && turn.Ask != nil
+	r.Held, r.cut = t.Result > 0 && turn.Ask != nil, turn.State == transcript.Stopped
 	turn = w.drawn(ctx, t, s, turn)
 	waitsSince := waitedSince(r, lines)
 	// when the turn began, or its log as far as it was read

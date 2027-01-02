@@ -553,7 +553,7 @@ func TestWindow_OfferedTextCanBeNewWorkOrDropped(t *testing.T) {
 
 func TestWindow_LastWordsOfASessionStayAboveTheTextThatFollows(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		for _, way := range []string{"reply", "offer"} {
+		for _, way := range []string{"reply", "offer", "program"} {
 			task := b.task("fix by " + way)
 			offered := int64(0)
 			if way == "offer" {
@@ -564,13 +564,16 @@ func TestWindow_LastWordsOfASessionStayAboveTheTextThatFollows(t *testing.T) {
 			turn.Said, turn.SaidAt = "Preparing the merge.", b.now()
 			at := b.now()
 			time.Sleep(time.Second)
-			if way == "reply" {
+			switch way {
+			case "reply":
 				stale := b.bDraft(task.ID, "stop")
 				stale.Need = 99
 				require.Error(t, b.bSend(stale))
 				require.NoError(t, b.bSend(b.bDraft(task.ID, "stop")))
-			} else {
+			case "offer":
 				require.NoError(t, b.SendOffered(b.ctx(), offered, task.Conversation, 0))
+			case "program":
+				require.NoError(t, b.SendText(b.ctx(), task.ID, "stop"))
 			}
 			res, err := b.Details(b.ctx(), task.ID)
 			require.NoError(t, err)

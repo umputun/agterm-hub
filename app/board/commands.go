@@ -485,7 +485,7 @@ func (w *Window) windowOf(ctx context.Context, project string) *Window {
 // PickWindow is the one of these windows that has a project open, nil when none does. One where the user opened it comes
 // before one where the hub did.
 func PickWindow(ctx context.Context, project string, of []*Window) *Window {
-	having := slices.DeleteFunc(slices.Clone(of), func(w *Window) bool { return !w.opened(project) || !w.isThere(ctx) })
+	having := slices.DeleteFunc(slices.Clone(of), func(w *Window) bool { return !w.opened(project) || !w.IsThere(ctx) })
 	if len(having) == 0 {
 		return nil
 	}
@@ -506,8 +506,8 @@ func (w *Window) opened(project string) bool {
 	return ok
 }
 
-// isThere tells whether the window still has its hub. What the last round saw outlives a window that was closed.
-func (w *Window) isThere(ctx context.Context) bool {
+// IsThere tells whether the window still has its hub. What the last round saw outlives a window that was closed.
+func (w *Window) IsThere(ctx context.Context) bool {
 	l, err := w.read(ctx)
 	return err == nil && l.sessions[w.Hub.Session] != nil
 }

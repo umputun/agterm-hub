@@ -342,6 +342,8 @@ func (c *conn) takes(t Task, there bool, d Draft) error {
 		return RefusedError("The question went away")
 	case d.Picked && c.piloted(t):
 		return RefusedError("Autopilot answered it already")
+	case d.Picked && c.has("SELECT 1 FROM log WHERE task = ? AND author = ? AND state = ? AND reply_to = ?", t.ID, AuthorProgram, StateOpen, t.Need):
+		return errAnswered
 	}
 	return nil
 }

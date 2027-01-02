@@ -249,7 +249,8 @@ func TestRow_PublicState(t *testing.T) {
 		{Row{State: store.StageReviewing}, "working"},
 		{Row{State: store.StageWaiting}, "waiting"},
 		{Row{State: rowNeeds}, "needs"},
-		{Row{State: rowNeeds, Answered: true}, "working"},
+		{Row{State: rowNeeds, Need: 5, Answered: true}, "working"},
+		{Row{State: rowNeeds, Answered: true}, "needs"},
 		{Row{State: rowNeeds, Aside: true}, "waiting"},
 		{Row{State: rowNeeds, Aside: true, Answered: true}, "waiting"},
 		{Row{State: store.StagePaused}, "paused"},
@@ -341,6 +342,18 @@ func TestWindow_ATextOfAProgramGoesOnlyWhereASessionReadsIt(t *testing.T) {
 			time.Sleep(time.Second)
 			b.bStops(task)
 			b.round()
+			return task.ID
+		}, errCutOffText},
+		"cut off with a question": {func(b *bench) int64 {
+			task := b.task("fix the lexer")
+			cAsks(b, task, "Merge it?", "Yes", "No")
+			time.Sleep(time.Second)
+			b.works(task)
+			b.bStops(task)
+			b.round()
+			details, err := b.TaskDetails(b.ctx(), task.ID)
+			require.NoError(b.t, err)
+			assert.Equal(b.t, []any{"needs", (*QuestionInfo)(nil)}, []any{details.State, details.Question})
 			return task.ID
 		}, errCutOffText},
 		"closed": {func(b *bench) int64 {
@@ -549,5 +562,54 @@ func TestWindow_AProgramAnswersNothingElse(t *testing.T) {
 			require.NotEmpty(t, eAnswers(b, task.ID, asked, "no"))
 			assert.Zero(t, b.bNewest(store.Filter{Authors: []string{store.AuthorProgram}}).ID)
 		})
+	})
+}
+
+func TestWindow_AProgramAnswersOnlyWhatTheSessionAskedWithNeed(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.ends(task, "ok")
+		b.round()
+		require.NoError(t, b.Store.AskAgain(b.ctx(), cTask(b, task.ID), "Push it?", b.now()))
+		b.round()
+		asked := cTask(b, task.ID).Need
+		require.NotZero(t, asked)
+		details, err := b.TaskDetails(b.ctx(), task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []any{"needs", (*QuestionInfo)(nil)}, []any{details.State, details.Question})
+		assert.Equal(t, errUsersAlone.Error(), eAnswers(b, task.ID, asked, "yes"))
+	})
+}
+
+func TestWindow_AProgramDoesNotAnswerOnceTheSessionSaidMore(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		asked := cAsks(b, task, "Merge it?", "Yes", "No")
+		time.Sleep(time.Second)
+		require.Empty(t, eSends(b, task.ID, "and the docs"))
+		b.takes(task)
+		b.works(task)
+		b.round()
+		time.Sleep(time.Second)
+		b.ends(task, "Which docs?")
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.ActivePanes = []string{left} })
+		assert.Equal(t, errSaidMore.Error(), eAnswers(b, task.ID, asked, "yes"))
+		turn := b.bNewest(store.Filter{Kinds: []string{store.KindTurn}})
+		assert.Equal(t, []any{"Which docs?", store.StateOpen}, []any{turn.Text, turn.State}, "it is on the page at the first try")
+	})
+}
+
+func TestWindow_UnsnoozeLeavesTheNextTaskOfTheSessionAlone(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		done := b.aAdded("PR 5", false)
+		b.reports(done, store.Report{Kind: store.KindResult, Text: "done"})
+		next := b.aJoins(done.Session, done.Title, false)
+		b.works(next)
+		b.round()
+		cSnooze(b, next.ID)
+		b.round()
+		require.NotZero(t, b.rowAt(next.ID).Snoozed)
+		assert.Empty(t, eDoes(b, CtlUnsnooze, done.ID)[done.ID])
+		assert.NotZero(t, b.rowAt(next.ID).Snoozed)
 	})
 }

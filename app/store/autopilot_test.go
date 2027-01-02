@@ -237,6 +237,18 @@ func TestStore_AProgramAnswersTheQuestionThatWaitsAndOnlyOnce(t *testing.T) {
 	task = e.asked()
 	e.reply(textFor(task.ID, task.Need, "no"))
 	e.refused(e.AnswerProgram(e.ctx(), task, "yes"), "on its way already")
+
+	e = newEnv(t)
+	task = e.asked()
+	e.do(e.AnswerProgram(e.ctx(), task, "yes"))
+	picked := textFor(task.ID, task.Need, "B")
+	picked.Picked = true
+	e.refused(e.refusedReply(picked), "on its way already")
+
+	e = newEnv(t)
+	task = e.asked()
+	e.endTurn(task.ID, "which docs?")
+	e.refused(e.AnswerProgram(e.ctx(), task, "yes"), "moved on")
 }
 
 func TestStore_TheAnswerOfAProgramToAnOldQuestionIsNotRead(t *testing.T) {

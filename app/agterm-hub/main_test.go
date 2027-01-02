@@ -18,6 +18,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/ctl"
+	"github.com/umputun/agterm-hub/app/ctl/mocks"
 	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/hub"
 	"github.com/umputun/agterm-hub/app/setup"
@@ -332,16 +333,17 @@ func TestRun_ControlTellsAScriptHowItWent(t *testing.T) {
 	require.NoError(t, os.MkdirAll(state, 0o700))
 	tests := []struct {
 		name        string
-		answer      answers
+		said        string
+		err         error
 		code        int
 		out, failed string
 	}{
-		{"done", answers{said: `{"tasks":[{"task":1}]}`}, 0, `{"tasks":[{"task":1}]}` + "\n", ""},
-		{"one refused", answers{said: `{"tasks":[{"task":1},{"task":2,"error":"It is hidden"}]}`}, 1,
+		{"done", `{"tasks":[{"task":1}]}`, nil, 0, `{"tasks":[{"task":1}]}` + "\n", ""},
+		{"one refused", `{"tasks":[{"task":1},{"task":2,"error":"It is hidden"}]}`, nil, 1,
 			`{"tasks":[{"task":1},{"task":2,"error":"It is hidden"}]}` + "\n", "agterm-hub: task 2: It is hidden\n"},
-		{"refused", answers{err: store.RefusedError("There is no task 1")}, 1, "", "agterm-hub: There is no task 1\n"},
-		{"failed", answers{err: errors.New("broken")}, 1, "", "agterm-hub: broken\n"},
-		{"starting", answers{err: ctl.ErrStarting}, 2, "", "agterm-hub: agterm-hub is still starting. Try again in a moment\n"},
+		{"refused", "", store.RefusedError("There is no task 1"), 1, "", "agterm-hub: There is no task 1\n"},
+		{"failed", "", errors.New("broken"), 1, "", "agterm-hub: broken\n"},
+		{"starting", "", ctl.ErrStarting, 2, "", "agterm-hub: agterm-hub is still starting. Try again in a moment\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -349,7 +351,9 @@ func TestRun_ControlTellsAScriptHowItWent(t *testing.T) {
 			l, err := ctl.Listen(ctx, hub.Socket(state))
 			require.NoError(t, err)
 			served := make(chan error, 1)
-			go func() { served <- ctl.Serve(ctx, l, tt.answer) }()
+			go func() {
+				served <- ctl.Serve(ctx, l, heard(func(ctl.Request) (string, error) { return tt.said, tt.err }))
+			}()
 			code, out, failed := do(t, "", "ctl", "stop", "1", "2")
 			assert.Equal(t, []any{tt.code, tt.out, tt.failed}, []any{code, out, failed})
 			cancel()
@@ -377,26 +381,18 @@ func TestRun_ANewTaskIsForTheFolderAsItIsFromHere(t *testing.T) {
 	l, err := ctl.Listen(ctx, hub.Socket(state))
 	require.NoError(t, err)
 	served := make(chan error, 1)
-	go func() { served <- ctl.Serve(ctx, l, hears{}) }()
+	go func() {
+		served <- ctl.Serve(ctx, l, heard(func(r ctl.Request) (string, error) { return strings.Join(r.Args, " "), nil }))
+	}()
 	code, out, failed := do(t, "", "ctl", "new", "--project", "sub/../app", "--title", "fix it", "--help")
 	assert.Equal(t, []any{0, "--project=" + filepath.Join(here, "app") + " --title=fix it --help\n", ""}, []any{code, strings.TrimPrefix(out, "new "), failed})
 	cancel()
 	require.NoError(t, <-served)
 }
 
-type hears struct{ says }
-
-func (hears) Command(_ context.Context, r ctl.Request) (string, error) {
-	return strings.Join(r.Args, " "), nil
+func heard(say func(r ctl.Request) (string, error)) ctl.Handler {
+	return &mocks.HandlerMock{CommandFunc: func(_ context.Context, r ctl.Request) (string, error) { return say(r) }}
 }
-
-type answers struct {
-	says
-	said string
-	err  error
-}
-
-func (a answers) Command(context.Context, ctl.Request) (string, error) { return a.said, a.err }
 
 type says struct{}
 

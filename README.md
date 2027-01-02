@@ -236,7 +236,7 @@ lists the tasks as JSON, opens new ones, sends a text to one at work, answers it
 and stops them. This one hides all tasks at work for the night:
 
 ```sh
-agterm-hub ctl tasks | jq -r '.tasks[] | select(.state == "working") | .task' | xargs agterm-hub ctl snooze --for 8h
+agterm-hub ctl tasks | jq -r '.tasks[] | select(.state == "working" and .snoozed == 0) | .task' | xargs agterm-hub ctl snooze --for 8h
 ```
 
 [Control tasks from a script](docs/commands.md) has all commands, what they print and longer examples.

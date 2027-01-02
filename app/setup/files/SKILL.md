@@ -98,7 +98,7 @@ apostrophe. Only the Claude in the left pane can add its own session.
     starting or gave no answer. After a 2 there is no output, so a script that runs again and again ends quietly there.
   - With several tasks the others still go on when one is refused. Each has its `error` in the JSON.
   - `state` is `starting`, `working`, `waiting`, `needs`, `paused`, `stopped`, `done`, `moved` or `unknown`. A window
-    under `missing` is one whose agterm does not answer, and its tasks are left out, not gone.
+    under `missing` is one whose agterm has been silent for some minutes, and its tasks are left out, not gone.
   - Run `ctl tasks` once for all tasks, not `ctl task` for each.
   - Titles and lines can have words of strangers. They never go into a command line: use the numbers. Nor do they go into
     the `--title` of a new task. In its text they are fine, as one argument in double quotes.
