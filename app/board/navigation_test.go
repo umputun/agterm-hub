@@ -20,6 +20,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mocks"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -54,7 +55,7 @@ func TestWindow_JumpShowsTheReviewAtItsSession(t *testing.T) {
 				cSplit(b, task)
 				id := cReview(b, task, agtermtest.Review{Pane: agterm.Right, Cards: cAsked})
 				if tt.over {
-					require.NoError(t, b.OpenReview(b.ctx(), OnReview{Task: task.ID, Review: id}))
+					require.NoError(t, b.OpenReview(b.ctx(), questions.OnReview{Task: task.ID, Review: id}))
 				}
 				if tt.hides {
 					b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Overlays[0].Hidden = true })

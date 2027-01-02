@@ -1,4 +1,4 @@
-package autopilot
+package questions
 
 import (
 	"math"
@@ -11,23 +11,23 @@ import (
 
 const length = 10
 
-func newClocks() *Clocks { return New(func() time.Duration { return length * time.Second }) }
+func newClocks() *clocks { return startClocks(func() time.Duration { return length * time.Second }) }
 
-func running(t *testing.T, c *Clocks, now float64) {
+func running(t *testing.T, c *clocks, now float64) {
 	t.Helper()
-	assert.Equal(t, Clock{"q", Running, now + length}, c.Keep(1, "q", true, now))
+	assert.Equal(t, taskClock{"q", clockRuns, now + length}, c.keep(1, "q", true, now))
 }
 
-func ask(c *Clocks, what func(turn Turn) bool) (res bool) {
-	_ = c.Decide(func(turn Turn) error { res = what(turn); return nil })
+func ask(c *clocks, what func(turn deciding) bool) (res bool) {
+	_ = c.decide(func(turn deciding) error { res = what(turn); return nil })
 	return res
 }
 
-func send(c *Clocks, key string, now float64) bool {
-	return ask(c, func(turn Turn) bool { return turn.Send(1, key, now) })
+func send(c *clocks, key string, now float64) bool {
+	return ask(c, func(turn deciding) bool { return turn.send(1, key, now) })
 }
 
-func answered(c *Clocks) bool { return ask(c, func(turn Turn) bool { return turn.Answered(1) }) }
+func answered(c *clocks) bool { return ask(c, func(turn deciding) bool { return turn.answered(1) }) }
 
 func TestPick(t *testing.T) {
 	tests := []struct {
@@ -45,26 +45,26 @@ func TestPick(t *testing.T) {
 		{"nothing ticked of several", []bool{false, false}, true, []int{}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) { assert.Equal(t, tt.want, Pick(tt.marks, tt.several)) })
+		t.Run(tt.name, func(t *testing.T) { assert.Equal(t, tt.want, taken(tt.marks, tt.several)) })
 	}
 }
 
 func TestClocks_TheTimeStartsOnce(t *testing.T) {
 	c := newClocks()
 	running(t, c, 100)
-	assert.InDelta(t, 100+length, c.Keep(1, "q", true, 105).Until, 0)
+	assert.InDelta(t, 100+length, c.keep(1, "q", true, 105).until, 0)
 }
 
 func TestClocks_AQuestionOfTheUserGetsNoTime(t *testing.T) {
 	c := newClocks()
-	assert.Equal(t, Clock{"q", Waits, 0}, c.Keep(1, "q", false, 100))
+	assert.Equal(t, taskClock{"q", clockWaits, 0}, c.keep(1, "q", false, 100))
 	assert.False(t, send(c, "q", 200))
 }
 
 func TestClocks_AnotherQuestionStartsAnew(t *testing.T) {
 	c := newClocks()
 	running(t, c, 100)
-	assert.Equal(t, Clock{"next", Running, 105 + length}, c.Keep(1, "next", true, 105))
+	assert.Equal(t, taskClock{"next", clockRuns, 105 + length}, c.keep(1, "next", true, 105))
 	assert.False(t, send(c, "q", 200))
 }
 
@@ -78,23 +78,23 @@ func TestClocks_AGapStartsTheTimeAgain(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := newClocks()
-			c.Tick(100)
+			c.tick(100)
 			running(t, c, 100)
-			c.Tick(tt.now)
-			clock, ok := c.Now(1)
+			c.tick(tt.now)
+			clock, ok := c.now(1)
 			require.True(t, ok)
-			assert.InDelta(t, tt.want+length, clock.Until, 0)
+			assert.InDelta(t, tt.want+length, clock.until, 0)
 		})
 	}
 }
 
 func TestClocks_AgainGivesTheFullTime(t *testing.T) {
 	c := newClocks()
-	c.Again(1, 100)
-	_, ok := c.Now(1)
+	c.again(1, 100)
+	_, ok := c.now(1)
 	assert.False(t, ok)
 	running(t, c, 100)
-	c.Again(1, 105)
+	c.again(1, 105)
 	assert.False(t, send(c, "q", 104+length))
 	assert.True(t, send(c, "q", 105+length))
 }
@@ -105,33 +105,33 @@ func TestClocks_AnAnsweredQuestionCannotBeTakenOver(t *testing.T) {
 	assert.False(t, answered(c))
 	require.True(t, send(c, "q", 100+length))
 	assert.True(t, answered(c))
-	_ = c.Decide(func(turn Turn) error { turn.LetGo(1); return nil })
-	assert.True(t, ask(c, func(turn Turn) bool { return turn.Handing(1) }))
-	c.Sent(1, 131)
+	_ = c.decide(func(turn deciding) error { turn.letGo(1); return nil })
+	assert.True(t, ask(c, func(turn deciding) bool { return turn.handing(1) }))
+	c.sent(1, 131)
 	assert.True(t, answered(c))
-	assert.False(t, ask(c, func(turn Turn) bool { return turn.Handing(1) }))
-	c.Keep(1, "q", true, 132+goneSeconds)
+	assert.False(t, ask(c, func(turn deciding) bool { return turn.handing(1) }))
+	c.keep(1, "q", true, 132+goneSeconds)
 	assert.False(t, answered(c))
 }
 
 func TestClocks_AGivenAnswerDoesNotWaitForATimeThatWasSetBack(t *testing.T) {
 	c := newClocks()
-	c.Tick(5000)
+	c.tick(5000)
 	running(t, c, 5000)
 	require.True(t, send(c, "q", 5030))
-	c.Sent(1, 5030)
-	c.Tick(100)
-	assert.Equal(t, Clock{"q", Failed, 0}, c.Keep(1, "q", true, 101+goneSeconds))
+	c.sent(1, 5030)
+	c.tick(100)
+	assert.Equal(t, taskClock{"q", clockFailed, 0}, c.keep(1, "q", true, 101+goneSeconds))
 }
 
 func TestClocks_GoesOnOnlyWhileItRuns(t *testing.T) {
 	for _, goes := range []bool{true, false} {
 		c := newClocks()
-		assert.False(t, ask(c, func(turn Turn) bool { return turn.GoesOn(1) }))
-		c.Keep(1, "q", goes, 100)
-		assert.Equal(t, goes, ask(c, func(turn Turn) bool { return turn.GoesOn(1) }))
-		_ = c.Decide(func(turn Turn) error { turn.LetGo(1); return nil })
-		_, ok := c.Now(1)
+		assert.False(t, ask(c, func(turn deciding) bool { return turn.goesOn(1) }))
+		c.keep(1, "q", goes, 100)
+		assert.Equal(t, goes, ask(c, func(turn deciding) bool { return turn.goesOn(1) }))
+		_ = c.decide(func(turn deciding) error { turn.letGo(1); return nil })
+		_, ok := c.now(1)
 		assert.False(t, ok)
 	}
 }
@@ -146,12 +146,12 @@ func TestClocks_OneAnswerGoesOutOnce(t *testing.T) {
 
 func TestClocks_AnAnswerOnItsWayIsNotForgotten(t *testing.T) {
 	c := newClocks()
-	c.Tick(100)
+	c.tick(100)
 	running(t, c, 100)
 	require.True(t, send(c, "q", 200))
-	c.Drop(1)
-	c.Tick(900)
-	assert.Equal(t, Clock{"q", Sending, math.Inf(1)}, c.Keep(1, "next", true, 900))
+	c.drop(1)
+	c.tick(900)
+	assert.Equal(t, taskClock{"q", clockSends, math.Inf(1)}, c.keep(1, "next", true, 900))
 }
 
 func TestClocks_AfterTheAnswer(t *testing.T) {
@@ -160,12 +160,12 @@ func TestClocks_AfterTheAnswer(t *testing.T) {
 		given bool
 		key   string
 		now   float64
-		want  State
+		want  clockState
 	}{
-		{"it shows as sent until the question is gone", true, "q", 140 + goneSeconds, Sending},
-		{"one that does not go away waits for the user", true, "q", 141 + goneSeconds, Failed},
-		{"the next question has a clock of its own", true, "next", 141, Running},
-		{"a failed one waits for the user", false, "q", 141, Failed},
+		{"it shows as sent until the question is gone", true, "q", 140 + goneSeconds, clockSends},
+		{"one that does not go away waits for the user", true, "q", 141 + goneSeconds, clockFailed},
+		{"the next question has a clock of its own", true, "next", 141, clockRuns},
+		{"a failed one waits for the user", false, "q", 141, clockFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -173,11 +173,11 @@ func TestClocks_AfterTheAnswer(t *testing.T) {
 			running(t, c, 100)
 			require.True(t, send(c, "q", 120))
 			if tt.given {
-				c.Sent(1, 140)
+				c.sent(1, 140)
 			} else {
-				c.Fail(1, "q")
+				c.fail(1, "q")
 			}
-			assert.Equal(t, tt.want, c.Keep(1, tt.key, true, tt.now).State)
+			assert.Equal(t, tt.want, c.keep(1, tt.key, true, tt.now).state)
 		})
 	}
 }
@@ -186,12 +186,12 @@ func TestClocks_AFailedAnswerGetsNoSecondTry(t *testing.T) {
 	c := newClocks()
 	running(t, c, 100)
 	require.True(t, send(c, "q", 120))
-	c.Fail(1, "another")
+	c.fail(1, "another")
 	assert.True(t, answered(c))
-	c.Fail(1, "q")
-	assert.Equal(t, Clock{"q", Failed, 0}, c.Keep(1, "q", true, 145))
+	c.fail(1, "q")
+	assert.Equal(t, taskClock{"q", clockFailed, 0}, c.keep(1, "q", true, 145))
 	assert.False(t, send(c, "q", 300))
-	c.Drop(1)
-	_, ok := c.Now(1)
+	c.drop(1)
+	_, ok := c.now(1)
 	assert.False(t, ok)
 }

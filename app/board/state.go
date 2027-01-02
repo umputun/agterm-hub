@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -175,7 +176,7 @@ func (w *Window) State(ctx context.Context, q StateQuery) (any, error) {
 	shown := make([]*rows.Row, len(last.rows))
 	for i, r := range last.rows {
 		// what the user chose since the round shows at once
-		if shown[i], err = w.pilot.fresh(ctx, r); err != nil {
+		if shown[i], err = w.FreshRow(ctx, r); err != nil {
 			return nil, err
 		}
 		if !r.Quiet {
@@ -368,7 +369,7 @@ func (w *Window) askedOf(last *snapshot, ask store.Entry) string {
 	case s == nil:
 		return "a session"
 	case s.Cwd == "":
-		return firstOf(s.Name, "a session")
+		return cmp.Or(s.Name, "a session")
 	}
 	return w.maker.PlaceOf(w.maker.ProjectOf(s.Cwd))
 }
@@ -475,7 +476,7 @@ func (w *Window) Details(ctx context.Context, task int64) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if res.Prompt, _, err = w.promptOf(ctx, t, l, slot); err != nil {
+	if res.Prompt, _, err = w.PromptOf(ctx, t, l, slot); err != nil {
 		return nil, err
 	}
 	if k := res.Prompt.Keys; k != nil && k.LongCommand != nil && k.Does == nil {

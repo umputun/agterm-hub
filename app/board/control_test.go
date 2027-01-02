@@ -15,7 +15,6 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/board/tasks"
@@ -493,9 +492,9 @@ func TestWindow_AProgramAnswersTheQuestionThatWaits(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
 		asked := cAsks(b, task, "Merge it?", "Yes (Recommended)", "No")
-		require.Equal(t, string(autopilot.Running), cClock(b, task.ID))
+		require.Equal(t, "running", cClock(b, task.ID))
 		assert.Equal(t, errOtherAsk.Error(), eAnswers(b, task.ID, asked-1, "yes"))
-		require.Equal(t, string(autopilot.Running), cClock(b, task.ID), "a refused answer leaves the clock")
+		require.Equal(t, "running", cClock(b, task.ID), "a refused answer leaves the clock")
 
 		require.Empty(t, eAnswers(b, task.ID, asked, "not yet"))
 		row := b.rowAt(task.ID)

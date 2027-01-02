@@ -9,6 +9,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -19,13 +20,13 @@ import (
 //
 //		// make and configure a mocked web.Window
 //		mockedWindow := &WindowMock{
-//			AnswerFunc: func(ctx context.Context, req board.Answer) (string, error) {
+//			AnswerFunc: func(ctx context.Context, req questions.Answer) (string, error) {
 //				panic("mock out the Answer method")
 //			},
 //			AnsweredFunc: func(ctx context.Context, task int64)  {
 //				panic("mock out the Answered method")
 //			},
-//			ApproveFunc: func(ctx context.Context, req board.OnReview) error {
+//			ApproveFunc: func(ctx context.Context, req questions.OnReview) error {
 //				panic("mock out the Approve method")
 //			},
 //			BeginFunc: func(ctx context.Context, item int64, text string, pilot int) error {
@@ -52,13 +53,13 @@ import (
 //			ClearChatFunc: func(ctx context.Context, chat int64) error {
 //				panic("mock out the ClearChat method")
 //			},
-//			CloseCardFunc: func(ctx context.Context, req board.Close) error {
+//			CloseCardFunc: func(ctx context.Context, req questions.Close) error {
 //				panic("mock out the CloseCard method")
 //			},
 //			ConfirmPilotFunc: func(ctx context.Context) error {
 //				panic("mock out the ConfirmPilot method")
 //			},
-//			DecideFunc: func(ctx context.Context, req board.OnReview) error {
+//			DecideFunc: func(ctx context.Context, req questions.OnReview) error {
 //				panic("mock out the Decide method")
 //			},
 //			DetailsFunc: func(ctx context.Context, task int64) (any, error) {
@@ -109,7 +110,7 @@ import (
 //			OpenProjectFunc: func(ctx context.Context, project string) error {
 //				panic("mock out the OpenProject method")
 //			},
-//			OpenReviewFunc: func(ctx context.Context, req board.OnReview) error {
+//			OpenReviewFunc: func(ctx context.Context, req questions.OnReview) error {
 //				panic("mock out the OpenReview method")
 //			},
 //			OpenRevmuxFunc: func(ctx context.Context, url string) error {
@@ -130,7 +131,7 @@ import (
 //			PressFunc: func(ctx context.Context, task int64, key string, choice int) (string, error) {
 //				panic("mock out the Press method")
 //			},
-//			PutAsideFunc: func(ctx context.Context, req board.OnReview) error {
+//			PutAsideFunc: func(ctx context.Context, req questions.OnReview) error {
 //				panic("mock out the PutAside method")
 //			},
 //			RestartClockFunc: func(task int64)  {
@@ -219,13 +220,13 @@ import (
 //	}
 type WindowMock struct {
 	// AnswerFunc mocks the Answer method.
-	AnswerFunc func(ctx context.Context, req board.Answer) (string, error)
+	AnswerFunc func(ctx context.Context, req questions.Answer) (string, error)
 
 	// AnsweredFunc mocks the Answered method.
 	AnsweredFunc func(ctx context.Context, task int64)
 
 	// ApproveFunc mocks the Approve method.
-	ApproveFunc func(ctx context.Context, req board.OnReview) error
+	ApproveFunc func(ctx context.Context, req questions.OnReview) error
 
 	// BeginFunc mocks the Begin method.
 	BeginFunc func(ctx context.Context, item int64, text string, pilot int) error
@@ -252,13 +253,13 @@ type WindowMock struct {
 	ClearChatFunc func(ctx context.Context, chat int64) error
 
 	// CloseCardFunc mocks the CloseCard method.
-	CloseCardFunc func(ctx context.Context, req board.Close) error
+	CloseCardFunc func(ctx context.Context, req questions.Close) error
 
 	// ConfirmPilotFunc mocks the ConfirmPilot method.
 	ConfirmPilotFunc func(ctx context.Context) error
 
 	// DecideFunc mocks the Decide method.
-	DecideFunc func(ctx context.Context, req board.OnReview) error
+	DecideFunc func(ctx context.Context, req questions.OnReview) error
 
 	// DetailsFunc mocks the Details method.
 	DetailsFunc func(ctx context.Context, task int64) (any, error)
@@ -309,7 +310,7 @@ type WindowMock struct {
 	OpenProjectFunc func(ctx context.Context, project string) error
 
 	// OpenReviewFunc mocks the OpenReview method.
-	OpenReviewFunc func(ctx context.Context, req board.OnReview) error
+	OpenReviewFunc func(ctx context.Context, req questions.OnReview) error
 
 	// OpenRevmuxFunc mocks the OpenRevmux method.
 	OpenRevmuxFunc func(ctx context.Context, url string) error
@@ -330,7 +331,7 @@ type WindowMock struct {
 	PressFunc func(ctx context.Context, task int64, key string, choice int) (string, error)
 
 	// PutAsideFunc mocks the PutAside method.
-	PutAsideFunc func(ctx context.Context, req board.OnReview) error
+	PutAsideFunc func(ctx context.Context, req questions.OnReview) error
 
 	// RestartClockFunc mocks the RestartClock method.
 	RestartClockFunc func(task int64)
@@ -417,7 +418,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Req is the req argument value.
-			Req board.Answer
+			Req questions.Answer
 		}
 		// Answered holds details about calls to the Answered method.
 		Answered []struct {
@@ -431,7 +432,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Req is the req argument value.
-			Req board.OnReview
+			Req questions.OnReview
 		}
 		// Begin holds details about calls to the Begin method.
 		Begin []struct {
@@ -504,7 +505,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Req is the req argument value.
-			Req board.Close
+			Req questions.Close
 		}
 		// ConfirmPilot holds details about calls to the ConfirmPilot method.
 		ConfirmPilot []struct {
@@ -516,7 +517,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Req is the req argument value.
-			Req board.OnReview
+			Req questions.OnReview
 		}
 		// Details holds details about calls to the Details method.
 		Details []struct {
@@ -641,7 +642,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Req is the req argument value.
-			Req board.OnReview
+			Req questions.OnReview
 		}
 		// OpenRevmux holds details about calls to the OpenRevmux method.
 		OpenRevmux []struct {
@@ -690,7 +691,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Req is the req argument value.
-			Req board.OnReview
+			Req questions.OnReview
 		}
 		// RestartClock holds details about calls to the RestartClock method.
 		RestartClock []struct {
@@ -958,13 +959,13 @@ type WindowMock struct {
 }
 
 // Answer calls AnswerFunc.
-func (mock *WindowMock) Answer(ctx context.Context, req board.Answer) (string, error) {
+func (mock *WindowMock) Answer(ctx context.Context, req questions.Answer) (string, error) {
 	if mock.AnswerFunc == nil {
 		panic("WindowMock.AnswerFunc: method is nil but Window.Answer was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		Req board.Answer
+		Req questions.Answer
 	}{
 		Ctx: ctx,
 		Req: req,
@@ -981,11 +982,11 @@ func (mock *WindowMock) Answer(ctx context.Context, req board.Answer) (string, e
 //	len(mockedWindow.AnswerCalls())
 func (mock *WindowMock) AnswerCalls() []struct {
 	Ctx context.Context
-	Req board.Answer
+	Req questions.Answer
 } {
 	var calls []struct {
 		Ctx context.Context
-		Req board.Answer
+		Req questions.Answer
 	}
 	mock.lockAnswer.RLock()
 	calls = mock.calls.Answer
@@ -1030,13 +1031,13 @@ func (mock *WindowMock) AnsweredCalls() []struct {
 }
 
 // Approve calls ApproveFunc.
-func (mock *WindowMock) Approve(ctx context.Context, req board.OnReview) error {
+func (mock *WindowMock) Approve(ctx context.Context, req questions.OnReview) error {
 	if mock.ApproveFunc == nil {
 		panic("WindowMock.ApproveFunc: method is nil but Window.Approve was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		Req board.OnReview
+		Req questions.OnReview
 	}{
 		Ctx: ctx,
 		Req: req,
@@ -1053,11 +1054,11 @@ func (mock *WindowMock) Approve(ctx context.Context, req board.OnReview) error {
 //	len(mockedWindow.ApproveCalls())
 func (mock *WindowMock) ApproveCalls() []struct {
 	Ctx context.Context
-	Req board.OnReview
+	Req questions.OnReview
 } {
 	var calls []struct {
 		Ctx context.Context
-		Req board.OnReview
+		Req questions.OnReview
 	}
 	mock.lockApprove.RLock()
 	calls = mock.calls.Approve
@@ -1374,13 +1375,13 @@ func (mock *WindowMock) ClearChatCalls() []struct {
 }
 
 // CloseCard calls CloseCardFunc.
-func (mock *WindowMock) CloseCard(ctx context.Context, req board.Close) error {
+func (mock *WindowMock) CloseCard(ctx context.Context, req questions.Close) error {
 	if mock.CloseCardFunc == nil {
 		panic("WindowMock.CloseCardFunc: method is nil but Window.CloseCard was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		Req board.Close
+		Req questions.Close
 	}{
 		Ctx: ctx,
 		Req: req,
@@ -1397,11 +1398,11 @@ func (mock *WindowMock) CloseCard(ctx context.Context, req board.Close) error {
 //	len(mockedWindow.CloseCardCalls())
 func (mock *WindowMock) CloseCardCalls() []struct {
 	Ctx context.Context
-	Req board.Close
+	Req questions.Close
 } {
 	var calls []struct {
 		Ctx context.Context
-		Req board.Close
+		Req questions.Close
 	}
 	mock.lockCloseCard.RLock()
 	calls = mock.calls.CloseCard
@@ -1442,13 +1443,13 @@ func (mock *WindowMock) ConfirmPilotCalls() []struct {
 }
 
 // Decide calls DecideFunc.
-func (mock *WindowMock) Decide(ctx context.Context, req board.OnReview) error {
+func (mock *WindowMock) Decide(ctx context.Context, req questions.OnReview) error {
 	if mock.DecideFunc == nil {
 		panic("WindowMock.DecideFunc: method is nil but Window.Decide was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		Req board.OnReview
+		Req questions.OnReview
 	}{
 		Ctx: ctx,
 		Req: req,
@@ -1465,11 +1466,11 @@ func (mock *WindowMock) Decide(ctx context.Context, req board.OnReview) error {
 //	len(mockedWindow.DecideCalls())
 func (mock *WindowMock) DecideCalls() []struct {
 	Ctx context.Context
-	Req board.OnReview
+	Req questions.OnReview
 } {
 	var calls []struct {
 		Ctx context.Context
-		Req board.OnReview
+		Req questions.OnReview
 	}
 	mock.lockDecide.RLock()
 	calls = mock.calls.Decide
@@ -2066,13 +2067,13 @@ func (mock *WindowMock) OpenProjectCalls() []struct {
 }
 
 // OpenReview calls OpenReviewFunc.
-func (mock *WindowMock) OpenReview(ctx context.Context, req board.OnReview) error {
+func (mock *WindowMock) OpenReview(ctx context.Context, req questions.OnReview) error {
 	if mock.OpenReviewFunc == nil {
 		panic("WindowMock.OpenReviewFunc: method is nil but Window.OpenReview was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		Req board.OnReview
+		Req questions.OnReview
 	}{
 		Ctx: ctx,
 		Req: req,
@@ -2089,11 +2090,11 @@ func (mock *WindowMock) OpenReview(ctx context.Context, req board.OnReview) erro
 //	len(mockedWindow.OpenReviewCalls())
 func (mock *WindowMock) OpenReviewCalls() []struct {
 	Ctx context.Context
-	Req board.OnReview
+	Req questions.OnReview
 } {
 	var calls []struct {
 		Ctx context.Context
-		Req board.OnReview
+		Req questions.OnReview
 	}
 	mock.lockOpenReview.RLock()
 	calls = mock.calls.OpenReview
@@ -2318,13 +2319,13 @@ func (mock *WindowMock) PressCalls() []struct {
 }
 
 // PutAside calls PutAsideFunc.
-func (mock *WindowMock) PutAside(ctx context.Context, req board.OnReview) error {
+func (mock *WindowMock) PutAside(ctx context.Context, req questions.OnReview) error {
 	if mock.PutAsideFunc == nil {
 		panic("WindowMock.PutAsideFunc: method is nil but Window.PutAside was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		Req board.OnReview
+		Req questions.OnReview
 	}{
 		Ctx: ctx,
 		Req: req,
@@ -2341,11 +2342,11 @@ func (mock *WindowMock) PutAside(ctx context.Context, req board.OnReview) error 
 //	len(mockedWindow.PutAsideCalls())
 func (mock *WindowMock) PutAsideCalls() []struct {
 	Ctx context.Context
-	Req board.OnReview
+	Req questions.OnReview
 } {
 	var calls []struct {
 		Ctx context.Context
-		Req board.OnReview
+		Req questions.OnReview
 	}
 	mock.lockPutAside.RLock()
 	calls = mock.calls.PutAside

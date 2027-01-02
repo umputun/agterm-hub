@@ -16,6 +16,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/sessions"
@@ -361,7 +362,7 @@ func TestWindow_TaskWhoseReviewIsOpenOverTheHubIsNotEnded(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		id := cReview(b, task, agtermtest.Review{Cards: cAsked})
-		require.NoError(t, b.OpenReview(b.ctx(), OnReview{Task: task.ID, Review: id}))
+		require.NoError(t, b.OpenReview(b.ctx(), questions.OnReview{Task: task.ID, Review: id}))
 		for _, pick := range []string{tasks.PickPause, tasks.PickStop, tasks.PickStopRemove, tasks.PickRemove} {
 			require.ErrorIs(t, b.StopOne(b.ctx(), cStop(b, task.ID), pick), store.RefusedError("Its review is still open here. Press Open review, then answer or close it first"))
 		}
@@ -542,8 +543,8 @@ func TestWindow_EachRoleKeepsItsAgentOverAnAnswerAndARestart(t *testing.T) {
 		task := b.task("fix the lexer")
 		require.Equal(t, []string{"claude", "robot"}, []string{b.Hub.Agent, task.Agent})
 
-		questions := []agents.Question{cQuestion("Which?", "a", "b")}
-		held, answered := agents.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.live.Now()}, []agents.Answer(nil)
+		asked := []agents.Question{cQuestion("Which?", "a", "b")}
+		held, answered := agents.Pending{ID: "ask1", Call: "ask1", Questions: asked, At: b.live.Now()}, []agents.Answer(nil)
 		b.robot.PendingFunc = func(conversation string) (agents.Pending, bool) {
 			return held, conversation == task.Conversation && held.ID != ""
 		}
@@ -554,14 +555,14 @@ func TestWindow_EachRoleKeepsItsAgentOverAnAnswerAndARestart(t *testing.T) {
 			return nil
 		}
 		turn := b.turns[task.Conversation]
-		turn.Ask = &agents.Ask{ID: "ask1", Questions: questions}
+		turn.Ask = &agents.Ask{ID: "ask1", Questions: asked}
 		b.prompts[task.Pane] = screen.Prompt{Error: "something lies over it"}
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
 			s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, agterm.Left, nil
 		})
 		b.round()
 		restart()
-		res, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []Pick{{Choices: []int{1}}}})
+		res, err := b.Answer(b.ctx(), questions.Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []questions.Pick{{Choices: []int{1}}}})
 		require.NoError(t, err)
 		assert.Equal(t, string(screen.Resolved), res)
 		require.Len(t, answered, 1)

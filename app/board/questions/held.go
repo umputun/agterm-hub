@@ -1,4 +1,4 @@
-package board
+package questions
 
 import (
 	"context"
@@ -24,8 +24,9 @@ const (
 	errOnePick  = store.RefusedError("Each question needs one answer")
 	errPicks    = store.RefusedError("An answer names an option the question does not have")
 
-	contextShown = 12000           // how much of what was said before a question goes with it
-	takenWait    = 6 * time.Second // how long a session gets to go on with an answer
+	contextShown = 12000                  // how much of what was said before a question goes with it
+	takenWait    = 6 * time.Second        // how long a session gets to go on with an answer
+	takenLook    = 200 * time.Millisecond // between two looks at whether it did
 )
 
 // held is the question dialog of a task that waits for an answer from here. It takes an answer without its screen.
@@ -38,17 +39,17 @@ type held struct {
 
 // heldIn is the question a hook holds for the agent of a pane, nil for none. One that its log knows to be over is let
 // go: no hook tells of an answer that was given in the terminal.
-func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
+func (c *Cards) heldIn(ctx context.Context, at screen.Look) *held {
 	if at.Pane.Slot != agterm.Left || at.Conversation == "" {
 		return nil
 	}
 	// before the log, which then knows at least as much of it
-	a := w.Agents.Of(at.Pane.Agent)
+	a := c.p.Agents.Of(at.Pane.Agent)
 	h, ok := a.Pending(at.Conversation)
 	if !ok {
 		return nil
 	}
-	turn, err := w.live.Turn(a, at.Conversation, false)
+	turn, err := c.p.Live.Turn(a, at.Conversation, false)
 	if err != nil {
 		return nil
 	}
@@ -56,7 +57,7 @@ func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
 		a.Drop(h.ID)
 		return nil
 	}
-	if !live.OpenIn(h, turn) || w.Dialogs.Fronted(ctx, at.Pane) {
+	if !live.OpenIn(h, turn) || c.p.Dialogs.Fronted(ctx, at.Pane) {
 		return nil
 	}
 	res := &held{agent: a, id: h.ID, call: turn.Ask.ID, ask: screen.Ask{Kind: "ask", Context: turn.Ask.Context}}
@@ -77,39 +78,39 @@ func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
 
 // keyOnScreen is the key of a held question as its dialog has it, which is closed there. One that the pane does not show
 // in full has the key of what is on the screen.
-func (w *Window) keyOnScreen(ctx context.Context, at screen.Look, h *held) (string, error) {
-	now, err := w.Dialogs.Read(ctx, at)
+func (c *Cards) keyOnScreen(ctx context.Context, at screen.Look, h *held) (string, error) {
+	now, err := c.p.Dialogs.Read(ctx, at)
 	if err != nil {
-		return "", err //nolint:wrapcheck // words for the user
+		return "", err
 	}
 	same := func(x, y screen.Question) bool { return x.Text == y.Text }
 	switch {
 	case now.Ask != nil && slices.EqualFunc(now.Ask.Questions, h.ask.Questions, same):
 		return now.Ask.Key, nil
 	// the prompt of an agent can have come before it meanwhile
-	case now.Keys != nil && !w.Dialogs.Fronted(ctx, at.Pane):
+	case now.Keys != nil && !c.p.Dialogs.Fronted(ctx, at.Pane):
 		return now.Keys.Key, nil
 	}
 	return "", errNotClosed
 }
 
 // readPrompt is what a pane asks: a question its hook holds, else what its screen shows.
-func (w *Window) readPrompt(ctx context.Context, at screen.Look) (screen.Prompt, error) {
-	if h := w.heldIn(ctx, at); h != nil {
+func (c *Cards) readPrompt(ctx context.Context, at screen.Look) (screen.Prompt, error) {
+	if h := c.heldIn(ctx, at); h != nil {
 		return screen.Prompt{Ask: &h.ask}, nil
 	}
-	return w.Dialogs.Read(ctx, at) //nolint:wrapcheck // words for the user
+	return c.p.Dialogs.Read(ctx, at)
 }
 
 // answerAsk answers a question dialog, through the hook that holds it or else with keys. The key names the very question
 // the picks are for.
-func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, picks []screen.Pick) (screen.Result, error) {
-	h := w.heldIn(ctx, at)
+func (c *Cards) answerAsk(ctx context.Context, at screen.Look, key string, picks []screen.Pick) (screen.Result, error) {
+	h := c.heldIn(ctx, at)
 	if h == nil {
-		if err := w.notGiven(at); err != nil {
+		if err := c.notGiven(at); err != nil {
 			return "", err
 		}
-		return w.Dialogs.Answer(ctx, at, key, picks) //nolint:wrapcheck // words for the user
+		return c.p.Dialogs.Answer(ctx, at, key, picks)
 	}
 	if h.ask.Key != key {
 		return "", errNotAsked
@@ -124,12 +125,12 @@ func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, pick
 		}
 		return "", fmt.Errorf("answer the question: %w", err)
 	}
-	w.small.Lock()
-	w.given[at.Conversation] = h.call
-	w.small.Unlock()
+	c.mu.Lock()
+	c.given[at.Conversation] = h.call
+	c.mu.Unlock()
 	// its log has the answer a moment later, and until then the question would show again
-	for end := w.Now().Add(takenWait); w.Now().Before(end); time.Sleep(closedLook) {
-		if turn, err := w.live.Turn(h.agent, at.Conversation, false); err == nil && (turn.Ask == nil || turn.Ask.ID != h.call) {
+	for end := c.p.Now().Add(takenWait); c.p.Now().Before(end); time.Sleep(takenLook) {
+		if turn, err := c.p.Live.Turn(h.agent, at.Conversation, false); err == nil && (turn.Ask == nil || turn.Ask.ID != h.call) {
 			return screen.Resolved, nil
 		}
 	}
@@ -137,19 +138,19 @@ func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, pick
 }
 
 // turnAt is the last turn of the conversation that a pane had when it was looked at.
-func (w *Window) turnAt(at screen.Look) (agents.Turn, error) {
-	return w.live.Turn(w.Agents.Of(at.Pane.Agent), at.Conversation, false)
+func (c *Cards) turnAt(at screen.Look) (agents.Turn, error) {
+	return c.p.Live.Turn(c.p.Agents.Of(at.Pane.Agent), at.Conversation, false)
 }
 
 // notGiven refuses keys for a question that has its answer through its hook, while its dialog can still be on screen.
-func (w *Window) notGiven(at screen.Look) error {
-	w.small.Lock()
-	call := w.given[at.Conversation]
-	w.small.Unlock()
+func (c *Cards) notGiven(at screen.Look) error {
+	c.mu.Lock()
+	call := c.given[at.Conversation]
+	c.mu.Unlock()
 	if call == "" {
 		return nil
 	}
-	turn, err := w.turnAt(at)
+	turn, err := c.turnAt(at)
 	if err != nil {
 		return err
 	}

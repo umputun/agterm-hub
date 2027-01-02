@@ -9,17 +9,24 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
+const errOnePick = store.RefusedError("Each question needs one answer")
+
+const errNotAsked = store.RefusedError("That question was already answered or withdrawn")
+
+const decidesItself = "the session decides itself"
+
 // cHeld has the Claude of a task open a question dialog that its hook holds and whose screen cannot be read. An answer
 // has the session go on.
-func cHeld(b *bench, t store.Task, questions ...agents.Question) *agents.Pending {
+func cHeld(b *bench, t store.Task, asked ...agents.Question) *agents.Pending {
 	b.t.Helper()
-	cDialog(b, t, questions...)
+	cDialog(b, t, asked...)
 	b.prompts[t.Pane] = screen.Prompt{Error: "something lies over it"}
-	h := &agents.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.live.Now()}
+	h := &agents.Pending{ID: "ask1", Call: "ask1", Questions: asked, At: b.live.Now()}
 	b.coder.PendingFunc = func(conversation string) (agents.Pending, bool) {
 		return *h, conversation == t.Conversation && h.ID != ""
 	}
@@ -58,8 +65,8 @@ func TestWindow_HeldQuestionIsAnsweredThroughItsHook(t *testing.T) {
 		assert.Equal(t, []string{}, ask.Questions[2].Options)
 		assert.Equal(t, ask.Key, cShown(b, task.ID).Key)
 
-		picks := []Pick{{Choices: []int{1}}, {Choices: []int{1, 0}, Text: "a changelog"}, {Text: "the first line\nand the second one"}}
-		res, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: ask.Key, Picks: picks})
+		picks := []questions.Pick{{Choices: []int{1}}, {Choices: []int{1, 0}, Text: "a changelog"}, {Text: "the first line\nand the second one"}}
+		res, err := b.Answer(b.ctx(), questions.Answer{Task: task.ID, Key: ask.Key, Picks: picks})
 		require.NoError(t, err)
 		assert.Equal(t, string(screen.Resolved), res)
 		require.Len(t, b.coder.AnswerCalls(), 1)
@@ -75,16 +82,16 @@ func TestWindow_AnswerGoesOnlyToTheHeldQuestionThatWasSeen(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
-		picks []Pick
+		picks []questions.Pick
 		other bool
 		want  error
 	}{
-		{"another question", []Pick{{Choices: []int{0}}}, true, errNotAsked},
-		{"no answer", []Pick{{Text: "  "}}, false, errOnePick},
-		{"two answers", []Pick{{Choices: []int{0, 1}}}, false, errOnePick},
+		{"another question", []questions.Pick{{Choices: []int{0}}}, true, errNotAsked},
+		{"no answer", []questions.Pick{{Text: "  "}}, false, errOnePick},
+		{"two answers", []questions.Pick{{Choices: []int{0, 1}}}, false, errOnePick},
 		{"too few answers", nil, false, errOnePick},
-		{"an unknown option", []Pick{{Choices: []int{2}}}, false, errPicks},
-		{"one before the first", []Pick{{Choices: []int{-1}}}, false, errPicks},
+		{"an unknown option", []questions.Pick{{Choices: []int{2}}}, false, store.RefusedError("An answer names an option the question does not have")},
+		{"one before the first", []questions.Pick{{Choices: []int{-1}}}, false, store.RefusedError("An answer names an option the question does not have")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,11 +103,11 @@ func TestWindow_AnswerGoesOnlyToTheHeldQuestionThatWasSeen(t *testing.T) {
 					h.ID = "ask2"
 					b.turns[b.claudes[task.Pane]].Ask.ID = "ask2"
 				}
-				_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: seen, Picks: tt.picks})
+				_, err := b.Answer(b.ctx(), questions.Answer{Task: task.ID, Key: seen, Picks: tt.picks})
 				require.ErrorIs(t, err, tt.want)
 				assert.Empty(t, b.coder.AnswerCalls())
 				assert.Empty(t, b.dialogs.AnswerCalls())
-				assert.False(t, b.isAnswered(task.ID))
+				assert.False(t, b.IsAnswered(task.ID))
 			})
 		})
 	}
@@ -118,7 +125,7 @@ func TestWindow_AChangedOptionTakesTheOldFormAway(t *testing.T) {
 				h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 				seen := cShown(b, task.ID).Key
 				change(&h.Questions[0].Options[1])
-				_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: seen, Picks: []Pick{{Choices: []int{1}}}})
+				_, err := b.Answer(b.ctx(), questions.Answer{Task: task.ID, Key: seen, Picks: []questions.Pick{{Choices: []int{1}}}})
 				require.ErrorIs(t, err, errNotAsked)
 				assert.Empty(t, b.coder.AnswerCalls())
 			})
@@ -130,7 +137,7 @@ func TestWindow_HeldQuestionIsAnsweredOnce(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
-		req := Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []Pick{{Choices: []int{0}}}}
+		req := questions.Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []questions.Pick{{Choices: []int{0}}}}
 		b.coder.AnswerFunc = func(string, []agents.Answer) error { h.ID = ""; return nil }
 		res, err := b.Answer(b.ctx(), req)
 		require.NoError(t, err)
@@ -139,7 +146,7 @@ func TestWindow_HeldQuestionIsAnsweredOnce(t *testing.T) {
 		for _, key := range []string{req.Key, "dialog1"} {
 			req.Key = key
 			_, err = b.Answer(b.ctx(), req)
-			require.ErrorIs(t, err, errGiven)
+			require.ErrorIs(t, err, store.RefusedError("An answer was already given there. Check the session"))
 		}
 		assert.Len(t, b.coder.AnswerCalls(), 1)
 		assert.Empty(t, b.dialogs.AnswerCalls())
@@ -162,7 +169,7 @@ func TestWindow_HeldQuestionThatWasAnsweredInItsSessionIsLetGo(t *testing.T) {
 		b.dialogs.AnswerFunc = func(context.Context, screen.Look, string, []screen.Pick) (screen.Result, error) {
 			return "", errNotAsked
 		}
-		_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: seen, Picks: []Pick{{Choices: []int{0}}}})
+		_, err := b.Answer(b.ctx(), questions.Answer{Task: task.ID, Key: seen, Picks: []questions.Pick{{Choices: []int{0}}}})
 		require.ErrorIs(t, err, errNotAsked)
 		assert.Len(t, b.coder.DropCalls(), 1)
 		assert.Empty(t, b.coder.AnswerCalls())
@@ -186,7 +193,7 @@ func TestWindow_AnswerTheSessionDidNotGetIsRefused(t *testing.T) {
 		task := cFlown(b)
 		cHeld(b, task, cQuestion("Which?", "a (Recommended)", "b"))
 		b.coder.AnswerFunc = func(string, []agents.Answer) error { return agents.ErrNotHeld }
-		_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []Pick{{Choices: []int{0}}}})
+		_, err := b.Answer(b.ctx(), questions.Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []questions.Pick{{Choices: []int{0}}}})
 		require.ErrorIs(t, err, errNotAsked)
 		b.round()
 		cOver(b, task.ID)
@@ -226,7 +233,7 @@ func TestWindow_HeldQuestionIsClosedOnItsScreen(t *testing.T) {
 		task := b.task("fix the lexer")
 		cHeld(b, task, cQuestion("Which?", "a", "b"))
 		ask := *cShown(b, task.ID)
-		require.ErrorIs(t, b.CloseCard(b.ctx(), Close{Task: task.ID, Key: ask.Key}), errNotClosed)
+		require.ErrorIs(t, b.CloseCard(b.ctx(), questions.Close{Task: task.ID, Key: ask.Key}), errNotClosed)
 		assert.Empty(t, b.dialogs.CloseCalls())
 
 		shown := ask
@@ -237,7 +244,7 @@ func TestWindow_HeldQuestionIsClosedOnItsScreen(t *testing.T) {
 			turn.State, turn.Ended, turn.Unanswered, turn.Ask = agents.Stopped, b.live.Now(), turn.Ask.Questions, nil
 			return true, nil
 		}
-		require.NoError(t, b.CloseCard(b.ctx(), Close{Task: task.ID, Key: ask.Key}))
+		require.NoError(t, b.CloseCard(b.ctx(), questions.Close{Task: task.ID, Key: ask.Key}))
 		require.Len(t, b.dialogs.CloseCalls(), 1)
 		assert.Equal(t, "dialog1", b.dialogs.CloseCalls()[0].Key)
 		assert.NotZero(t, cTask(b, task.ID).Need)
@@ -250,8 +257,8 @@ func TestWindow_HeldQuestionIsClosedAlsoWhenItsPaneIsTooSmallForIt(t *testing.T)
 		cHeld(b, task, cQuestion("Which?", "a", "b"))
 		key := cShown(b, task.ID).Key
 		b.prompts[task.Pane] = screen.Prompt{Keys: &screen.Keys{Key: "rows"}}
-		require.ErrorIs(t, b.CloseCard(b.ctx(), Close{Task: task.ID, Key: "another"}), errNotClosed)
-		require.NoError(t, b.CloseCard(b.ctx(), Close{Task: task.ID, Key: key}))
+		require.ErrorIs(t, b.CloseCard(b.ctx(), questions.Close{Task: task.ID, Key: "another"}), errNotClosed)
+		require.NoError(t, b.CloseCard(b.ctx(), questions.Close{Task: task.ID, Key: key}))
 		require.Len(t, b.dialogs.CloseCalls(), 1)
 		assert.Equal(t, "rows", b.dialogs.CloseCalls()[0].Key)
 	})

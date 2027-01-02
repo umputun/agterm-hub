@@ -93,7 +93,6 @@ linters:
             - "!$test"
             - "**/app/store/**"
             - "**/app/board/**"
-            - "**/app/autopilot/**"
             - "**/app/review/**"
             - "**/app/summary/**"
             - "**/app/web/**"

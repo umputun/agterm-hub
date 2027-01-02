@@ -22,6 +22,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
@@ -309,7 +310,7 @@ func TestServer_WhatIsDoneInATaskTakesItOverFirst(t *testing.T) {
 	fail := false
 	win := &mocks.WindowMock{
 		TakeOverFunc: func(task int64) { order = append(order, fmt.Sprintf("take over %d", task)) },
-		AnswerFunc: func(_ context.Context, req board.Answer) (string, error) {
+		AnswerFunc: func(_ context.Context, req questions.Answer) (string, error) {
 			order = append(order, "answer")
 			if fail {
 				return "", store.RefusedError("An answer is on its way there already")
@@ -328,7 +329,7 @@ func TestServer_WhatIsDoneInATaskTakesItOverFirst(t *testing.T) {
 	w := ask(s, "POST", "/api/answer", `{"task":7,"key":"k","picks":[{"choices":[1]}]}`)
 	assert.JSONEq(t, `{"result":"sent"}`, w.Body.String())
 	assert.Equal(t, []string{"take over 7", "answer", "answered 7"}, order)
-	assert.Equal(t, []board.Pick{{Choices: []int{1}}}, win.AnswerCalls()[0].Req.Picks)
+	assert.Equal(t, []questions.Pick{{Choices: []int{1}}}, win.AnswerCalls()[0].Req.Picks)
 
 	order, fail = nil, true
 	assert.Equal(t, 409, ask(s, "POST", "/api/answer", `{"task":7,"key":"k","choice":0}`).Code)

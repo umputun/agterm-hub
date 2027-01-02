@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"github.com/umputun/agterm-hub/app/agents"
-	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board/history"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/config"
@@ -39,6 +39,7 @@ type Agterm interface {
 	tasks.StartsAgterm
 	tasks.EndsAgterm
 	tasks.PicksAgterm
+	questions.Agterm
 	WindowName(ctx context.Context, window string) (string, error)
 	SetStatus(ctx context.Context, s agterm.Status) error
 	SelectWindow(ctx context.Context, window string) error
@@ -46,10 +47,6 @@ type Agterm interface {
 	FocusPane(ctx context.Context, window, session, pane string) error
 	ShowOverlay(ctx context.Context, window, session, pane string) error
 	HideOverlay(ctx context.Context, window, session, pane string) error
-	MoveReview(ctx context.Context, id, session string) (agterm.Review, error)
-	PutReviewAside(ctx context.Context, id string) (agterm.Review, error)
-	AnswerReview(ctx context.Context, id string, answers agterm.Answers) (agterm.Review, error)
-	SubmitReview(ctx context.Context, id string, answers agterm.Answers) (agterm.Review, error)
 }
 
 // Dialogs reads the prompts on the screens of the sessions and answers them.
@@ -57,17 +54,12 @@ type Dialogs interface {
 	live.Dialogs
 	rows.Dialogs
 	tasks.Typing
-	Begun(ctx context.Context, st screen.Status) (bool, error)
-	Read(ctx context.Context, look screen.Look) (screen.Prompt, error)
-	Answer(ctx context.Context, look screen.Look, key string, picks []screen.Pick) (screen.Result, error)
-	Permit(ctx context.Context, look screen.Look, key string, choice int) (screen.Result, error)
-	Press(ctx context.Context, look screen.Look, key string, choice int) (screen.Result, error)
-	// Close sends Esc, and tells whether the turn ended with that.
-	Close(ctx context.Context, look screen.Look, key string) (bool, error)
+	questions.Dialogs
 }
 
 // Center is the hub's own session in this window: the supervisor and the page over it.
 type Center interface {
+	questions.Center
 	// Showing tells whether the page or the supervisor is being put in place right now.
 	Showing() bool
 	// BringBack opens the page again that another device had. It is given the session as the round saw it.
@@ -77,10 +69,8 @@ type Center interface {
 	// Show puts the page over the supervisor and starts that anew when it has to. Restore only opens the page.
 	Show(ctx context.Context)
 	Restore(ctx context.Context)
-	// OpenView opens a page, a file, a folder or a session over the page of the hub, in place of the last one, and CloseView
-	// closes it.
+	// OpenView opens a page, a file, a folder or a session over the page of the hub, in place of the last one.
 	OpenView(ctx context.Context, o agterm.Overlay) error
-	CloseView(ctx context.Context, own agterm.Session) error
 }
 
 // Sessions opens the sessions of the tasks and knows the accounts they run on.
@@ -169,7 +159,8 @@ type Window struct {
 	ends    *tasks.Ends
 	filing  *tasks.Filing
 
-	pilot *pilot
+	*questions.Questions
+
 	last  atomic.Pointer[snapshot]
 	wish  atomic.Pointer[wish] // what a request from outside waits for
 	wake  chan struct{}        // has the next round begin at once
@@ -186,11 +177,6 @@ type Window struct {
 	visits    map[string]string      // the reviews that were over the hub in the last round, with their sessions
 	lit       light
 	deafSince float64
-
-	// small is held for a moment, also inside a round
-	small    sync.Mutex
-	answered map[int64]int     // the tasks an answer of the user is being typed into
-	given    map[string]string // the call of the last question that was answered through its hook, by conversation
 }
 
 // snapshot is what the page gets of a round.
@@ -222,15 +208,16 @@ const (
 
 // New makes a window that nobody has looked at yet.
 func New(p Params) *Window {
-	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1), working: map[string]rows.Holder{}, visits: map[string]string{},
-		answered: map[int64]int{}, given: map[string]string{}, lit: newLight()}
+	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1), working: map[string]rows.Holder{}, visits: map[string]string{}, lit: newLight()}
+	// these are asked once the questions are made, which need what asks them
+	answered := func(task int64) bool { return w.IsAnswered(task) }
 	w.live = live.New(live.Params{Hub: p.Hub, Agterm: p.Agterm, Agents: p.Agents, Dialogs: p.Dialogs, Settings: p.Settings, Now: p.Now,
 		Since: p.Since, Shown: w.shownPrompt})
 	w.maker = rows.New(rows.Params{Window: w.id, Store: p.Store, Live: w.live, Agterm: p.Agterm, Dialogs: p.Dialogs, Forges: p.Forges,
 		Summaries: p.Summaries, Settings: p.Settings, Home: p.Home, Checkout: func(folder string) string { return p.Sessions.Checkout(folder) },
 		AdvanceStart: func(ctx context.Context, t store.Task, l *live.Look) (rows.StartState, error) {
 			return w.starts.Advance(ctx, t, l)
-		}, Answered: w.isAnswered})
+		}, Answered: answered})
 	w.facts = history.NewFacts(w.id, p.Store, w.live)
 	w.days = history.NewDays(history.DaysParams{Window: w.id, Store: p.Store, Rows: w.maker, Forges: p.Forges, Now: p.Now})
 	parts := shared{w}
@@ -246,10 +233,11 @@ func New(p Params) *Window {
 	w.starts = tasks.NewStarts(tasks.StartsParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Agterm: p.Agterm, Agents: p.Agents,
 		Sessions: p.Sessions, Callers: w.callers, Board: parts, Settings: p.Settings, Words: w.wordsFor})
 	w.Picks = tasks.NewPicks(tasks.PicksParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Unsent: w.Unsent,
-		Starts: w.starts, Agterm: p.Agterm, Sessions: p.Sessions, Board: parts, Answering: w.isAnswered, Words: w.wordsFor, Now: p.Now})
+		Starts: w.starts, Agterm: p.Agterm, Sessions: p.Sessions, Board: parts, Answering: answered, Words: w.wordsFor, Now: p.Now})
 	w.ends = tasks.NewEnds(tasks.EndsParams{Window: w.id, Store: p.Store, Live: w.live, Rows: w.maker, Agterm: p.Agterm, Dialogs: p.Dialogs})
 	w.filing = tasks.NewFiling(tasks.FilingParams{Window: w.id, Store: p.Store, Ends: w.ends, Picks: w.Picks, Board: parts, Settings: p.Settings})
-	w.pilot = newPilot(w)
+	w.Questions = questions.New(questions.Params{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Agterm: p.Agterm,
+		Agents: p.Agents, Dialogs: p.Dialogs, Center: p.Center, Words: p.Words, Board: parts, Settings: p.Settings, Now: p.Now})
 	w.last.Store(&snapshot{look: &live.Look{Sessions: map[string]*agterm.Session{}}, light: lightIdle, style: styleIn(p.AgtermSettings)})
 	return w
 }
@@ -282,13 +270,6 @@ func (w *Window) shownPrompt(session string) (prompt string, waits bool) {
 		}
 	}
 	return prompt, waits
-}
-
-// isAnswered tells whether an answer of the user is being typed into the task's session right now.
-func (w *Window) isAnswered(task int64) bool {
-	w.small.Lock()
-	defer w.small.Unlock()
-	return w.answered[task] > 0
 }
 
 // Add puts a session on the page as a task, and tells what to print. It returns false when this window does not have it.

@@ -252,7 +252,7 @@ func (w *Window) BringUp(ctx context.Context, task int64, front bool) error {
 		return errNotInFront
 	}
 	// the page does it only for a task that was not open, and up to a second from here
-	w.pilot.clocks.Again(task, w.live.Now())
+	w.RestartClock(task)
 	asked := &wish{id: w.wishes.Add(1), task: task, done: make(chan struct{}, 1)}
 	w.wish.Store(asked)
 	defer w.wish.CompareAndSwap(asked, nil)

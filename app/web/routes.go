@@ -16,6 +16,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -285,7 +286,7 @@ func (s *Server) taskRoutes(r *routegroup.Bundle) {
 }
 
 func (s *Server) questionRoutes(r *routegroup.Bundle) {
-	r.HandleFunc("POST /answer", post(s, func(ctx context.Context, win Window, req board.Answer) (any, error) {
+	r.HandleFunc("POST /answer", post(s, func(ctx context.Context, win Window, req questions.Answer) (any, error) {
 		if req.Picks == nil && req.Choice == nil {
 			return nil, malformedError("the answer names no option")
 		}
@@ -293,7 +294,7 @@ func (s *Server) questionRoutes(r *routegroup.Bundle) {
 		res, err := win.Answer(ctx, req)
 		return result{Result: res}, answered(ctx, win, req.Task, err)
 	}))
-	r.HandleFunc("POST /press", post(s, func(ctx context.Context, win Window, req board.Answer) (any, error) {
+	r.HandleFunc("POST /press", post(s, func(ctx context.Context, win Window, req questions.Answer) (any, error) {
 		if req.Choice == nil {
 			return nil, malformedError("the answer names no option")
 		}
@@ -301,22 +302,22 @@ func (s *Server) questionRoutes(r *routegroup.Bundle) {
 		res, err := win.Press(ctx, req.Task, req.Key, *req.Choice)
 		return result{Result: res}, answered(ctx, win, req.Task, err)
 	}))
-	r.HandleFunc("POST /close", act(s, func(ctx context.Context, win Window, req board.Close) error {
+	r.HandleFunc("POST /close", act(s, func(ctx context.Context, win Window, req questions.Close) error {
 		return answered(ctx, win, req.Task, win.CloseCard(ctx, req))
 	}))
-	r.HandleFunc("POST /review", act(s, func(ctx context.Context, win Window, req board.OnReview) error {
+	r.HandleFunc("POST /review", act(s, func(ctx context.Context, win Window, req questions.OnReview) error {
 		takeOver(win, req.Task)
 		return win.OpenReview(ctx, req)
 	}))
-	r.HandleFunc("POST /decide", act(s, func(ctx context.Context, win Window, req board.OnReview) error {
+	r.HandleFunc("POST /decide", act(s, func(ctx context.Context, win Window, req questions.OnReview) error {
 		takeOver(win, req.Task)
 		return answered(ctx, win, req.Task, win.Decide(ctx, req))
 	}))
-	r.HandleFunc("POST /approve", act(s, func(ctx context.Context, win Window, req board.OnReview) error {
+	r.HandleFunc("POST /approve", act(s, func(ctx context.Context, win Window, req questions.OnReview) error {
 		takeOver(win, req.Task)
 		return answered(ctx, win, req.Task, win.Approve(ctx, req))
 	}))
-	r.HandleFunc("POST /aside", act(s, func(ctx context.Context, win Window, req board.OnReview) error {
+	r.HandleFunc("POST /aside", act(s, func(ctx context.Context, win Window, req questions.OnReview) error {
 		takeOver(win, req.Task)
 		return win.PutAside(ctx, req)
 	}))

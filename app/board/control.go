@@ -45,7 +45,6 @@ const (
 	errCutOffText   = store.RefusedError("Its turn was cut off, so nothing was sent. The user has it go on")
 	errOtherAsk     = store.RefusedError("That question does not wait for an answer. The one that does is in: ctl task")
 	errOthersFirst  = store.RefusedError("Something else waits for the user in its session first, which a program cannot answer")
-	errFlown        = store.RefusedError("Autopilot has answered it already")
 	errSaidMore     = store.RefusedError("Its session said something since that is not on the page yet. Try again in a moment")
 	errUsersAlone   = store.RefusedError("That question is for the user alone: its session did not ask it with need")
 	errUnread       = store.RefusedError("Its session could not be read. The page says why")
@@ -460,7 +459,7 @@ func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
 		if err := w.delivery.KeepSaid(ctx, t, r); err != nil {
 			return err
 		}
-		if err := w.pilot.letGo(t.ID); err != nil {
+		if err := w.StopClock(t.ID); err != nil {
 			return err
 		}
 		return w.Store.AnswerProgram(ctx, t, text)

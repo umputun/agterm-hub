@@ -47,8 +47,9 @@ type bench struct {
 	running context.Context // for what a test leaves running
 	stop    context.CancelFunc
 
-	clock  func() time.Time // the time the window goes by
-	leaves func()           // called before a review is submitted and a session is closed, nil for nothing
+	clock   func() time.Time // the time the window goes by
+	reading func()           // called before the sessions are read, nil for nothing
+	leaves  func()           // called before a review is submitted and a session is closed, nil for nothing
 
 	hub     string // the session of the supervisor
 	project string // the checkout of app
@@ -79,9 +80,16 @@ type leaving struct {
 	b *bench
 }
 
+func (l leaving) Tree(ctx context.Context, window string) (agterm.Tree, error) {
+	if l.b.reading != nil {
+		l.b.reading()
+	}
+	return l.Agterm.Tree(ctx, window)
+}
+
 func (l leaving) SubmitReview(ctx context.Context, id string, a agterm.Answers) (agterm.Review, error) {
 	l.leave()
-	return l.Agterm.SubmitReview(ctx, id, a) //nolint:wrapcheck // it is passed on as it is
+	return l.Agterm.SubmitReview(ctx, id, a)
 }
 
 func (l leaving) CloseChecked(ctx context.Context, window, session string, expect ...string) error {

@@ -292,7 +292,7 @@ func TestWindow_APromptOfTheOtherAgentIsReadWithItsOwnLog(t *testing.T) {
 		}
 		r := b.aRow(task)
 		assert.Equal(t, []string{agterm.Right, "other"}, []string{r.Dialog, r.Prompt})
-		_, at, err := b.promptOf(b.ctx(), b.aTask(task.ID), b.last.Load().look, agterm.Right)
+		_, at, err := b.PromptOf(b.ctx(), b.aTask(task.ID), b.last.Load().look, agterm.Right)
 		require.NoError(t, err)
 		assert.Equal(t, at, asked, "the row and the page look at one prompt")
 

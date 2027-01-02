@@ -257,7 +257,7 @@ func TestWindow_AnAgentLeavesNothingToTheNextOneInItsPane(t *testing.T) {
 		_, ok = b.live.Find(task, b.aLook())
 		assert.False(t, ok, "the same id in another agent is another conversation")
 		assert.True(t, b.live.Left(task, b.aLook()))
-		_, at, err := b.promptOf(b.ctx(), task, l, agterm.Left)
+		_, at, err := b.PromptOf(b.ctx(), task, l, agterm.Left)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"robot", task.Conversation}, []string{at.Pane.Agent, at.Conversation})
 	})

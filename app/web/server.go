@@ -24,6 +24,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -43,7 +44,7 @@ type Window interface {
 	reader
 	texts
 	picks
-	questions
+	cards
 	places
 	items
 	start
@@ -100,18 +101,18 @@ type picks interface {
 	OpenProject(ctx context.Context, project string) error
 }
 
-type questions interface {
+type cards interface {
 	// TakeOver has the task ask the user when autopilot is about to answer it.
 	TakeOver(task int64)
 	// Answered brings a snoozed task back.
 	Answered(ctx context.Context, task int64)
-	Answer(ctx context.Context, req board.Answer) (result string, err error)
+	Answer(ctx context.Context, req questions.Answer) (result string, err error)
 	Press(ctx context.Context, task int64, key string, choice int) (result string, err error)
-	CloseCard(ctx context.Context, req board.Close) error
-	OpenReview(ctx context.Context, req board.OnReview) error
-	Decide(ctx context.Context, req board.OnReview) error
-	Approve(ctx context.Context, req board.OnReview) error
-	PutAside(ctx context.Context, req board.OnReview) error
+	CloseCard(ctx context.Context, req questions.Close) error
+	OpenReview(ctx context.Context, req questions.OnReview) error
+	Decide(ctx context.Context, req questions.OnReview) error
+	Approve(ctx context.Context, req questions.OnReview) error
+	PutAside(ctx context.Context, req questions.OnReview) error
 	SwitchPilot(ctx context.Context, on bool) error
 	ConfirmPilot(ctx context.Context) error
 	ChoosePilot(ctx context.Context, task int64, on bool) (late bool, err error)

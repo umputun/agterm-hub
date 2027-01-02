@@ -154,7 +154,7 @@ func (w *Window) makeRows(ctx context.Context, tasks, filed []store.Task, lines 
 	if err != nil {
 		return err
 	}
-	w.pilot.clocks.Tick(w.live.Now())
+	w.TickClocks()
 	w.ends.Know(slices.Concat(tasks, filed))
 	type conversation struct{ session, id string }
 	latest := map[conversation]store.Task{}
@@ -216,7 +216,7 @@ func (w *Window) fullRow(ctx context.Context, t store.Task, l *live.Look, lines 
 			return nil, fmt.Errorf("keep what the session of task %d said: %w", t.ID, err)
 		}
 	}
-	r.Clock, err = w.pilot.clock(ctx, t, r, l, lines)
+	r.Clock, err = w.ClockOf(ctx, t, r, l, lines)
 	return r, err
 }
 
@@ -233,7 +233,7 @@ func (w *Window) follow(ctx context.Context, t store.Task, r *rows.Row) error {
 		r.Pace = store.Object(now)
 	}
 	if t.Flew < 1 && t.Conversation != "" && t.Result == 0 && r.State != store.StageStopped && r.State != store.StagePaused && r.State != rows.Assigning {
-		on, err := w.pilot.on(ctx, t.ID)
+		on, err := w.OnPilot(ctx, t.ID)
 		if err != nil {
 			return fail(err)
 		}

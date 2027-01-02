@@ -8,7 +8,7 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/autopilot"
+	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -131,7 +131,7 @@ func (w *Window) board() onBoard {
 
 // goesOn tells whether the question of a row is about to be answered without the user.
 func (w *Window) goesOn(r *rows.Row) bool {
-	return r.Clock != nil && r.Clock.State != string(autopilot.Failed)
+	return r.Clock != nil && r.Clock.State != questions.ClockFailed
 }
 
 // settleWork finds what ended since the last round, and whether all of it ended well.
