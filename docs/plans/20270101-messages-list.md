@@ -410,25 +410,25 @@ Exports (justification per item: who outside the package calls this?):
 **Design Contract:**
 
 Type:
-- `Messages` (exported interface of `app/board`, what only requests have, as `Forges` beside it: `app/hub` fills it in `Params`): `Settle`, `Version`, `Pick` of `messages.Manager`
+- `Messages` (exported interface of `app/board`, what only requests have, as `Forges` beside it: `app/hub` fills it in `Params`): `Name`, `Settle`, `Version`, `Pick` of `messages.Manager`
 
 Methods (full signatures):
 - `(w *Window) PickProject(ctx context.Context, item inbox.ID, folder string) error`: the project of a request, one of this window's; `app/web`
 - `(w *Window) message(ctx context.Context, c tasks.Call) (string, error)`: the command
-- `(w *Window) tellNews(ctx context.Context, all []store.Task, l *live.Look) error`: the round sends what is due to sessions at work
+- `(w *Window) tellNews(ctx context.Context, l *live.Look) error`: the round sends what is due to sessions at work
 - `(s *Store) PostNews(ctx context.Context, m Message) error`: keeps the line with its version, unless one waits already; `app/board`
 - `MailNews` (constant of `app/store`, beside `MailTell`) and `Message.Version string`: `app/board`
 
 Standalone helpers planned (justification why NOT a method):
 - none
 
-- [ ] the record: `version` in `messages`, the table of the mail
-- [ ] the start of a task as under “The task”, and At work, the time after a finished task and “A task works on it already” as for an item of a forge; a picture of a request is refused
-- [ ] the line to a session at work when others added to its request, as under “The task”
-- [ ] `agterm-hub message`, its help, and its name among those that are no report; `agterm-hub messages [PROGRAM]` beside `judge` in `main.go`
-- [ ] the server opens, ticks, sets and closes `messages.Manager` and tells it when a window ends
-- [ ] tests: a request becomes a task with the right folder, title and item, and no word of another person in title, text or brief; no project; a second start; At work and its end; `message` for the own task, for a task with no request and for the supervisor; a project only another window has; news on a request tells its session once, with no word of it, also after a restart and when the task was paused before it got the line, and wakes none that finished meanwhile; an older record is brought up to date
-- [ ] `make test` and `make lint` pass before task 6
+- [x] the record: `version` in `messages`, the table of the mail
+- [x] the start of a task as under “The task”, and At work, the time after a finished task and “A task works on it already” as for an item of a forge; a picture of a request is refused
+- [x] the line to a session at work when others added to its request, as under “The task”
+- [x] `agterm-hub message`, its help, and its name among those that are no report; `agterm-hub messages [PROGRAM]` beside `judge` in `main.go`
+- [x] the server opens, ticks, sets and closes `messages.Manager` and tells it when a window ends
+- [x] tests: a request becomes a task with the right folder, title and item, and no word of another person in title, text or brief; no project; a second start; At work and its end; `message` for the own task, for a task with no request and for the supervisor; a project only another window has; news on a request tells its session once, with no word of it, also after a restart and when the task was paused before it got the line, and wakes none that finished meanwhile; an older record is brought up to date
+- [x] `make test` and `make lint` pass before task 6
 
 ### Task 6: The page
 

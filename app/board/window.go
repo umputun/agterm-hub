@@ -30,6 +30,7 @@ import (
 //go:generate moq -out mocks/center.go -pkg mocks -skip-ensure -fmt goimports . Center
 //go:generate moq -out mocks/lists.go -pkg mocks -skip-ensure -fmt goimports . Lists
 //go:generate moq -out mocks/forges.go -pkg mocks -skip-ensure -fmt goimports . Forges
+//go:generate moq -out mocks/messages.go -pkg mocks -skip-ensure -fmt goimports . Messages
 //go:generate moq -out mocks/summaries.go -pkg mocks -skip-ensure -fmt goimports . Summaries
 
 // Agterm is what a window asks of its agterm.
@@ -128,6 +129,7 @@ type Params struct {
 	Center    Center
 	Lists     []Lists // in the order of the page
 	Forges    Forges
+	Messages  Messages
 	Summaries Summaries
 	Images    *images.Images
 	Words     *words.Words

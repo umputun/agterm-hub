@@ -24,6 +24,7 @@ import (
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/inbox/messages"
 	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/setup"
@@ -88,6 +89,7 @@ type Server struct {
 	sessions  *sessions.Sessions
 	agents    *agents.Registry
 	forges    *forge.Manager
+	messages  *messages.Manager
 	updates   *updates.Updates
 	next      *successor // for watch alone, but for its version
 	gate      gate
@@ -222,19 +224,32 @@ func (s *Server) open(ctx context.Context) error {
 	}
 	s.words = words.New(s.Config, s.Program)
 	s.origins = s.Config.Origins(s.path(Origins))
+	judges := make(chan struct{}, judgesAtOnce)
 	s.forges, err = forge.New(ctx, forge.Options{
 		Database: s.path("items.db"),
 		Pictures: s.path("pictures"),
 		Run:      s.Run,
 		Client:   s.Client,
 		Settings: s.forgeSettings(),
-		Places:   make(chan struct{}, judgesAtOnce),
+		Places:   judges,
 		Text:     s.Config.Text,
 		Drafted:  func() ([]int64, error) { return s.drafted(s.forges.Name()) },
 		Now:      now,
 	})
 	if err != nil {
 		return errors.Join(err, s.store.Close())
+	}
+	s.messages, err = messages.New(ctx, messages.Options{
+		Database: s.path("messages.db"),
+		Run:      s.Run,
+		Settings: s.messageSettings(),
+		Places:   judges,
+		Text:     s.Config.Text,
+		Drafted:  func() ([]int64, error) { return s.drafted(s.messages.Name()) },
+		Now:      now,
+	})
+	if err != nil {
+		return errors.Join(err, s.forges.Close(), s.store.Close())
 	}
 	s.claude = s.coder(&claude.Live{
 		Store:  s.store,
@@ -267,17 +282,23 @@ func (s *Server) open(ctx context.Context) error {
 	return nil
 }
 
-func (s *Server) close() error { return errors.Join(s.forges.Close(), s.store.Close()) }
+func (s *Server) close() error {
+	return errors.Join(s.messages.Close(), s.forges.Close(), s.store.Close())
+}
 
 // watch does what is due each second, and returns when no window has had a hub for a while or a newer version takes over.
 func (s *Server) watch(ctx context.Context) error {
 	ticker := time.NewTicker(cmp.Or(s.Looks, looksEvery))
 	defer ticker.Stop()
-	asked := s.forgeSettings()
+	asked, read := s.forgeSettings(), s.messageSettings()
 	settings := newWatched(s.Config, func() {
 		if now := s.forgeSettings(); !reflect.DeepEqual(now, asked) {
 			asked = now
 			s.forges.Set(now)
+		}
+		if now := s.messageSettings(); !reflect.DeepEqual(now, read) {
+			read = now
+			s.messages.Set(now)
 		}
 	})
 	s.resume(ctx)
@@ -294,6 +315,7 @@ func (s *Server) watch(ctx context.Context) error {
 		}
 		settings.look()
 		s.forges.Tick()
+		s.messages.Tick()
 		if time.Since(looked) >= againEvery {
 			s.resume(ctx)
 			looked = time.Now()

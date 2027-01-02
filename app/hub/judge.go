@@ -1,9 +1,13 @@
 package hub
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"strings"
 
 	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/inbox/messages"
 )
 
 // Judge tries the rules of the user on one item and says what a check would make of it. It needs no server and changes
@@ -34,4 +38,18 @@ func Judge(ctx context.Context, p Params, link string) (string, error) {
 		res += "\n" + said.More
 	}
 	return res, nil
+}
+
+// TryMessages runs the program that reads the chats, that of the settings when none is given, and says what it brings and
+// what is wrong with it. It needs no server, saves nothing and quotes no message.
+func TryMessages(ctx context.Context, p Params, program string) (string, error) {
+	program = cmp.Or(program, p.Config.Settings().MessagesCommand)
+	if program == "" {
+		return "", errors.New("no program is set. Name one, or put it into the setting messages-command")
+	}
+	said, err := messages.Try(ctx, p.Run, program)
+	if err != nil {
+		return "", errors.New(strings.TrimSpace(said + "\n" + err.Error()))
+	}
+	return strings.TrimSpace(said), nil
 }

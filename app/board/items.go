@@ -140,18 +140,27 @@ func (w *Window) beginOne(ctx context.Context, from begun) error {
 	if err != nil {
 		return err //nolint:wrapcheck // words for the user
 	}
+	version := ""
+	if of, ok := w.request(from.item); ok {
+		version = w.Messages.Version(of)
+		// the judge can have named a project of another window
+		if _, err = w.starts.In(item.Cwd); err != nil {
+			item.Cwd = ""
+		}
+	}
 	if item.Cwd == "" {
 		return store.RefusedError(item.Begin.NoFolder)
 	}
 	title, prompt, brief := w.workOn(item, from.text)
 	b := store.Beginning{
 		Task: store.Task{
-			Window:  w.id,
-			Project: item.Cwd,
-			Agent:   w.Settings().WorkerAgent,
-			Title:   title,
-			Pilot:   from.pilot,
-			Item:    string(from.item),
+			Window:      w.id,
+			Project:     item.Cwd,
+			Agent:       w.Settings().WorkerAgent,
+			Title:       title,
+			Pilot:       from.pilot,
+			Item:        string(from.item),
+			ItemVersion: version,
 		},
 		Box:   string(from.box),
 		Words: prompt,

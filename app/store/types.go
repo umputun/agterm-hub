@@ -84,6 +84,7 @@ const (
 	MailPilot   = "pilot"
 	MailTell    = "tell" // what the session of another task wrote to it
 	MailProgram = "program"
+	MailNews    = "news" // that others wrote on the item of the task
 )
 
 // Hub is the session of one agterm window that has the page.
@@ -132,7 +133,9 @@ type Task struct {
 	Pilot        int     `db:"pilot"`  // 1 answers by itself, -1 asks the user, 0 follows the switch of the window
 	Origin       string  `db:"origin"` // the source it was added with, which stays when it goes on in a session of the hub
 	Item         string  `db:"item"`   // the id of the item it was started from, "" for none
-	Flew         int     `db:"flew"`   // 1 was on autopilot at some time, 0 never was, -1 nobody can tell
+	// ItemVersion is that of the item its session knows, "" for an item whose news it is not told of
+	ItemVersion string `db:"item_version"`
+	Flew        int    `db:"flew"` // 1 was on autopilot at some time, 0 never was, -1 nobody can tell
 }
 
 // Steps is the plan of a task.
@@ -284,6 +287,8 @@ type Message struct {
 	Need         int64    `db:"need"` // the last question the task had asked when the text was begun, 0 for a forwarded one
 	// Out tells whether its session may have it, which a round of the board decides. See LetOut
 	Out bool `db:"out"`
+	// Version is that of the item in MailNews, which the task has known since its session got it
+	Version string `db:"version"`
 }
 
 // Chat is a talk of the user with the supervisor.

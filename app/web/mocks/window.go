@@ -126,6 +126,9 @@ import (
 //			PickFolderFunc: func(ctx context.Context) (string, error) {
 //				panic("mock out the PickFolder method")
 //			},
+//			PickProjectFunc: func(ctx context.Context, item inbox.ID, folder string) error {
+//				panic("mock out the PickProject method")
+//			},
 //			PlaceFunc: func(ctx context.Context) (store.Place, error) {
 //				panic("mock out the Place method")
 //			},
@@ -324,6 +327,9 @@ type WindowMock struct {
 
 	// PickFolderFunc mocks the PickFolder method.
 	PickFolderFunc func(ctx context.Context) (string, error)
+
+	// PickProjectFunc mocks the PickProject method.
+	PickProjectFunc func(ctx context.Context, item inbox.ID, folder string) error
 
 	// PlaceFunc mocks the Place method.
 	PlaceFunc func(ctx context.Context) (store.Place, error)
@@ -671,6 +677,15 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 		}
+		// PickProject holds details about calls to the PickProject method.
+		PickProject []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Item is the item argument value.
+			Item inbox.ID
+			// Folder is the folder argument value.
+			Folder string
+		}
 		// Place holds details about calls to the Place method.
 		Place []struct {
 			// Ctx is the ctx argument value.
@@ -928,6 +943,7 @@ type WindowMock struct {
 	lockOpenSession  sync.RWMutex
 	lockOpenWeb      sync.RWMutex
 	lockPickFolder   sync.RWMutex
+	lockPickProject  sync.RWMutex
 	lockPlace        sync.RWMutex
 	lockPress        sync.RWMutex
 	lockPutAside     sync.RWMutex
@@ -2240,6 +2256,46 @@ func (mock *WindowMock) PickFolderCalls() []struct {
 	mock.lockPickFolder.RLock()
 	calls = mock.calls.PickFolder
 	mock.lockPickFolder.RUnlock()
+	return calls
+}
+
+// PickProject calls PickProjectFunc.
+func (mock *WindowMock) PickProject(ctx context.Context, item inbox.ID, folder string) error {
+	if mock.PickProjectFunc == nil {
+		panic("WindowMock.PickProjectFunc: method is nil but Window.PickProject was just called")
+	}
+	callInfo := struct {
+		Ctx    context.Context
+		Item   inbox.ID
+		Folder string
+	}{
+		Ctx:    ctx,
+		Item:   item,
+		Folder: folder,
+	}
+	mock.lockPickProject.Lock()
+	mock.calls.PickProject = append(mock.calls.PickProject, callInfo)
+	mock.lockPickProject.Unlock()
+	return mock.PickProjectFunc(ctx, item, folder)
+}
+
+// PickProjectCalls gets all the calls that were made to PickProject.
+// Check the length with:
+//
+//	len(mockedWindow.PickProjectCalls())
+func (mock *WindowMock) PickProjectCalls() []struct {
+	Ctx    context.Context
+	Item   inbox.ID
+	Folder string
+} {
+	var calls []struct {
+		Ctx    context.Context
+		Item   inbox.ID
+		Folder string
+	}
+	mock.lockPickProject.RLock()
+	calls = mock.calls.PickProject
+	mock.lockPickProject.RUnlock()
 	return calls
 }
 

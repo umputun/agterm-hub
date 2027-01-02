@@ -287,6 +287,7 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 		BeginAllFunc: func(context.Context, []inbox.ID, string, int) []tasks.Refusal {
 			return []tasks.Refusal{{Item: "forge/5", Error: "Nothing to send"}}
 		},
+		PickProjectFunc: func(context.Context, inbox.ID, string) error { return nil },
 	}
 	s := newServer(t, win)
 	tests := []struct{ path, body, want string }{
@@ -299,6 +300,7 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 		{"/api/pilot", `{"tasks":[],"on":true}`, `{"refused":[]}`},
 		{"/api/begin", `{"item":"forge/5","text":""}`, `{"ok":true}`},
 		{"/api/begin", `{"items":["forge/5"],"text":" ","pilot":1}`, `{"refused":[{"item":"forge/5","error":"Nothing to send"}]}`},
+		{"/api/pick-project", `{"item":"messages/5","project":"/p/app"}`, `{"ok":true}`},
 	}
 	for _, tt := range tests {
 		w := ask(s, "POST", tt.path, tt.body)
@@ -308,6 +310,8 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 	assert.Equal(t, tasks.Stop{Task: 1, Session: "S", Conversation: "C", Parent: "P"}, win.StopOneCalls()[0].Task)
 	require.Len(t, win.FlagCalls(), 1)
 	assert.True(t, win.FlagCalls()[0].Task == 3 && win.FlagCalls()[0].On)
+	require.Len(t, win.PickProjectCalls(), 1)
+	assert.Equal(t, "/p/app", win.PickProjectCalls()[0].Folder)
 }
 
 func TestServer_WhatIsDoneInATaskTakesItOverFirst(t *testing.T) {

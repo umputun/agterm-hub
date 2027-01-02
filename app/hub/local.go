@@ -28,6 +28,7 @@ import (
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/inbox/messages"
 	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
@@ -67,10 +68,10 @@ func now() time.Time {
 	return time.Now().In(zone.at)
 }
 
-// reported matches a command by which a session reports. history only reads, and what goes to another session says
-// nothing about its own task.
+// reported matches a command by which a session reports. history and message only read, and what goes to another
+// session says nothing about its own task.
 func reported(program string) *regexp.Regexp {
-	names := slices.DeleteFunc(board.Commands(false), func(name string) bool { return slices.Contains([]string{"history", "tell", "new"}, name) })
+	names := slices.DeleteFunc(board.Commands(false), func(name string) bool { return slices.Contains([]string{"history", "message", "tell", "new"}, name) })
 	return regexp.MustCompile(regexp.QuoteMeta(filepath.Base(program)) + `['"]? (?:` + words.CallerFlag + ` [a-z][a-z0-9-]* )?(` + strings.Join(names, "|") + `)\b`)
 }
 
@@ -235,6 +236,20 @@ func (p Params) forgeSettings() forge.Settings {
 			"codex":  codex.Headless{Run: p.Run, Command: p.model(set.Codex, "")},
 			"agy":    agy.Headless{Run: p.Run, Command: p.model(set.Agy, "")},
 		},
+	}
+}
+
+// messageSettings are those of the list of messages. Its judge is set up like those of the forges.
+func (p Params) messageSettings() messages.Settings {
+	set := p.Config.Settings()
+	judge := p.forgeSettings().Agent(set.JudgeMessages)
+	return messages.Settings{
+		Command:   set.MessagesCommand,
+		Minutes:   set.ForgeMinutes,
+		Wait:      set.MessagesWaitMinutes,
+		Judge:     judge.Asker,
+		JudgeName: judge.Name,
+		Model:     judge.Model,
 	}
 }
 

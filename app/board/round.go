@@ -147,7 +147,7 @@ func (w *Window) round(ctx context.Context) error {
 	}
 	// the tree the rows were made from: the user can have opened a session since the round began
 	l := w.last.Load().look
-	err = errors.Join(err, w.boss.Surface(ctx, l), w.settleQuiet(ctx, l), w.KeepPictures(ctx), w.recordTurns(ctx))
+	err = errors.Join(err, w.boss.Surface(ctx, l), w.settleQuiet(ctx, l), w.tellNews(ctx, l), w.KeepPictures(ctx), w.recordTurns(ctx))
 	w.settleReviews(ctx, l)
 	w.Center.BringBack(ctx, *l.Sessions[w.Hub.Session])
 	err = errors.Join(err, w.boss.Tell(ctx, l), w.ends.Close(ctx, l))

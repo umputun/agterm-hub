@@ -140,6 +140,8 @@ type items interface {
 	BeginAll(ctx context.Context, items []inbox.ID, text string, pilot int) []tasks.Refusal
 	Hide(ctx context.Context, item inbox.ID, changed string, hide bool) error
 	SeeItem(ctx context.Context, item inbox.ID, changed string) error
+	// PickProject is for a request from a chat, whose project the judge can only guess.
+	PickProject(ctx context.Context, item inbox.ID, folder string) error
 }
 
 // Params are what a Server works with.

@@ -71,6 +71,7 @@ type bench struct {
 	center   *mocks.CenterMock
 	lists    *mocks.ListsMock
 	forges   *mocks.ForgesMock
+	messages *mocks.MessagesMock
 	sums     *mocks.SummariesMock
 }
 
@@ -141,7 +142,7 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	require.NoError(t, record.SaveHub(t.Context(), hub))
 	b.stub()
 	b.Window = New(Params{Hub: hub, Store: record, Agterm: leaving{agterm.New(app.Socket()), b}, Agents: agents.NewRegistry(b.coder, b.robot),
-		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Lists: []Lists{b.lists}, Forges: b.forges, Summaries: b.sums,
+		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Lists: []Lists{b.lists}, Forges: b.forges, Messages: b.messages, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
 		Settings: func() config.Settings { return b.set }, Home: filepath.Join(dir, "home"), Now: func() time.Time { return b.clock() }, Finder: func(context.Context, string) error { return nil },
 		Others: func() []*Window { return b.others }})
@@ -282,6 +283,7 @@ func (b *bench) stub() {
 		TitleFunc:   func(forge.Named, bool) string { return "" },
 		CodeFunc:    func(string, activity.Day) ([]activity.Code, bool) { return nil, false },
 	}
+	b.messages = &mocks.MessagesMock{NameFunc: func() string { return "messages" }, SettleFunc: func(string, []string) {}}
 	none := ""
 	b.sums = &mocks.SummariesMock{
 		ReviewFunc:  func(string, string, string, []string, bool) *string { return &none },

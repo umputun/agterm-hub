@@ -111,8 +111,8 @@ func (w *Window) sorted(tasks, filed []store.Task, now float64) lists {
 	return res
 }
 
-// settleProjects finds the home of each project and the projects with a session, and has the forges of the window
-// found, which is also how many projects work can start in.
+// settleProjects finds the home of each project and the projects with a session, and tells the lists of them. found is how
+// many projects work can start in.
 func (w *Window) settleProjects(ctx context.Context, l *live.Look) (homes map[string]rows.Home, projects []string, found int) {
 	homes = map[string]rows.Home{}
 	open := map[string]bool{}
@@ -141,6 +141,7 @@ func (w *Window) settleProjects(ctx context.Context, l *live.Look) (homes map[st
 	projects = slices.Sorted(maps.Keys(open))
 	all := w.Sessions.Projects(projects)
 	w.Forges.Settle(ctx, w.id, forge.View{Sessions: folders, Projects: all})
+	w.Messages.Settle(w.id, all)
 	return homes, projects, len(all)
 }
 

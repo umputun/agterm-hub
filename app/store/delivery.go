@@ -125,6 +125,10 @@ func (b *batch) letter(m Message) (Letter, bool) {
 	if m.Kind == MailProgram {
 		return b.program(res, t)
 	}
+	if m.Kind == MailNews {
+		// the board takes back one for a task that ended
+		return res, t.goesOn()
+	}
 	if !m.byUser() {
 		return res, true
 	}
@@ -230,6 +234,9 @@ func (c *conn) deliver(l Letter) {
 	}
 	if slices.Contains([]string{MailUser, MailPilot, MailProgram}, l.Kind) && l.Need != 0 && t.Need == l.Need {
 		t.Need = 0
+	}
+	if l.Kind == MailNews {
+		t.ItemVersion = l.Version
 	}
 	c.saveTask(t)
 }

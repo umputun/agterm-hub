@@ -74,7 +74,7 @@ func label(kind string) string {
 		return LabelForwarded
 	case store.MailAsk:
 		return LabelAsk
-	case store.MailNotice, store.MailTell:
+	case store.MailNotice, store.MailTell, store.MailNews:
 		return LabelNotice
 	case store.MailProgram:
 		return LabelProgram

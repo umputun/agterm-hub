@@ -72,7 +72,8 @@ func TestReported_ATextToAnotherSessionIsNoReport(t *testing.T) {
 	for line, want := range map[string]bool{"/bin/agterm-hub stage planning x": true, "'/bin/agterm-hub' finish x": true,
 		"/bin/agterm-hub --caller claude stage planning x": true, "'/bin/agterm-hub' --caller robot-2 finish x": true,
 		"/bin/agterm-hub --caller claude tell 5 x": false, "/bin/agterm-hub --caller finish x": false,
-		"/bin/agterm-hub tell 5 x": false, "/bin/agterm-hub new app x y": false, "/bin/agterm-hub history": false} {
+		"/bin/agterm-hub tell 5 x": false, "/bin/agterm-hub new app x y": false, "/bin/agterm-hub history": false,
+		"/bin/agterm-hub message": false, "/bin/agterm-hub --caller claude message": false} {
 		assert.Equal(t, want, pattern.MatchString(line), line)
 	}
 }

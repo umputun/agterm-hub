@@ -120,6 +120,10 @@ type (
 		Text    string     `json:"text"`
 		Pilot   int        `json:"pilot"`
 	}
+	projectArgs struct {
+		Item    inbox.ID `json:"item"`
+		Project string   `json:"project"` // its folder
+	}
 )
 
 func (s *Server) readRoutes(r *routegroup.Bundle) {
@@ -433,6 +437,9 @@ func (s *Server) itemRoutes(r *routegroup.Bundle) {
 	}))
 	r.HandleFunc("POST /unhide", act(s, func(ctx context.Context, win Window, req itemArgs) error {
 		return win.Hide(ctx, req.Item, req.Changed, false)
+	}))
+	r.HandleFunc("POST /pick-project", act(s, func(ctx context.Context, win Window, req projectArgs) error {
+		return win.PickProject(ctx, req.Item, req.Project)
 	}))
 	r.HandleFunc("POST /seen-item", act(s, func(ctx context.Context, win Window, req itemArgs) error {
 		return win.SeeItem(ctx, req.Item, req.Changed)

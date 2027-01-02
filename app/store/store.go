@@ -34,6 +34,8 @@ var versions = []string{schema,
 	// an item goes by the name of its list and its number there. Until then all were of the forges, and the number of one
 	// stood as the chat of its box
 	`ALTER TABLE tasks ADD COLUMN item TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN item_version TEXT NOT NULL DEFAULT '';
+	ALTER TABLE messages ADD COLUMN version TEXT NOT NULL DEFAULT '';
 	ALTER TABLE drafts RENAME TO old_drafts;
 	CREATE TABLE drafts (
 		window TEXT NOT NULL, view TEXT NOT NULL, chat INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL,

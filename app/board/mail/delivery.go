@@ -142,14 +142,12 @@ func (d *Delivery) ready(ctx context.Context, m store.Message, l *live.Look) (bo
 		// the supervisor may be about to be replaced
 		return false, nil
 	}
-	if m.Kind == store.MailNotice {
-		both, err := d.bothAlive(ctx, m, l)
-		if err != nil {
-			return false, err
-		}
-		if !both {
-			return false, d.giveUp(ctx, m, live.ErrEnded)
-		}
+	timely, err := d.timely(ctx, m, l)
+	if err != nil {
+		return false, err
+	}
+	if !timely {
+		return false, d.giveUp(ctx, m, live.ErrEnded)
 	}
 	if m.Conversation == "" {
 		return false, d.giveUpUnstarted(ctx, m, l)
@@ -178,7 +176,7 @@ func (d *Delivery) ready(ctx context.Context, m store.Message, l *live.Look) (bo
 	}
 	// the first text of a task has no turn before it, and before an answer there was a look at that
 	late := m.Kind == store.MailProgram && m.Brief == "" && m.Need == 0
-	if late || slices.Contains([]string{store.MailForward, store.MailNotice, store.MailTell}, m.Kind) {
+	if late || m.Kind == store.MailForward || slices.Contains(store.Notes, m.Kind) {
 		// once this is read, a question the turn before it ended with is not looked for any more
 		if err := d.recordBefore(ctx, m, l); err != nil {
 			return false, nil //nolint:nilerr // the next round tries again, and other mail does not wait for it
@@ -201,9 +199,17 @@ func (d *Delivery) cutOff(ctx context.Context, m store.Message, to store.Task) (
 	return a.CutOff(m.Pane, turn, typed), nil
 }
 
-// bothAlive tells whether both companions of a note are still at work.
-func (d *Delivery) bothAlive(ctx context.Context, m store.Message, l *live.Look) (bool, error) {
-	for _, id := range []*int64{m.Task, m.Routes} {
+// timely is false for a message that is of use only to work that goes on, once that is over: for a note when either of its
+// companions is done, for news when its task is.
+func (d *Delivery) timely(ctx context.Context, m store.Message, l *live.Look) (bool, error) {
+	var of []*int64
+	switch m.Kind {
+	case store.MailNotice:
+		of = []*int64{m.Task, m.Routes}
+	case store.MailNews:
+		of = []*int64{m.Task}
+	}
+	for _, id := range of {
 		if id == nil {
 			return false, nil
 		}
