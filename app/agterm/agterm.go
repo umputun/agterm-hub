@@ -6,7 +6,7 @@
 //
 // # Why it exists
 //
-// It is the one place that knows the protocol, so a change of agterm is made here alone.
+// It is the one place of the program that knows the protocol. Only the stand-in for tests, agtermtest, knows it too.
 //
 // # How it is used
 //
@@ -14,11 +14,10 @@
 // turned down is a RefusedError. NotSentError and UnknownError tell apart whether nothing was done or nobody knows,
 // which matters before anything is tried again.
 //
-// One read of the tree holds the thread that draws the windows, so a round of the hub reads it once.
+// One read of the tree holds the thread that draws the windows, so the hub reads it as rarely as it can.
 //
 // # What it leaves to others
 //
 // It knows nothing of tasks or agents. What a session is opened for is known to sessions, and what the tree says about
-// an agent to board/live. Each of these names the few methods it needs in an interface of its own. The stand-in for
-// tests is agtermtest.
+// an agent to board/live. Each of these names the few methods it needs in an interface of its own.
 package agterm

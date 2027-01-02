@@ -1,17 +1,19 @@
 // Package mail brings texts to the sessions.
 //
 // A text that the user types on the page cannot always be read at once: its session can be in the middle of a question,
-// start only now, or be gone. So each text is a message in the record, which waits until it can go out. The hooks of a
-// session take it from there, so nothing here types into a terminal.
+// start only now, or be gone. So a text that was taken is kept in the record and waits there until it can go out. The
+// hooks of a session take it from there, so nothing here types into a terminal.
 //
 // # How it is used
 //
 // It has four parts, which the board makes for its window:
 //
-//   - Box takes what the user typed, to the task it was typed at or to the supervisor.
-//   - Delivery goes over the waiting messages in every round. It lets out what can be read now, and gives up what
-//     nobody can read any more, which goes back to the user. Before a text goes out it keeps what the session said so
-//     far. It also closes the questions of the supervisor that a session ended without answering.
+//   - Box takes what the user typed, to the task it was typed at or to the supervisor. It refuses a text that the
+//     session could not get, and says why.
+//   - Delivery goes over the waiting messages. It lets out what can be read now, and gives up what nobody can read any
+//     more. A text of the user is then shown as not delivered, and one of the hub is dropped when it means nothing any
+//     more. Before a text goes out it keeps what the session said so far. It also closes the questions of the
+//     supervisor that a session ended without answering.
 //   - Unsent keeps what is typed and not sent yet, and the pictures that texts name.
 //   - Talk reads what the user and the supervisor said to each other.
 //

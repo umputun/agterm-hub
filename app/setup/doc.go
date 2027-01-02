@@ -9,8 +9,9 @@
 // about. The caller shows that to the user, and Apply carries it out. Doctor gives the checks alone, Renew brings what
 // is installed up to date after an update, and Removal and Remove take it out.
 //
-// A receipt in the state folder notes what was written. By that, setup tells its own files from those of the user: it
-// changes only what it wrote, and leaves a file that the user has edited.
+// A receipt in the state folder notes what was written. By that, setup tells its own files from those of the user, and
+// leaves one that the user has edited since. In the files of agterm it adds and takes out its own lines alone. A plan
+// can name files that are always written, such as those with a version.
 //
 // An agent that needs something fulfills the interface Agent. It gets a Kit, which has what all of them use: run a
 // program, find one, note a file in the receipt.

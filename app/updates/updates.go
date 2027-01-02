@@ -1,13 +1,15 @@
 // Package updates looks for a newer release of the hub and installs it.
 //
-// Updates asks GitHub once a day for the newest release, unless the user turned that off. The page shows it, and
-// Install has Homebrew do the work, which downloads and checks the program. For one that Homebrew did not install, the
-// page gets only the command. Serve runs all of this in the server.
+// Updates asks GitHub once a day for the newest release, and sooner again after no answer. It does not when the user
+// turned that off or the program is no release itself. The page shows it, and Install has Homebrew do the work, which
+// downloads and checks the program. For one that Homebrew did not install, the page shows the command to run. Serve
+// runs all of this in the server.
 //
-// Newer and Release compare the versions that two programs say of themselves. app/hub also uses them to decide whether
-// a server hands over to another one.
+// Release reads the version out of what a program says of itself, and Newer compares two of these. app/hub also uses
+// them to decide whether a server hands over to another one.
 //
-// The change to the new program is made by app/hub, and what the new one has to renew in the agents by setup.
+// The change to the new program is made by app/hub and the program itself, and what the new one has to renew in the
+// agents by setup.
 package updates
 
 import (

@@ -1,7 +1,7 @@
-// Package plugin installs what the hub needs in Claude Code, and says what is wrong with it.
+// Package plugin plans what the hub needs in Claude Code, and says what is wrong with it.
 //
-// That is a plugin with the hooks and a skill, in each config folder that the settings name. Without it a session works
-// as always, but the hub hears nothing from it.
+// That is a plugin with the hooks and a skill. Its files are there once, and each config folder that the settings name
+// gets it from there. Without it a session works as always, but no hook tells the hub of it.
 //
 // Plugin fulfills setup.Agent. app/hub gives New to the package setup, which asks for the checks, for the changes that
 // install, renew or remove the plugin, and carries these out. So this package plans and never writes by itself. It runs

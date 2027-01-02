@@ -1,7 +1,8 @@
 // Package web serves the page and answers what it asks for.
 //
-// The page is one file of HTML and scripts that is built in. It polls the state of its window and sends what the user
-// does as requests. This package checks them, turns each into a call of a Window, and gives the answer as JSON.
+// The page is built in: its HTML, styles and scripts are put together into one file. It polls the state of its window
+// and sends what the user does as requests. This package checks them, turns most into a call of a Window, and gives the
+// answer as JSON. Those about settings and updates go to the server as a whole.
 //
 // # How it is used
 //
@@ -10,8 +11,8 @@
 //
 // # Limits
 //
-// Any website in a browser of this Mac can send a request to the port. So a request needs the token, which only the
-// page knows, and has to name 127.0.0.1 as its host.
+// Any website in a browser of this Mac can send a request to the port. So a request needs the token of a window, which
+// is in the address that the page was opened with, and has to name 127.0.0.1 as its host.
 //
 // # What it leaves to others
 //

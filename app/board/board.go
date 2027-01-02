@@ -1,14 +1,16 @@
 // Package board has the tasks of a window of agterm: it follows them, and does what the user, the sessions and programs
 // want with them.
 //
-// A task is a piece of work in a session of its own. For each window with a hub there is one Window. It says what the
-// page shows, and everything that happens to a task goes through it.
+// A task is a piece of work that a session does: one opened for it, or one that was there and was added. For each
+// window with a hub there is one Window. It says what the page shows, and everything that happens to a task goes
+// through it.
 //
 // # How it works
 //
-// A Window goes round every few moments. A round reads the tree of agterm once, makes the row of each task, lets out
-// the texts that can be delivered, goes on with starts and closings, and ends the clocks of autopilot. Then it
-// publishes a snapshot. The page gets that and nobody changes it afterwards.
+// A Window goes round every few moments. When something has to go out, a round first opens the sessions of new tasks
+// and delivers texts. Then it reads the tree of agterm, makes the row of each task, moves the clocks of autopilot, and
+// publishes all of this as a snapshot, which is what the page gets. With the same tree it then tells the supervisor
+// what is open, closes sessions and files tasks.
 //
 // The work is done by the parts under this package. Each knows the parts before it and never the board:
 //
@@ -26,8 +28,8 @@
 //
 // # How it is used
 //
-// app/hub makes a Window with New, calls Run for as long as the window is open, and passes commands on to Command. The
-// page reaches it through the interface Window of app/web. Control and OpenTask are for programs.
+// app/hub makes a Window with New, calls Run, which goes round until the hub of the window is gone, and passes commands
+// on to Command. The page reaches it through the interface Window of app/web. Control and OpenTask are for programs.
 //
 // # What it leaves to others
 //

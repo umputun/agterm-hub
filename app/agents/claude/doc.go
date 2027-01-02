@@ -6,8 +6,8 @@
 //
 // # Why it exists
 //
-// All the hub knows of Claude Code is here and in the packages under this one, so a new version of it changes nothing
-// elsewhere.
+// What the hub knows of Claude Code is here and in the packages under this one, but for the look of its dialogs. So a
+// change of it is looked for in few places.
 //
 // # How it is used
 //

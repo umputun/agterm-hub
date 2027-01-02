@@ -1,7 +1,8 @@
 // Package hub is the running server, and puts all other packages together.
 //
-// One process serves all windows of this Mac and is the only writer of the record. It starts with the key in agterm or
-// with a start of agterm, takes over from a server of an older version, and ends some time after its last window did.
+// One process for each state folder serves all windows and is the only writer of the record there. It starts with the
+// key in agterm or with a start of agterm, takes over from a server of an older version, and ends some time after its
+// last window did.
 //
 // # How it is used
 //
@@ -15,7 +16,8 @@
 // # Why it exists
 //
 // It is the one package that knows which type stands behind which interface: which agents there are, who judges the
-// items, who writes the short texts. The others name what they need and never import each other for it.
+// items, who writes the short texts. The others name what they need in interfaces of their own, or take an earlier
+// package as it is.
 //
 // It also has what concerns several windows or the server as a whole: which window a command is for, who of two servers
 // stays, setup and updates as the page shows them, and the commands of ctl.

@@ -6,9 +6,10 @@
 //
 // # How it is used
 //
-// Read gives a Look, which is the tree of agterm at one moment with these corrections. A round reads one and hands it
-// to all that it does, so that they agree. The other methods answer questions about a Look: where the session of a task
-// is, whether it is gone or on other work, and why it cannot take a text.
+// Read gives a Look, which is the tree of agterm at one moment. Those who work with one Look agree on what is there.
+// The other methods answer questions about it: where the session of a task is, how it stands, whether it is gone or on
+// other work, and why it cannot take a text. Hold is for a status that agterm drops too early: a session still counts
+// as blocked while the dialog that just got a key is open.
 //
 // # What it leaves to others
 //

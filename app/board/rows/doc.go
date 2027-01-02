@@ -6,19 +6,19 @@
 //
 // # Why it exists
 //
-// The page, the supervisor, the commands and every later part of the board go by the same state. It is worked out here
-// and nowhere else.
+// The page, the supervisor, the commands and the later parts of the board go by the same state, so it is worked out in
+// one place.
 //
 // # How it is used
 //
-// Row makes the full row of a task in a round. RowOf is the cheap one, without a look at the session. There are answers
-// to smaller questions as well: what a project is called, which item of a forge a task is about, which task has an
-// item.
+// Row makes the full row of a task in a round. The board adds what is not about the session, such as the clock of
+// autopilot or a flag. RowOf is the cheap one, without a look at the session. There are answers to smaller questions as
+// well: what a project is called, which item of a forge a task is about, which task has an item.
 //
 // To make a full row can change the record: it keeps the last reply of the session, and ends a question that the user
 // answered there.
 //
 // # What it leaves to others
 //
-// It sends nothing and opens no session. Rows of the past, such as the page about a day, are told by history.
+// It sends nothing and opens no session. What was done on a day is put together by history.
 package rows

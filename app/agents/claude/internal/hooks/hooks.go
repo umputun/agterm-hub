@@ -9,16 +9,18 @@
 //
 // It has both ends of the connection:
 //
-//   - Run is the process that Claude Code starts. It sends the event to the server and prints the reply in the form
-//     that Claude Code wants. Without a server it lets the session go on as if there were no hub.
+//   - Run is the process that Claude Code starts. It sends what the server has to know and prints the reply in the form
+//     that Claude Code wants. It allows the commands of the hub by itself. Without a server the session goes on as if
+//     there were no hub.
 //   - Broker is in the server. Serve takes each event, and the other methods tell what is known from all of them: who
 //     is in a pane, whether it takes mail, and which question is open.
 //
-// A hook can wait for hours: one holds a question until it is answered on the page, and one waits beside an idle
-// session to wake it when there is mail.
+// A hook can wait for hours: one holds a question until it is answered, on the page or in the terminal, and one waits
+// beside an idle session to wake it when there is mail.
 //
 // # What it leaves to others
 //
-// Broker takes messages from the record and notes that they arrived. Which message goes to which session, and when, was
-// decided before by board/mail. What a turn said is read from the log, by internal/transcript.
+// Broker takes the messages that were let out from the record, as many as fit into a reply, and notes that they
+// arrived. Which message goes to which session, and when, was decided before by board/mail or board/supervisor. What a
+// turn said is read from the log, by internal/transcript.
 package hooks

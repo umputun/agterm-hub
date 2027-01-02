@@ -1,7 +1,7 @@
 // Package agy asks Antigravity one question and reads the answer.
 //
-// Headless runs its program once, without a terminal, and gives the JSON it printed. Every tool is refused but its web
-// search, which it has no rule against.
+// Headless runs its program once, without a terminal, and gives the last answer in JSON that it printed. Every tool is
+// refused but its web search, which it has no rule against.
 //
 // It exists because the user can pick who judges the items of a forge, and this is one of the choices. app/hub makes a
 // Headless from the command in the settings and hands it to forge. Antigravity works on no tasks here, so it is no

@@ -8,18 +8,18 @@
 //
 // It has two halves, which the board makes for its window:
 //
-//   - Telling sends it all that is open for it, in every round. What it left alone twice, or cannot take, goes back to
-//     the user, so that nothing is lost in an agent that does not react.
+//   - Telling sends it what is open for it, once it can take that. What it left alone twice, or cannot take, goes back
+//     to the user, so that nothing is lost in an agent that does not react.
 //   - Commands is what it may do about that: look at the tasks, start one, pass a text on, ask a session, answer the
 //     user.
 //
-// What it is shown has texts of strangers in it, such as the last reply of a session, so a command only takes words
-// that the user typed.
+// What it is shown has texts of strangers in it, such as the last reply of a session. So what it passes on as the words
+// of the user is compared with what they typed, and the rest goes out as its own words.
 //
 // # What it leaves to others
 //
-// That a command comes from the supervisor at all is checked by the board before it calls Verb. The session of the
-// supervisor, and the page that lies over it, belong to app/sessions, and its rules to app/words.
+// That a command comes from the supervisor at all is checked by the board before it runs the one that Verb names. The
+// session of the supervisor, and the page that lies over it, belong to app/sessions, and its rules to app/words.
 package supervisor
 
 import (

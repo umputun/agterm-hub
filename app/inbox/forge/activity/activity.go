@@ -1,14 +1,14 @@
 // Package activity counts what was done: the last 30 days and the year of a forge, and what changed in the code of a
 // day.
 //
-// GitHub and GitLab each fulfill Host and give the month of the user, for the tab of that forge. Code counts the changed
-// lines in the projects of a window on one day, for the page about the day.
+// GitHub and GitLab give the month of the user, each for the tab of its forge. Changes counts the changed lines in the
+// projects of a window on one day, for the page about the day.
 //
 // It exists apart from forge because it asks other questions of the same places, and nothing in it depends on the
 // lists.
 //
-// It is given what runs a program and what asks a forge. When a month is due and where it is kept is up to forge. It
-// keeps numbers, dates and names of repos, and no word of a stranger.
+// It is given what runs a program and what asks a forge. When a month is due and where it is kept is up to forge. What
+// it gives are numbers, dates, links and the names of repos and tags, and no text of a stranger.
 package activity
 
 import (

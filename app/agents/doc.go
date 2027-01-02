@@ -7,13 +7,13 @@
 //
 // # Why it exists
 //
-// The rest of the hub would otherwise ask at every step which agent it talks to. With this package it asks only the
-// Registry, and a new agent is one new package under this one and one line in app/hub.
+// The rest of the hub would otherwise ask at every step which agent it talks to. With this package it asks the
+// Registry, and a new agent is a new package under this one that app/hub puts together with the others.
 //
 // # How it is used
 //
-// The hub makes each agent and puts all of them into a Registry. The others get that and look up an agent in one of
-// these ways:
+// app/hub makes each agent that can work on tasks and puts them into a Registry. The others get that and look up an
+// agent in one of these ways:
 //
 //   - Get and Of take the name that the record has for a task or a supervisor.
 //   - Running takes the arguments of a process, to tell who is in a pane.
@@ -24,6 +24,7 @@
 //
 // # What it leaves to others
 //
-// What is true for one agent alone, such as its config folder or a key of its hooks, stays in its package. Agent is the
-// one interface of the hub that stands beside what fulfills it, since most packages use it whole.
+// What is true for one agent alone, such as its config folder or a key of its hooks, stays in its package. What its
+// dialogs look like is in agents/screen. Agent is the one interface of the hub that does not stand where it is used,
+// since most packages use it whole.
 package agents

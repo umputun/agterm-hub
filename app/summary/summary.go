@@ -1,13 +1,14 @@
 // Package summary has an agent write the short texts on a card: what a review is about, and what a long command does.
 //
-// The user decides faster with one sentence in plain words above a diff or a command of twenty lines. They can turn
-// that off, and pick the model.
+// One sentence in plain words above a diff or a command of twenty lines is meant to make the decision faster. They can
+// turn that off, and pick the model.
 //
-// There is one Writer for all windows. Review and Command are asked each time a row is made and never wait: the text is
-// nil until it is there. Run writes what was asked for, one after the other, and keeps the last ones in memory.
+// There is one Writer for all windows. Review and Command are asked each time the page is given a card, and never wait:
+// the text is nil until it is there. Run writes what was asked for, one review and one command at a time, and the last
+// ones are kept in memory.
 //
 // A stranger can have written what these texts are about, and so can steer them. They are for the eyes of the user
-// alone, never for a row, a mail or an answer of autopilot.
+// alone. They never get into a mail, and autopilot does not go by them.
 //
 // Which agent writes is decided in app/hub, and the prompts are in config.
 package summary

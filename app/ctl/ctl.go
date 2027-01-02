@@ -1,7 +1,7 @@
 // Package ctl is the connection between the running server and the commands of the hub.
 //
-// Each command in a terminal and each hook of a session is a short process that has to reach the one server. They talk
-// over a Unix socket in the state folder, which only the user of this Mac can open.
+// Each command in a terminal and each hook of a session is a process of its own that has to reach the one server. They
+// talk over a Unix socket in the state folder, which only the user of this Mac can open.
 //
 // # How it is used
 //
@@ -14,8 +14,8 @@
 // at once what is wrong, and the server does so again, since anything can come through the socket. Most commands of ctl
 // print Outcomes, and Refusals takes the reasons out of that again.
 //
-// A connection has one request, a line of JSON, and gets one reply. That of a hook then belongs to the agent it is
-// from, which can hold it for days.
+// The connection of a command has one request, a line of JSON, and gets one reply. That of a hook is handed to the
+// agent it is from, which can hold it for days.
 //
 // # What it leaves to others
 //

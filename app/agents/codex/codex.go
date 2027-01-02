@@ -1,6 +1,7 @@
 // Package codex asks Codex one question and reads the answer.
 //
-// Headless runs its program once, without a terminal and without tools, and gives the JSON it printed.
+// Headless runs its program once, without a terminal and without tools, and gives the last answer in JSON that it
+// printed.
 //
 // It exists because the user can pick who judges the items of a forge, and this is one of the choices. app/hub makes a
 // Headless from the command in the settings and hands it to forge. Codex works on no tasks here, so it is no

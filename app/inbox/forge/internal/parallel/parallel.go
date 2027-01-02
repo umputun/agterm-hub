@@ -1,4 +1,4 @@
-// Package parallel runs a number of calls side by side, a few at a time, and ends at the first failure.
+// Package parallel runs a number of calls side by side, a few at a time, and begins no more after the first failure.
 //
 // A forge is asked for many repos and threads at once, and one after the other would take minutes. Do runs them with a
 // limit, and Safely turns a panic in one into an error, so that odd data from a forge does not end the server.

@@ -7,11 +7,12 @@
 // # How it is used
 //
 // Text is what is under review with its questions, made once since it never changes. Open is a review as it stands now.
-// Preview gives its card, and nil Decisions when a card could not take all the answers, so that the user opens it in
-// agterm. Save, Decide, Approve and Submit give the Answers to send. Take gives those that autopilot would.
+// Preview and Decisions give what its card shows. Decisions are nil when the card cannot take answers: the user then
+// opens the review in agterm, or approves a draft without questions from the card. Save, Decide, Approve and Submit
+// give the Answers to send. Take gives those of autopilot.
 //
-// Each of them compares the revision that the card showed with the present one, so an answer never goes to a review
-// that has changed since.
+// Save, Decide and Approve go by the revision that the card showed, and do nothing with a review that has changed
+// since. The Answers name the revision they are for, so agterm can refuse them too.
 //
 // # What it leaves to others
 //

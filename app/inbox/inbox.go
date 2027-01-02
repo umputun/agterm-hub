@@ -3,8 +3,8 @@
 // It has no code that reads such a place. It is what the page is given: a List of Items, the thread of an open one, and
 // the numbers of a month and a year.
 //
-// It exists so that the page and the board know only these types. Each place has a package under this one that fills
-// them, now only forge, and another place can show its list in the same way.
+// It exists so that a list looks the same to the page, whatever place it is from. Each place has a package under this
+// one that fills these types, and forge is the one there is.
 package inbox
 
 // List is one forge as the page shows it.
