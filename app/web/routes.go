@@ -15,6 +15,9 @@ import (
 	"github.com/go-pkgz/routegroup"
 
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -23,7 +26,7 @@ type done struct {
 }
 
 type refusals struct {
-	Refused []board.Refusal `json:"refused"`
+	Refused []tasks.Refusal `json:"refused"`
 }
 
 type result struct {
@@ -75,9 +78,9 @@ func act[T any](s *Server, do func(ctx context.Context, win Window, req T) error
 	})
 }
 
-func refused(list []board.Refusal) refusals {
+func refused(list []tasks.Refusal) refusals {
 	if list == nil {
-		list = []board.Refusal{}
+		list = []tasks.Refusal{}
 	}
 	return refusals{Refused: list}
 }
@@ -165,7 +168,7 @@ func (s *Server) textRoutes(r *routegroup.Bundle) {
 		}
 		s.json(w, http.StatusOK, map[string]string{"path": path})
 	})
-	r.HandleFunc("POST /send", post(s, func(ctx context.Context, win Window, req board.Send) (any, error) {
+	r.HandleFunc("POST /send", post(s, func(ctx context.Context, win Window, req mail.Send) (any, error) {
 		if err := checkBox(req.Draft); err != nil {
 			return nil, err
 		}
@@ -220,7 +223,7 @@ func (s *Server) taskRoutes(r *routegroup.Bundle) {
 		return done{OK: true}, win.StartAgain(ctx, req.Task)
 	}))
 	type off struct {
-		Done []board.Done `json:"done"`
+		Done []tasks.Done `json:"done"`
 		Gone []int64      `json:"gone"`
 	}
 	r.HandleFunc("POST /take-off", post(s, func(ctx context.Context, win Window, req off) (any, error) {
@@ -230,8 +233,8 @@ func (s *Server) taskRoutes(r *routegroup.Bundle) {
 		return win.Drop(ctx, req.Task)
 	}))
 	type stop struct {
-		board.Stop
-		Tasks []board.Stop `json:"tasks"`
+		tasks.Stop
+		Tasks []tasks.Stop `json:"tasks"`
 		Pick  string       `json:"pick"`
 	}
 	r.HandleFunc("POST /stop", post(s, func(ctx context.Context, win Window, req stop) (any, error) {
@@ -283,7 +286,7 @@ func (s *Server) taskRoutes(r *routegroup.Bundle) {
 }
 
 func (s *Server) questionRoutes(r *routegroup.Bundle) {
-	r.HandleFunc("POST /answer", post(s, func(ctx context.Context, win Window, req board.Answer) (any, error) {
+	r.HandleFunc("POST /answer", post(s, func(ctx context.Context, win Window, req questions.Answer) (any, error) {
 		if req.Picks == nil && req.Choice == nil {
 			return nil, malformedError("the answer names no option")
 		}
@@ -291,7 +294,7 @@ func (s *Server) questionRoutes(r *routegroup.Bundle) {
 		res, err := win.Answer(ctx, req)
 		return result{Result: res}, answered(ctx, win, req.Task, err)
 	}))
-	r.HandleFunc("POST /press", post(s, func(ctx context.Context, win Window, req board.Answer) (any, error) {
+	r.HandleFunc("POST /press", post(s, func(ctx context.Context, win Window, req questions.Answer) (any, error) {
 		if req.Choice == nil {
 			return nil, malformedError("the answer names no option")
 		}
@@ -299,22 +302,22 @@ func (s *Server) questionRoutes(r *routegroup.Bundle) {
 		res, err := win.Press(ctx, req.Task, req.Key, *req.Choice)
 		return result{Result: res}, answered(ctx, win, req.Task, err)
 	}))
-	r.HandleFunc("POST /close", act(s, func(ctx context.Context, win Window, req board.Close) error {
+	r.HandleFunc("POST /close", act(s, func(ctx context.Context, win Window, req questions.Close) error {
 		return answered(ctx, win, req.Task, win.CloseCard(ctx, req))
 	}))
-	r.HandleFunc("POST /review", act(s, func(ctx context.Context, win Window, req board.OnReview) error {
+	r.HandleFunc("POST /review", act(s, func(ctx context.Context, win Window, req questions.OnReview) error {
 		takeOver(win, req.Task)
 		return win.OpenReview(ctx, req)
 	}))
-	r.HandleFunc("POST /decide", act(s, func(ctx context.Context, win Window, req board.OnReview) error {
+	r.HandleFunc("POST /decide", act(s, func(ctx context.Context, win Window, req questions.OnReview) error {
 		takeOver(win, req.Task)
 		return answered(ctx, win, req.Task, win.Decide(ctx, req))
 	}))
-	r.HandleFunc("POST /approve", act(s, func(ctx context.Context, win Window, req board.OnReview) error {
+	r.HandleFunc("POST /approve", act(s, func(ctx context.Context, win Window, req questions.OnReview) error {
 		takeOver(win, req.Task)
 		return answered(ctx, win, req.Task, win.Approve(ctx, req))
 	}))
-	r.HandleFunc("POST /aside", act(s, func(ctx context.Context, win Window, req board.OnReview) error {
+	r.HandleFunc("POST /aside", act(s, func(ctx context.Context, win Window, req questions.OnReview) error {
 		takeOver(win, req.Task)
 		return win.PutAside(ctx, req)
 	}))
@@ -334,20 +337,23 @@ func (s *Server) questionRoutes(r *routegroup.Bundle) {
 		}
 		return map[string]bool{"late": late}, nil
 	}))
-	r.HandleFunc("POST /clock", act(s, func(ctx context.Context, win Window, req taskArgs) error {
-		return win.RestartClock(ctx, req.Task)
+	r.HandleFunc("POST /clock", act(s, func(_ context.Context, win Window, req taskArgs) error {
+		win.RestartClock(req.Task)
+		return nil
 	}))
 }
 
-// webAddress is the protocol of an address and the rest, which starts with a host.
+// webAddress takes an address into http or https and the rest. A host has to follow, so "http://" and "http:///x" are none.
 var webAddress = regexp.MustCompile(`^((?i:https?))(://[^/?#:].*)$`)
 
-// revmuxPage is an address revmux itself prints. It comes from the words of a session, so nothing else is opened.
+// revmuxPage is the address of a page as revmux prints it, http://127.0.0.1:PORT/ID/ with an ID of 26 letters and digits.
+// It comes from the words of a session, so nothing else is opened.
 var revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
 
 func (s *Server) placeRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /place", act(s, func(ctx context.Context, win Window, req store.Place) error {
-		if !slices.Contains([]string{store.ViewTasks, "completed", store.ViewAttention, "github", "gitlab", store.ViewChat}, req.View) {
+		views := []string{store.ViewTasks, "completed", store.ViewAttention, "github", "gitlab", store.ViewChat}
+		if !slices.Contains(views, req.View) {
 			return malformedError("no such view")
 		}
 		return win.SavePlace(ctx, req)
@@ -382,9 +388,13 @@ func (s *Server) placeRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /open-task", act(s, func(ctx context.Context, win Window, req wish) error {
 		return win.BringUp(ctx, req.Task, req.Front == nil || *req.Front)
 	}))
-	r.HandleFunc("POST /opened", act(s, func(ctx context.Context, win Window, req wish) error { return win.BroughtUp(ctx, req.Wish) }))
+	r.HandleFunc("POST /opened", act(s, func(_ context.Context, win Window, req wish) error {
+		win.BroughtUp(req.Wish)
+		return nil
+	}))
 }
 
+// repoName is owner/app, two words with one slash.
 var repoName = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 
 func (s *Server) itemRoutes(r *routegroup.Bundle) {
@@ -406,7 +416,8 @@ func (s *Server) itemRoutes(r *routegroup.Bundle) {
 	}))
 	r.HandleFunc("POST /review-link", act(s, func(ctx context.Context, win Window, req board.Linked) error {
 		owner, name, _ := strings.Cut(req.Repo, "/")
-		if !repoName.MatchString(req.Repo) || strings.Trim(owner, ".") == "" || strings.Trim(name, ".") == "" || !slices.Contains([]string{"pull", "issues", "discussions"}, req.Kind) || req.Number < 1 {
+		isRepo := repoName.MatchString(req.Repo) && strings.Trim(owner, ".") != "" && strings.Trim(name, ".") != ""
+		if !isRepo || !slices.Contains([]string{"pull", "issues", "discussions"}, req.Kind) || req.Number < 1 {
 			return malformedError("no such item")
 		}
 		return win.ReviewLink(ctx, req)
@@ -438,7 +449,8 @@ func answered(ctx context.Context, win Window, task int64, err error) error {
 }
 
 func checkBox(d store.Draft) error {
-	if !slices.Contains([]string{store.ViewTasks, store.ViewAttention, store.ViewChat}, d.View) || d.View == store.ViewAttention && d.Task != 0 {
+	views := []string{store.ViewTasks, store.ViewAttention, store.ViewChat}
+	if !slices.Contains(views, d.View) || d.View == store.ViewAttention && d.Task != 0 {
 		return malformedError("no such view")
 	}
 	return checkPilot(d.Pilot)

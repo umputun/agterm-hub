@@ -1,5 +1,3 @@
-// Package sessions opens, changes and closes sessions of agterm for the hub: those of the tasks, and the one with the
-// supervisor and the page over it.
 package sessions
 
 import (
@@ -15,7 +13,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
@@ -34,6 +32,7 @@ const (
 
 // Agterm is what this package has agterm do.
 type Agterm interface {
+	Overlays
 	Tree(ctx context.Context, window string) (agterm.Tree, error)
 	NewSession(ctx context.Context, s agterm.NewSession) (string, error)
 	NewCompanion(ctx context.Context, s agterm.NewCompanion) (string, error)
@@ -46,23 +45,27 @@ type Agterm interface {
 	HideScratch(ctx context.Context, window, session string) error
 	Text(ctx context.Context, r agterm.TextRequest) (string, error)
 	Cursor(ctx context.Context, window, session, pane string) (int, error)
+	Notify(ctx context.Context, n agterm.Notice) error
+}
+
+// Overlays are what agterm shows over a session.
+type Overlays interface {
 	OpenOverlay(ctx context.Context, o agterm.Overlay) (string, error)
 	CloseOverlay(ctx context.Context, window, session, pane string) error
 	ShowOverlay(ctx context.Context, window, session, pane string) error
-	Notify(ctx context.Context, n agterm.Notice) error
 	OpenHUD(ctx context.Context, h agterm.HUD) error
 	CloseHUD(ctx context.Context, window, session string) error
 }
 
 // Words are what the hub tells a supervisor.
 type Words interface {
-	Brief(a agent.Agent) agent.Brief
+	Brief(a agents.Agent) agents.Brief
 }
 
 // Params are what Sessions works with.
 type Params struct {
 	Agterm   func(socket string) Agterm
-	Agents   *agent.Registry
+	Agents   *agents.Registry
 	Settings func() config.Settings
 	Words    Words
 	Folder   string                         // the state folder, which gets router/<window> for each supervisor
@@ -160,8 +163,7 @@ func (w site) drop(ctx context.Context, id string) {
 }
 
 func leads(node agterm.Session) bool {
-	sf, _ := node.Surface(agterm.Left)
-	return sf.Lead == leader
+	return node.Surface(agterm.Left).Lead == leader
 }
 
 func pause(ctx context.Context) error {

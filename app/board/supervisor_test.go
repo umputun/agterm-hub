@@ -9,13 +9,23 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
+const (
+	supervisorDown   = "agterm-hub's supervisor cannot take it now"
+	supervisorSilent = "agterm-hub's supervisor did nothing with it"
+	partly           = "agterm-hub's supervisor did not say that all of this is dealt with"
+)
+
 func (b *bench) bBoss() store.Caller {
-	boss := b.supervisor()
+	boss := b.live.Supervisor()
 	return store.Caller{Window: b.id, Session: boss.Session, Pane: boss.Pane, Conversation: boss.Conversation}
 }
 
@@ -24,7 +34,7 @@ func (b *bench) bBossReads() {
 	b.t.Helper()
 	b.bRead(b.bBoss())
 	time.Sleep(time.Second)
-	b.turns[b.talks[b.pane(b.hub)]] = &agent.Turn{State: agent.Ended, Started: b.now() - 1, Ended: b.now()}
+	b.turns[b.claudes[b.pane(b.hub)]] = &agents.Turn{State: agents.Ended, Started: b.live.Now() - 1, Ended: b.live.Now()}
 }
 
 // bUnreported is a task whose turn ended with these words and no report.
@@ -39,7 +49,7 @@ func (b *bench) bUnreported(title, said string) store.Task {
 
 func (b *bench) bEntry(id int64) store.Entry {
 	b.t.Helper()
-	res, err := b.entry(b.ctx(), id)
+	res, err := b.talks.Entry(b.ctx(), id)
 	require.NoError(b.t, err)
 	return res
 }
@@ -99,10 +109,10 @@ func TestWindow_SupervisorIsToldTwiceThenTheTextGoesBack(t *testing.T) {
 func TestWindow_TheErrorOfTheSupervisorComesBackWithTheText(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		entry := b.bTyped("fix the page")
-		for range jobTries {
+		for range 2 {
 			b.bBossReads()
 			turn := b.bTurn(b.pane(b.hub))
-			turn.State, turn.Cut, turn.Failure = agent.Stopped, agent.APIError, "Not logged in · Please run /login"
+			turn.State, turn.Cut, turn.Failure = agents.Stopped, agents.APIError, "Not logged in · Please run /login"
 			b.round()
 		}
 		assert.Equal(t, supervisorDown+": Not logged in · Please run /login", b.bEntry(entry).Reason)
@@ -151,7 +161,7 @@ func TestWindow_TextNoSupervisorTakesGoesBackAfterAWhile(t *testing.T) {
 		b.after(20 * time.Second)
 		for _, id := range []int64{before, entry} {
 			assert.Equal(t, store.StateFailed, b.bEntry(id).State)
-			assert.Equal(t, supervisorDown+": "+errNotListening.Error(), b.bEntry(id).Reason)
+			assert.Equal(t, supervisorDown+": "+live.ErrNotListening.Error(), b.bEntry(id).Reason)
 		}
 		assert.Empty(t, b.bMail(b.hub))
 
@@ -222,20 +232,20 @@ func TestWindow_TextInAChatComesWithTheLinesBeforeIt(t *testing.T) {
 func TestWindow_QuestionIsNotToldAgainWhileASubagentWorksOnIt(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		_, chat := b.bAsks("what is open?", 0)
-		status := statusActive
+		status := agterm.StatusActive
 		b.coder.StatusFunc = func(string) string { return status }
 		b.bBossReads()
 		b.after(time.Hour)
 		assert.Empty(t, b.bMail(b.hub))
 
-		status = statusIdle
+		status = agterm.StatusIdle
 		b.round()
 		require.Len(t, b.bMail(b.hub), 1)
 		b.bBossReads()
-		b.turns["boss"].State = agent.Stopped
+		b.turns["boss"].State = agents.Stopped
 		require.NoError(t, b.Store.KeepAgent(b.ctx(), store.ChatAgent{Window: b.id, Chat: chat, ID: "a17", Conversation: "boss"}, 8))
 		time.Sleep(time.Second)
-		seen := b.now()
+		seen := b.live.Now()
 		b.coder.SubagentSeenFunc = func(conversation, subagent string) float64 {
 			assert.Equal(t, []string{"boss", "a17"}, []string{conversation, subagent})
 			return seen
@@ -269,7 +279,7 @@ func TestWindow_SupervisorReadsAboutATurnWithoutAReport(t *testing.T) {
 		b.round()
 		b.round()
 		row := b.rowAt(task.ID)
-		assert.Equal(t, rowNeeds, row.State)
+		assert.Equal(t, rows.Needs, row.State)
 		assert.Equal(t, "Which blue?\nentry 7, typed", b.bEntry(b.bTask(task.ID).Need).Text)
 	})
 }
@@ -354,8 +364,8 @@ func TestWindow_TurnTheSupervisorCannotBeToldOfIsAQuestion(t *testing.T) {
 		b.round()
 		b.round()
 		assert.Equal(t, "Shall I merge it?", b.bEntry(b.bTask(words.ID).Need).Text)
-		assert.Equal(t, turnUnknown, b.bEntry(b.bTask(silent.ID).Need).Text)
-		assert.Equal(t, rowNeeds, b.rowAt(silent.ID).State)
+		assert.Equal(t, "It stopped without saying where it stands. Look at its last reply", b.bEntry(b.bTask(silent.ID).Need).Text)
+		assert.Equal(t, rows.Needs, b.rowAt(silent.ID).State)
 	})
 }
 
@@ -379,7 +389,7 @@ func TestWindow_TurnTheUserAnsweredInItsSessionIsNoQuestion(t *testing.T) {
 		task := b.bUnreported("fix the lexer", "Shall I merge it?")
 		time.Sleep(time.Second)
 		b.works(task)
-		b.bTurn(task.Pane).Typed = []agent.Text{{Text: "yes", At: b.now()}}
+		b.bTurn(task.Pane).Typed = []agents.Text{{Text: "yes", At: b.live.Now()}}
 		b.after(time.Minute)
 		b.after(time.Minute)
 		assert.Zero(t, b.bTask(task.ID).Need)
@@ -393,7 +403,7 @@ func TestWindow_TurnWithSomethingStillRunningNeverBecomesAQuestionBySilence(t *t
 		time.Sleep(time.Second)
 		b.ends(task, "The nightly run is on.")
 		runs := func(s *agtermtest.Session) {
-			s.Status, s.StatusPane, s.ActivePanes = statusActive, left, []string{left}
+			s.Status, s.StatusPane, s.ActivePanes = agterm.StatusActive, agterm.Left, []string{agterm.Left}
 		}
 		b.app.ChangeSession(task.Session, runs)
 		b.round()
@@ -415,9 +425,9 @@ func TestWindow_TurnWithSomethingStillRunningNeverBecomesAQuestionBySilence(t *t
 
 func TestWindow_TurnOfATaskTheUserStoppedHoldsUpNoRound(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		for _, pick := range []string{pickStop, pickStopRemove, pickRemove} {
+		for _, pick := range []string{tasks.PickStop, tasks.PickStopRemove, tasks.PickRemove} {
 			task := b.bUnreported("fix by "+pick, "Shall I merge it?")
-			require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, pick), pick)
+			require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, pick), pick)
 			b.bBossReads()
 			b.round()
 			entry := b.bTyped("fix the page")
@@ -450,7 +460,7 @@ func TestWindow_EndWithSomethingRunningIsOverOnceItsSessionWentOn(t *testing.T) 
 			time.Sleep(time.Second)
 			b.ends(task, reply)
 			b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
-				s.Status, s.StatusPane, s.ActivePanes = statusActive, left, []string{left}
+				s.Status, s.StatusPane, s.ActivePanes = agterm.StatusActive, agterm.Left, []string{agterm.Left}
 			})
 			b.after(11 * time.Minute)
 			open := store.Filter{Tasks: []int64{task.ID}, Kinds: []string{store.KindTurn}, States: []string{store.StateOpen}}
@@ -469,7 +479,7 @@ func TestWindow_TextInTasksIsToldAgainWhileASubagentWorksForAChat(t *testing.T) 
 	inWindow(t, func(b *bench) {
 		b.bAsks("what is open?", 0)
 		entry := b.bTyped("fix the lexer")
-		b.coder.StatusFunc = func(string) string { return statusActive }
+		b.coder.StatusFunc = func(string) string { return agterm.StatusActive }
 		b.bBossReads()
 		b.round()
 		mail := b.bMail(b.hub)

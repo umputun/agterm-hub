@@ -11,6 +11,7 @@ const (
 	Decides = "the session decides itself"
 )
 
+// recommended is the mark at the end of a recommended answer: "Keep it (recommended)".
 var recommended = regexp.MustCompile(`(?i)\(recommended\)$`)
 
 // Take is what autopilot answers on a review.

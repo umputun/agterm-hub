@@ -6,17 +6,26 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/autopilot"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
+	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
+
+const tookText = "Autopilot answers here, the user has not seen this question: %s\n" +
+	"This approves no merge, push, post, delete, release or deploy: when your next step needs one, ask for that alone, in a dialog or on a " +
+	"review page, with the answer you recommend marked."
 
 // cYes is the usual question of a review.
 var cYes = agtermtest.Card{ID: "A1", Kind: "question", Text: "Go on?", Options: []agtermtest.Option{{Label: "No"}, {Label: "Yes", Recommended: true}}}
@@ -51,20 +60,22 @@ func cAsks(b *bench, t store.Task, text string, choices ...string) int64 {
 }
 
 // cDialog has the Claude of a task open a question dialog.
-func cDialog(b *bench, t store.Task, questions ...agent.Question) {
+func cDialog(b *bench, t store.Task, asked ...agents.Question) {
 	b.t.Helper()
 	time.Sleep(time.Second)
-	turn := b.turns[b.talks[t.Pane]]
-	turn.State, turn.Ended, turn.Ask = agent.Running, 0, &agent.Ask{ID: "ask1", Questions: questions}
+	turn := b.turns[b.claudes[t.Pane]]
+	turn.State, turn.Ended, turn.Ask = agents.Running, 0, &agents.Ask{ID: "ask1", Questions: asked}
 	b.prompts[t.Pane] = screen.Prompt{Ask: &screen.Ask{Key: "dialog1"}}
-	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
+	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) {
+		s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, agterm.Left, nil
+	})
 	b.round()
 }
 
-func cQuestion(text string, labels ...string) agent.Question {
-	res := agent.Question{Text: text}
+func cQuestion(text string, labels ...string) agents.Question {
+	res := agents.Question{Text: text}
 	for _, l := range labels {
-		res.Options = append(res.Options, agent.Option{Label: l})
+		res.Options = append(res.Options, agents.Option{Label: l})
 	}
 	return res
 }
@@ -111,9 +122,9 @@ func cPass(b *bench, seconds int) {
 }
 
 // cOver has the running clock of a task end and its answer given.
-func cOver(b *bench, id int64) *Row {
+func cOver(b *bench, id int64) *rows.Row {
 	b.t.Helper()
-	require.Equal(b.t, string(autopilot.Running), cClock(b, id))
+	require.Equal(b.t, "running", cClock(b, id))
 	cPass(b, 12)
 	return b.rowAt(id)
 }
@@ -175,7 +186,7 @@ func TestPilot_SwitchAndButton(t *testing.T) {
 		assert.Empty(t, b.ChoosePilots(b.ctx(), []int64{own.ID}, true))
 		require.NoError(t, b.SwitchPilot(b.ctx(), false))
 		assert.Equal(t, []string{"", "running"}, clocks())
-		assert.Equal(t, []Refusal{{Task: 999, Error: errNotListed.Error()}}, b.ChoosePilots(b.ctx(), []int64{999}, true))
+		assert.Equal(t, []tasks.Refusal{{Task: 999, Error: store.ErrNotListed.Error()}}, b.ChoosePilots(b.ctx(), []int64{999}, true))
 	})
 }
 
@@ -204,20 +215,20 @@ func TestPilot_ReportedQuestionIsAnsweredByMailOnce(t *testing.T) {
 				assert.True(t, row.Sending && row.Answered)
 				assert.Nil(t, row.Clock)
 
-				mail := cMail(b, store.MailPilot)
-				require.Len(t, mail, 1)
-				assert.Equal(t, need, mail[0].Need)
+				texts := cMail(b, store.MailPilot)
+				require.Len(t, texts, 1)
+				assert.Equal(t, need, texts[0].Need)
 				want := b.wordsFor("claude").Decide()
 				if tt.choice == "Yes" {
 					want = strings.Replace(tookText, "%s", "Yes", 1)
 				}
-				assert.Equal(t, want, mail[0].Text)
+				assert.Equal(t, want, texts[0].Text)
 				late, err := b.ChoosePilot(b.ctx(), task.ID, false)
 				require.NoError(t, err)
 				assert.True(t, late)
 				picked := cDraft(b, cTask(b, task.ID), "No")
 				picked.Picked = true
-				_, err = b.Send(b.ctx(), Send{Draft: picked})
+				_, err = b.Send(b.ctx(), mail.Send{Draft: picked})
 				require.Error(t, err, "it has its answer already")
 
 				require.Len(t, b.takes(task), 1)
@@ -235,8 +246,8 @@ func TestPilot_ReportedQuestionIsAnsweredByMailOnce(t *testing.T) {
 func TestPilot_DialogIsAnsweredInItsSessionOnce(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		turn := b.turns[b.talks[task.Pane]]
-		turn.Said, turn.SaidAt = "Both are ripe.", b.now()+0.5
+		turn := b.turns[b.claudes[task.Pane]]
+		turn.Said, turn.SaidAt = "Both are ripe.", b.live.Now()+0.5
 		several := cQuestion("Which sizes?", "S (Recommended)", "M", "L (recommended)")
 		several.Multi = true
 		cDialog(b, task, cQuestion("Which fruit?", "Pear", "Apple (Recommended)"), several, cQuestion("Which color?", "Red", "Blue"))
@@ -246,10 +257,10 @@ func TestPilot_DialogIsAnsweredInItsSessionOnce(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, late)
 			require.NoError(t, b.Round(ctx))
-			assert.Equal(t, &Clock{State: "sending", Choice: "Apple · S, L · " + decidesItself}, b.rowAt(task.ID).Clock)
-			_, err = b.Answer(ctx, Answer{Task: task.ID, Key: "dialog1", Picks: []Pick{{Choices: []int{0}}}})
+			assert.Equal(t, &rows.Clock{State: "sending", Choice: "Apple · S, L · " + decidesItself}, b.rowAt(task.ID).Clock)
+			_, err = b.Answer(ctx, questions.Answer{Task: task.ID, Key: "dialog1", Picks: []questions.Pick{{Choices: []int{0}}}})
 			require.ErrorIs(t, err, errAnswering)
-			require.ErrorIs(t, b.StopOne(ctx, cStop(b, task.ID), pickStop), errAnswerOnWay)
+			require.ErrorIs(t, b.StopOne(ctx, cStop(b, task.ID), tasks.PickStop), store.RefusedError("Your answer is still on its way to it"))
 			return screen.Resolved, nil
 		}
 		cOver(b, task.ID)
@@ -330,7 +341,19 @@ func TestPilot_WhatTheUserIsAtHasNoClock(t *testing.T) {
 		}},
 		{"a text is in its box", need, func(b *bench, t store.Task) { require.NoError(b.t, b.SaveDraft(b.ctx(), cDraft(b, t, "but"))) }},
 		{"a text is offered to it", need, func(b *bench, t store.Task) { cOffers(b, t, "merge it") }},
-		{"an answer of the user is typed there", need, func(b *bench, t store.Task) { require.NoError(b.t, b.beginAnswer(t.ID)) }},
+		{"an answer of the user is typed there", need, func(b *bench, t store.Task) {
+			b.dialogs.PermitFunc = func(context.Context, screen.Look, string, int) (screen.Result, error) {
+				<-b.running.Done()
+				return "", b.running.Err()
+			}
+			first := 0
+			b.jobs.Go(func() {
+				_, err := b.Answer(b.ctx(), questions.Answer{Task: t.ID, Choice: &first})
+				assert.ErrorIs(b.t, err, context.Canceled)
+			})
+			synctest.Wait()
+			require.True(b.t, b.IsAnswered(t.ID))
+		}},
 		{"a dialog the user began", func(b *bench, t store.Task) { cDialog(b, t, cQuestion("Which?", "a (Recommended)", "b")) },
 			func(b *bench, _ store.Task) {
 				b.dialogs.BegunFunc = func(context.Context, screen.Status) (bool, error) { return true, nil }
@@ -359,10 +382,10 @@ func TestPilot_WhatTheUserIsAtHasNoClock(t *testing.T) {
 				tt.at(b, cTask(b, task.ID))
 				cPass(b, 15)
 				assert.Empty(t, cClock(b, task.ID))
-				assert.Equal(t, rowNeeds, b.rowAt(task.ID).State)
+				assert.Equal(t, rows.Needs, b.rowAt(task.ID).State)
 				assert.Empty(t, cAnswers(b, task.ID))
 				assert.Empty(t, b.app.Requests("review.submit"))
-				b.endAnswer(task.ID)
+				assert.Equal(t, tt.name == "an answer of the user is typed there", b.IsAnswered(task.ID))
 			})
 		})
 	}
@@ -371,10 +394,12 @@ func TestPilot_WhatTheUserIsAtHasNoClock(t *testing.T) {
 func TestPilot_PermissionsAndOtherPromptsWait(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		b.turns[b.talks[task.Pane]].Calls = []agent.Call{{ID: "c1", Command: "make release"}}
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
+		b.turns[b.claudes[task.Pane]].Calls = []agents.Call{{ID: "c1", Command: "make release"}}
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+			s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, agterm.Left, nil
+		})
 		cPass(b, 15)
-		assert.Equal(t, rowNeeds, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Needs, b.rowAt(task.ID).State)
 		assert.Empty(t, cClock(b, task.ID))
 		assert.Empty(t, b.dialogs.PermitCalls())
 		assert.Empty(t, b.dialogs.PressCalls())
@@ -392,31 +417,37 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 		name   string
 		ask    func(b *bench, t store.Task)
 		change func(b *bench, t store.Task)
+		back   func(b *bench, t store.Task)
 	}{
 		{"a newer question", need, func(b *bench, t store.Task) {
 			b.reports(t, store.Report{Kind: store.KindNeed, Text: "Another?", Context: `["Yes (Recommended)"]`})
-		}},
-		{"its session is on screen", need, func(b *bench, t store.Task) { b.app.Select(t.Session) }},
-		{"a text in the box", need, func(b *bench, t store.Task) { require.NoError(b.t, b.Store.SaveDraft(b.ctx(), cDraft(b, t, "but"))) }},
-		{"a closed session", need, func(b *bench, t store.Task) { b.app.Close(t.Session) }},
-		{"new words of the user", need, func(b *bench, t store.Task) { cWrote(b, t.ID, "ask me") }},
+		}, nil},
+		{"its session is on screen", need, func(b *bench, t store.Task) { b.app.Select(t.Session) },
+			func(b *bench, _ store.Task) { b.app.Select(b.home) }},
+		{"a text in the box", need, func(b *bench, t store.Task) { require.NoError(b.t, b.Store.SaveDraft(b.ctx(), cDraft(b, t, "but"))) },
+			func(b *bench, t store.Task) { require.NoError(b.t, b.Store.SaveDraft(b.ctx(), cDraft(b, t, ""))) }},
+		{"a closed session", need, func(b *bench, t store.Task) { b.app.Close(t.Session) }, nil},
+		{"new words of the user", need, func(b *bench, t store.Task) { cWrote(b, t.ID, "ask me") }, nil},
 		{"words in the session", need, func(b *bench, t store.Task) {
-			b.turns[b.talks[t.Pane]].Typed = []agent.Text{{Text: "no", At: b.now()}}
-		}},
-		{"the task is opened", need, func(b *bench, t store.Task) { require.NoError(b.t, b.RestartClock(b.ctx(), t.ID)) }},
+			b.turns[b.claudes[t.Pane]].Typed = []agents.Text{{Text: "no", At: b.live.Now()}}
+		}, nil},
+		{"the task is opened", need, func(b *bench, t store.Task) { b.RestartClock(t.ID) }, func(*bench, store.Task) {}},
 		{"the task asks the user again", need, func(b *bench, t store.Task) {
 			asks := -1
 			require.NoError(b.t, b.Store.ChangeTask(b.ctx(), t.ID, store.Change{Pilot: &asks}))
+		}, func(b *bench, t store.Task) {
+			on := 1
+			require.NoError(b.t, b.Store.ChangeTask(b.ctx(), t.ID, store.Change{Pilot: &on}))
 		}},
 		{"another dialog", dialog, func(b *bench, t store.Task) {
-			b.turns[b.talks[t.Pane]].Ask = &agent.Ask{ID: "ask2", Questions: []agent.Question{cQuestion("Else?", "a (Recommended)")}}
-		}},
-		{"a dialog the user answered", dialog, func(b *bench, t store.Task) { b.works(t) }},
-		{"a review with a new answer", plan, func(b *bench, _ store.Task) { b.app.ChangeReview("R1", func(*agtermtest.Review) {}) }},
-		{"a review that is closed", plan, func(b *bench, _ store.Task) { b.app.EndReview("R1", false) }},
+			b.turns[b.claudes[t.Pane]].Ask = &agents.Ask{ID: "ask2", Questions: []agents.Question{cQuestion("Else?", "a (Recommended)")}}
+		}, nil},
+		{"a dialog the user answered", dialog, func(b *bench, t store.Task) { b.works(t) }, nil},
+		{"a review with a new answer", plan, func(b *bench, _ store.Task) { b.app.ChangeReview("R1", func(*agtermtest.Review) {}) }, nil},
+		{"a review that is closed", plan, func(b *bench, _ store.Task) { b.app.EndReview("R1", false) }, nil},
 		{"a review that is open over the hub", plan, func(b *bench, _ store.Task) {
 			b.app.ChangeReview("R1", func(r *agtermtest.Review) { r.ShownOver = b.hub })
-		}},
+		}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -424,24 +455,34 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 				task := cFlown(b)
 				tt.ask(b, task)
 				require.Equal(t, "running", cClock(b, task.ID))
-				l, err := b.read(b.ctx())
-				require.NoError(t, err)
-				lines, err := b.Store.Lines(b.ctx(), b.id, task.ID)
-				require.NoError(t, err)
-				row := b.rowAt(task.ID)
-				q, err := b.pilot.open(b.ctx(), cTask(b, task.ID), row, l, lines)
-				require.NoError(t, err)
-				require.NotNil(t, q)
-				key := b.pilot.key(cTask(b, task.ID), row, *q, lines)
-				time.Sleep(11 * time.Second)
-
-				tt.change(b, cTask(b, task.ID))
-				b.pilot.answer(b.ctx(), task.ID, key, *q)
+				until, looks, changed := b.rowAt(task.ID).Clock.Until, 0, false
+				b.beforeRead = func() {
+					looks++
+					if looks == 2 {
+						changed = true
+						assert.GreaterOrEqual(t, b.live.Now(), until, "only the answer looks after the round did")
+						tt.change(b, cTask(b, task.ID))
+					}
+				}
+				for range 15 {
+					if looks = 0; !changed {
+						b.after(time.Second)
+					}
+				}
+				require.True(t, changed)
+				b.beforeRead = nil
 				assert.Empty(t, cAnswers(b, task.ID))
 				assert.Empty(t, cMail(b, store.MailPilot))
 				assert.Empty(t, b.dialogs.AnswerCalls())
 				assert.Empty(t, b.app.Requests("review.submit"))
-				assert.False(t, b.pilot.wasRefused(q.id), "the user came first, which is no failure")
+				b.round()
+				assert.NotEqual(t, "failed", cClock(b, task.ID), "the user came first, which is no failure")
+				if tt.back == nil {
+					return
+				}
+				tt.back(b, cTask(b, task.ID))
+				cPass(b, 15)
+				assert.Len(t, cAnswers(b, task.ID), 1)
 			})
 		})
 	}
@@ -478,7 +519,7 @@ func TestPilot_PressDuringTheLastLookAtADialogStopsTheAnswer(t *testing.T) {
 				assert.Empty(t, b.dialogs.AnswerCalls())
 				assert.Empty(t, cAnswers(b, task.ID))
 				assert.Empty(t, cClock(b, task.ID))
-				_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: "dialog1", Picks: []Pick{{Choices: []int{1}}}})
+				_, err := b.Answer(b.ctx(), questions.Answer{Task: task.ID, Key: "dialog1", Picks: []questions.Pick{{Choices: []int{1}}}})
 				require.NoError(t, err, "the user can answer at once")
 			})
 		})
@@ -540,7 +581,7 @@ func TestPilot_AnswerThatFailsIsNotTriedAgain(t *testing.T) {
 				require.NotNil(t, row.Clock)
 				assert.Equal(t, "failed", row.Clock.State)
 				assert.Equal(t, tt.want, cAnswers(b, task.ID))
-				assert.Equal(t, statusBlocked, b.shows(StateQuery{}).Light)
+				assert.Equal(t, agterm.StatusBlocked, b.shows(StateQuery{}).Light)
 
 				b.app.Select(task.Session)
 				b.round()
@@ -575,8 +616,8 @@ func TestPilot_InterruptedSessionIsNotWoken(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
 		cAsks(b, task, "Now?", "Yes (Recommended)")
-		b.coder.TakesFunc = func(string, agent.Turn) bool { return false }
-		b.coder.CutOffFunc = func(string, agent.Turn, float64) bool { return true }
+		b.coder.TakesFunc = func(string, agents.Turn) bool { return false }
+		b.coder.CutOffFunc = func(string, agents.Turn, float64) bool { return true }
 		cOver(b, task.ID)
 		assert.Empty(t, cAnswers(b, task.ID))
 		assert.Empty(t, cMail(b, store.MailPilot))
@@ -612,7 +653,7 @@ func TestPilot_TimeStartsAgain(t *testing.T) {
 			require.NoError(b.t, b.SwitchPilot(b.ctx(), false))
 			require.NoError(b.t, b.SwitchPilot(b.ctx(), true))
 		}},
-		{"the task was opened", func(b *bench, id int64) { require.NoError(b.t, b.RestartClock(b.ctx(), id)) }},
+		{"the task was opened", func(b *bench, id int64) { b.RestartClock(id) }},
 		{"the user wrote something", func(b *bench, id int64) { cWrote(b, id, "and the docs") }},
 		{"no round for a while", func(_ *bench, _ int64) { time.Sleep(time.Minute) }},
 	}
@@ -642,17 +683,17 @@ func TestPilot_ShownClockFollowsTheUserAtOnce(t *testing.T) {
 
 		cAsks(b, task, "Now?", "Yes (Recommended)")
 		cPass(b, 5)
-		shown := func() *Clock { return b.shows(StateQuery{}).Tasks[0].Clock }
+		shown := func() *rows.Clock { return b.shows(StateQuery{}).Tasks[0].Clock }
 		before := shown()
 		require.NotNil(t, before)
-		require.NoError(t, b.RestartClock(b.ctx(), task.ID))
+		b.RestartClock(task.ID)
 		assert.InDelta(t, before.Until+5, shown().Until, 0.1)
 		b.TakeOver(task.ID)
 		assert.Nil(t, shown())
 		assert.Equal(t, -1, cTask(b, task.ID).Pilot)
 		cPass(b, 15)
 		assert.Empty(t, cAnswers(b, task.ID))
-		assert.Equal(t, statusBlocked, b.shows(StateQuery{}).Light)
+		assert.Equal(t, agterm.StatusBlocked, b.shows(StateQuery{}).Light)
 	})
 }
 
@@ -660,10 +701,15 @@ func TestPilot_AnAnsweredQuestionDoesNotAskTheUserBeforeTheRoundEnds(t *testing.
 	// the page read the state between the end of the clock and the new row, and showed the question as the user's
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		cAsks(b, task, "Now?", "Yes (Recommended)")
+		need := cAsks(b, task, "Now?", "Yes (Recommended)")
 		cPass(b, 5)
-		b.pilot.clocks.Drop(task.ID)
-		assert.NotNil(t, b.shows(StateQuery{}).Tasks[0].Clock)
+		var shown *rows.Clock
+		b.center.OldRulesFunc = func() string { shown = b.shows(StateQuery{}).Tasks[0].Clock; return "" }
+		require.NoError(t, b.Store.AnsweredHere(b.ctx(), store.Caller{Window: b.id, Session: task.Session, Pane: task.Pane, Conversation: task.Conversation}, need))
+		b.works(task)
+		b.round()
+		assert.NotNil(t, shown)
+		assert.Nil(t, b.shows(StateQuery{}).Tasks[0].Clock)
 	})
 }
 
@@ -682,9 +728,9 @@ func TestPilot_ReviewTakenUpAgainStaysTheUsers(t *testing.T) {
 	// agterm forgets that a review was put aside as it opens, and it was approved once the user closed it
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		id := cReview(b, task, agtermtest.Review{Cards: []agtermtest.Card{cYes}, Later: b.now()})
+		id := cReview(b, task, agtermtest.Review{Cards: []agtermtest.Card{cYes}, Later: b.live.Now()})
 		assert.Empty(t, cClock(b, task.ID))
-		require.NoError(t, b.OpenReview(b.ctx(), OnReview{Task: task.ID, Review: id}))
+		require.NoError(t, b.OpenReview(b.ctx(), questions.OnReview{Task: task.ID, Review: id}))
 		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.ShownOver, r.Later, r.Revision = "", 0, -1 })
 		cPass(b, 15)
 		assert.Empty(t, cClock(b, task.ID))
@@ -721,7 +767,7 @@ func TestPilot_AnswerGoesWithTheTaskItWasFor(t *testing.T) {
 		cAsks(b, task, "Now?", "Yes (Recommended)")
 		cOver(b, task.ID)
 		require.Len(t, cMail(b, store.MailPilot), 1)
-		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickStop))
+		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), tasks.PickStop))
 		assert.Empty(t, cMail(b, store.MailPilot))
 		assert.Equal(t, []string{"failed Yes"}, cAnswers(b, task.ID))
 		assert.Empty(t, b.rowAt(task.ID).Unsent, "it is no text of the user")
@@ -736,7 +782,7 @@ func TestPilot_MailNobodyTookLeavesTheQuestionToTheUser(t *testing.T) {
 		require.Len(t, cMail(b, store.MailPilot), 1)
 		assert.True(t, row.Sending)
 		b.deaf[task.Pane] = true
-		cPass(b, startSeconds+5)
+		cPass(b, rows.StartSeconds+5)
 		row = b.rowAt(task.ID)
 		require.NotNil(t, row.Clock)
 		assert.Equal(t, []any{"failed", need, false}, []any{row.Clock.State, row.Need, row.Sending})
@@ -749,8 +795,8 @@ func TestPilot_ReviewPutAsideHoldsUpNoOtherQuestion(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
 		cSplit(b, task)
-		aside := cReview(b, task, agtermtest.Review{Pane: left, Cards: []agtermtest.Card{cYes}, Later: 5})
-		other := cReview(b, task, agtermtest.Review{Pane: right, Cards: []agtermtest.Card{cYes}})
+		aside := cReview(b, task, agtermtest.Review{Pane: agterm.Left, Cards: []agtermtest.Card{cYes}, Later: 5})
+		other := cReview(b, task, agtermtest.Review{Pane: agterm.Right, Cards: []agtermtest.Card{cYes}})
 		cOver(b, task.ID)
 		cPass(b, 15)
 		got, _ := b.app.Review(aside)
@@ -782,7 +828,7 @@ func TestPilot_PicksOfOneQuestionNeverGoToTheNext(t *testing.T) {
 		task := cFlown(b)
 		cDialog(b, task, cQuestion("Which?", "a (Recommended)", "b"))
 		b.dialogs.ReadFunc = func(_ context.Context, look screen.Look) (screen.Prompt, error) {
-			b.turns[look.Conversation].Ask = &agent.Ask{ID: "ask2", Questions: []agent.Question{cQuestion("Delete it?", "Yes", "No (Recommended)")}}
+			b.turns[look.Conversation].Ask = &agents.Ask{ID: "ask2", Questions: []agents.Question{cQuestion("Delete it?", "Yes", "No (Recommended)")}}
 			return screen.Prompt{Ask: &screen.Ask{Key: "dialog2"}}, nil
 		}
 		cPass(b, 12)

@@ -21,8 +21,20 @@ var _ Agent = &AgentMock{}
 //			CheckFunc: func(ctx context.Context) ([]Check, error) {
 //				panic("mock out the Check method")
 //			},
+//			EditedFunc: func() []Change {
+//				panic("mock out the Edited method")
+//			},
+//			OutdatedFunc: func(ctx context.Context) (bool, error) {
+//				panic("mock out the Outdated method")
+//			},
 //			ReadyFunc: func() bool {
 //				panic("mock out the Ready method")
+//			},
+//			RemovalFunc: func(ctx context.Context) Removal {
+//				panic("mock out the Removal method")
+//			},
+//			RenewalFunc: func(ctx context.Context) ([]Change, error) {
+//				panic("mock out the Renewal method")
 //			},
 //		}
 //
@@ -34,8 +46,20 @@ type AgentMock struct {
 	// CheckFunc mocks the Check method.
 	CheckFunc func(ctx context.Context) ([]Check, error)
 
+	// EditedFunc mocks the Edited method.
+	EditedFunc func() []Change
+
+	// OutdatedFunc mocks the Outdated method.
+	OutdatedFunc func(ctx context.Context) (bool, error)
+
 	// ReadyFunc mocks the Ready method.
 	ReadyFunc func() bool
+
+	// RemovalFunc mocks the Removal method.
+	RemovalFunc func(ctx context.Context) Removal
+
+	// RenewalFunc mocks the Renewal method.
+	RenewalFunc func(ctx context.Context) ([]Change, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -44,12 +68,34 @@ type AgentMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 		}
+		// Edited holds details about calls to the Edited method.
+		Edited []struct {
+		}
+		// Outdated holds details about calls to the Outdated method.
+		Outdated []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+		}
 		// Ready holds details about calls to the Ready method.
 		Ready []struct {
 		}
+		// Removal holds details about calls to the Removal method.
+		Removal []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+		}
+		// Renewal holds details about calls to the Renewal method.
+		Renewal []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+		}
 	}
-	lockCheck sync.RWMutex
-	lockReady sync.RWMutex
+	lockCheck    sync.RWMutex
+	lockEdited   sync.RWMutex
+	lockOutdated sync.RWMutex
+	lockReady    sync.RWMutex
+	lockRemoval  sync.RWMutex
+	lockRenewal  sync.RWMutex
 }
 
 // Check calls CheckFunc.
@@ -84,6 +130,65 @@ func (mock *AgentMock) CheckCalls() []struct {
 	return calls
 }
 
+// Edited calls EditedFunc.
+func (mock *AgentMock) Edited() []Change {
+	if mock.EditedFunc == nil {
+		panic("AgentMock.EditedFunc: method is nil but Agent.Edited was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockEdited.Lock()
+	mock.calls.Edited = append(mock.calls.Edited, callInfo)
+	mock.lockEdited.Unlock()
+	return mock.EditedFunc()
+}
+
+// EditedCalls gets all the calls that were made to Edited.
+// Check the length with:
+//
+//	len(mockedAgent.EditedCalls())
+func (mock *AgentMock) EditedCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockEdited.RLock()
+	calls = mock.calls.Edited
+	mock.lockEdited.RUnlock()
+	return calls
+}
+
+// Outdated calls OutdatedFunc.
+func (mock *AgentMock) Outdated(ctx context.Context) (bool, error) {
+	if mock.OutdatedFunc == nil {
+		panic("AgentMock.OutdatedFunc: method is nil but Agent.Outdated was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+	}{
+		Ctx: ctx,
+	}
+	mock.lockOutdated.Lock()
+	mock.calls.Outdated = append(mock.calls.Outdated, callInfo)
+	mock.lockOutdated.Unlock()
+	return mock.OutdatedFunc(ctx)
+}
+
+// OutdatedCalls gets all the calls that were made to Outdated.
+// Check the length with:
+//
+//	len(mockedAgent.OutdatedCalls())
+func (mock *AgentMock) OutdatedCalls() []struct {
+	Ctx context.Context
+} {
+	var calls []struct {
+		Ctx context.Context
+	}
+	mock.lockOutdated.RLock()
+	calls = mock.calls.Outdated
+	mock.lockOutdated.RUnlock()
+	return calls
+}
+
 // Ready calls ReadyFunc.
 func (mock *AgentMock) Ready() bool {
 	if mock.ReadyFunc == nil {
@@ -111,137 +216,10 @@ func (mock *AgentMock) ReadyCalls() []struct {
 	return calls
 }
 
-// Ensure, that MaintenanceMock does implement Maintenance.
-// If this is not the case, regenerate this file with moq.
-var _ Maintenance = &MaintenanceMock{}
-
-// MaintenanceMock is a mock implementation of Maintenance.
-//
-//	func TestSomethingThatUsesMaintenance(t *testing.T) {
-//
-//		// make and configure a mocked Maintenance
-//		mockedMaintenance := &MaintenanceMock{
-//			EditedFunc: func() []Change {
-//				panic("mock out the Edited method")
-//			},
-//			OutdatedFunc: func(ctx context.Context) (bool, error) {
-//				panic("mock out the Outdated method")
-//			},
-//			RemovalFunc: func(ctx context.Context) Removal {
-//				panic("mock out the Removal method")
-//			},
-//			RenewalFunc: func(ctx context.Context) ([]Change, error) {
-//				panic("mock out the Renewal method")
-//			},
-//		}
-//
-//		// use mockedMaintenance in code that requires Maintenance
-//		// and then make assertions.
-//
-//	}
-type MaintenanceMock struct {
-	// EditedFunc mocks the Edited method.
-	EditedFunc func() []Change
-
-	// OutdatedFunc mocks the Outdated method.
-	OutdatedFunc func(ctx context.Context) (bool, error)
-
-	// RemovalFunc mocks the Removal method.
-	RemovalFunc func(ctx context.Context) Removal
-
-	// RenewalFunc mocks the Renewal method.
-	RenewalFunc func(ctx context.Context) ([]Change, error)
-
-	// calls tracks calls to the methods.
-	calls struct {
-		// Edited holds details about calls to the Edited method.
-		Edited []struct {
-		}
-		// Outdated holds details about calls to the Outdated method.
-		Outdated []struct {
-			// Ctx is the ctx argument value.
-			Ctx context.Context
-		}
-		// Removal holds details about calls to the Removal method.
-		Removal []struct {
-			// Ctx is the ctx argument value.
-			Ctx context.Context
-		}
-		// Renewal holds details about calls to the Renewal method.
-		Renewal []struct {
-			// Ctx is the ctx argument value.
-			Ctx context.Context
-		}
-	}
-	lockEdited   sync.RWMutex
-	lockOutdated sync.RWMutex
-	lockRemoval  sync.RWMutex
-	lockRenewal  sync.RWMutex
-}
-
-// Edited calls EditedFunc.
-func (mock *MaintenanceMock) Edited() []Change {
-	if mock.EditedFunc == nil {
-		panic("MaintenanceMock.EditedFunc: method is nil but Maintenance.Edited was just called")
-	}
-	callInfo := struct {
-	}{}
-	mock.lockEdited.Lock()
-	mock.calls.Edited = append(mock.calls.Edited, callInfo)
-	mock.lockEdited.Unlock()
-	return mock.EditedFunc()
-}
-
-// EditedCalls gets all the calls that were made to Edited.
-// Check the length with:
-//
-//	len(mockedMaintenance.EditedCalls())
-func (mock *MaintenanceMock) EditedCalls() []struct {
-} {
-	var calls []struct {
-	}
-	mock.lockEdited.RLock()
-	calls = mock.calls.Edited
-	mock.lockEdited.RUnlock()
-	return calls
-}
-
-// Outdated calls OutdatedFunc.
-func (mock *MaintenanceMock) Outdated(ctx context.Context) (bool, error) {
-	if mock.OutdatedFunc == nil {
-		panic("MaintenanceMock.OutdatedFunc: method is nil but Maintenance.Outdated was just called")
-	}
-	callInfo := struct {
-		Ctx context.Context
-	}{
-		Ctx: ctx,
-	}
-	mock.lockOutdated.Lock()
-	mock.calls.Outdated = append(mock.calls.Outdated, callInfo)
-	mock.lockOutdated.Unlock()
-	return mock.OutdatedFunc(ctx)
-}
-
-// OutdatedCalls gets all the calls that were made to Outdated.
-// Check the length with:
-//
-//	len(mockedMaintenance.OutdatedCalls())
-func (mock *MaintenanceMock) OutdatedCalls() []struct {
-	Ctx context.Context
-} {
-	var calls []struct {
-		Ctx context.Context
-	}
-	mock.lockOutdated.RLock()
-	calls = mock.calls.Outdated
-	mock.lockOutdated.RUnlock()
-	return calls
-}
-
 // Removal calls RemovalFunc.
-func (mock *MaintenanceMock) Removal(ctx context.Context) Removal {
+func (mock *AgentMock) Removal(ctx context.Context) Removal {
 	if mock.RemovalFunc == nil {
-		panic("MaintenanceMock.RemovalFunc: method is nil but Maintenance.Removal was just called")
+		panic("AgentMock.RemovalFunc: method is nil but Agent.Removal was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
@@ -257,8 +235,8 @@ func (mock *MaintenanceMock) Removal(ctx context.Context) Removal {
 // RemovalCalls gets all the calls that were made to Removal.
 // Check the length with:
 //
-//	len(mockedMaintenance.RemovalCalls())
-func (mock *MaintenanceMock) RemovalCalls() []struct {
+//	len(mockedAgent.RemovalCalls())
+func (mock *AgentMock) RemovalCalls() []struct {
 	Ctx context.Context
 } {
 	var calls []struct {
@@ -271,9 +249,9 @@ func (mock *MaintenanceMock) RemovalCalls() []struct {
 }
 
 // Renewal calls RenewalFunc.
-func (mock *MaintenanceMock) Renewal(ctx context.Context) ([]Change, error) {
+func (mock *AgentMock) Renewal(ctx context.Context) ([]Change, error) {
 	if mock.RenewalFunc == nil {
-		panic("MaintenanceMock.RenewalFunc: method is nil but Maintenance.Renewal was just called")
+		panic("AgentMock.RenewalFunc: method is nil but Agent.Renewal was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
@@ -289,8 +267,8 @@ func (mock *MaintenanceMock) Renewal(ctx context.Context) ([]Change, error) {
 // RenewalCalls gets all the calls that were made to Renewal.
 // Check the length with:
 //
-//	len(mockedMaintenance.RenewalCalls())
-func (mock *MaintenanceMock) RenewalCalls() []struct {
+//	len(mockedAgent.RenewalCalls())
+func (mock *AgentMock) RenewalCalls() []struct {
 	Ctx context.Context
 } {
 	var calls []struct {

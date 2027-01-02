@@ -7,7 +7,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 )
 
 // DialogsMock is a mock implementation of board.Dialogs.

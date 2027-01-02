@@ -11,9 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -24,7 +27,7 @@ func (b *bench) aCompleted(title string) store.Task {
 	b.t.Helper()
 	task := b.aAdded(title, false)
 	b.aFinishes(task, store.Report{Text: "done"})
-	require.Equal(b.t, rowCompleted, b.aRow(task).State)
+	require.Equal(b.t, rows.Completed, b.aRow(task).State)
 	return task
 }
 
@@ -42,7 +45,7 @@ func TestWindow_ACompletedTaskLeavesAfterFiveMinutesUnread(t *testing.T) {
 		on := b.shows(StateQuery{})
 		assert.Empty(t, on.Tasks)
 		require.Len(t, on.Completed, 1)
-		assert.Equal(t, []any{task.ID, rowCompleted, true}, []any{on.Completed[0].ID, on.Completed[0].State, on.Completed[0].New})
+		assert.Equal(t, []any{task.ID, rows.Completed, true}, []any{on.Completed[0].ID, on.Completed[0].State, on.Completed[0].New})
 		assert.Len(t, b.aLines(task.ID, store.KindDone), 1)
 
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "the footer", Context: store.StageImplementing})
@@ -82,7 +85,7 @@ func TestWindow_WhatShowsOverAResultBeginsTheFiveMinutesAgain(t *testing.T) {
 			return func() {}
 		},
 		"a snooze": func(b *bench, t store.Task) func() {
-			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 1e6 })
+			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 1e6 })
 			return func() { b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = 0 }) }
 		},
 	} {
@@ -199,13 +202,13 @@ func TestWindow_ATaskTheUserLeftStaysWhileItsSessionWaits(t *testing.T) {
 			return func() { b.aTurn(t).Ask = nil }
 		},
 		"a snooze": func(b *bench, t store.Task) func() {
-			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 1e6 })
+			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 1e6 })
 			return func() { b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = 0 }) }
 		},
 		"a row that cannot be read": func(b *bench, t store.Task) func() {
-			b.aReads(func(conversation string, typed bool) (agent.Turn, error) {
-				if conversation == b.talks[t.Pane] {
-					return agent.Turn{}, errors.New("no log")
+			b.aReads(func(conversation string, typed bool) (agents.Turn, error) {
+				if conversation == b.claudes[t.Pane] {
+					return agents.Turn{}, errors.New("no log")
 				}
 				return b.turnOf(conversation, typed)
 			})
@@ -317,7 +320,7 @@ func TestWindow_TheTimeOfATaskRunsWhileItDoesNotWaitForTheUser(t *testing.T) {
 		assert.True(t, runs(), "a wait for something outside counts")
 		b.aSession(task, func(s *agtermtest.Session) { s.Status, s.ActivePanes = "", nil })
 		assert.False(t, runs(), "with nothing running it is the user who keeps the session open")
-		b.aSession(task, func(s *agtermtest.Session) { s.Status = statusActive })
+		b.aSession(task, func(s *agtermtest.Session) { s.Status = agterm.StatusActive })
 		assert.True(t, runs())
 		b.aSession(task, func(s *agtermtest.Session) { s.Selected = true })
 		b.aFinishes(task, store.Report{Text: "fixed"})
@@ -346,7 +349,9 @@ func TestWindow_AProjectIsNamedWithTheWorkspaceOfItsOwnSession(t *testing.T) {
 		b.app.AddSession(agtermtest.Session{Name: "review", Workspace: "flows", Cwd: reviewed})
 		task := b.task("fix the lexer")
 		b.round()
-		place := func(project string) string { return b.rowOf(b.ctx(), store.Task{Project: project}, nil, false).Place }
+		place := func(project string) string {
+			return b.maker.RowOf(b.ctx(), store.Task{Project: project}, nil, false).Place
+		}
 		assert.Equal(t, []string{"app", "libs > plain", "bare"}, []string{b.rowAt(task.ID).Place, place(plain), place(bare)})
 		assert.Equal(t, []string{b.project, plain, reviewed}, b.shows(StateQuery{}).Projects)
 	})
@@ -373,7 +378,7 @@ func TestWindow_AProjectIsCalledLikeItsSessionInTheTree(t *testing.T) {
 		b.round()
 		names, places := make([]string, len(projects)), make([]string, len(projects))
 		for i, project := range projects {
-			r := b.rowOf(b.ctx(), store.Task{Project: project}, nil, false)
+			r := b.maker.RowOf(b.ctx(), store.Task{Project: project}, nil, false)
 			names[i], places[i] = r.Name, r.Place
 		}
 		assert.Equal(t, []string{"mail", "core", "parser", "closed"}, names, "a session of the user gives the name, unless one is called like the folder")
@@ -420,7 +425,7 @@ func TestWindow_ARoundWithoutItsHubTellsNobody(t *testing.T) {
 		b.dialogs.DrawnFunc = func(context.Context, screen.Status) bool { return true }
 		rung := len(b.rung)
 		b.app.Close(b.hub)
-		require.ErrorIs(t, b.Round(b.ctx()), errNoHub)
+		require.ErrorIs(t, b.Round(b.ctx()), live.ErrNoHub)
 		assert.Len(t, b.rung, rung)
 	})
 }

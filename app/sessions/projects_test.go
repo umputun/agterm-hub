@@ -28,7 +28,7 @@ func TestCheckout(t *testing.T) {
 		filepath.Join(root, "beside"): app, filepath.Join(root, "odd"): filepath.Join(root, "odd"),
 		filepath.Join(root, "plain"): "", "/": "",
 	} {
-		assert.Equal(t, want, Checkout(folder), folder)
+		assert.Equal(t, want, checkout(folder), folder)
 	}
 }
 
@@ -36,7 +36,7 @@ func TestCheckout_UnreadableLinkIsACheckoutOfItsOwn(t *testing.T) {
 	at := t.TempDir()
 	file(t, filepath.Join(at, ".git"), "gitdir: /home/user/app/.git/worktrees/fix")
 	require.NoError(t, os.Chmod(filepath.Join(at, ".git"), 0))
-	assert.Equal(t, at, Checkout(at))
+	assert.Equal(t, at, checkout(at))
 }
 
 func TestSessions_WorkFolderIsTheProjectOrOneOfItsWorktrees(t *testing.T) {
@@ -74,7 +74,7 @@ func TestSessions_WorkFolderIsTheProjectOrOneOfItsWorktrees(t *testing.T) {
 	assert.Equal(t, tree, r.WorkFolder(agterm.Session{Cwd: tree}, store.Task{Agent: "claude", Project: app, Conversation: "gone"}), "a conversation that is gone")
 }
 
-func TestProjectsOf(t *testing.T) {
+func TestTopLevel_LeavesOutWhatIsNoProjectOfTheUser(t *testing.T) {
 	r := newRig(t)
 	app := r.repo(t, "app")
 	add := func(s agtermtest.Session) string { return r.app.AddSession(s) }
@@ -87,7 +87,11 @@ func TestProjectsOf(t *testing.T) {
 	notes := add(agtermtest.Session{Cwd: "/tmp/notes", Workspace: "general"})
 	tree, err := agterm.New(r.app.Socket()).Tree(t.Context(), r.app.Window())
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{first: app, notes: "/tmp/notes"}, ProjectsOf(tree, hub, []string{"reviews"}))
+	got := map[string]string{}
+	for _, node := range topLevel(tree, hub, []string{"reviews"}) {
+		got[node.ID] = projectOf(node)
+	}
+	assert.Equal(t, map[string]string{first: app, notes: "/tmp/notes"}, got)
 	assert.Equal(t, "/", projectOf(agterm.Session{}))
 }
 

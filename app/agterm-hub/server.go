@@ -14,6 +14,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/hub"
 )
 
@@ -67,7 +68,7 @@ func (p place) open(ctx context.Context) error {
 	if err := p.reach(ctx); err != nil {
 		return err
 	}
-	_, err := p.ask(ctx, hub.Open)
+	_, err := p.ask(ctx, ctl.Open)
 	return err
 }
 
@@ -79,7 +80,7 @@ func (p place) restore(ctx context.Context) error {
 	if err := p.reach(ctx); err != nil {
 		return err
 	}
-	_, err := p.ask(ctx, hub.Restore)
+	_, err := p.ask(ctx, ctl.Restore)
 	return err
 }
 

@@ -1,6 +1,6 @@
 ---
 worth: later
-where: app/forge/agents.go:agent
+where: app/inbox/forge/judge.go:Asker
 added: 2027-01-01
 ---
 # the judge cannot run on a local model

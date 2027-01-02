@@ -28,9 +28,10 @@ type Agterm interface {
 	Restoring(ctx context.Context) (agterm.Restoring, error)
 }
 
+// versionNumbers is the first number of a version with up to two more after dots: 1.2.3, 1.2 or 1.
 var versionNumbers = regexp.MustCompile(`(\d+)(?:\.(\d+))?(?:\.(\d+))?`)
 
-// ownKey is the key in the hub's line of the keymap.
+// ownKey is the line of the keymap that has the hub's key, which is the group: command "agterm-hub" ctrl+a>h.
 var ownKey = regexp.MustCompile(`^command "` + name + `"\s+(\S+)`)
 
 func (s *Setup) agtermctl() string {
@@ -179,7 +180,12 @@ func (s *Setup) reload(tool, path string) Change {
 	if filepath.Base(path) == hooksFile {
 		what = "hooks"
 	}
-	return Change{Kind: Start, Path: path, Command: s.control(tool, what, "reload"), About: "Has agterm read the file again."}
+	return Change{
+		Kind:    Start,
+		Path:    path,
+		Command: s.control(tool, what, "reload"),
+		About:   "Has agterm read the file again.",
+	}
 }
 
 // bound looks whether agterm took the key, since it drops one that clashes without an error.

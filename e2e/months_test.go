@@ -10,7 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 )
 
 const (
@@ -29,10 +30,10 @@ func TestMonth_AListWithNothingForTheUserTellsTheMonthAndWhatWaits(t *testing.T)
 	}
 	h.found(item{number: 30, title: "put away", section: "hidden"})
 	h.checked(forge.GitHub, "", 0)
-	month := forge.Month{Closed: 1, Opened: 12, Merged: append(slices.Repeat([][]int{{0, 0, 0}}, 28), []int{4, 2, 1}, []int{3, 0, 0}),
-		GitHubMonth: &forge.GitHubMonth{People: 3, Failed: []forge.Failed{{Repo: "owner/lib", URL: "https://github.com/owner/lib/actions"}}}}
+	month := inbox.Month{Closed: 1, Opened: 12, Merged: append(slices.Repeat([][]int{{0, 0, 0}}, 28), []int{4, 2, 1}, []int{3, 0, 0}),
+		GitHubMonth: &inbox.GitHubMonth{People: 3, Failed: []inbox.Failed{{Repo: "owner/lib", URL: "https://github.com/owner/lib/actions"}}}}
 	for n := range 6 {
-		month.Releases = append(month.Releases, forge.Release{Repo: fmt.Sprintf("owner/app%d", n), Commits: 40 - n, Tag: "v1.2.0",
+		month.Releases = append(month.Releases, inbox.Release{Repo: fmt.Sprintf("owner/app%d", n), Commits: 40 - n, Tag: "v1.2.0",
 			At: float64(time.Now().Add(-40 * 24 * time.Hour).Unix()), URL: fmt.Sprintf("https://github.com/owner/app%d/compare/v1.2.0...master", n)})
 	}
 	h.month(forge.GitHub, month)
@@ -131,8 +132,8 @@ func TestMonth_WithNoTicketForTheUserTheListTellsWhoHasTheNextStep(t *testing.T)
 	assert.Equal(t, []string{"Who has the next steptickets that wait for others", "Nobody owes anything, you can close these1", "Waiting longest for others3 in all"}, p.texts(".resting h3"))
 	assert.Equal(t, []string{"bob2 tickets", "ACME1 ticket", "carol1 ticket"}, p.texts(".resting .measure"))
 	assert.Equal(t, []string{"ticket 4", "ticket 3,ticket 2,ticket 1"}, p.each(".resting .near", "n.textContent.match(/ticket \\d/g).join()"))
-	h.month(forge.GitLab, forge.Month{Closed: 1, Opened: 12, Merged: append(slices.Repeat([][]int{{0}}, 29), []int{5}), GitLabMonth: &forge.GitLabMonth{Open: 2},
-		Year: &forge.Year{First: "2026-03-01", Done: []int{0, 1, 5}}})
+	h.month(forge.GitLab, inbox.Month{Closed: 1, Opened: 12, Merged: append(slices.Repeat([][]int{{0}}, 29), []int{5}), GitLabMonth: &inbox.GitLabMonth{Open: 2},
+		Year: &inbox.Year{First: "2026-03-01", Done: []int{0, 1, 5}}})
 	p.until("document.querySelector('.resting .figures')?.textContent === '5merged in 30 days1ticket closed12new tickets2open merge requests'")
 	assert.Equal(t, []string{"Merged6 in the last year", "Sun, Mar 1: 0 merged", "Mon, Mar 2: 1 merged", "Tue, Mar 3: 5 merged"},
 		p.each(".resting .days, .resting .year i", "n.title || n.textContent"))

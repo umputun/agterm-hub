@@ -5,7 +5,7 @@ import (
 	"slices"
 
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 )
 
 // NoLists are the forges a window has no tab for, though a project in it or the settings call for one.

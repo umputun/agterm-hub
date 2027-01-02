@@ -92,9 +92,6 @@ func TestClient_Requests(t *testing.T) {
 		{"type", func(ctx context.Context, c *Client) error {
 			return c.Type(ctx, Input{Window: windowID, Session: rowID, Pane: paneID, Text: "\x1b"})
 		}, "session.type", rowID, `{` + at + `,"paneID":"` + paneID + `","text":"\u001b"}`},
-		{"paste", func(ctx context.Context, c *Client) error {
-			return c.Paste(ctx, Input{Window: windowID, Session: rowID, Pane: Left, Text: "a\nb"})
-		}, "session.paste.text", rowID, `{` + at + `,"pane":"left","text":"a\nb"}`},
 		{"new session", func(ctx context.Context, c *Client) error {
 			_, err := c.NewSession(ctx, NewSession{Window: windowID, Workspace: "hub", Cwd: "/tmp/app", Name: "app"})
 			return err
@@ -118,8 +115,6 @@ func TestClient_Requests(t *testing.T) {
 			"session.scratch", rowID, `{` + at + `,"mode":"off"}`},
 		{"split", func(ctx context.Context, c *Client) error { return c.Split(ctx, windowID, rowID) },
 			"session.split", rowID, `{` + at + `,"mode":"on"}`},
-		{"rename", func(ctx context.Context, c *Client) error { return c.RenameSession(ctx, windowID, rowID, "fix") },
-			"session.rename", rowID, `{` + at + `,"name":"fix"}`},
 		{"close", func(ctx context.Context, c *Client) error { return c.CloseSession(ctx, windowID, rowID) },
 			"session.close", rowID, `{` + at + `}`},
 		{"close undoable", func(ctx context.Context, c *Client) error { return c.CloseUndoable(ctx, windowID, rowID) },
@@ -150,8 +145,6 @@ func TestClient_Requests(t *testing.T) {
 		}, "session.hud.open", rowID, `{` + at + `,"message":"answer here","detail":"then it starts","spinner":"none"}`},
 		{"close hud", func(ctx context.Context, c *Client) error { return c.CloseHUD(ctx, windowID, rowID) },
 			"session.hud.close", rowID, `{` + at + `}`},
-		{"key", func(ctx context.Context, c *Client) error { return c.RunKey(ctx, windowID, rowID, "agterm-hub") },
-			"keymap.run", rowID, `{` + at + `,"name":"agterm-hub"}`},
 		{"own page", func(ctx context.Context, c *Client) error {
 			_, err := c.OpenOverlay(ctx, Overlay{Window: windowID, Session: rowID, Pane: Left, URL: "http://127.0.0.1:52011/",
 				Chromeless: true, JavaScript: true, CtrlTab: true})
@@ -177,12 +170,6 @@ func TestClient_Requests(t *testing.T) {
 			"session.overlay.hide", rowID, `{` + at + `,"pane":"right"}`},
 		{"show overlay", func(ctx context.Context, c *Client) error { return c.ShowOverlay(ctx, windowID, rowID, Left) },
 			"session.overlay.show", rowID, `{` + at + `,"pane":"left"}`},
-		{"events from now on", func(ctx context.Context, c *Client) error { _, err := c.Events(ctx, Cursor{}); return err },
-			"events.read", "", `{"limit":1000}`},
-		{"events since", func(ctx context.Context, c *Client) error {
-			_, err := c.Events(ctx, Cursor{Run: "R1", Next: 842}, "status", "review.ended")
-			return err
-		}, "events.read", "", `{"run":"R1","after":"842","kinds":["status","review.ended"],"limit":1000}`},
 		{"show review", func(ctx context.Context, c *Client) error { _, err := c.Review(ctx, "V1", true); return err },
 			"review.show", "", `{"review":{"id":"V1","content":true}}`},
 		{"answer review", func(ctx context.Context, c *Client) error {
@@ -194,8 +181,6 @@ func TestClient_Requests(t *testing.T) {
 			_, err := c.SubmitReview(ctx, "V1", Answers{})
 			return err
 		}, "review.submit", "", `{"review":{"id":"V1","answers":{"revision":0,"cards":{}}}}`},
-		{"cancel review", func(ctx context.Context, c *Client) error { _, err := c.CancelReview(ctx, "V1"); return err },
-			"review.cancel", "", `{"review":{"id":"V1"}}`},
 		{"move review", func(ctx context.Context, c *Client) error { _, err := c.MoveReview(ctx, "V1", rowID); return err },
 			"review.move", rowID, `{"review":{"id":"V1"}}`},
 		{"put review aside", func(ctx context.Context, c *Client) error { _, err := c.PutReviewAside(ctx, "V1"); return err },
@@ -334,13 +319,7 @@ func TestClient_RefusalSaysWhy(t *testing.T) {
 	var refusal *RefusedError
 	require.ErrorAs(t, err, &refusal)
 	require.EqualError(t, err, "no such session: "+rowID)
-	assert.True(t, refusal.Gone())
-	assert.False(t, refusal.TooOld())
-
-	app.Fail(agtermtest.Fault{Refuse: "invalid request: unknown command session.select"})
-	require.ErrorAs(t, c.SelectSession(t.Context(), app.Window(), rowID), &refusal)
-	assert.True(t, refusal.TooOld())
-	assert.False(t, refusal.Gone())
+	assert.Equal(t, "session.select", refusal.Cmd)
 }
 
 func TestClient_NothingGoesOutWithoutATarget(t *testing.T) {
@@ -363,7 +342,7 @@ func TestClient_NothingGoesOutWithoutATarget(t *testing.T) {
 		"close in no window": c.CloseSession(ctx, "", session),
 		"broken text":        c.Type(ctx, Input{Window: window, Session: session, Pane: Left, Text: "\xff"}),
 		"a NUL byte":         c.Type(ctx, Input{Window: window, Session: session, Pane: Left, Text: "a\x00"}),
-		"a text too long":    c.Paste(ctx, Input{Window: window, Session: session, Pane: Left, Text: strings.Repeat("a", 1<<20)}),
+		"a text too long":    c.Type(ctx, Input{Window: window, Session: session, Pane: Left, Text: strings.Repeat("a", 1<<20)}),
 	} {
 		var refusal *RefusedError
 		require.ErrorAs(t, err, &refusal, name)

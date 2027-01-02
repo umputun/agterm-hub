@@ -1,6 +1,6 @@
 ---
 worth: maybe
-where: app/screen/screen.go:Question
+where: app/agents/screen/screen.go:Question
 added: 2026-12-31
 ---
 # two questions with the same words look alike on the page

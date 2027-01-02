@@ -15,6 +15,7 @@ const (
 	after = "<>()[]\"'`*,;\u201c\u201d\u2018\u2019\u00ab\u00bb\u2026"
 )
 
+// ending is .png, .jpg or .jpeg anywhere in a word.
 var ending = regexp.MustCompile(`(?i)\.(?:png|jpe?g)`)
 
 // pathsIn is the full paths of pictures in a text, as the page makes links of them.

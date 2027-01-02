@@ -44,15 +44,14 @@ func TestClient_TreeHasEverythingThatIsOpen(t *testing.T) {
 	assert.True(t, got.LedElsewhere(Right))
 	assert.False(t, got.LedElsewhere(Left))
 
-	require.Len(t, tree.Companions(parent), 1)
-	under := tree.Companions(parent)[0]
-	assert.Equal(t, child, under.ID)
+	under, ok := tree.Session(child)
+	require.True(t, ok)
+	assert.Equal(t, parent, under.Parent)
 	assert.Equal(t, "app#5", under.Context)
 	assert.InDelta(t, 9, under.SnoozedUntil, 0)
 	assert.True(t, under.SnoozeShowing)
 	assert.True(t, under.Flagged && !got.Flagged)
 	assert.False(t, under.TopLevel())
-	assert.Empty(t, tree.Companions(""))
 
 	remote, ok := tree.Session(outside)
 	require.True(t, ok)

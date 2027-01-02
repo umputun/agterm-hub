@@ -112,7 +112,12 @@ func serve(ctx context.Context, conn net.Conn, h Handler) {
 	res := reply{Text: text}
 	if err != nil {
 		_, refused := errors.AsType[store.RefusedError](err)
-		res = reply{Error: err.Error(), Refused: refused, Away: errors.Is(err, ErrNoServer), Starting: errors.Is(err, ErrStarting)}
+		res = reply{
+			Error:    err.Error(),
+			Refused:  refused,
+			Away:     errors.Is(err, ErrNoServer),
+			Starting: errors.Is(err, ErrStarting),
+		}
 		if !refused && !res.Away && !res.Starting {
 			log.Printf("[WARN] %s: %v", m.Command.Name, err)
 		}

@@ -6,9 +6,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/screen"
 )
 
 func TestSessions_Trust(t *testing.T) {
@@ -27,7 +27,7 @@ func TestSessions_Trust(t *testing.T) {
 	require.NoError(t, err, "the text has answered it")
 	assert.False(t, got)
 	_, err = r.Trust(t.Context(), r.at(), "robot", id)
-	require.ErrorIs(t, err, agent.ErrUnknown)
+	require.ErrorIs(t, err, agents.ErrUnknown)
 	_, err = r.Trust(t.Context(), r.at(), "claude", "gone")
 	require.Error(t, err)
 	require.Error(t, terminal{}.Type(t.Context(), screen.Pane{}, "x"))

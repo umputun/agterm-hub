@@ -10,11 +10,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
+
+const waitingOnly = "Waiting is only for a long wait on something outside this session, or for a session the user keeps open while you need nothing from them. " +
+	"It is never for what is under way, such as CI, a build, a merge or a deploy, nor for a review or your own test run. For what you need from the user, run need. " +
+	"For the others, report the stage the work is in now."
+
+const errReplaced = store.RefusedError("The hub knows another conversation in this pane. If this one has taken its place, run the command once more")
+
+const errWrongCaller = store.RefusedError("This conversation is with another agent than --caller names. Run the command as your instructions have it")
 
 func callerOf(t store.Task) store.Caller {
 	return store.Caller{Window: t.Window, Session: t.Session, Pane: t.Pane, Conversation: t.Conversation}
@@ -23,17 +33,17 @@ func callerOf(t store.Task) store.Caller {
 // says runs a command of a task's session and gives what it prints, or why it was refused.
 func (b *bench) says(t store.Task, args ...string) string {
 	b.t.Helper()
-	return b.runCommand(Call{Name: args[0], Args: args[1:], Caller: callerOf(t), Agent: "claude", Entrypoint: seen})
+	return b.runCommand(tasks.Call{Name: args[0], Args: args[1:], Caller: callerOf(t), Agent: "claude", Entrypoint: seen})
 }
 
 // boss runs a command of the supervisor.
 func (b *bench) boss(args ...string) string {
 	b.t.Helper()
-	return b.runCommand(Call{Name: args[0], Args: args[1:], Agent: "claude", Entrypoint: seen,
+	return b.runCommand(tasks.Call{Name: args[0], Args: args[1:], Agent: "claude", Entrypoint: seen,
 		Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: "boss"}})
 }
 
-func (b *bench) runCommand(c Call) string {
+func (b *bench) runCommand(c tasks.Call) string {
 	b.t.Helper()
 	said, err := b.Command(b.ctx(), c)
 	if err != nil {
@@ -62,14 +72,26 @@ func TestWindow_CommandKnowsWhoMayRunWhat(t *testing.T) {
 		assert.Equal(t, "refused: Usage: finish 'RESULT' [--good|--bad] [--answer]", b.says(task, "finish", "--help"))
 		assert.Equal(t, "refused: Usage: finish 'RESULT' [--good|--bad] [--answer]", b.says(task, "finish", "done", "--good", "--bad"))
 
-		headless := Call{Name: "look", Agent: "claude", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane}, Entrypoint: "sdk-cli"}
+		headless := tasks.Call{Name: "look", Agent: "claude", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane}, Entrypoint: "sdk-cli"}
 		assert.Equal(t, "refused: look is for the supervisor of agterm-hub", b.runCommand(headless))
 
 		stranger := store.Task{Window: b.id, Agent: "claude", Session: task.Session, Pane: task.Pane, Conversation: "another"}
 		assert.Equal(t, "refused: "+errReplaced.Error(), b.says(stranger, "stage", "planning", "x"))
-		b.talks[task.Pane] = "another"
+		b.claudes[task.Pane] = "another"
 		assert.Equal(t, "refused: This conversation has no task from agterm-hub", b.says(stranger, "stage", "planning", "x"))
 		assert.NotContains(t, Commands(false), "look")
+	})
+}
+
+func TestWindow_EveryListedCommandIsThere(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		for _, boss := range []bool{false, true} {
+			for _, name := range Commands(boss) {
+				_, forBoss, ok := b.verb(name)
+				assert.True(t, ok, name)
+				assert.Equal(t, boss, forBoss, name)
+			}
+		}
 	})
 }
 
@@ -80,7 +102,7 @@ func TestWindow_ACallerNamesItsOwnAgent(t *testing.T) {
 		theirs := b.task("fix the parser")
 		require.Equal(t, []string{"claude", "robot"}, []string{ours.Agent, theirs.Agent})
 		as := func(name string, by store.Caller, args ...string) string {
-			return b.runCommand(Call{Name: args[0], Args: args[1:], Caller: by, Agent: name, Entrypoint: seen})
+			return b.runCommand(tasks.Call{Name: args[0], Args: args[1:], Caller: by, Agent: name, Entrypoint: seen})
 		}
 		report := []string{"stage", "planning", "looks at it"}
 		assert.Equal(t, "ok", as("claude", callerOf(ours), report...))
@@ -113,29 +135,29 @@ func TestWindow_OnlyTheConversationInThePaneCounts(t *testing.T) {
 	// what still ran of an earlier conversation could give orders as the supervisor
 	inWindow(t, func(b *bench) {
 		look := func(conversation string) string {
-			return b.runCommand(Call{Name: "look", Agent: "claude", Entrypoint: seen,
+			return b.runCommand(tasks.Call{Name: "look", Agent: "claude", Entrypoint: seen,
 				Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: conversation}})
 		}
 		const refused = "refused: look is for the supervisor of agterm-hub"
 		assert.NotContains(t, look("boss"), "refused", "its subagents call with its conversation too")
 		assert.Equal(t, refused, look(""))
 		assert.Equal(t, "refused: "+errReplaced.Error(), look("boss-before"))
-		b.talks[b.Hub.Pane] = "after a clear"
+		b.claudes[b.Hub.Pane] = "after a clear"
 		assert.Equal(t, "refused: "+errReplaced.Error(), look("boss"))
-		headless := Call{Name: "look", Agent: "claude", Entrypoint: "sdk-cli", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: "boss"}}
+		headless := tasks.Call{Name: "look", Agent: "claude", Entrypoint: "sdk-cli", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: "boss"}}
 		assert.Equal(t, refused, b.runCommand(headless))
-		b.talks[b.Hub.Pane] = "boss"
+		b.claudes[b.Hub.Pane] = "boss"
 
 		task := b.task("fix the lexer")
 		report := []string{"stage", "planning", "looks at it"}
-		b.talks[task.Pane] = "after a clear"
+		b.claudes[task.Pane] = "after a clear"
 		assert.Equal(t, "refused: "+errReplaced.Error(), b.says(task, report...))
 		_, err := b.Asks(b.ctx(), "claude", callerOf(task))
 		require.ErrorIs(t, err, errReplaced)
-		_, _, err = b.Add(b.ctx(), Adding{Title: "x", Caller: callerOf(task), Agent: "claude"})
+		_, _, err = b.Add(b.ctx(), tasks.Adding{Title: "x", Caller: callerOf(task), Agent: "claude"})
 		require.ErrorIs(t, err, errReplaced)
 
-		b.talks[task.Pane], b.talks[b.Hub.Pane] = "", ""
+		b.claudes[task.Pane], b.claudes[b.Hub.Pane] = "", ""
 		assert.Equal(t, "ok", b.says(task, report...), "no hook has found the new server yet")
 		assert.NotContains(t, look("boss"), "refused")
 		assert.Equal(t, refused, look(""))
@@ -216,9 +238,9 @@ func TestWindow_AQuestionWaitsOnThePage(t *testing.T) {
 func TestWindow_NothingIsAskedInTwoPlaces(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.turns[b.talks[task.Pane]].Ask = &agent.Ask{ID: "q1", Questions: []agent.Question{{Text: "Merge?"}}}
+		b.turns[b.claudes[task.Pane]].Ask = &agents.Ask{ID: "q1", Questions: []agents.Question{{Text: "Merge?"}}}
 		assert.Contains(t, b.says(task, "need", "Merge?"), "refused: The dialog is already on the user's page")
-		b.turns[b.talks[task.Pane]].Ask = nil
+		b.turns[b.claudes[task.Pane]].Ask = nil
 		b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft"})
 		assert.Contains(t, b.says(task, "need", "Merge?"), "refused: The review is already on the user's page")
 	})
@@ -236,12 +258,12 @@ func TestWindow_ASessionOpensATaskOfItsOwnForOtherWork(t *testing.T) {
 		assert.Contains(t, b.says(task, "new", b.project, "write docs", "write the user's docs, after this one"), "is on the user's page and starts in a session of its own")
 		b.round()
 		b.round()
-		tasks, err := b.Store.Tasks(b.ctx(), b.id)
+		all, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
-		require.Len(t, tasks, 2)
-		made := tasks[1]
+		require.Len(t, all, 2)
+		made := all[1]
 		if made.ID == task.ID {
-			made = tasks[0]
+			made = all[0]
 		}
 		assert.Equal(t, "write docs", made.Title)
 		require.NotEmpty(t, made.Session)
@@ -268,11 +290,11 @@ func TestWindow_ATaskGoesToTheWindowThatHasItsProject(t *testing.T) {
 		own, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
 		require.Len(t, own, 1)
-		tasks, err := b.Store.Tasks(b.ctx(), other.id)
+		all, err := b.Store.Tasks(b.ctx(), other.id)
 		require.NoError(t, err)
-		require.Len(t, tasks, 1)
-		assert.Equal(t, []string{"fix it", site}, []string{tasks[0].Title, tasks[0].Project})
-		lines, err := b.Store.Lines(b.ctx(), other.id, tasks[0].ID)
+		require.Len(t, all, 1)
+		assert.Equal(t, []string{"fix it", site}, []string{all[0].Title, all[0].Project})
+		lines, err := b.Store.Lines(b.ctx(), other.id, all[0].ID)
 		require.NoError(t, err)
 		typed, names := other.Images.Split(lines[0].Text)
 		assert.Equal(t, "fix the site", typed)
@@ -389,9 +411,9 @@ func TestWindow_WhatTheUserTypedCanBecomeATaskOfItsOwn(t *testing.T) {
 				continue
 			}
 			require.Contains(t, said, "is on the user's page", tt.name)
-			tasks, err := b.Store.Tasks(b.ctx(), b.id)
+			all, err := b.Store.Tasks(b.ctx(), b.id)
 			require.NoError(t, err)
-			made := tasks[slices.IndexFunc(tasks, func(t store.Task) bool { return t.Title == tt.name })]
+			made := all[slices.IndexFunc(all, func(t store.Task) bool { return t.Title == tt.name })]
 			lines, err := b.Store.Lines(b.ctx(), b.id, made.ID)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, lines[0].Text, tt.name)
@@ -423,12 +445,13 @@ func TestWindow_HistoryIsAllThatWasSaidOnTheTask(t *testing.T) {
 		b.says(task, "stage", "planning", "reads it")
 		b.says(task, "need", "Which one?", "a (Recommended)", "b")
 		said := b.says(task, "history")
-		assert.Contains(t, said, "The user, "+b.stamp(b.now())+":\n> fix the lexer\n\n")
+		assert.Contains(t, said, "The user, "+history.Stamp(b.live.Now(), b.Now().Location())+":\n> fix the lexer\n\n")
 		assert.Contains(t, said, "\n\nProgress, ")
 		assert.Contains(t, said, ":\n> Which one?\n> - a (Recommended)\n> - b")
 		assert.Contains(t, said, "No log of an earlier conversation is left.")
-		long := b.wholly(string(make([]rune, shownMax+1)))
-		assert.Contains(t, long, b.wordsFor("claude").ReadAll()+"\n\n")
+		assert.NotContains(t, said, b.Words.ReadAll())
+		cWrote(b, task.ID, strings.Repeat("a", 30_000))
+		assert.True(t, strings.HasPrefix(b.says(task, "history"), b.Words.ReadAll()+"\n\nThe user, "))
 		assert.NotEmpty(t, b.wordsFor("claude").Tell(words.From{Task: 1}))
 	})
 }

@@ -146,7 +146,7 @@ func (a *App) Recover() {
 }
 
 // Listen starts to answer on a socket. After Quit or Crash it is a new start of agterm: what was open is there again,
-// the mail and the events are gone.
+// the mail is gone.
 func (a *App) Listen(socket string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -166,7 +166,6 @@ func (a *App) Listen(socket string) error {
 		return fmt.Errorf("put the socket in its place: %w", err)
 	}
 	if a.socket != "" {
-		a.run, a.seq, a.events = newID(), 0, nil
 		for _, s := range a.sessions {
 			for _, p := range s.panes() {
 				p.Mail = nil
@@ -375,13 +374,11 @@ var commands = map[string]handler{
 	"session.hud.open":      command((*App).hudOpen),
 	"session.hud.close":     command((*App).hudClose),
 	"notify":                command((*App).notify),
-	"keymap.run":            command((*App).keymapRun),
 
-	"session.text":       command((*App).sessionText),
-	"surface.cursor":     command((*App).surfaceCursor),
-	"session.type":       command((*App).sessionType),
-	"session.paste.text": command((*App).sessionPaste),
-	"session.restart":    command((*App).sessionRestart),
+	"session.text":    command((*App).sessionText),
+	"surface.cursor":  command((*App).surfaceCursor),
+	"session.type":    command((*App).sessionType),
+	"session.restart": command((*App).sessionRestart),
 
 	"session.overlay.open":  command((*App).overlayOpen),
 	"session.overlay.close": command((*App).overlayClose),
@@ -397,6 +394,4 @@ var commands = map[string]handler{
 	"review.cancel": command((*App).reviewCancel),
 	"review.move":   command((*App).reviewMove),
 	"review.later":  command((*App).reviewLater),
-
-	"events.read": command((*App).eventsRead),
 }

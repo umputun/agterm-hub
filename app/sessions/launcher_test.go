@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 )
@@ -34,7 +34,7 @@ func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			settings := func() config.Settings { return tt.set }
-			s := New(Params{Agents: agent.NewRegistry(anAgent(settings)), Home: "/home/user", Settings: settings})
+			s := New(Params{Agents: agents.NewRegistry(anAgent(settings)), Home: "/home/user", Settings: settings})
 			assert.Equal(t, tt.want, s.peer(agterm.Session{SplitForeground: tt.right}))
 		})
 	}
@@ -43,7 +43,7 @@ func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
 func TestSessions_TheAgentOfTheRightPaneIsToldByItsPane(t *testing.T) {
 	settings := fixed("claude", "claude2")
 	a := anAgent(settings)
-	s := New(Params{Agents: agent.NewRegistry(a), Home: "/home/user", Settings: settings})
+	s := New(Params{Agents: agents.NewRegistry(a), Home: "/home/user", Settings: settings})
 	right := []string{"sh", "/opt/claude2", "--resume", "x"}
 	s.peer(agterm.Session{Foreground: []string{"claude"}, SplitForeground: right,
 		Surfaces: []agterm.Surface{{PaneID: "P1", Kind: agterm.Left}, {PaneID: "P2", Kind: agterm.Right}}})

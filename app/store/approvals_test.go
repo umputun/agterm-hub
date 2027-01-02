@@ -26,11 +26,11 @@ func TestStore_AnApprovedDraftStaysApproved(t *testing.T) {
 		{"asked again", ask(ByAutopilot), Approval{State: ApprovalAsked, By: ByAutopilot}},
 		{"nobody knows", lose, Approval{State: ApprovalUnknown, By: ByAutopilot}},
 		{"no late end", end(3), Approval{State: ApprovalUnknown, By: ByAutopilot}},
-		{"asked by the user", ask(ByUser), Approval{State: ApprovalAsked, By: ByUser}},
-		{"approved", end(4), Approval{State: ApprovalApproved, By: ByUser, Revision: 4}},
-		{"not asked over it", ask(ByAutopilot), Approval{State: ApprovalApproved, By: ByUser, Revision: 4}},
-		{"not dropped", drop, Approval{State: ApprovalApproved, By: ByUser, Revision: 4}},
-		{"not lost", lose, Approval{State: ApprovalApproved, By: ByUser, Revision: 4}},
+		{"asked by the user", ask(AuthorUser), Approval{State: ApprovalAsked, By: AuthorUser}},
+		{"approved", end(4), Approval{State: ApprovalApproved, By: AuthorUser, Revision: 4}},
+		{"not asked over it", ask(ByAutopilot), Approval{State: ApprovalApproved, By: AuthorUser, Revision: 4}},
+		{"not dropped", drop, Approval{State: ApprovalApproved, By: AuthorUser, Revision: 4}},
+		{"not lost", lose, Approval{State: ApprovalApproved, By: AuthorUser, Revision: 4}},
 	}
 	for _, tt := range steps {
 		t.Run(tt.name, func(t *testing.T) {

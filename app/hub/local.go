@@ -17,13 +17,17 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/agy"
+	"github.com/umputun/agterm-hub/app/agents/claude"
+	"github.com/umputun/agterm-hub/app/agents/codex"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
-	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/ctl"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
 	"github.com/umputun/agterm-hub/app/web"
@@ -56,7 +60,7 @@ func now() time.Time {
 			}
 		}
 	}
-	if zone.at == nil || os.Getenv("TZ") != "" {
+	if zone.at == nil || os.Getenv("TZ") != "" { //nolint:forbidigo // what Go itself goes by
 		return time.Now()
 	}
 	return time.Now().In(zone.at)
@@ -95,7 +99,13 @@ type panes struct {
 
 // Type sends a text as key presses, to the pane that was read, also when the two sides changed places since.
 func (p panes) Type(ctx context.Context, at screen.Pane, keys string) error {
-	return p.client.Type(ctx, agterm.Input{Window: at.Window, Session: at.Session, Pane: cmp.Or(at.ID, at.Slot), Text: keys}) //nolint:wrapcheck // agterm says it well
+	input := agterm.Input{
+		Window:  at.Window,
+		Session: at.Session,
+		Pane:    cmp.Or(at.ID, at.Slot),
+		Text:    keys,
+	}
+	return p.client.Type(ctx, input) //nolint:wrapcheck // agterm says it well
 }
 
 // reveal shows a file in Finder.
@@ -156,13 +166,18 @@ func (s *Server) drafted() ([]int64, error) {
 // coder is Claude Code, so far the one agent that works and supervises. live is nil without a server. Another agent has to
 // be named here, in Server.open and Look, which put the agents together, in CallerOf and SessionEnv, and in SetupAgents.
 func (p Params) coder(live *claude.Live) *claude.Agent {
-	return claude.New(claude.Params{Settings: p.Config.Settings, Home: p.Home, Reported: reported(p.Program), Live: live})
+	return claude.New(claude.Params{
+		Settings: p.Config.Settings,
+		Home:     p.Home,
+		Reported: reported(p.Program),
+		Live:     live,
+	})
 }
 
 // CallerOf is what the environment of a command says of the agent of this name that runs it.
 func CallerOf(name string, env func(string) string) (conversation, entrypoint string, err error) {
 	if name != claude.Name {
-		return "", "", store.RefusedError(fmt.Sprintf("%v: %q", agent.ErrUnknown, name))
+		return "", "", store.RefusedError(fmt.Sprintf("%v: %q", agents.ErrUnknown, name))
 	}
 	conversation, entrypoint = claude.Caller(env)
 	return conversation, entrypoint, nil
@@ -179,35 +194,69 @@ type Streams = claude.Streams
 
 // RunHook runs a hook from start to end and returns its exit code.
 func RunHook(ctx context.Context, state string, h Hook, std Streams) int {
-	h.Commands = slices.Concat(board.Commands(false), board.Commands(true), Lookups, []string{Add})
+	h.Commands = slices.Concat(board.Commands(false), board.Commands(true), Lookups, []string{ctl.Add})
 	return claude.RunHook(ctx, Socket(state), h, std)
 }
 
 func (s *Server) pageSettings() web.Settings {
 	set := s.Config.Settings()
 	_, err := exec.LookPath("revmux")
-	return web.Settings{Gitea: set.GiteaHosts, Clock: set.AutopilotSeconds, Limits: set.LimitsCommand != "", Revmux: err == nil,
-		Terminal: set.TerminalButton, Files: set.FilesButton, Switch: set.SwitchTasks, Opens: set.OpenNewTask, Setup: !s.ready(s.life)}
+	return web.Settings{
+		Gitea:    set.GiteaHosts,
+		Clock:    set.AutopilotSeconds,
+		Limits:   set.LimitsCommand != "",
+		Revmux:   err == nil,
+		Terminal: set.TerminalButton,
+		Files:    set.FilesButton,
+		Switch:   set.SwitchTasks,
+		Opens:    set.OpenNewTask,
+		Setup:    !s.ready(s.life),
+	}
 }
 
 func (p Params) forgeSettings() forge.Settings {
 	set := p.Config.Settings()
-	return forge.Settings{Repos: set.GithubRepos, Hosts: forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts}, Minutes: set.ForgeMinutes, CheckoutFolders: set.CheckoutFolders,
-		Judge: set.Judge, JudgePrivate: set.JudgePrivate, JudgeGitLab: set.JudgeGitlab, Models: set.JudgeModels, JevKeyFile: set.JevKeyFile, HiddenFolder: set.HiddenFolder,
-		Claude: p.first(), Codex: set.Codex, Agy: set.Agy}
+	return forge.Settings{
+		Repos:           set.GithubRepos,
+		Hosts:           forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts},
+		Minutes:         set.ForgeMinutes,
+		CheckoutFolders: set.CheckoutFolders,
+		Judge:           set.Judge,
+		JudgePrivate:    set.JudgePrivate,
+		JudgeGitLab:     set.JudgeGitlab,
+		Models:          set.JudgeModels,
+		JevKeyFile:      set.JevKeyFile,
+		Home:            p.Home,
+		HiddenFolder:    set.HiddenFolder,
+		Agents: map[string]forge.Asker{
+			"claude": claude.Headless{Run: p.Run, Command: p.first()},
+			"codex":  codex.Headless{Run: p.Run, Command: p.model(set.Codex, "")},
+			"agy":    agy.Headless{Run: p.Run, Command: p.model(set.Agy, "")},
+		},
+	}
 }
 
 func (s *Server) summarySettings() summary.Settings {
 	set := s.Config.Settings()
-	return summary.Settings{On: set.Summaries, Model: set.SummaryModel, Claude: s.first()}
+	return summary.Settings{
+		On:    set.Summaries,
+		Model: set.SummaryModel,
+		Asker: claude.Headless{Run: s.Run, Command: s.first()},
+	}
 }
 
 // first is the account of Claude Code that does small work for the hub itself.
-func (p Params) first() config.Account {
+func (p Params) first() proc.Model {
 	if accounts := p.Config.Settings().Accounts(p.Home); len(accounts) > 0 {
-		return accounts[0]
+		return p.model(accounts[0].Line, accounts[0].Folder)
 	}
-	return config.Account{}
+	return proc.Model{}
+}
+
+// model is a command that gets no login of Claude Code from the variables of this program. Folder is that of its account,
+// "" for another agent.
+func (p Params) model(line, folder string) proc.Model {
+	return proc.Model{Line: line, Env: claude.LoginEnv(os.Environ(), folder, p.Home)}
 }
 
 // watched reads the settings again once their file changed.

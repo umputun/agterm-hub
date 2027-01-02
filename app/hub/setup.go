@@ -13,8 +13,8 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/claude"
-	"github.com/umputun/agterm-hub/app/claude/plugin"
+	"github.com/umputun/agterm-hub/app/agents/claude"
+	"github.com/umputun/agterm-hub/app/agents/claude/plugin"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -30,7 +30,7 @@ type Setup interface {
 
 const serverCheck = "Server"
 
-// the plugin has a new version each second until it is written
+// pluginVersion is 1.0. and the second the plugin is written in, so a new one each second until it is written.
 var pluginVersion = regexp.MustCompile(`\b1\.0\.\d{9,}\b`)
 
 // SetupAgents are the setups of the agents by their names. The comment of coder has the other places that name them.
@@ -140,7 +140,11 @@ func planned(ctx context.Context, with Setup, home string) (setupPlan, error) {
 		if c.State == setup.OK || c.Name == serverCheck || len(c.Steps()) == 0 {
 			continue
 		}
-		step := setupStep{Name: short.Replace(c.Name), Found: short.Replace(c.Found), Do: strings.Join(c.Steps(), "\n\n")}
+		step := setupStep{
+			Name:  short.Replace(c.Name),
+			Found: short.Replace(c.Found),
+			Do:    strings.Join(c.Steps(), "\n\n"),
+		}
 		if c.State == setup.Fail {
 			res.Missing = append(res.Missing, step)
 		} else {

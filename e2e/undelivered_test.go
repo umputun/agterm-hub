@@ -14,7 +14,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/ctl"
-	hubs "github.com/umputun/agterm-hub/app/hub"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -221,7 +220,7 @@ func TestUndelivered_ATextOfAProgramIsNamedAndHasNothingToPress(t *testing.T) {
 	h := newHub(t)
 	p, _, two, _ := h.three()
 	p.openTask("two")
-	_, err := ctl.Run(t.Context(), h.socket(), ctl.Request{Name: hubs.Control, Args: []string{"send", strconv.FormatInt(two, 10), "and the docs"}})
+	_, err := ctl.Run(t.Context(), h.socket(), ctl.Request{Name: ctl.Control, Args: []string{"send", strconv.FormatInt(two, 10), "and the docs"}})
 	require.NoError(t, err)
 	const line = "document.querySelector('#lines .turn.auto')?.innerText.trim().split(/\\n+/).join(' / ')"
 	p.until(line + " === 'A program / and the docs / Waiting for the session'")

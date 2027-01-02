@@ -3,7 +3,7 @@ package sessions
 import (
 	"context"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 )
 
@@ -24,16 +24,16 @@ func (s *Sessions) peer(node agterm.Session) string {
 }
 
 // limits reads the limits for the choice of an account, nil when the settings do not want that.
-func (s *Sessions) limits() func(ctx context.Context) (agent.Limits, error) {
+func (s *Sessions) limits() func(ctx context.Context) (agents.Limits, error) {
 	set := s.p.Settings()
 	if set.AccountFull == 0 || set.LimitsCommand == "" {
 		return nil
 	}
-	return func(ctx context.Context) (agent.Limits, error) {
+	return func(ctx context.Context) (agents.Limits, error) {
 		rows, err := s.readLimits(ctx, set.LimitsCommand)
 		if err != nil {
-			return agent.Limits{}, err
+			return agents.Limits{}, err
 		}
-		return agent.Limits{Used: usedNow(rows), Full: float64(set.AccountFull)}, nil
+		return agents.Limits{Used: usedNow(rows), Full: float64(set.AccountFull)}, nil
 	}
 }

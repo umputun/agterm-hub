@@ -1,6 +1,6 @@
 ---
 worth: later
-where: app/board/deliver.go:ready
+where: app/board/mail/delivery.go:ready
 added: 2026-12-31
 ---
 # a waiting text is given up while agterm does not know the program of its pane

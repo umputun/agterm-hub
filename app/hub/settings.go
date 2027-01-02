@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -14,6 +14,7 @@ import (
 type preferences struct {
 	*config.Origins
 	words *words.Words
+	home  string
 	saved func() // called after a text was written or taken away
 }
 
@@ -22,7 +23,7 @@ const jev = "jev" // the judge that needs a key
 // Options are all settings. Without a key jev is not among the choices, unless it is chosen already.
 func (p preferences) Options() []config.Option {
 	res := p.Config.Options()
-	if forge.HasKey(p.Settings().JevKeyFile) {
+	if forge.HasKey(p.Settings().JevKeyFile, p.home) {
 		return res
 	}
 	for i, o := range res {

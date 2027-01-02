@@ -49,7 +49,13 @@ type settingArgs struct {
 
 func (s *Server) settingRoutes(r *routegroup.Bundle) {
 	all := func() preferences {
-		return preferences{Folder: s.prefs.Dir(), Options: s.prefs.Options(), Texts: s.prefs.Texts(), Problems: s.prefs.Problems(), Drifts: s.prefs.Drifts()}
+		return preferences{
+			Folder:   s.prefs.Dir(),
+			Options:  s.prefs.Options(),
+			Texts:    s.prefs.Texts(),
+			Problems: s.prefs.Problems(),
+			Drifts:   s.prefs.Drifts(),
+		}
 	}
 	r.HandleFunc("GET /settings", get(s, func(context.Context, Window, *http.Request) (any, error) {
 		if err := s.prefs.Reload(); err != nil {

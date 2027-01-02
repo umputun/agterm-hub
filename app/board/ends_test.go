@@ -11,9 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -46,10 +49,10 @@ func TestWindow_ATurnWithoutAReportGoesToTheSupervisorOnce(t *testing.T) {
 		b.round()
 		b.round()
 		assert.Equal(t, []string{"Shall I go on?"}, b.aLines(task.ID, store.KindTurn))
-		mail := b.takes(b.supervisor())
+		mail := b.takes(b.live.Supervisor())
 		require.Len(t, mail, 1)
 		assert.Contains(t, mail[0], "Shall I go on?")
-		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Working, b.rowAt(task.ID).State)
 
 		b.works(task)
 		b.round()
@@ -93,7 +96,7 @@ func TestWindow_AReviewThatWasJustAnsweredLeavesNoQuestion(t *testing.T) {
 		for name, tt := range map[string]struct {
 			pane string
 			held bool
-		}{"over the session": {"", true}, "over the other pane": {right, false}} {
+		}{"over the session": {"", true}, "over the other pane": {agterm.Right, false}} {
 			task := b.task(name)
 			id := b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: tt.pane, Title: "a draft", Content: "text"})
 			time.Sleep(time.Second)
@@ -133,7 +136,7 @@ func TestWindow_ASilentEndWithSomethingRunningIsTakenUpAfterTenMinutes(t *testin
 		require.NoError(t, err)
 		require.Len(t, lines, 1)
 		assert.Equal(t, []string{"The tests run.", store.ReasonRuns, store.StateOpen}, []string{lines[0].Text, lines[0].Reason, lines[0].State})
-		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Working, b.rowAt(task.ID).State)
 
 		b.aRests(task)
 		b.round()
@@ -161,7 +164,7 @@ func TestWindow_ATurnThatAnswersTheSupervisorIsNotTheTasks(t *testing.T) {
 			}
 			b.works(task)
 			if tt.typed {
-				b.aTurn(task).Typed = []agent.Text{{Text: "and?", At: b.now()}}
+				b.aTurn(task).Typed = []agents.Text{{Text: "and?", At: b.live.Now()}}
 			}
 			time.Sleep(10 * time.Second)
 			b.ends(task, "Half way.")
@@ -245,55 +248,55 @@ func TestWindow_ASessionStaysOpenWhileSomethingInItIsLeft(t *testing.T) {
 			r := b.aRow(task)
 			assert.Equal(t, []string{store.StageFinalizing, why}, []string{r.State, r.Kept}, name)
 		}
-		stays("the turn of the report is not over", keptWork)
-		b.aTurn(task).Ended = b.now()
+		stays("the turn of the report is not over", "is still at work")
+		b.aTurn(task).Ended = b.live.Now()
 
 		b.aSession(task, func(s *agtermtest.Session) { s.Selected = true })
-		stays("the user looks at it", keptOnScreen)
+		stays("the user looks at it", "is open on screen")
 		b.app.Select(b.home)
 		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
 			s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: task.Session}}
 		})
 		b.app.Select(b.hub)
-		stays("the user looks at it over the page", keptOnScreen)
+		stays("the user looks at it over the page", "is open on screen")
 		b.app.Select(b.home)
 		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Overlays = nil })
 		b.aSession(task, func(s *agtermtest.Session) {
-			s.Overlays = []agtermtest.Overlay{{Pane: right, Kind: "url", Hidden: true}}
+			s.Overlays = []agtermtest.Overlay{{Pane: agterm.Right, Kind: "url", Hidden: true}}
 		})
-		stays("a page out of sight", keptPage)
-		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: left}} })
-		stays("a program over one pane", keptPage)
+		stays("a page out of sight", "has a page open")
+		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: agterm.Left}} })
+		stays("a program over one pane", "has a page open")
 		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = nil })
 
-		b.aSession(task, func(s *agtermtest.Session) { s.ActivePanes = []string{right} })
-		stays("the other agent works", keptWork)
+		b.aSession(task, func(s *agtermtest.Session) { s.ActivePanes = []string{agterm.Right} })
+		stays("the other agent works", "is still at work")
 		b.aSession(task, func(s *agtermtest.Session) {
 			s.ActivePanes, s.Left.Mail = nil, []agtermtest.Mail{{ID: "m", Body: "hello"}}
 		})
-		stays("a message of its other agent", keptMail)
+		stays("a message of its other agent", "has unread mail")
 		b.aSession(task, func(s *agtermtest.Session) { s.Left.Mail = nil })
 
-		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
-		stays("agterm forgets a snooze with the session", keptSnoozed)
+		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
+		stays("agterm forgets a snooze with the session", "is snoozed")
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = 0 })
 
-		log := b.talks[task.Pane]
-		b.talks[task.Pane] = ""
-		stays("its conversation cannot be read", keptOpen)
-		b.talks[task.Pane] = log
+		log := b.claudes[task.Pane]
+		b.claudes[task.Pane] = ""
+		stays("its conversation cannot be read", "is still open")
+		b.claudes[task.Pane] = log
 
 		b.dialogs.TypingFunc = func(_ context.Context, p screen.Pane, _ screen.Agent) (bool, error) {
 			return p.Session == task.Session, nil
 		}
-		stays("a text in its box", keptText)
+		stays("a text in its box", "has unsent text")
 		b.dialogs.TypingFunc = func(context.Context, screen.Pane, screen.Agent) (bool, error) { return false, errors.New("no answer") }
-		stays("a box that cannot be read", keptUnread)
+		stays("a box that cannot be read", "could not be read")
 
 		b.dialogs.TypingFunc = func(context.Context, screen.Pane, screen.Agent) (bool, error) { return false, nil }
 		b.round()
 		assert.True(t, b.aGone(task))
-		assert.Equal(t, rowCompleted, b.aRow(task).State)
+		assert.Equal(t, rows.Completed, b.aRow(task).State)
 		assert.False(t, b.aTask(task.ID).Opened)
 	})
 }
@@ -301,7 +304,7 @@ func TestWindow_ASessionStaysOpenWhileSomethingInItIsLeft(t *testing.T) {
 func TestWindow_ASessionWhoseReviewJustClosedIsNotClosedYet(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		id := b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: right, Title: "a draft", Content: "text"})
+		id := b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Right, Title: "a draft", Content: "text"})
 		b.aFinishes(task, store.Report{Text: "fixed"})
 		b.round()
 		time.Sleep(time.Second)
@@ -324,11 +327,11 @@ func TestWindow_OnlyASessionTheHubOpenedForTheTaskIsClosed(t *testing.T) {
 			},
 			"the user went on there": func(t store.Task) {
 				time.Sleep(time.Second)
-				b.aTurn(t).Typed = []agent.Text{{Text: "one more thing", At: b.now()}}
+				b.aTurn(t).Typed = []agents.Text{{Text: "one more thing", At: b.live.Now()}}
 			},
-			"what was read does not reach back": func(t store.Task) { b.aTurn(t).Since = b.now() + 1 },
+			"what was read does not reach back": func(t store.Task) { b.aTurn(t).Since = b.live.Now() + 1 },
 			"cut off after the result": func(t store.Task) {
-				b.aTurn(t).State, b.aTurn(t).Cut = agent.Stopped, agent.Interrupted
+				b.aTurn(t).State, b.aTurn(t).Cut = agents.Stopped, agents.Interrupted
 			},
 			"not opened by the hub": func(t store.Task) {
 				no := false
@@ -341,7 +344,7 @@ func TestWindow_OnlyASessionTheHubOpenedForTheTaskIsClosed(t *testing.T) {
 			b.round()
 			b.round()
 			assert.False(t, b.aGone(task), name)
-			assert.Equal(t, rowCompleted, b.rowAt(task.ID).State, "%s: nothing is left to wait for", name)
+			assert.Equal(t, rows.Completed, b.rowAt(task.ID).State, "%s: nothing is left to wait for", name)
 		}
 	})
 }
@@ -350,10 +353,10 @@ func TestWindow_ASessionTheUserWentOnWithStaysTheirs(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		b.aFinishes(task, store.Report{Text: "fixed"})
-		b.aTurn(task).Typed = []agent.Text{{Text: "one more thing", At: b.now() + 1}}
+		b.aTurn(task).Typed = []agents.Text{{Text: "one more thing", At: b.live.Now() + 1}}
 		b.round()
 		b.aTurn(task).Typed = nil
-		b.aTurn(task).Ended = b.now() + 5
+		b.aTurn(task).Ended = b.live.Now() + 5
 		b.after(time.Minute)
 		assert.False(t, b.aGone(task), "a longer log pushed these words out of sight")
 	})
@@ -373,7 +376,7 @@ func (b *bench) bGoesOn() {
 func TestWindow_ACompanionThatCannotBeReadStaysOpenAndStopsNothingElse(t *testing.T) {
 	t.Parallel()
 	// its error ended every round before the filing and, once that had gone on for long, the window
-	for name, state := range map[string]string{"its log": rowUnknown, "its box": store.StageFinalizing} {
+	for name, state := range map[string]string{"its log": rows.Unknown, "its box": store.StageFinalizing} {
 		t.Run(name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				bad, good, own := b.task("fix the lexer"), b.task("fix the parser"), b.aAdded("PR #7", false)
@@ -382,10 +385,10 @@ func TestWindow_ACompanionThatCannotBeReadStaysOpenAndStopsNothingElse(t *testin
 				}
 				var broken atomic.Bool
 				broken.Store(true)
-				if state == rowUnknown {
-					b.aReads(func(conversation string, typed bool) (agent.Turn, error) {
+				if state == rows.Unknown {
+					b.aReads(func(conversation string, typed bool) (agents.Turn, error) {
 						if broken.Load() && conversation == b.talk(bad.Pane) {
-							return agent.Turn{}, errors.New("no log")
+							return agents.Turn{}, errors.New("no log")
 						}
 						return b.turnOf(conversation, typed)
 					})
@@ -403,8 +406,8 @@ func TestWindow_ACompanionThatCannotBeReadStaysOpenAndStopsNothingElse(t *testin
 				r := b.shows(StateQuery{})
 				require.Len(t, r.Tasks, 1)
 				assert.Equal(t, state, r.Tasks[0].State)
-				if state != rowUnknown {
-					assert.Equal(t, keptUnread, r.Tasks[0].Kept)
+				if state != rows.Unknown {
+					assert.Equal(t, "could not be read", r.Tasks[0].Kept)
 				}
 				broken.Store(false)
 				b.after(tick)
@@ -431,7 +434,7 @@ func TestWindow_ACompanionThatCannotBeClosedStopsNothingElse(t *testing.T) {
 		assert.True(t, b.aFiled(own))
 		r := b.shows(StateQuery{})
 		require.Len(t, r.Tasks, 1)
-		assert.Equal(t, []string{store.StageFinalizing, keptUnclosed}, []string{r.Tasks[0].State, r.Tasks[0].Kept})
+		assert.Equal(t, []string{store.StageFinalizing, "could not be closed"}, []string{r.Tasks[0].State, r.Tasks[0].Kept})
 		b.app.Recover()
 		b.after(tick)
 		b.after(tick)
@@ -444,10 +447,10 @@ func TestWindow_ASessionWithNoClaudeGetsNothing(t *testing.T) {
 		b.aOpens()
 		task := b.aGives("fix the lexer")
 		r := b.aRow(task)
-		assert.Equal(t, []any{rowAssigning, "Its session is starting"}, []any{r.State, r.Line})
+		assert.Equal(t, []any{rows.Assigning, "Its session is starting"}, []any{r.State, r.Line})
 		b.after(31 * time.Second)
 		r = b.rowAt(task.ID)
-		assert.Equal(t, []any{store.StageStopped, whyUnstarted, store.ReasonUnstarted, true}, []any{r.State, r.Why, r.Line, r.Again})
+		assert.Equal(t, []any{store.StageStopped, rows.WhyUnstarted, store.ReasonUnstarted, true}, []any{r.State, r.Why, r.Line, r.Again})
 
 		b.aSession(task, func(s *agtermtest.Session) { s.Left.Foreground = []string{"claude"} })
 		b.runs(task.Session, "something else")
@@ -455,7 +458,7 @@ func TestWindow_ASessionWithNoClaudeGetsNothing(t *testing.T) {
 		task = b.aTask(task.ID)
 		assert.Equal(t, store.NeverStarted, task.Conversation)
 		r = b.aRow(task)
-		assert.Equal(t, []any{store.StageStopped, whyUnstarted}, []any{r.State, r.Why}, "a Claude started later is about something else")
+		assert.Equal(t, []any{store.StageStopped, rows.WhyUnstarted}, []any{r.State, r.Why}, "a Claude started later is about something else")
 		assert.Empty(t, b.takes(store.Task{Session: task.Session, Pane: b.pane(task.Session), Conversation: "something else"}))
 	})
 }
@@ -466,32 +469,32 @@ func TestWindow_AClaudeThatDoesNotListenIsLookedAtByTheUser(t *testing.T) {
 		b.prompts = map[string]screen.Prompt{}
 		task := b.aGives("fix the lexer")
 		b.after(28 * time.Second)
-		assert.Equal(t, rowAssigning, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Assigning, b.rowAt(task.ID).State)
 		b.after(3 * time.Second)
 		r := b.rowAt(task.ID)
-		assert.Equal(t, []any{rowNeeds, "Its agent has not started, look at its session", true}, []any{r.State, r.Line, r.Again})
+		assert.Equal(t, []any{rows.Needs, "Its agent has not started, look at its session", true}, []any{r.State, r.Line, r.Again})
 
 		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, _, session string) (bool, error) {
 			return session == task.Session, nil
 		}
 		b.prompts[b.pane(task.Session)] = screen.Prompt{Keys: &screen.Keys{Key: "trust"}}
 		r = b.aRow(task)
-		assert.Equal(t, []any{rowNeeds, left, "trust", "The agent asks whether to trust the folder " + b.project, false}, []any{r.State, r.Dialog, r.Prompt, r.Line, r.Again})
+		assert.Equal(t, []any{rows.Needs, agterm.Left, "trust", "The agent asks whether to trust the folder " + b.project, false}, []any{r.State, r.Dialog, r.Prompt, r.Line, r.Again})
 
 		b.runs(task.Session, "at last")
 		b.round()
 		b.round()
 		assert.Equal(t, "at last", b.aTask(task.ID).Conversation)
-		assert.Equal(t, rowAssigning, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Assigning, b.rowAt(task.ID).State)
 		assert.NotEmpty(t, b.takes(b.aTask(task.ID)))
-		assert.Equal(t, rowWorking, b.aRow(task).State)
+		assert.Equal(t, rows.Working, b.aRow(task).State)
 	})
 }
 
 func TestWindow_ASessionThatOpensAnotherConversationGetsNoTextOfAPausedTask(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, pickPause))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, tasks.PickPause))
 		require.True(t, b.aGone(task))
 		assert.Equal(t, store.StagePaused, b.aRow(task).State)
 
@@ -502,7 +505,7 @@ func TestWindow_ASessionThatOpensAnotherConversationGetsNoTextOfAPausedTask(t *t
 		require.NotEmpty(t, now.Session)
 		b.runs(now.Session, "another talk")
 		b.round()
-		assert.Equal(t, rowAssigning, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Assigning, b.rowAt(task.ID).State)
 		b.after(31 * time.Second)
 		r := b.rowAt(task.ID)
 		assert.Equal(t, []any{store.StagePaused, "Its agent did not start with that conversation"}, []any{r.State, r.Line})
@@ -513,7 +516,7 @@ func TestWindow_ASessionThatOpensAnotherConversationGetsNoTextOfAPausedTask(t *t
 func TestWindow_ASessionOfAPausedTaskThatIsClosedPausesItAgain(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, pickPause))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, tasks.PickPause))
 		b.aOpens("claude")
 		require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
 		b.round()
@@ -530,11 +533,11 @@ func TestWindow_CompanionsAreToldOfEachOther(t *testing.T) {
 		b.aAdded("PR #7", false)
 		cut := b.task("fix the parser")
 		b.takes(first)
-		b.aTurn(cut).State, b.aTurn(cut).Cut = agent.Stopped, agent.Interrupted
+		b.aTurn(cut).State, b.aTurn(cut).Cut = agents.Stopped, agents.Interrupted
 		b.aRests(cut)
 
 		unread := b.aGives("fix the printer")
-		assert.Equal(t, stopsClose, b.aRow(first).Stops, "it can be stopped with a note on its way")
+		assert.Equal(t, rows.StopsClose, b.aRow(first).Stops, "it can be stopped with a note on its way")
 		told := b.takes(first)
 		require.Len(t, told, 1)
 		assert.Contains(t, told[0], "fix the printer")
@@ -552,13 +555,13 @@ func TestWindow_CompanionsAreToldOfEachOther(t *testing.T) {
 func TestWindow_HowATaskAtWorkCanEnd(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task, added := b.task("fix the lexer"), b.aAdded("PR #7", false)
-		assert.Equal(t, stopsClose, b.rowAt(task.ID).Stops)
-		assert.Equal(t, stopsRemove, b.rowAt(added.ID).Stops)
+		assert.Equal(t, rows.StopsClose, b.rowAt(task.ID).Stops)
+		assert.Equal(t, rows.StopsRemove, b.rowAt(added.ID).Stops)
 		b.aSession(task, func(s *agtermtest.Session) { s.Parent = "" })
-		assert.Equal(t, stopsRemove, b.aRow(task).Stops)
+		assert.Equal(t, rows.StopsRemove, b.aRow(task).Stops)
 		unread := b.aGives("fix the parser")
 		assert.Empty(t, b.aRow(unread).Stops, "its session has not taken its words")
-		b.talks[task.Pane] = "another"
+		b.claudes[task.Pane] = "another"
 		assert.Empty(t, b.aRow(task).Stops)
 	})
 }
@@ -566,7 +569,7 @@ func TestWindow_HowATaskAtWorkCanEnd(t *testing.T) {
 func TestWindow_OnlyATaskWhoseOwnSessionIsSnoozedIs(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		until := b.now() + 3600
+		until := b.live.Now() + 3600
 		b.app.ChangeSession(b.home, func(s *agtermtest.Session) { s.SnoozedUntil = until })
 		assert.Zero(t, b.aRow(task).Snoozed)
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = until })
@@ -574,7 +577,7 @@ func TestWindow_OnlyATaskWhoseOwnSessionIsSnoozedIs(t *testing.T) {
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozeShowing = true })
 		assert.Zero(t, b.aRow(task).Snoozed, "agterm shows it in the sidebar while it is blocked")
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozeShowing = false })
-		b.talks[task.Pane] = "another"
+		b.claudes[task.Pane] = "another"
 		assert.Zero(t, b.aRow(task).Snoozed)
 	})
 }

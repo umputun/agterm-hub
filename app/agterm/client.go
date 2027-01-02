@@ -1,4 +1,3 @@
-// Package agterm is the client of agterm's control socket.
 package agterm
 
 import (
@@ -124,11 +123,6 @@ type args struct {
 	Recipients []string `json:"recipients,omitempty"`
 	Identity   string   `json:"identity,omitempty"`
 	IDs        []string `json:"ids,omitempty"`
-
-	Run   string   `json:"run,omitempty"`
-	After string   `json:"after,omitempty"`
-	Kinds []string `json:"kinds,omitempty"`
-	Limit int      `json:"limit,omitempty"`
 
 	Review *reviewArgs `json:"review,omitempty"`
 }

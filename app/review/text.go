@@ -11,11 +11,15 @@ import (
 
 var (
 	markdownPath = regexp.MustCompile(`(?i)\.(?:md|markdown)$`)
-	picture      = regexp.MustCompile(`!\[[^\]\n]*\][(\[]`)
-	dataPicture  = regexp.MustCompile(`!\[[^\]\n]*\]\(<?data:[^)\n]*\)`)
-	markup       = regexp.MustCompile(`(?is)<script\b.*?</script>|<style\b.*?</style>|<[^>]*>`)
-	sizeCard     = regexp.MustCompile(`(?i)^[^\p{L}\p{N}_]*size\b`)
-	// a line of a card about the size of a change, as in "tests: +59 -0 in 1 file"
+	// picture is the start of a picture in markdown, ![text]( or ![text][.
+	picture = regexp.MustCompile(`!\[[^\]\n]*\][(\[]`)
+	// dataPicture is a picture in markdown that has its bytes in its address, as data:image/png;base64,....
+	dataPicture = regexp.MustCompile(`!\[[^\]\n]*\]\(<?data:[^)\n]*\)`)
+	// markup is a tag of HTML, or a script or a style with all that is in it.
+	markup = regexp.MustCompile(`(?is)<script\b.*?</script>|<style\b.*?</style>|<[^>]*>`)
+	// sizeCard is a card whose first word is "size", with any signs before it such as **.
+	sizeCard = regexp.MustCompile(`(?i)^[^\p{L}\p{N}_]*size\b`)
+	// sizeLine is a line of a card about the size of a change: of "tests: +59 -0 in 1 file" the groups are tests and +59 -0.
 	sizeLine = regexp.MustCompile("(?i)\\b(code|tests|total)[*`]*:[*`\\s]*(\\+\\d+(?: [-\u2212]\\d+)?)")
 )
 
@@ -83,7 +87,13 @@ func (c Card) check() error {
 func asksOn(source string, questions []Card) []Ask {
 	res := make([]Ask, 0, len(questions))
 	for _, q := range questions {
-		ask := Ask{ID: q.ID, Text: q.Text, About: contextOf(source, q.Anchor.Lines), Multi: q.Multi, Options: make([]Choice, 0, len(q.Options))}
+		ask := Ask{
+			ID:      q.ID,
+			Text:    q.Text,
+			About:   contextOf(source, q.Anchor.Lines),
+			Multi:   q.Multi,
+			Options: make([]Choice, 0, len(q.Options)),
+		}
 		for _, o := range q.Options {
 			ask.Options = append(ask.Options, Choice{Text: o.Label, Note: o.Description, Best: o.Recommended})
 		}

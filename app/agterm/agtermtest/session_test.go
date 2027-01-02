@@ -60,8 +60,6 @@ func TestSession_Refusals(t *testing.T) {
 		{"session.hud.open", other, `{}`, "no such session: " + other},
 		{"session.hud.close", other, `{}`, "no such session: " + other},
 		{"notify", other, `{}`, "no such session: " + other},
-		{"keymap.run", one, `{}`, "keymap.run requires a name"},
-		{"keymap.run", other, `{}`, "no such session: " + other},
 		{"session.text", one, `{"all":true,"lines":3}`, "use either --all or --lines, not both"},
 		{"session.text", one, `{"lines":0}`, "--lines must be greater than 0"},
 		{"session.text", one, `{"pane":"scratch"}`, "session has no scratch terminal"},

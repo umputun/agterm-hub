@@ -16,10 +16,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
+	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -89,8 +93,8 @@ func TestWindow_StateBeforeTheFirstRoundSaysThatItIsNotReady(t *testing.T) {
 
 func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.items.StateFunc = func(_ context.Context, _ string, _ []int64, _ func(string, float64) int64) []forge.List {
-			return []forge.List{{Forge: forge.GitHub, Unread: []forge.Unread{}, Rows: []forge.Item{{ID: 5, Kind: "pr"}}}}
+		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, _ func(string, float64) int64) []inbox.List {
+			return []inbox.List{{Forge: forge.GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{{ID: 5, Kind: "pr"}}}}
 		}
 		b.bGone("fix the parser", "done")
 		b.after(6 * time.Minute)
@@ -189,8 +193,8 @@ func TestWindow_DetailsAreOneConversationWithoutItsMarks(t *testing.T) {
 func TestWindow_DetailsBringWhatTheSessionAsks(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.bTurn(task.Pane).Ask = &agent.Ask{ID: "q", Questions: []agent.Question{{Text: "Which blue?"}}}
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
+		b.bTurn(task.Pane).Ask = &agents.Ask{ID: "q", Questions: []agents.Question{{Text: "Which blue?"}}}
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = agterm.StatusBlocked, agterm.Left })
 		b.prompts[task.Pane] = screen.Prompt{Ask: &screen.Ask{Kind: "ask", Key: "q", Questions: []screen.Question{{Text: "Which blue?"}}}}
 		b.round()
 		require.NotEmpty(t, b.rowAt(task.ID).Prompt)
@@ -256,7 +260,7 @@ func TestWindow_EachBoxKeepsItsDraft(t *testing.T) {
 		for at, d := range b.shows(StateQuery{}).Drafts {
 			assert.Equal(t, want[at], d.Text, at)
 		}
-		calls := b.items.StateCalls()
+		calls := b.lists.StateCalls()
 		assert.Equal(t, []int64{5}, calls[len(calls)-1].Drafted)
 	})
 }
@@ -420,8 +424,8 @@ func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 		b.task("fix the lexer")
 		yes := true
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), quiet.ID, store.Change{Quiet: &yes}))
-		b.items.StateFunc = func(_ context.Context, _ string, _ []int64, worksOn func(string, float64) int64) []forge.List {
-			return []forge.List{{Forge: forge.GitHub, Rows: []forge.Item{{ID: 5, Task: worksOn("github.com/owner/app#5", 0)}}}, {Forge: forge.GitLab}}
+		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, worksOn func(string, float64) int64) []inbox.List {
+			return []inbox.List{{Forge: forge.GitHub, Rows: []inbox.Item{{ID: 5, Task: worksOn("github.com/owner/app#5", 0)}}}, {Forge: forge.GitLab}}
 		}
 		b.round()
 		shown := b.shows(StateQuery{})
@@ -429,7 +433,7 @@ func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 		assert.Equal(t, "fix the lexer", shown.Tasks[0].Title)
 		require.Len(t, shown.Forges[0].Quiet, 1)
 		assert.Equal(t, quiet.ID, shown.Forges[0].Quiet[0].ID)
-		assert.Equal(t, []*Row{}, shown.Forges[1].Quiet)
+		assert.Equal(t, []*rows.Row{}, shown.Forges[1].Quiet)
 	})
 }
 
@@ -438,7 +442,7 @@ func TestWindow_PictureASessionNamesIsKept(t *testing.T) {
 		task := b.task("fix the lexer")
 		gone := b.task("fix the parser")
 		b.reports(gone, store.Report{Kind: store.KindStage, Text: "going on", Context: store.StageAnalyzing})
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: gone.ID, Session: gone.Session, Conversation: gone.Conversation, Parent: b.home}, pickRemove))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: gone.ID, Session: gone.Session, Conversation: gone.Conversation, Parent: b.home}, tasks.PickRemove))
 		shot := filepath.Join(b.dir, "shot.png")
 		require.NoError(t, os.WriteFile(shot, []byte("\x89PNG\r\n\x1a\nxx"), 0o600))
 		time.Sleep(time.Hour * 24 * 365 * 40)
@@ -474,13 +478,13 @@ func TestWindow_BoxOffersTheSkillsOfTheOpenTask(t *testing.T) {
 			return res
 		}
 		assert.Empty(t, names(task.ID))
-		b.skills = map[string][]agent.Skill{"boss": {{Name: "own"}}}
+		b.skills = map[string][]agents.Skill{"boss": {{Name: "own"}}}
 		assert.Equal(t, []string{"own"}, names(0))
 		assert.Equal(t, []string{"own"}, names(task.ID))
 		assert.Equal(t, []string{"own"}, names(99))
-		b.skills[task.Conversation] = []agent.Skill{{Name: "app"}}
+		b.skills[task.Conversation] = []agents.Skill{{Name: "app"}}
 		assert.Equal(t, []string{"app"}, names(task.ID))
-		b.talks[b.pane(b.hub)] = ""
+		b.claudes[b.pane(b.hub)] = ""
 		assert.Empty(t, names(0))
 	})
 }

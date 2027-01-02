@@ -2,6 +2,8 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -269,6 +271,42 @@ type Chat struct {
 type RefusedError string
 
 func (r RefusedError) Error() string { return string(r) }
+
+// ErrNotListed is a task that is not in the window or that the user removed.
+const ErrNotListed = RefusedError("That task is not in the list any more")
+
+// Refuse is a RefusedError with its words put together.
+func Refuse(format string, args ...any) error { return RefusedError(fmt.Sprintf(format, args...)) }
+
+// IsRefused tells whether an error says to the user why something cannot be.
+func IsRefused(err error) bool {
+	var refused RefusedError
+	return errors.As(err, &refused)
+}
+
+// IgnoreLate takes a write that came too late for no failure: what it was about is gone or went on meanwhile.
+func IgnoreLate(err error) error {
+	if err == nil || errors.Is(err, ErrNotFound) || IsRefused(err) {
+		return nil
+	}
+	return fmt.Errorf("write the record: %w", err)
+}
+
+// IgnoreMissing takes what is not in the record for no failure.
+func IgnoreMissing(err error) error {
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return fmt.Errorf("read the record: %w", err)
+}
+
+// ForUser passes on what the record refused in words for the user as it is.
+func ForUser(err error) error {
+	if err == nil || IsRefused(err) {
+		return err
+	}
+	return fmt.Errorf("record the text: %w", err)
+}
 
 // IsStage tells whether a word is one of the five stages of work.
 func IsStage(s string) bool { return slices.Contains(Stages, s) }

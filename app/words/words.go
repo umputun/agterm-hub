@@ -1,5 +1,3 @@
-// Package words fills the texts that tell the supervisor and the sessions how to work, and puts together what a
-// session is mailed.
 package words
 
 import (
@@ -17,7 +15,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -84,7 +82,7 @@ type neighborText struct {
 type Words struct {
 	cfg  *config.Config
 	hub  string
-	to   agent.Agent // who reads them, nil for nobody in particular
+	to   agents.Agent // who reads them, nil for nobody in particular
 	told *told
 }
 
@@ -94,7 +92,7 @@ type told struct {
 	of map[string]string
 }
 
-// plain is a path no shell reads anything into.
+// plain is a word no shell reads anything into, such as /home/user/app or a=b. Any other one is quoted.
 var plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
 
 // New takes the full path of the running program, which the sessions call.
@@ -106,20 +104,20 @@ func New(cfg *config.Config, hub string) *Words {
 }
 
 // For prepares texts with the commands and instructions for this agent.
-func (w *Words) For(a agent.Agent) *Words {
+func (w *Words) For(a agents.Agent) *Words {
 	res := *w
 	res.to = a
 	return &res
 }
 
 // Brief is what the supervisor and its subagents are told.
-func (w *Words) Brief(a agent.Agent) agent.Brief {
+func (w *Words) Brief(a agents.Agent) agents.Brief {
 	to := w.For(a)
-	return agent.Brief{Rules: to.Supervisor(), Chats: to.Chat()}
+	return agents.Brief{Rules: to.Supervisor(), Chats: to.Chat()}
 }
 
 // tell is a text that an agent works by, with what the agent itself adds for that work.
-func (w *Words) tell(role agent.Role, name string, data any) string {
+func (w *Words) tell(role agents.Role, name string, data any) string {
 	text := w.fill(name, data)
 	if w.to == nil {
 		return text
@@ -131,25 +129,25 @@ func (w *Words) tell(role agent.Role, name string, data any) string {
 }
 
 // Supervisor is the rules of the agent under the page.
-func (w *Words) Supervisor() string { return w.tell(agent.Supervising, "supervisor", w.common()) }
+func (w *Words) Supervisor() string { return w.tell(agents.Supervising, "supervisor", w.common()) }
 
 // Chat is what the subagent that answers one chat is told.
-func (w *Words) Chat() string { return w.tell(agent.Chatting, "chat", w.common()) }
+func (w *Words) Chat() string { return w.tell(agents.Chatting, "chat", w.common()) }
 
 // Report tells the session of a new task how to say where it stands.
-func (w *Words) Report() string { return w.tell(agent.Working, "report", w.common()) }
+func (w *Words) Report() string { return w.tell(agents.Working, "report", w.common()) }
 
 // Joined asks a session that another program opened for its result alone.
-func (w *Words) Joined() string { return w.tell(agent.Working, "joined", w.common()) }
+func (w *Words) Joined() string { return w.tell(agents.Working, "joined", w.common()) }
 
 // Followed asks a session that was already at work for its progress too.
-func (w *Words) Followed() string { return w.tell(agent.Working, "followed", w.common()) }
+func (w *Words) Followed() string { return w.tell(agents.Working, "followed", w.common()) }
 
 // Continues is Report for a completed task that goes on in a new session.
-func (w *Words) Continues() string { return w.tell(agent.Working, "continues", w.common()) }
+func (w *Words) Continues() string { return w.tell(agents.Working, "continues", w.common()) }
 
 // PassedOn is Continues for a text that the supervisor passed on.
-func (w *Words) PassedOn() string { return w.tell(agent.Working, "passed-on", w.common()) }
+func (w *Words) PassedOn() string { return w.tell(agents.Working, "passed-on", w.common()) }
 
 // Resumed tells the session of a paused task that it goes on.
 func (w *Words) Resumed() string { return w.fill("resumed", w.common()) }
@@ -190,7 +188,7 @@ func (w *Words) WorkItem(it Item) string { return w.fill("work-item", itemText{w
 
 // TypedItem is the brief for words the user typed at an item, with Report in it.
 func (w *Words) TypedItem(it Item) string {
-	return w.tell(agent.Working, "typed-item", itemText{w.common(), it})
+	return w.tell(agents.Working, "typed-item", itemText{w.common(), it})
 }
 
 // Neighbor tells one task of another one. It is one paragraph, since a blank line reads as the start of other mail.
@@ -216,11 +214,11 @@ func (w *Words) Tell(f From) string {
 
 // Handed is Report for a task that the session of another one opened.
 func (w *Words) Handed(f From) string {
-	return w.tell(agent.Working, "handed", fromText{w.common(), f})
+	return w.tell(agents.Working, "handed", fromText{w.common(), f})
 }
 
 // FromProgram is Report for a task that a program opened.
-func (w *Words) FromProgram() string { return w.tell(agent.Working, "program", w.common()) }
+func (w *Words) FromProgram() string { return w.tell(agents.Working, "program", w.common()) }
 
 // Program is the hub as it stands in a command of a session, with the name of the agent that runs it unless that is the
 // usual one.
@@ -313,9 +311,19 @@ func (w *Words) samples() map[string]any {
 	c := w.common()
 	it := itemText{c, Item{Link: "https://example.com/owner/app/pull/5", About: "app PR 5"}}
 	res := map[string]any{
-		"review-item": it, "work-item": it, "typed-item": it,
-		"tell": fromText{c, From{Task: 2, Title: "fix the build", Text: "I merge now"}}, "handed": fromText{c, From{Task: 2, Title: "fix the build"}},
-		"neighbor": neighborText{c, Neighbor{Joins: true, Project: "app", Title: "fix the build", Task: 2, Session: "S2", Own: 1}},
+		"review-item": it,
+		"work-item":   it,
+		"typed-item":  it,
+		"tell":        fromText{c, From{Task: 2, Title: "fix the build", Text: "I merge now"}},
+		"handed":      fromText{c, From{Task: 2, Title: "fix the build"}},
+		"neighbor": neighborText{c, Neighbor{
+			Joins:   true,
+			Project: "app",
+			Title:   "fix the build",
+			Task:    2,
+			Session: "S2",
+			Own:     1,
+		}},
 	}
 	for _, name := range []string{"supervisor", "chat", "report", "joined", "followed", "program", "continues", "passed-on", "resumed",
 		"past", "read-all", "neighbor-again", "decide", "autopilot-on", "autopilot-off", "forwarded", "answer-first", "own-task", "skill",

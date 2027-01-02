@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/updates/mocks"
 )
 
@@ -60,13 +60,13 @@ func (r *rig) again() *Updates {
 }
 
 // says runs a program whose file is its version, and a brew that does nothing.
-func (r *rig) says(_ context.Context, cmd program.Command) ([]byte, error) {
+func (r *rig) says(_ context.Context, cmd proc.Command) ([]byte, error) {
 	if len(cmd.Args) != 2 {
 		return nil, nil
 	}
 	text, err := os.ReadFile(cmd.Args[0])
 	if err != nil || string(text) == "broken" {
-		return nil, &program.ExitError{Code: 137}
+		return nil, &proc.ExitError{Code: 137}
 	}
 	return []byte("agterm-hub v" + string(text) + "-abc1234-20260102T150405\n"), nil
 }
@@ -205,7 +205,7 @@ func TestUpdates_BrewInstalls(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		goes := make(chan struct{})
-		r.runner.RunFunc = func(ctx context.Context, cmd program.Command) ([]byte, error) {
+		r.runner.RunFunc = func(ctx context.Context, cmd proc.Command) ([]byte, error) {
 			if len(cmd.Args) > 5 && cmd.Args[5] == "upgrade" {
 				<-goes
 				r.release(t, "1.3.0")
@@ -238,8 +238,8 @@ func TestUpdates_SayWhyNothingWasInstalled(t *testing.T) {
 		assert.Equal(t, "Homebrew does not have this version yet, so try it again later", r.State().Failed)
 		assert.Empty(t, r.State().Step)
 
-		r.runner.RunFunc = func(context.Context, program.Command) ([]byte, error) {
-			return nil, &program.ExitError{Code: 1, Errors: "Error: no space\n"}
+		r.runner.RunFunc = func(context.Context, proc.Command) ([]byte, error) {
+			return nil, &proc.ExitError{Code: 1, Errors: "Error: no space\n"}
 		}
 		require.NoError(t, r.Install())
 		synctest.Wait()
@@ -266,7 +266,7 @@ func TestUpdates_AProgramThatCannotTakeOverIsNotInstalled(t *testing.T) {
 			"the old": func() { r.release(t, "1.2.0") },
 		} {
 			r.release(t, "1.2.0")
-			r.runner.RunFunc = func(ctx context.Context, cmd program.Command) ([]byte, error) {
+			r.runner.RunFunc = func(ctx context.Context, cmd proc.Command) ([]byte, error) {
 				if len(cmd.Args) > 5 && cmd.Args[5] == "upgrade" {
 					after()
 				}
@@ -290,7 +290,7 @@ func TestUpdates_BrewDoesNotWriteToThisProgram(t *testing.T) {
 	r := newRig(t)
 	brew := "#!/bin/sh\n[ -p /dev/stdout ] && echo out >&2\n[ -p /dev/stderr ] && echo errors >&2\necho \"no space for $1\"\nexit 3\n"
 	require.NoError(t, os.WriteFile(filepath.Join(r.prefix, "bin", "brew"), []byte(brew), 0o700)) //nolint:gosec // it is run
-	r.Run = program.Exec{}
+	r.Run = proc.Exec{}
 	require.EqualError(t, r.install(t.Context()), "brew update ended with 3: no space for update")
 }
 

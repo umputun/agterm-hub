@@ -1,5 +1,3 @@
-// Package config reads the settings and the texts a user can replace. All of them are built in, and a file in the
-// user's folder takes the place of the built-in one of its name.
 package config
 
 import (
@@ -214,7 +212,11 @@ func (c *Config) write(name string, data []byte) error {
 
 func parse(data []byte) ([]Option, error) {
 	// a value stands in its line as it is: its quotes are for a shell, and a backslash at its end takes no other line in
-	file, err := ini.LoadSources(ini.LoadOptions{IgnoreInlineComment: true, IgnoreContinuation: true, PreserveSurroundedQuote: true}, data)
+	file, err := ini.LoadSources(ini.LoadOptions{
+		IgnoreInlineComment:     true,
+		IgnoreContinuation:      true,
+		PreserveSurroundedQuote: true,
+	}, data)
 	if err != nil {
 		return nil, fmt.Errorf("parse: %w", err)
 	}

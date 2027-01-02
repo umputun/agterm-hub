@@ -1,5 +1,15 @@
-// Package updates looks once a day for a newer release of the hub and installs it with Homebrew, which downloads and
-// checks it. For a program that Homebrew did not install it only gives the command.
+// Package updates looks for a newer release of the hub and installs it.
+//
+// Updates asks GitHub once a day for the newest release, and sooner again after no answer. It does not when the user
+// turned that off or the program is no release itself. The page shows it, and Install has Homebrew do the work, which
+// downloads and checks the program. For one that Homebrew did not install, the page shows the command to run. Serve
+// runs all of this in the server.
+//
+// Release reads the version out of what a program says of itself, and Newer compares two of these. app/hub also uses
+// them to decide whether a server hands over to another one.
+//
+// The change to the new program is made by app/hub and the program itself, and what the new one has to renew in the
+// agents by setup.
 package updates
 
 import (
@@ -18,7 +28,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -51,7 +61,7 @@ type Doer interface {
 
 // Runner runs brew.
 type Runner interface {
-	Run(ctx context.Context, cmd program.Command) ([]byte, error)
+	Run(ctx context.Context, cmd proc.Command) ([]byte, error)
 }
 
 // Params are what Updates work with.
@@ -283,9 +293,9 @@ func (u *Updates) target() string {
 
 // Says asks a program at a path for its version, as its build gave it.
 func Says(ctx context.Context, run Runner, path string) (string, error) {
-	out, err := run.Run(ctx, program.Command{Args: []string{path, "--version"}, Limit: saysLimit})
+	out, err := run.Run(ctx, proc.Command{Args: []string{path, "--version"}, Limit: saysLimit})
 	if err != nil {
-		return "", fmt.Errorf("the program at %s does not say its version: %s", path, program.Tail(err))
+		return "", fmt.Errorf("the program at %s does not say its version: %s", path, proc.Tail(err))
 	}
 	return strings.TrimPrefix(strings.TrimSpace(string(out)), "agterm-hub "), nil
 }
@@ -298,8 +308,8 @@ func (u *Updates) install(ctx context.Context) error {
 	// the list of casks can be a day old, and then the new version is not in it
 	for _, args := range [][]string{{"update"}, {"upgrade", "--cask", cask}} {
 		run := append([]string{"/bin/sh", "-c", intoFile, filepath.Join(filepath.Dir(u.Path), "brew.log"), brew}, args...)
-		if _, err := u.Run.Run(ctx, program.Command{Args: run, Limit: brewLimit}); err != nil {
-			return fmt.Errorf("brew %s %s", args[0], program.Tail(err))
+		if _, err := u.Run.Run(ctx, proc.Command{Args: run, Limit: brewLimit}); err != nil {
+			return fmt.Errorf("brew %s %s", args[0], proc.Tail(err))
 		}
 	}
 	// one that macOS does not run, or that is gone, would never take over

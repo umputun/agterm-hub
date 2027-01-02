@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 // recordedScreen is a made-up screen of the tests that read them, by its name.
 func (h *hub) recordedScreen(name string) string {
 	h.t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "app", "screen", "internal", "screens", "text", name+".txt"))
+	data, err := os.ReadFile(filepath.Join("..", "app", "agents", "screen", "internal", "screens", "text", name+".txt"))
 	require.NoError(h.t, err)
 	return string(data)
 }
@@ -82,7 +82,7 @@ func TestCommand_ALongOneSaysWhatItDoesAndOpensWithAPress(t *testing.T) {
 	}
 	lines = append(lines, strings.Split(strings.Repeat("E\n", 10)+"python3 look.py", "\n")...)
 	told := make(chan struct{})
-	h.programs.answer("claude ", func(program.Command) ([]byte, error) {
+	h.programs.answer("claude ", func(proc.Command) ([]byte, error) {
 		<-told
 		return []byte(asJSON(row{"result": does})), nil
 	})

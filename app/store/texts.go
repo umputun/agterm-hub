@@ -41,8 +41,19 @@ func (c *conn) putUnder(t Task, e Entry, words, about string) {
 	if asked >= e.ID {
 		asked = 0
 	}
-	c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: words, Task: t.ID, State: StateFailed,
-		Reason: ReasonOffered, ReplyTo: asked, Context: offer(t.BoundTo(c.lines(t.ID)), about), Pilot: e.Pilot})
+	c.addEntry(Entry{
+		Window:  t.Window,
+		View:    ViewTasks,
+		Author:  AuthorUser,
+		Kind:    KindText,
+		Text:    words,
+		Task:    t.ID,
+		State:   StateFailed,
+		Reason:  ReasonOffered,
+		ReplyTo: asked,
+		Context: offer(t.BoundTo(c.lines(t.ID)), about),
+		Pilot:   e.Pilot,
+	})
 	t.Archived = 0
 	c.saveTask(t)
 }
@@ -80,8 +91,16 @@ func (s *Store) Forward(ctx context.Context, f Forwarding) error {
 		if err := c.unsent(f.Window, f.Entry, f.Task); err != nil {
 			return err
 		}
-		tell := Entry{Window: f.Window, View: e.View, Author: AuthorSupervisor, Kind: KindText, Text: fmt.Sprintf("Sent to task %d, “%s”.", t.ID, t.Title),
-			ReplyTo: f.Entry, Context: sentTo(f.Task), Chat: e.Chat}
+		tell := Entry{
+			Window:  f.Window,
+			View:    e.View,
+			Author:  AuthorSupervisor,
+			Kind:    KindText,
+			Text:    fmt.Sprintf("Sent to task %d, “%s”.", t.ID, t.Title),
+			ReplyTo: f.Entry,
+			Context: sentTo(f.Task),
+			Chat:    e.Chat,
+		}
 		if t.Stage == StagePaused {
 			c.putUnder(t, e, f.Words, f.About)
 			tell.Text = fmt.Sprintf("You paused task %d, “%s”, so this waits there until you send it.", t.ID, t.Title)
@@ -97,8 +116,16 @@ func (s *Store) Forward(ctx context.Context, f Forwarding) error {
 				return err
 			}
 		} else {
-			line := c.addEntry(Entry{Window: f.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: words, Task: f.Task, State: StateOpen,
-				Context: given(f.About, "")})
+			line := c.addEntry(Entry{
+				Window:  f.Window,
+				View:    ViewTasks,
+				Author:  AuthorUser,
+				Kind:    KindText,
+				Text:    words,
+				Task:    f.Task,
+				State:   StateOpen,
+				Context: given(f.About, ""),
+			})
 			c.mailTask(t, Message{Kind: MailForward, Text: words, Log: line})
 		}
 		c.addEntry(tell)
@@ -158,7 +185,14 @@ func (s *Store) SendOffered(ctx context.Context, o Offered) (string, error) {
 		}
 		_, about := e.Offered()
 		c.exec("DELETE FROM log WHERE id = ?", e.ID)
-		id, err = c.reply(Draft{Window: o.Window, View: ViewTasks, Text: e.Text, Task: e.Task, Conversation: o.Conversation, Need: o.Need},
+		id, err = c.reply(Draft{
+			Window:       o.Window,
+			View:         ViewTasks,
+			Text:         e.Text,
+			Task:         e.Task,
+			Conversation: o.Conversation,
+			Need:         o.Need,
+		},
 			with{about: about, brief: o.Brief, goesOn: o.GoesOn})
 		return err
 	})
@@ -173,8 +207,16 @@ func (s *Store) Separate(ctx context.Context, window string, entry int64) (id in
 			return refused
 		}
 		c.exec("DELETE FROM log WHERE id = ?", entry)
-		id = c.addEntry(Entry{Window: window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: e.Text, State: StateOpen,
-			Context: ContextSeparate, Pilot: e.Pilot})
+		id = c.addEntry(Entry{
+			Window:  window,
+			View:    ViewTasks,
+			Author:  AuthorUser,
+			Kind:    KindText,
+			Text:    e.Text,
+			State:   StateOpen,
+			Context: ContextSeparate,
+			Pilot:   e.Pilot,
+		})
 		return nil
 	})
 	return id, err
@@ -316,8 +358,17 @@ func (c *conn) reply(d Draft, w with) (string, error) {
 	if d.Picked {
 		how = ContextPick
 	}
-	line := c.addEntry(Entry{Window: d.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: d.Text, Task: t.ID, ReplyTo: d.Need,
-		State: StateOpen, Context: how})
+	line := c.addEntry(Entry{
+		Window:  d.Window,
+		View:    ViewTasks,
+		Author:  AuthorUser,
+		Kind:    KindText,
+		Text:    d.Text,
+		Task:    t.ID,
+		ReplyTo: d.Need,
+		State:   StateOpen,
+		Context: how,
+	})
 	id := c.mailTask(t, Message{Kind: MailUser, Text: d.Text, Log: line, Need: d.Need})
 	c.closeTurns(t.ID)
 	t.Archived = 0
@@ -356,12 +407,33 @@ func (c *conn) renew(t *Task, text string, w with) (string, error) {
 	}
 	session, conversation := t.Session, t.Conversation
 	c.vacate(t, 0)
-	line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: text, Task: t.ID, State: StateOpen,
-		Context: given(w.about, w.brief)})
-	c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindRenewed, Task: t.ID, ReplyTo: line,
-		Context: session + " " + conversation})
+	line := c.addEntry(Entry{
+		Window:  t.Window,
+		View:    ViewTasks,
+		Author:  AuthorUser,
+		Kind:    KindText,
+		Text:    text,
+		Task:    t.ID,
+		State:   StateOpen,
+		Context: given(w.about, w.brief),
+	})
+	c.addEntry(Entry{
+		Window:  t.Window,
+		View:    ViewTasks,
+		Author:  AuthorServer,
+		Kind:    KindRenewed,
+		Task:    t.ID,
+		ReplyTo: line,
+		Context: session + " " + conversation,
+	})
 	// one that was added is from here on a task of the page, in a session the page opens
 	t.Source, t.Quiet, t.Archived = "", false, 0
 	c.saveTask(*t)
-	return c.mailTask(*t, Message{Kind: MailUser, Text: text, Brief: joined(w.about, w.brief), Log: line, Need: t.Asked}), nil
+	return c.mailTask(*t, Message{
+		Kind:  MailUser,
+		Text:  text,
+		Brief: joined(w.about, w.brief),
+		Log:   line,
+		Need:  t.Asked,
+	}), nil
 }

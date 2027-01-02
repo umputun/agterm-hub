@@ -1,4 +1,3 @@
-// Package web serves the page and what it asks for, to the user of this Mac alone.
 package web
 
 import (
@@ -24,6 +23,9 @@ import (
 	"github.com/go-pkgz/routegroup"
 
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/questions"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -41,8 +43,8 @@ type Windows func(token string) (Window, bool)
 type Window interface {
 	reader
 	texts
-	tasks
-	questions
+	picks
+	cards
 	places
 	items
 	start
@@ -70,7 +72,7 @@ type start interface {
 
 type texts interface {
 	SaveImage(ctx context.Context, data []byte) (path string, err error)
-	Send(ctx context.Context, req board.Send) (store.Entry, error)
+	Send(ctx context.Context, req mail.Send) (store.Entry, error)
 	SaveDraft(ctx context.Context, draft store.Draft) error
 	TakeBack(ctx context.Context, entry int64, unasked bool) (store.Draft, error)
 	SendOffered(ctx context.Context, entry int64, conversation string, need int64) error
@@ -81,16 +83,16 @@ type texts interface {
 	ClearChat(ctx context.Context, chat int64) error
 }
 
-type tasks interface {
+type picks interface {
 	StartAgain(ctx context.Context, task int64) error
-	GoOn(ctx context.Context, tasks []int64) []board.Refusal
-	TakeOff(ctx context.Context, done []board.Done, gone []int64) []board.Refusal
+	GoOn(ctx context.Context, picked []int64) []tasks.Refusal
+	TakeOff(ctx context.Context, done []tasks.Done, gone []int64) []tasks.Refusal
 	Drop(ctx context.Context, task int64) error
-	Stop(ctx context.Context, tasks []board.Stop, pick string) []board.Refusal
-	StopOne(ctx context.Context, task board.Stop, pick string) error
+	Stop(ctx context.Context, picked []tasks.Stop, pick string) []tasks.Refusal
+	StopOne(ctx context.Context, task tasks.Stop, pick string) error
 	See(ctx context.Context, task, line int64) error
 	Leave(ctx context.Context, task, result int64) error
-	Snooze(ctx context.Context, tasks []int64, length string) []board.Refusal
+	Snooze(ctx context.Context, picked []int64, length string) []tasks.Refusal
 	Flag(ctx context.Context, task int64, on bool) error
 	ShowTask(ctx context.Context, task int64) error
 	OpenSession(ctx context.Context, task int64) error
@@ -99,23 +101,23 @@ type tasks interface {
 	OpenProject(ctx context.Context, project string) error
 }
 
-type questions interface {
+type cards interface {
 	// TakeOver has the task ask the user when autopilot is about to answer it.
 	TakeOver(task int64)
 	// Answered brings a snoozed task back.
 	Answered(ctx context.Context, task int64)
-	Answer(ctx context.Context, req board.Answer) (result string, err error)
+	Answer(ctx context.Context, req questions.Answer) (result string, err error)
 	Press(ctx context.Context, task int64, key string, choice int) (result string, err error)
-	CloseCard(ctx context.Context, req board.Close) error
-	OpenReview(ctx context.Context, req board.OnReview) error
-	Decide(ctx context.Context, req board.OnReview) error
-	Approve(ctx context.Context, req board.OnReview) error
-	PutAside(ctx context.Context, req board.OnReview) error
+	CloseCard(ctx context.Context, req questions.Close) error
+	OpenReview(ctx context.Context, req questions.OnReview) error
+	Decide(ctx context.Context, req questions.OnReview) error
+	Approve(ctx context.Context, req questions.OnReview) error
+	PutAside(ctx context.Context, req questions.OnReview) error
 	SwitchPilot(ctx context.Context, on bool) error
 	ConfirmPilot(ctx context.Context) error
 	ChoosePilot(ctx context.Context, task int64, on bool) (late bool, err error)
-	ChoosePilots(ctx context.Context, tasks []int64, on bool) []board.Refusal
-	RestartClock(ctx context.Context, task int64) error
+	ChoosePilots(ctx context.Context, picked []int64, on bool) []tasks.Refusal
+	RestartClock(task int64)
 }
 
 type places interface {
@@ -126,7 +128,7 @@ type places interface {
 	OpenWeb(ctx context.Context, url string) error
 	OpenRevmux(ctx context.Context, url string) error
 	BringUp(ctx context.Context, task int64, front bool) error
-	BroughtUp(ctx context.Context, wish int64) error
+	BroughtUp(wish int64)
 }
 
 type items interface {
@@ -134,7 +136,7 @@ type items interface {
 	Begin(ctx context.Context, item int64, text string, pilot int) error
 	// ReviewLink starts a review of what a session named.
 	ReviewLink(ctx context.Context, item board.Linked) error
-	BeginAll(ctx context.Context, items []int64, text string, pilot int) []board.Refusal
+	BeginAll(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal
 	Hide(ctx context.Context, item int64, changed string, hide bool) error
 	SeeItem(ctx context.Context, item int64, changed string) error
 }
@@ -228,6 +230,7 @@ type windowKey struct{}
 // window is the one of the page that asks.
 func window(r *http.Request) Window { return r.Context().Value(windowKey{}).(Window) }
 
+// ownHost is 127.0.0.1 with a port, which is the group.
 var ownHost = regexp.MustCompile(`^127\.0\.0\.1:(\d{1,5})$`)
 
 // allowed lets only a page of the hub in. The port may be another one, since a phone or another Mac forwards the page
@@ -280,7 +283,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 // state answers a page that has this very state only with that: it asks every second.
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	query := board.StateQuery{Chat: number(r, "chat"), Find: q.Get("find"), Whole: number(r, "whole"), Every: q.Get("every") == "1", Task: number(r, "task")}
+	query := board.StateQuery{
+		Chat:  number(r, "chat"),
+		Find:  q.Get("find"),
+		Whole: number(r, "whole"),
+		Every: q.Get("every") == "1",
+		Task:  number(r, "task"),
+	}
 	state, err := window(r).State(r.Context(), query)
 	if err != nil {
 		s.refuse(w, r, err)

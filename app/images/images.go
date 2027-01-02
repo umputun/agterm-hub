@@ -1,4 +1,15 @@
-// Package images keeps the pictures of a window: those the user pasted, and copies of those an agent named.
+// Package images keeps the pictures that the page of a window shows.
+//
+// There are two kinds: those the user pasted into a text, and copies of those an agent named in its words. An agent
+// often names a screenshot in a temporary folder that is gone or overwritten soon, so it is copied soon after it was
+// named.
+//
+// There is one Images for a window, with a folder of its own. Save writes a pasted picture and gives its path, which
+// stands on the last lines of the text. Split takes these lines off again. Keep copies what a line of a session names,
+// and Tidy deletes those that texts named before a change and none names after it. The page reads a picture by its name
+// alone, so it can never ask for another file.
+//
+// Which texts there are is known to board/mail, which calls Keep and Tidy.
 package images
 
 import (
@@ -27,8 +38,9 @@ const (
 const errKind = store.RefusedError("Only PNG and JPEG images can be sent")
 
 var (
+	// pastedName is the file of a pasted picture: 32 hex digits and its ending.
 	pastedName = regexp.MustCompile(`^[0-9a-f]{32}\.(?:png|jpg)$`)
-	// the line of the log and the place in it
+	// copyName is the file of a copied picture, 120-2.png for the third one of the line 120 of the log.
 	copyName = regexp.MustCompile(`^(\d+)-\d\.(?:png|jpg)$`)
 )
 
@@ -230,7 +242,6 @@ func (im *Images) named(texts []string) map[string]bool {
 	return res
 }
 
-// under tells whether a path is a folder or somewhere in it.
 func under(path, folder string) bool {
 	folder = strings.TrimSuffix(folder, "/")
 	return path == folder || strings.HasPrefix(path, folder+"/")

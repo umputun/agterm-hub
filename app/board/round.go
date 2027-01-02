@@ -10,6 +10,8 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -48,7 +50,7 @@ func (w *Window) Run(ctx context.Context) error {
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
-		case errors.Is(err, errNoHub):
+		case errors.Is(err, live.ErrNoHub):
 			return nil
 		case err == nil:
 			failing, with = time.Time{}, nil
@@ -131,26 +133,26 @@ func (w *Window) round(ctx context.Context) error {
 		return staleError{err}
 	}
 	if owes {
-		l, e := w.read(ctx)
+		l, e := w.live.Read(ctx)
 		if e != nil {
 			return staleError{e}
 		}
-		if l.sessions[w.Hub.Session] == nil {
-			return errNoHub
+		if l.Sessions[w.Hub.Session] == nil {
+			return live.ErrNoHub
 		}
-		err = errors.Join(w.openAssigned(ctx), w.deliver(ctx, l), w.closeAsks(ctx, l))
+		err = errors.Join(w.starts.Open(ctx), w.delivery.Deliver(ctx, l), w.delivery.CloseAsks(ctx, l))
 	}
 	if e := w.refresh(ctx); e != nil {
 		return staleError{errors.Join(e, err)}
 	}
 	// the tree the rows were made from: the user can have opened a session since the round began
 	l := w.last.Load().look
-	err = errors.Join(err, w.surfaceUnheard(ctx, l), w.settleQuiet(ctx, l), w.keepPictures(ctx), w.recordTurns(ctx))
+	err = errors.Join(err, w.boss.Surface(ctx, l), w.settleQuiet(ctx, l), w.KeepPictures(ctx), w.recordTurns(ctx))
 	w.settleReviews(ctx, l)
-	w.Center.BringBack(ctx, *l.sessions[w.Hub.Session])
-	err = errors.Join(err, w.tellSupervisor(ctx, l), w.closeDone(ctx, l))
-	leftSome, leftErr := w.fileLeft(ctx, l)
-	oldSome, oldErr := w.fileOld(ctx)
+	w.Center.BringBack(ctx, *l.Sessions[w.Hub.Session])
+	err = errors.Join(err, w.boss.Tell(ctx, l), w.ends.Close(ctx, l))
+	leftSome, leftErr := w.filing.Left(ctx, l)
+	oldSome, oldErr := w.filing.Old(ctx)
 	err = errors.Join(err, leftErr, oldErr)
 	if leftSome || oldSome {
 		err = errors.Join(err, w.refresh(ctx))
@@ -173,51 +175,24 @@ func (w *Window) owes(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read the tasks: %w", err)
 	}
-	if slices.ContainsFunc(tasks, w.toOpen) {
+	if slices.ContainsFunc(tasks, w.starts.Owed) {
 		return true, nil
 	}
-	mail, err := w.Store.Undelivered(ctx, w.id)
-	if err != nil {
-		return false, fmt.Errorf("read the waiting messages: %w", err)
-	}
-	asks, err := w.Store.Entries(ctx, w.id, openAsks)
-	if err != nil {
-		return false, fmt.Errorf("read the open questions: %w", err)
-	}
-	return len(mail) > 0 || len(asks) > 0, nil
-}
-
-// toOpen tells whether a task still needs a session.
-func (w *Window) toOpen(t store.Task) bool {
-	return t.Session == "" && (t.Stage == "" || t.Stage == store.StageOpening) && !w.isOpening(t.ID)
+	return w.delivery.Owes(ctx)
 }
 
 // recordTurns keeps the ends of turns that did not say where their tasks stand.
 func (w *Window) recordTurns(ctx context.Context) error {
 	errs := make([]error, 0, len(w.rows))
 	for _, r := range w.rows {
-		errs = append(errs, w.recordTurn(ctx, r))
+		errs = append(errs, w.delivery.RecordTurn(ctx, r))
 	}
 	return errors.Join(errs...)
 }
 
-func (w *Window) recordTurn(ctx context.Context, r *Row) error {
-	if r.end == nil {
-		return nil
-	}
-	turn := store.Turn{Task: r.ID, Reply: r.end.said, Ended: r.end.at}
-	if r.end.runs {
-		turn.Reason = store.ReasonRuns
-	}
-	if err := w.Store.EndTurn(ctx, turn); err != nil {
-		return fmt.Errorf("keep the end of a turn of task %d: %w", r.ID, err)
-	}
-	return nil
-}
-
 // settleQuiet shows a task a flow added once it needs the user, and forgets one that ended without that.
-func (w *Window) settleQuiet(ctx context.Context, l *look) error {
-	var rows []*Row
+func (w *Window) settleQuiet(ctx context.Context, l *live.Look) error {
+	var kept []*rows.Row
 	var errs []error
 	changed := false
 	for _, r := range w.rows {
@@ -229,27 +204,27 @@ func (w *Window) settleQuiet(ctx context.Context, l *look) error {
 			}
 		}
 		if now != nil {
-			rows = append(rows, now)
+			kept = append(kept, now)
 		}
 		changed = changed || now != r
 	}
 	if changed {
-		w.rows = rows
+		w.rows = kept
 		next := *w.last.Load()
-		next.rows = rows
+		next.rows = kept
 		w.last.Store(&next)
 	}
 	return errors.Join(errs...)
 }
 
 // settled is the row of a quiet task as it is from now on, nil for one that is forgotten.
-func (w *Window) settled(ctx context.Context, r *Row, l *look) (*Row, error) {
+func (w *Window) settled(ctx context.Context, r *rows.Row, l *live.Look) (*rows.Row, error) {
 	t, err := w.Store.Task(ctx, w.id, r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("read task %d: %w", r.ID, err)
 	}
 	switch {
-	case r.State == rowNeeds, r.State == store.StageStopped && !r.Again && r.Why != whyUnheard, len(r.Unsent) > 0:
+	case r.State == rows.Needs, r.State == store.StageStopped && !r.Again && r.Why != rows.WhyUnheard, len(r.Unsent) > 0:
 		no := false
 		if err := w.Store.ChangeTask(ctx, r.ID, store.Change{Quiet: &no}); err != nil {
 			return nil, fmt.Errorf("show task %d: %w", r.ID, err)
@@ -257,66 +232,26 @@ func (w *Window) settled(ctx context.Context, r *Row, l *look) (*Row, error) {
 		shown := *r
 		shown.Quiet = false
 		return &shown, nil
-	case r.Result > 0 || r.Again && w.left(t, l):
+	case r.Result > 0 || r.Again && w.live.Left(t, l):
 		gone, err := w.Store.Forget(ctx, r.ID)
 		if err != nil {
 			return nil, fmt.Errorf("forget task %d: %w", r.ID, err)
 		}
 		if gone {
-			w.forget(r)
+			if r.Result > 0 {
+				w.maker.KeepHeld(r.ID, w.working)
+			}
 			return nil, nil //nolint:nilnil // no row is what it comes to
 		}
 	}
 	return r, nil
 }
 
-// forget keeps which items a finished task had that is deleted now, until the lists of the forges were read again.
-func (w *Window) forget(r *Row) {
-	if r.Result == 0 {
-		return
-	}
-	for ref, h := range w.working {
-		if h.task == r.ID {
-			w.forgotten[ref] = h
-		}
-	}
-}
-
-// keepPictures copies the pictures that were named since the last look.
-func (w *Window) keepPictures(ctx context.Context) error {
-	w.picturing.Lock()
-	defer w.picturing.Unlock()
-	lines, err := w.Store.Entries(ctx, w.id,
-		store.Filter{After: w.pictured, AnyTask: true, Kinds: []string{store.KindStage, store.KindSaid, store.KindNeed, store.KindResult}},
-		store.Filter{After: w.pictured, Authors: []string{store.AuthorSupervisor}, Kinds: []string{store.KindText}})
-	if err != nil {
-		return fmt.Errorf("read the new lines: %w", err)
-	}
-	if len(lines) == 0 {
-		return nil
-	}
-	current, filed, err := w.Store.Lists(ctx, w.id)
-	if err != nil {
-		return fmt.Errorf("read the tasks: %w", err)
-	}
-	projects := map[int64]string{0: ""}
-	for _, t := range slices.Concat(current, filed) {
-		projects[t.ID] = t.Project
-	}
-	for _, line := range lines {
-		if project, ok := projects[line.Task]; ok {
-			w.Images.Keep(line, project)
-		}
-		w.pictured = line.ID
-	}
-	return nil
-}
-
 // settleReviews forgets what the reviews that ended were about, and brings a snoozed task back once its review ended over
 // the hub.
-func (w *Window) settleReviews(ctx context.Context, l *look) {
+func (w *Window) settleReviews(ctx context.Context, l *live.Look) {
 	open, visits := map[string]bool{}, map[string]string{}
-	for _, s := range l.sessions {
+	for _, s := range l.Sessions {
 		for _, r := range s.Reviews {
 			open[r.ID] = true
 			if r.ShownOver == w.Hub.Session {
@@ -324,35 +259,25 @@ func (w *Window) settleReviews(ctx context.Context, l *look) {
 			}
 		}
 	}
-	for id := range w.texts {
-		if !open[id] {
-			delete(w.texts, id)
-		}
-	}
+	w.maker.KeepTexts(open)
 	for id, session := range w.visits {
-		s := l.sessions[session]
+		s := l.Sessions[session]
 		if s == nil || open[id] {
 			continue
 		}
 		for _, r := range w.rows {
 			if r.Session == session {
-				w.wakeTask(ctx, r.ID, l)
+				w.delivery.WakeTask(ctx, r.ID, l)
 			}
 		}
 	}
 	w.visits = visits
 }
 
-// wakeTask ends the snooze of a task the user goes on with, and tells whether there was one. What was sent stands also
-// when agterm refuses.
-func (w *Window) wakeTask(ctx context.Context, id int64, l *look) bool {
-	t, err := w.task(ctx, id)
-	if err != nil || w.snoozed(t, l) == 0 {
-		return false
-	}
-	if err := w.Agterm.Unsnooze(ctx, w.id, t.Session); err != nil {
-		log.Printf("[WARN] task %d stays snoozed: %v", id, err)
-		return false
-	}
-	return true
+// write is one change of the record the user made, with a round after it.
+func (w *Window) write(ctx context.Context, what func() error) error {
+	w.busy.Lock()
+	defer w.busy.Unlock()
+	defer w.again(ctx)
+	return store.ForUser(what())
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
@@ -190,7 +190,7 @@ func TestCenter_ASupervisorIsKnownByTheCommandItWasStartedWith(t *testing.T) {
 		{"work claude", nil, false},
 	} {
 		node := agterm.Session{Foreground: tt.runs}
-		assert.Equal(t, tt.want, newRig(t).center(nil).runs(agent.Supervisor{Command: tt.had}, node), "%+v", tt)
+		assert.Equal(t, tt.want, newRig(t).center(nil).runs(agents.Supervisor{Command: tt.had}, node), "%+v", tt)
 	}
 }
 

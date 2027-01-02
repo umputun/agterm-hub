@@ -1,7 +1,3 @@
-// Package agtermtest is a stand-in for agterm: it listens on a Unix socket, keeps windows, sessions, panes and reviews
-// in memory and answers commands as agterm does. It draws nothing and starts no program.
-//
-// Unlike agterm it refuses an argument it does not know, so that a wrong name fails a test.
 package agtermtest
 
 import (
@@ -28,9 +24,6 @@ type App struct {
 	windows  []Window
 	sessions []*Session // in the order of the sidebar, over all windows
 	reviews  []*Review  // in the order they were opened
-	run      string
-	seq      uint64
-	events   []event
 	requests []Request
 	faults   []*Fault
 	pid      int
@@ -51,7 +44,7 @@ type Command struct {
 
 // New makes a stand-in with one open window named main, which does not listen yet.
 func New() *App {
-	a := &App{run: newID(), pid: 4000}
+	a := &App{pid: 4000}
 	a.AddWindow(Window{Name: "main"})
 	return a
 }
@@ -129,14 +122,14 @@ func (a *App) fill(p *Pane, settles int) {
 	if p.Lead == "" {
 		p.Lead = "leader"
 	}
-	if len(p.Foreground) == 0 && p.Shell == "" {
+	if len(p.Foreground) == 0 && p.Shell == "" && !p.Unnamed {
 		p.Shell = "zsh"
 	}
 	if p.PID == 0 {
 		a.pid++
 		p.PID = a.pid
 	}
-	p.settles = settles
+	p.Settles = max(p.Settles, settles)
 }
 
 // Session is a session as it is now, false when it is closed.
@@ -168,7 +161,7 @@ func (a *App) ChangeSession(id string, change func(*Session)) {
 	s := must(a.session(id))
 	change(s)
 	for _, p := range s.panes() {
-		a.fill(p, p.settles)
+		a.fill(p, p.Settles)
 	}
 	a.showWaiting(s)
 }
@@ -216,7 +209,6 @@ func (a *App) ChangeReview(id string, change func(*Review)) {
 	r := must(a.review(id))
 	change(r)
 	r.Revision++
-	a.emitReview("review.changed", r)
 }
 
 // EndReview submits or cancels an open review as the user does on a screen. It panics when that is refused.

@@ -91,11 +91,7 @@ func (b *robot) removal(context.Context) Removal {
 
 func (b *robot) agent(k *Kit) Agent {
 	b.Kit = k
-	return struct {
-		*AgentMock
-		*MaintenanceMock
-	}{&AgentMock{ReadyFunc: b.ready, CheckFunc: b.check},
-		&MaintenanceMock{RenewalFunc: b.renewal, OutdatedFunc: b.outdated, EditedFunc: b.edited, RemovalFunc: b.removal}}
+	return &AgentMock{ReadyFunc: b.ready, CheckFunc: b.check, RenewalFunc: b.renewal, OutdatedFunc: b.outdated, EditedFunc: b.edited, RemovalFunc: b.removal}
 }
 
 // desk is a Mac with the programs setup calls, all of it in a folder of the test.

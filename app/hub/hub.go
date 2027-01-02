@@ -1,8 +1,3 @@
-// Package hub is the running server: it holds the windows that have a hub, and puts the other packages together for them.
-//
-// One process serves all windows of this Mac and is the only writer of the record. Hooks and commands reach it through a
-// socket in the state folder, the pages through a port of 127.0.0.1, each with a token of its own. It ends some time
-// after its last window did, and the key or a start of agterm starts the next one.
 package hub
 
 import (
@@ -22,13 +17,14 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/claude"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
-	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
@@ -51,6 +47,17 @@ const (
 	Origins = "built-in"
 )
 
+// Runner runs a program to its end and gives what it printed. A proc.Exec is one.
+type Runner interface {
+	// Run fails with exec.ErrNotFound without the program, and with a proc.ExitError when it failed.
+	Run(ctx context.Context, cmd proc.Command) ([]byte, error)
+}
+
+// Doer sends a request. An http.Client is one.
+type Doer interface {
+	Do(req *http.Request) (*http.Response, error)
+}
+
 // Params are what a Server works with.
 type Params struct {
 	Folder  string // the state folder
@@ -59,8 +66,8 @@ type Params struct {
 	Program string // the hub as the sessions and their hooks call it
 	Version string // of this program. A client with another one has the server end, and a newer release takes over by itself
 	Config  *config.Config
-	Run     forge.Runner                              // starts gh, glab, git and the models that judge or write a summary
-	Client  forge.Doer                                // asks what has no program
+	Run     Runner                                    // starts gh, glab, git and the models that judge or write a summary
+	Client  Doer                                      // asks what has no program
 	Pick    func(ctx context.Context) (string, error) // has the user pick a folder, "" for none
 	Setup   func(key, socket string) Setup            // the setup for an agterm, with the key the user picked or ""
 	// Installed is what setup put into the agents, nil when nobody looks after it
@@ -77,7 +84,7 @@ type Server struct {
 	words     *words.Words
 	claude    *claude.Agent // gets the hooks
 	sessions  *sessions.Sessions
-	agents    *agent.Registry
+	agents    *agents.Registry
 	forges    *forge.Manager
 	updates   *updates.Updates
 	next      *successor // for watch alone, but for its version
@@ -116,8 +123,18 @@ func Socket(folder string) string { return filepath.Join(folder, "hub.sock") }
 func Run(ctx context.Context, p Params) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s := &Server{Params: p, life: ctx, stop: cancel, windows: map[string]*window{}, waiting: map[string]store.Hub{}, taken: make(chan struct{}), since: time.Now(), began: store.Now(),
-		next: &successor{Params: p}, gate: gate{begun: map[string]time.Time{}}}
+	s := &Server{
+		Params:  p,
+		life:    ctx,
+		stop:    cancel,
+		windows: map[string]*window{},
+		waiting: map[string]store.Hub{},
+		taken:   make(chan struct{}),
+		since:   time.Now(),
+		began:   store.Now(),
+		next:    &successor{Params: p},
+		gate:    gate{begun: map[string]time.Time{}},
+	}
 	if err = s.open(ctx); err != nil {
 		return err
 	}
@@ -150,7 +167,13 @@ func Run(ctx context.Context, p Params) (err error) {
 	var parts sync.WaitGroup
 	part := func(run func() error) { parts.Go(func() { ends <- run() }) }
 	part(func() error {
-		return web.New(web.Params{Windows: s.byToken, Page: page, Preferences: preferences{s.origins, s.words, s.lookAtMine}, Updates: news{s}}).Run(ctx, pages)
+		params := web.Params{
+			Windows:     s.byToken,
+			Page:        page,
+			Preferences: preferences{s.origins, s.words, s.Home, s.lookAtMine},
+			Updates:     news{s},
+		}
+		return web.New(params).Run(ctx, pages)
 	})
 	part(func() error { return ctl.Serve(ctx, socket, s) })
 	part(func() error { return s.watch(ctx) })
@@ -197,19 +220,47 @@ func (s *Server) open(ctx context.Context) error {
 	}
 	s.words = words.New(s.Config, s.Program)
 	s.origins = s.Config.Origins(s.path(Origins))
-	s.forges, err = forge.New(ctx, forge.Options{Database: s.path("items.db"), Pictures: s.path("pictures"), Run: s.Run, Client: s.Client,
-		Settings: s.forgeSettings(), Text: s.Config.Text, Drafted: s.drafted, Now: now})
+	s.forges, err = forge.New(ctx, forge.Options{
+		Database: s.path("items.db"),
+		Pictures: s.path("pictures"),
+		Run:      s.Run,
+		Client:   s.Client,
+		Settings: s.forgeSettings(),
+		Text:     s.Config.Text,
+		Drafted:  s.drafted,
+		Now:      now,
+	})
 	if err != nil {
 		return errors.Join(err, s.store.Close())
 	}
-	s.claude = s.coder(&claude.Live{Store: s.store, Words: func(a agent.Agent) claude.Words { return s.words.For(a) }, Path: s.path("panes.json"),
-		Serves: s.serves, Now: store.Now, After: s.delivered})
-	s.agents = agent.NewRegistry(s.claude)
-	s.sessions = sessions.New(sessions.Params{Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Agents: s.agents, Settings: s.Config.Settings,
-		Words: s.words, Folder: s.Folder, Home: s.Home, Ready: s.ready})
-	s.summaries = summary.New(s.Run, s.Config, s.summarySettings)
-	s.updates = updates.New(updates.Params{Version: s.Version, Program: s.Program, Path: s.path("updates.json"), Client: s.Client, Run: s.Run,
-		On: func() bool { return s.Config.Settings().LookForUpdates }, Now: time.Now})
+	s.claude = s.coder(&claude.Live{
+		Store:  s.store,
+		Words:  func(a agents.Agent) claude.Words { return s.words.For(a) },
+		Path:   s.path("panes.json"),
+		Serves: s.serves,
+		Now:    store.Now,
+		After:  s.delivered,
+	})
+	s.agents = agents.NewRegistry(s.claude)
+	s.sessions = sessions.New(sessions.Params{
+		Agterm:   func(socket string) sessions.Agterm { return s.agterms.at(socket) },
+		Agents:   s.agents,
+		Settings: s.Config.Settings,
+		Words:    s.words,
+		Folder:   s.Folder,
+		Home:     s.Home,
+		Ready:    s.ready,
+	})
+	s.summaries = summary.New(s.Config, s.summarySettings)
+	s.updates = updates.New(updates.Params{
+		Version: s.Version,
+		Program: s.Program,
+		Path:    s.path("updates.json"),
+		Client:  s.Client,
+		Run:     s.Run,
+		On:      func() bool { return s.Config.Settings().LookForUpdates },
+		Now:     time.Now,
+	})
 	return nil
 }
 
@@ -292,9 +343,10 @@ var (
 	_ web.Window     = (*window)(nil)
 	_ Setup          = (*setup.Setup)(nil)
 	_ forge.Doer     = (*http.Client)(nil)
-	_ agent.Agent    = (*claude.Agent)(nil)
+	_ agents.Agent   = (*claude.Agent)(nil)
 	_ board.Agterm   = (*agterm.Client)(nil)
 	_ board.Center   = (*sessions.Center)(nil)
-	_ board.Items    = (*forge.Manager)(nil)
+	_ board.Lists    = (*forge.Manager)(nil)
+	_ board.Forges   = (*forge.Manager)(nil)
 	_ board.Sessions = (*sessions.Sessions)(nil)
 )

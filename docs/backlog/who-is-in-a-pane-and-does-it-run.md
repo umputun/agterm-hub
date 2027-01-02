@@ -1,6 +1,6 @@
 ---
 worth: later
-where: app/board/look.go:agentIn
+where: app/board/live/session.go:agentIn
 added: 2027-01-02
 ---
 # separate pane identity from agent liveness and readiness
@@ -10,11 +10,11 @@ shell, as in the first seconds after its start, it says that nobody is there, th
 its conversation from before. So "not known yet" looks the same as "gone", and each caller has to tell them apart by
 itself.
 
-`joins` in `app/board/add.go` does so for a session that is added again, which got a second task without it. It is a fix
-for that one place. `ready` in `app/board/deliver.go` still has the gap, see
+`joins` in `app/board/tasks/add.go` does so for a session that is added again, which got a second task without it. It is a fix
+for that one place. `ready` in `app/board/mail/delivery.go` still has the gap, see
 [a waiting text is given up](waiting-text-given-up-while-program-is-unknown.md).
 
-**The way to go** is three answers in place of one, the same for every agent behind `agent.Agent`.
+**The way to go** is three answers in place of one, the same for every agent behind `agents.Agent`.
 
 - **Identity** is the agent and its conversation, from the program or from what the agent itself told of the pane.
 - **Liveness** is whether the agent runs in front, a shell has the pane, or nobody knows yet.

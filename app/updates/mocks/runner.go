@@ -7,7 +7,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // RunnerMock is a mock implementation of updates.Runner.
@@ -16,7 +16,7 @@ import (
 //
 //		// make and configure a mocked updates.Runner
 //		mockedRunner := &RunnerMock{
-//			RunFunc: func(ctx context.Context, cmd program.Command) ([]byte, error) {
+//			RunFunc: func(ctx context.Context, cmd proc.Command) ([]byte, error) {
 //				panic("mock out the Run method")
 //			},
 //		}
@@ -27,7 +27,7 @@ import (
 //	}
 type RunnerMock struct {
 	// RunFunc mocks the Run method.
-	RunFunc func(ctx context.Context, cmd program.Command) ([]byte, error)
+	RunFunc func(ctx context.Context, cmd proc.Command) ([]byte, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -36,20 +36,20 @@ type RunnerMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Cmd is the cmd argument value.
-			Cmd program.Command
+			Cmd proc.Command
 		}
 	}
 	lockRun sync.RWMutex
 }
 
 // Run calls RunFunc.
-func (mock *RunnerMock) Run(ctx context.Context, cmd program.Command) ([]byte, error) {
+func (mock *RunnerMock) Run(ctx context.Context, cmd proc.Command) ([]byte, error) {
 	if mock.RunFunc == nil {
 		panic("RunnerMock.RunFunc: method is nil but Runner.Run was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		Cmd program.Command
+		Cmd proc.Command
 	}{
 		Ctx: ctx,
 		Cmd: cmd,
@@ -66,11 +66,11 @@ func (mock *RunnerMock) Run(ctx context.Context, cmd program.Command) ([]byte, e
 //	len(mockedRunner.RunCalls())
 func (mock *RunnerMock) RunCalls() []struct {
 	Ctx context.Context
-	Cmd program.Command
+	Cmd proc.Command
 } {
 	var calls []struct {
 		Ctx context.Context
-		Cmd program.Command
+		Cmd proc.Command
 	}
 	mock.lockRun.RLock()
 	calls = mock.calls.Run

@@ -12,9 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/agent"
-	"github.com/umputun/agterm-hub/app/board"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -28,6 +30,7 @@ var usages = map[string]string{"tasks": "tasks [WORDS]", "task": "task NUMBER", 
 
 const pendingPause = 200 * time.Millisecond
 
+// taskNumber is a number of a task. 18 digits always fit into an int64.
 var taskNumber = regexp.MustCompile(`^\d{1,18}$`)
 
 // Look runs one of the Lookups and gives what it prints.
@@ -60,17 +63,32 @@ func Look(ctx context.Context, p Params, by store.Caller, name string, args []st
 	if err != nil {
 		return "", err //nolint:wrapcheck // it says what it did
 	}
-	records := board.Records{Session: by.Session, Window: board.New(board.Params{Hub: h, Store: st, Items: origins{run: p.Run},
-		Words: words.New(p.Config, p.Program), Settings: p.Config.Settings, Now: now,
-		Agents: agent.NewRegistry(p.coder(nil))})}
+	texts, set := words.New(p.Config, p.Program), p.Config.Settings
+	sessions := live.New(live.Params{Hub: h, Agents: agents.NewRegistry(p.coder(nil)), Settings: set, Now: now})
+	records := history.Records{
+		Window:  h.Window,
+		Session: by.Session,
+		Store:   st,
+		Live:    sessions,
+		Words:   texts,
+		Now:     now,
+		Rows: rows.New(rows.Params{
+			Window:   h.Window,
+			Store:    st,
+			Live:     sessions,
+			Forges:   origins{run: p.Run},
+			Settings: set,
+			Home:     p.Home,
+		}),
+	}
 	if name == "tasks" {
-		return records.Tasks(ctx, strings.Join(args, " ")) //nolint:wrapcheck // it says what it did
+		return records.Tasks(ctx, strings.Join(args, " "))
 	}
 	if len(args) != 1 || !taskNumber.MatchString(args[0]) {
 		return "", store.RefusedError("Usage: " + usages[name])
 	}
 	id, _ := strconv.ParseInt(args[0], 10, 64)
-	return records.Task(ctx, id) //nolint:wrapcheck // it says what it did
+	return records.Task(ctx, id)
 }
 
 // approval is who approved a draft with the submit of the hub, and which revision of it.
@@ -105,8 +123,8 @@ func approval(ctx context.Context, st *store.Store, args []string) (string, erro
 
 // origins are the addresses of the projects, which is all of the forges that a lookup needs.
 type origins struct {
-	board.Items
-	run forge.Runner
+	rows.Forges
+	run Runner
 }
 
 // Address is host/owner/repo of a project.

@@ -1,6 +1,3 @@
-// Package setup puts the hub into the agents and agterm, takes it out again, and says what is missing. What an agent
-// needs is its own to know, see Agent. Setup and removal say each change before they make it, a renewal after an update
-// only logs it, and none touches what setup did not write.
 package setup
 
 import (
@@ -76,15 +73,12 @@ func (s *Setup) agent(name string, r *receipt) (Agent, bool) {
 	return makes(&Kit{Params: s.Params, setup: s, known: s.receipt(), r: r}), true
 }
 
-// maintained are the agents with something installed to look after, whatever the settings have now, since a paused task
-// can still need one of the others.
-func (s *Setup) maintained(r *receipt) []Maintenance {
-	res := make([]Maintenance, 0, len(s.Agents))
+// all are the agents setup knows, whatever the settings have now, since a paused task can still need one of the others.
+func (s *Setup) all(r *receipt) []Agent {
+	res := make([]Agent, 0, len(s.Agents))
 	for _, name := range slices.Sorted(maps.Keys(s.Agents)) {
 		a, _ := s.agent(name, r)
-		if m, ok := a.(Maintenance); ok {
-			res = append(res, m)
-		}
+		res = append(res, a)
 	}
 	return res
 }
@@ -108,7 +102,7 @@ func (s *Setup) Removal(ctx context.Context) []Change {
 	slices.Sort(paths)
 
 	res, last, cut := []Change{}, []Change(nil), false
-	for _, a := range s.maintained(&r) {
+	for _, a := range s.all(&r) {
 		out := a.Removal(ctx)
 		res, last, cut = append(res, out.Changes...), append(last, out.Last...), cut || out.Cut
 	}
@@ -179,7 +173,7 @@ func (s *Setup) Outdated(ctx context.Context) (bool, error) {
 		}
 	}
 	var errs []error
-	for _, a := range s.maintained(&r) {
+	for _, a := range s.all(&r) {
 		old, err := a.Outdated(ctx)
 		if old {
 			return true, nil

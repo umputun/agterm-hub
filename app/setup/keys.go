@@ -30,7 +30,9 @@ type KeyError struct {
 func (e *KeyError) Error() string { return fmt.Sprintf("the key %q cannot be used: %s", e.Key, e.Why) }
 
 var (
-	namedKeys   = regexp.MustCompile(`^(tab|space|return|delete|left|right|up|down|f([1-9]|1[0-9]|20))$`)
+	// namedKeys is a key with a name, up to f20.
+	namedKeys = regexp.MustCompile(`^(tab|space|return|delete|left|right|up|down|f([1-9]|1[0-9]|20))$`)
+	// functionKey is f and a number, also one that no keyboard has.
 	functionKey = regexp.MustCompile(`^f\d+$`)
 	modifiers   = map[string]string{"ctrl": "ctrl", "control": "ctrl", "cmd": "cmd", "command": "cmd", "opt": "opt",
 		"option": "opt", "alt": "opt", "shift": "shift"}

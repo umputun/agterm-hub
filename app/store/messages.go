@@ -59,7 +59,15 @@ func (s *Store) PostProgram(ctx context.Context, p ProgramText) error {
 		if !ok || !t.goesOn() {
 			return errMoved
 		}
-		line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorProgram, Kind: KindText, Text: p.Text, Task: t.ID, State: StateOpen})
+		line := c.addEntry(Entry{
+			Window: t.Window,
+			View:   ViewTasks,
+			Author: AuthorProgram,
+			Kind:   KindText,
+			Text:   p.Text,
+			Task:   t.ID,
+			State:  StateOpen,
+		})
 		c.mailTask(t, Message{Kind: MailProgram, Text: p.Text, Log: line})
 		return nil
 	})
@@ -213,9 +221,24 @@ func (s *Store) Ask(ctx context.Context, q Question) (int64, error) {
 		if !ok || e.Author != AuthorUser || e.State != StateOpen {
 			return refusef("Entry %d is not open", q.Entry)
 		}
-		ask = c.addEntry(Entry{Window: q.To.Window, View: ViewChat, Author: AuthorSupervisor, Kind: KindAsk, Text: q.Text, ReplyTo: q.Entry,
-			State: StateOpen, Context: jsonOf(q.To.address())})
-		c.addMessage(Message{Kind: MailAsk, Text: q.Mail(ask), Session: q.To.Session, Pane: q.To.Pane, Conversation: q.To.Conversation, Log: ask})
+		ask = c.addEntry(Entry{
+			Window:  q.To.Window,
+			View:    ViewChat,
+			Author:  AuthorSupervisor,
+			Kind:    KindAsk,
+			Text:    q.Text,
+			ReplyTo: q.Entry,
+			State:   StateOpen,
+			Context: jsonOf(q.To.address()),
+		})
+		c.addMessage(Message{
+			Kind:         MailAsk,
+			Text:         q.Mail(ask),
+			Session:      q.To.Session,
+			Pane:         q.To.Pane,
+			Conversation: q.To.Conversation,
+			Log:          ask,
+		})
 		return nil
 	})
 	return ask, err
@@ -230,8 +253,16 @@ func (s *Store) Answer(ctx context.Context, by Caller, ask int64, text string) (
 			return refusef("Ask %d is not an open question to this conversation", ask)
 		}
 		c.exec("UPDATE log SET state = ? WHERE id = ?", StateSettled, ask)
-		c.addEntry(Entry{Window: by.Window, View: ViewChat, Author: AuthorSession, Kind: KindAnswer, Text: text, ReplyTo: ask, State: StateOpen,
-			Context: e.Context})
+		c.addEntry(Entry{
+			Window:  by.Window,
+			View:    ViewChat,
+			Author:  AuthorSession,
+			Kind:    KindAnswer,
+			Text:    text,
+			ReplyTo: ask,
+			State:   StateOpen,
+			Context: e.Context,
+		})
 		res = e
 		return nil
 	})

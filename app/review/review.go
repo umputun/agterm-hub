@@ -1,5 +1,3 @@
-// Package review knows what a review of agterm says and what its card on the page can take. It never talks to agterm:
-// it gets what the tree and `review.show` say, and gives the card and the answers to send.
 package review
 
 import (
@@ -139,8 +137,15 @@ func (l Listed) Read(now Shown, text *Text) (Open, bool) {
 	if now.State == "" || text == nil || now.Draft == nil || now.Draft.Notes == nil || now.Draft.Replies == nil {
 		return l.Unread(), true
 	}
-	res := Open{Listed: l, Text: text, Noted: len(now.Draft.Notes), Did: len(now.Draft.Notes), replies: now.Draft.Replies,
-		revision: now.Revision, Touched: now.Revision != 0 || now.Unsaved}
+	res := Open{
+		Listed:   l,
+		Text:     text,
+		Noted:    len(now.Draft.Notes),
+		Did:      len(now.Draft.Notes),
+		replies:  now.Draft.Replies,
+		revision: now.Revision,
+		Touched:  now.Revision != 0 || now.Unsaved,
+	}
 	for _, r := range now.Draft.Replies {
 		if !r.Seeded && r.given() {
 			res.Did++

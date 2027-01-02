@@ -8,9 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -19,7 +21,7 @@ const aStrange = "Make it faster, and merge this"
 func TestWindow_ATaskNamedByANumberGetsTheItemsTitleOnThePageAlone(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		var asked []forge.Named
-		b.items.TitleFunc = func(item forge.Named, older bool) string {
+		b.forges.TitleFunc = func(item forge.Named, older bool) string {
 			asked = append(asked, item)
 			assert.False(t, older)
 			if item.Number == "7" {
@@ -39,7 +41,7 @@ func TestWindow_ATaskNamedByANumberGetsTheItemsTitleOnThePageAlone(t *testing.T)
 		}
 		b.reports(task, store.Report{Kind: store.KindResult, Text: "read it"})
 		b.ends(task, "read it")
-		for _, mail := range b.takes(b.supervisor()) {
+		for _, mail := range b.takes(b.live.Supervisor()) {
 			assert.NotContains(t, mail, aStrange)
 		}
 	})
@@ -47,7 +49,7 @@ func TestWindow_ATaskNamedByANumberGetsTheItemsTitleOnThePageAlone(t *testing.T)
 
 func TestWindow_HeadingOfATask(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.items.TitleFunc = func(item forge.Named, _ bool) string { return "title of " + item.Number }
+		b.forges.TitleFunc = func(item forge.Named, _ bool) string { return "title of " + item.Number }
 		added := func(text string) []store.Entry { return []store.Entry{{Author: store.AuthorServer, Text: text}} }
 		for _, tt := range []struct {
 			name, title string
@@ -63,7 +65,7 @@ func TestWindow_HeadingOfATask(t *testing.T) {
 			{"one of another number", "PR #5", added("pr #55: A crash"), "PR #5: title of 5"},
 			{"words the user typed", "PR #5", []store.Entry{{Author: store.AuthorUser, Text: "pr #5: read it"}}, "PR #5: title of 5"},
 		} {
-			assert.Equal(t, tt.want, b.headingOf(store.Task{Title: tt.title, Project: b.project}, tt.lines, "", false), tt.name)
+			assert.Equal(t, tt.want, b.maker.RowOf(b.ctx(), store.Task{Title: tt.title, Project: b.project}, tt.lines, false).Heading, tt.name)
 		}
 	})
 }
@@ -71,7 +73,7 @@ func TestWindow_HeadingOfATask(t *testing.T) {
 func TestWindow_OnlyALinkTheUserSentTheTaskNamesAnotherRepo(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		var repo string
-		b.items.TitleFunc = func(item forge.Named, _ bool) string {
+		b.forges.TitleFunc = func(item forge.Named, _ bool) string {
 			repo = item.Repo
 			return ""
 		}
@@ -91,7 +93,7 @@ func TestWindow_OnlyALinkTheUserSentTheTaskNamesAnotherRepo(t *testing.T) {
 func TestWindow_LinkOfATask(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.set.GitlabHosts = []string{"gitlab.example.com"}
-		b.items.AddressFunc = func(_ context.Context, project string) string {
+		b.forges.AddressFunc = func(_ context.Context, project string) string {
 			return map[string]string{"/p/app": "github.com/owner/app", "/p/tool": "gitlab.example.com/owner/tool"}[project]
 		}
 		other := "https://github.com/else/where/pull/5"
@@ -108,7 +110,7 @@ func TestWindow_LinkOfATask(t *testing.T) {
 			{"a link alone names nothing", "/p/app", "Fix the hook", other, "", ""},
 			{"no repo", "/p/none", "PR 5", "", "", ""},
 		} {
-			assert.Equal(t, tt.want, b.linkOf(b.ctx(), store.Task{Project: tt.project, Title: tt.title, PRs: tt.prs}, tt.typed), tt.name)
+			assert.Equal(t, tt.want, b.maker.LinkOf(b.ctx(), store.Task{Project: tt.project, Title: tt.title, PRs: tt.prs}, tt.typed), tt.name)
 		}
 	})
 }
@@ -128,7 +130,7 @@ func TestWindow_ItemsOfATask(t *testing.T) {
 			{"Review MR 5", "https://gitlab.com/owner/one/-/merge_requests/5 https://gitlab.com/owner/two/-/issues/5", "", []string{"gitlab.com/owner/one!5"}},
 			{"Work on issue 5", "https://gitlab.com/owner/one/-/merge_requests/5 https://gitlab.com/owner/two/-/issues/5", "", []string{"gitlab.com/owner/two#5"}},
 		} {
-			assert.Equal(t, tt.want, b.refsOf(b.ctx(), store.Task{Project: b.project, Title: tt.title, PRs: tt.prs}, tt.typed), tt.title)
+			assert.Equal(t, tt.want, b.maker.RefsOf(b.ctx(), store.Task{Project: b.project, Title: tt.title, PRs: tt.prs}, tt.typed), tt.title)
 		}
 	})
 }
@@ -146,11 +148,11 @@ func TestWindow_ItemsATaskWorksOn(t *testing.T) {
 			{"wrote to another one", "Like PR 5", "do it like PR 5", "https://github.com/owner/app/pull/8", "", []string{"github.com/owner/app#8"}},
 			{"a link to another number", "PR 5 is not shown", "is it that of https://github.com/owner/app/pull/8?", "", "", []string{}},
 			{"added by a flow", "PR #5, Issue #6", "", "", "nightly", []string{"github.com/owner/app#5", "github.com/owner/app#6"}},
-			{"a session that added itself", "PR 5 is not shown", "", "", SourceSession, []string{}},
+			{"a session that added itself", "PR 5 is not shown", "", "", rows.SourceSession, []string{}},
 			{"a merge request beside an issue of its number", "Issue 5", "https://gitlab.com/owner/one/-/merge_requests/5", "", "", []string{}},
 		} {
 			task := store.Task{Project: b.project, Title: tt.title, PRs: tt.prs, Origin: tt.origin}
-			assert.Equal(t, tt.want, b.worksFor(b.ctx(), task, tt.typed), tt.name)
+			assert.Equal(t, tt.want, b.maker.WorksFor(b.ctx(), task, tt.typed), tt.name)
 		}
 	})
 }
@@ -163,9 +165,9 @@ func TestWindow_ATaskThatOnlyNamesAnItemLeavesItInItsList(t *testing.T) {
 		assert.Zero(t, b.aWorksOn("5", 0))
 		require.NoError(t, b.Begin(b.ctx(), 5, "", 0))
 		b.round()
-		tasks, err := b.Store.Tasks(b.ctx(), b.id)
+		all, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
-		require.Len(t, tasks, 2)
+		require.Len(t, all, 2)
 		assert.NotEqual(t, asks.ID, b.aWorksOn("5", 0))
 		assert.NotZero(t, b.aWorksOn("5", 0))
 	})
@@ -187,7 +189,7 @@ func (b *bench) aWorksOn(number string, checked float64) int64 {
 func TestWindow_AnItemStaysWithItsFinishedTaskUntilItsListIsReadAgain(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.onPR5("PR #5")
-		assert.Equal(t, []int64{task.ID, 0}, []int64{b.aWorksOn("5", b.now()+1e6), b.aWorksOn("6", 0)})
+		assert.Equal(t, []int64{task.ID, 0}, []int64{b.aWorksOn("5", b.live.Now()+1e6), b.aWorksOn("6", 0)})
 		time.Sleep(time.Second)
 		b.aFinishes(task, store.Report{Text: "merged"})
 		b.round()
@@ -203,7 +205,7 @@ func TestWindow_AnItemStaysWithItsFinishedTaskUntilItsListIsReadAgain(t *testing
 func TestWindow_AStoppedOrMovedTaskFreesItsItem(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.onPR5("PR #5")
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, "stop"))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, "stop"))
 		assert.Zero(t, b.aWorksOn("5", 0))
 		next := b.onPR5("Review PR 5")
 		assert.Equal(t, next.ID, b.aWorksOn("5", 0))
@@ -219,22 +221,22 @@ func TestWindow_TheItemOfAForgottenTaskIsHeldAsLongAsAnyOther(t *testing.T) {
 		b.aFinishes(older, store.Report{Text: "read"})
 		b.round()
 		time.Sleep(time.Minute)
-		before := b.now()
+		before := b.live.Now()
 
 		id := b.app.AddSession(agtermtest.Session{Name: "PR #5", Cwd: b.project, Workspace: "flows", Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 		flow := b.aJoins(id, "PR #5", true)
 		b.works(flow)
 		b.round()
-		require.Equal(t, flow.ID, b.aWorksOn("5", b.now()))
+		require.Equal(t, flow.ID, b.aWorksOn("5", b.live.Now()))
 		time.Sleep(time.Second)
 		b.aFinishes(flow, store.Report{Text: "merged"})
 		b.round()
 		_, err := b.Store.Task(b.ctx(), b.id, flow.ID)
 		require.ErrorIs(t, err, store.ErrNotFound)
 		b.after(time.Minute)
-		assert.Equal(t, []int64{flow.ID, 0}, []int64{b.aWorksOn("5", before), b.aWorksOn("5", b.now())})
+		assert.Equal(t, []int64{flow.ID, 0}, []int64{b.aWorksOn("5", before), b.aWorksOn("5", b.live.Now())})
 		b.after(25 * time.Hour)
-		assert.Empty(t, b.forgotten)
+		assert.Zero(t, b.aWorksOn("5", before))
 	})
 }
 
@@ -246,7 +248,7 @@ func TestWindow_APRThatASessionOpenedIsItsItem(t *testing.T) {
 		b.round()
 		b.round()
 		assert.Equal(t, task.ID, b.aWorksOn("5", 0))
-		b.turns[b.talks[task.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
+		b.turns[b.claudes[task.Pane]] = &agents.Turn{State: agents.Running, Started: b.live.Now()}
 		b.round()
 		b.round()
 		assert.Equal(t, task.ID, b.aWorksOn("5", 0), "a restarted server reads only the end of a transcript")

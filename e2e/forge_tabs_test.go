@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const looksFirst = "!!document.querySelector('.list-ends p')?.textContent.startsWith('Looking')"
@@ -38,7 +38,7 @@ func TestForgeTabs_NothingIsReadBeforeTheUserOpensOne(t *testing.T) {
 	wait := make(chan struct{})
 	answer := sync.OnceFunc(func() { close(wait) })
 	t.Cleanup(answer)
-	h.programs.answer(github, func(program.Command) ([]byte, error) { <-wait; return nil, &program.ExitError{Code: 1} })
+	h.programs.answer(github, func(proc.Command) ([]byte, error) { <-wait; return nil, &proc.ExitError{Code: 1} })
 	p.click("#to-github")
 	p.untilHere("GitHub is read", func() bool { return reads(github) == 1 })
 	p.until("document.querySelector('.list-ends p')?.textContent === " + quoted("Looking here for the first time, which can take a while. "+

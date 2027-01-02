@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -38,7 +38,7 @@ func zoneAt(hour int) string {
 
 // commits has git tell what changed in the projects: commits, added and removed lines. No other one has a main branch.
 func (h *hub) commits(projects map[string][3]int) {
-	h.programs.answer("git ", func(c program.Command) ([]byte, error) {
+	h.programs.answer("git ", func(c proc.Command) ([]byte, error) {
 		own, there := projects[filepath.Base(c.Args[2])]
 		if !there {
 			return nil, nil

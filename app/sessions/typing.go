@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/screen"
 )
 
 // Trust tells whether the agent of a session, by its name, asks whether to trust its folder.
@@ -37,7 +37,12 @@ func (t terminal) Tail(ctx context.Context, p screen.Pane, lines int) (string, e
 }
 
 func (t terminal) read(ctx context.Context, p screen.Pane, lines int) (string, error) {
-	text, err := t.Agterm.Text(ctx, agterm.TextRequest{Window: p.Window, Session: p.Session, Pane: cmp.Or(p.ID, p.Slot), Lines: lines})
+	text, err := t.Agterm.Text(ctx, agterm.TextRequest{
+		Window:  p.Window,
+		Session: p.Session,
+		Pane:    cmp.Or(p.ID, p.Slot),
+		Lines:   lines,
+	})
 	if err != nil {
 		return "", fmt.Errorf("read the pane: %w", err)
 	}

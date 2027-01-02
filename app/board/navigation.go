@@ -17,7 +17,9 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/sessions"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -37,9 +39,11 @@ const (
 )
 
 var (
-	// the exact shape that revmux prints: the address is a session's words
+	// revmuxPage is the address of a page as revmux prints it, http://127.0.0.1:PORT/ID/ with an ID of 26 letters and digits.
+	// It comes from the words of a session, so nothing else is opened.
 	revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
-	webPage    = regexp.MustCompile(`(?i)^https?://\S+$`)
+	// webPage is any address with http or https, up to the end and without a space.
+	webPage = regexp.MustCompile(`(?i)^https?://\S+$`)
 )
 
 // wish is a task that a request from outside wants open on the page.
@@ -57,8 +61,8 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 	if err != nil {
 		return err
 	}
-	own := l.sessions[w.Hub.Session]
-	away := own != nil && own.LedElsewhere(left)
+	own := l.Sessions[w.Hub.Session]
+	away := own != nil && own.LedElsewhere(agterm.Left)
 	if _, open := w.panelOf(s); open {
 		// agterm leaves what lies over a session out of a panel that shows it
 		if away {
@@ -70,7 +74,7 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 		return w.jump(ctx, task, s)
 	}
 	// the panel opens with the focus of the session, and without the pane that a hidden split leaves out
-	if err = w.focus(ctx, s, cmp.Or(w.dialogOf(task), left)); err != nil {
+	if err = w.focus(ctx, s, cmp.Or(w.dialogOf(task), agterm.Left)); err != nil {
 		return err
 	}
 	err = w.Center.OpenView(ctx, agterm.Overlay{Shown: s.ID, TitleBar: true})
@@ -85,7 +89,7 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 		return fmt.Errorf("show the session over the page: %w", err)
 	}
 	// agterm does this by itself only for a session it selects
-	w.wakeTask(ctx, task, l)
+	w.delivery.WakeTask(ctx, task, l)
 	return nil
 }
 
@@ -93,11 +97,11 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 func (w *Window) OpenFiles(ctx context.Context, task int64) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
-	t, l, err := w.taskNow(ctx, task)
+	t, l, err := w.maker.TaskNow(ctx, task)
 	if err != nil {
 		return err
 	}
-	s := l.sessions[t.Session]
+	s := l.Sessions[t.Session]
 	if s == nil {
 		return errSessionClosed
 	}
@@ -117,12 +121,12 @@ func (w *Window) Jump(ctx context.Context, task int64) error {
 }
 
 // sessionOf is the open session of a task, and the look it was found in.
-func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *look, error) {
-	t, l, err := w.taskNow(ctx, task)
+func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *live.Look, error) {
+	t, l, err := w.maker.TaskNow(ctx, task)
 	if err != nil {
 		return nil, nil, err
 	}
-	s := l.sessions[t.Session]
+	s := l.Sessions[t.Session]
 	if s == nil {
 		return nil, nil, errSessionClosed
 	}
@@ -132,7 +136,7 @@ func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *l
 // panelOf is the place of the page under which a pane of a session is blocked, else of a program in sight there.
 func (w *Window) panelOf(s *agterm.Session) (place string, ok bool) {
 	for _, r := range w.rows {
-		if r.Session != s.ID || !r.page {
+		if r.Session != s.ID || !r.Turn.UnderPage {
 			continue
 		}
 		if place, ok = s.PageOver(r.Dialog); ok {
@@ -156,8 +160,8 @@ func (w *Window) jump(ctx context.Context, task int64, s *agterm.Session) error 
 	if err := w.selectSession(ctx, s.ID); err != nil {
 		return err
 	}
-	open, dialog := w.firstReview(ctx, s), w.dialogOf(task)
-	at := cmp.Or(dialog, left)
+	open, dialog := w.maker.FirstReview(ctx, s), w.dialogOf(task)
+	at := cmp.Or(dialog, agterm.Left)
 	place, panel := s.OpenProgram()
 	if open != nil {
 		if dialog == "" {
@@ -232,25 +236,25 @@ func (w *Window) BringUp(ctx context.Context, task int64, front bool) error {
 	if !last.lists(task) {
 		return MissingError(fmt.Sprintf("There is no task %d in this window", task))
 	}
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return err
 	}
-	own := l.sessions[w.Hub.Session]
+	own := l.Sessions[w.Hub.Session]
 	switch {
 	case own == nil:
-		return errNoHub
-	case l.tree.PageCovered(*own):
+		return live.ErrNoHub
+	case l.Tree.PageCovered(*own):
 		return errCovered
 	case front:
 		if err := w.showPage(ctx, *own); err != nil {
 			return err
 		}
-	case !l.tree.PageInFront(*own):
+	case !l.Tree.PageInFront(*own):
 		return errNotInFront
 	}
 	// the page does it only for a task that was not open, and up to a second from here
-	w.pilot.clocks.Again(task, w.now())
+	w.RestartClock(task)
 	asked := &wish{id: w.wishes.Add(1), task: task, done: make(chan struct{}, 1)}
 	w.wish.Store(asked)
 	defer w.wish.CompareAndSwap(asked, nil)
@@ -267,8 +271,8 @@ func (w *Window) BringUp(ctx context.Context, task int64, front bool) error {
 
 // lists tells whether the page has a task on one of its lists.
 func (s *snapshot) lists(task int64) bool {
-	return slices.ContainsFunc(s.rows, func(r *Row) bool { return r.ID == task && !r.Quiet }) ||
-		slices.ContainsFunc(s.done, func(r *Row) bool { return r.ID == task }) ||
+	return slices.ContainsFunc(s.rows, func(r *rows.Row) bool { return r.ID == task && !r.Quiet }) ||
+		slices.ContainsFunc(s.done, func(r *rows.Row) bool { return r.ID == task }) ||
 		slices.ContainsFunc(s.older, func(t store.Task) bool { return t.ID == task })
 }
 
@@ -277,12 +281,12 @@ func (w *Window) showPage(ctx context.Context, own agterm.Session) error {
 		return err
 	}
 	if own.HasSplit {
-		if err := w.Agterm.FocusPane(ctx, w.id, own.ID, left); err != nil {
+		if err := w.Agterm.FocusPane(ctx, w.id, own.ID, agterm.Left); err != nil {
 			return fmt.Errorf("go to the pane of the page: %w", err)
 		}
 	}
-	if slices.Contains(own.HiddenOverlays, left) {
-		if err := w.Agterm.ShowOverlay(ctx, w.id, own.ID, left); err != nil {
+	if slices.Contains(own.HiddenOverlays, agterm.Left) {
+		if err := w.Agterm.ShowOverlay(ctx, w.id, own.ID, agterm.Left); err != nil {
 			return fmt.Errorf("show the page: %w", err)
 		}
 	}
@@ -291,45 +295,38 @@ func (w *Window) showPage(ctx context.Context, own agterm.Session) error {
 
 // inFront tells whether the user can type into the page now.
 func (w *Window) inFront(ctx context.Context) (bool, error) {
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return false, err
 	}
-	own := l.sessions[w.Hub.Session]
-	return own != nil && l.tree.PageInFront(*own), nil
+	own := l.Sessions[w.Hub.Session]
+	return own != nil && l.Tree.PageInFront(*own), nil
 }
 
 // BroughtUp takes the page's word that the box of the task it was asked for can take a text.
-func (w *Window) BroughtUp(_ context.Context, id int64) error {
+func (w *Window) BroughtUp(id int64) {
 	if asked := w.wish.Load(); asked != nil && asked.id == id {
 		select {
 		case asked.done <- struct{}{}:
 		default:
 		}
 	}
-	return nil
 }
 
 // OpenProject shows the first session of a project, and opens none.
 func (w *Window) OpenProject(ctx context.Context, project string) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return err
 	}
-	for _, s := range w.topLevel(l) {
-		if !slices.Contains(w.Settings().SkipWorkspaces, s.Workspace) && projectOf(s.Cwd) == project {
+	for _, s := range w.live.TopLevel(l) {
+		if !slices.Contains(w.Settings().SkipWorkspaces, s.Workspace) && w.maker.ProjectOf(s.Cwd) == project {
 			return w.selectSession(ctx, s.ID)
 		}
 	}
 	return store.RefusedError("No session of this project is open")
-}
-
-// projectOf is the checkout of a folder, or the folder itself: a project need not be a checkout.
-func projectOf(folder string) string {
-	folder = cmp.Or(folder, "/")
-	return cmp.Or(sessions.Checkout(folder), folder)
 }
 
 // Reveal shows a file in Finder, which opens and runs nothing of it. A bare name is a picture of this page.
@@ -357,7 +354,7 @@ func isFile(path string) bool {
 // nothing of the file are used.
 func (w *Window) OpenFile(ctx context.Context, path string) error {
 	if !filepath.IsAbs(path) {
-		return fmt.Errorf("%w: not the full path of a file", ErrValue)
+		return fmt.Errorf("%w: not the full path of a file", tasks.ErrValue)
 	}
 	// looked at first, since the last view closes before agterm reads this one
 	if !isFile(path) {
@@ -397,9 +394,15 @@ func (w *Window) openHere(ctx context.Context, what string, o agterm.Overlay) er
 // OpenWeb opens a web address over the page as agterm opens a link clicked in a terminal, with its saved logins.
 func (w *Window) OpenWeb(ctx context.Context, url string) error {
 	if !webPage.MatchString(url) {
-		return fmt.Errorf("%w: not a web address", ErrValue)
+		return fmt.Errorf("%w: not a web address", tasks.ErrValue)
 	}
-	err := w.Center.OpenView(ctx, agterm.Overlay{URL: url, Browse: true, JavaScript: true, Navigation: true, Persistent: true})
+	err := w.Center.OpenView(ctx, agterm.Overlay{
+		URL:        url,
+		Browse:     true,
+		JavaScript: true,
+		Navigation: true,
+		Persistent: true,
+	})
 	if err != nil {
 		log.Printf("[WARN] open a web page: %v", err)
 		return store.RefusedError("The link cannot open here, something else may be open over this page")
@@ -410,7 +413,7 @@ func (w *Window) OpenWeb(ctx context.Context, url string) error {
 // OpenRevmux opens the page of a review by revmux over the page of the hub.
 func (w *Window) OpenRevmux(ctx context.Context, url string) error {
 	if !revmuxPage.MatchString(url) {
-		return fmt.Errorf("%w: not a revmux page", ErrValue)
+		return fmt.Errorf("%w: not a revmux page", tasks.ErrValue)
 	}
 	// agterm reports a page that cannot load as opened
 	if !answers(ctx, url) {

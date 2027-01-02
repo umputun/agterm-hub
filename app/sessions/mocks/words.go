@@ -6,7 +6,7 @@ package mocks
 import (
 	"sync"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 )
 
 // WordsMock is a mock implementation of sessions.Words.
@@ -15,7 +15,7 @@ import (
 //
 //		// make and configure a mocked sessions.Words
 //		mockedWords := &WordsMock{
-//			BriefFunc: func(a agent.Agent) agent.Brief {
+//			BriefFunc: func(a agents.Agent) agents.Brief {
 //				panic("mock out the Brief method")
 //			},
 //		}
@@ -26,26 +26,26 @@ import (
 //	}
 type WordsMock struct {
 	// BriefFunc mocks the Brief method.
-	BriefFunc func(a agent.Agent) agent.Brief
+	BriefFunc func(a agents.Agent) agents.Brief
 
 	// calls tracks calls to the methods.
 	calls struct {
 		// Brief holds details about calls to the Brief method.
 		Brief []struct {
 			// A is the a argument value.
-			A agent.Agent
+			A agents.Agent
 		}
 	}
 	lockBrief sync.RWMutex
 }
 
 // Brief calls BriefFunc.
-func (mock *WordsMock) Brief(a agent.Agent) agent.Brief {
+func (mock *WordsMock) Brief(a agents.Agent) agents.Brief {
 	if mock.BriefFunc == nil {
 		panic("WordsMock.BriefFunc: method is nil but Words.Brief was just called")
 	}
 	callInfo := struct {
-		A agent.Agent
+		A agents.Agent
 	}{
 		A: a,
 	}
@@ -60,10 +60,10 @@ func (mock *WordsMock) Brief(a agent.Agent) agent.Brief {
 //
 //	len(mockedWords.BriefCalls())
 func (mock *WordsMock) BriefCalls() []struct {
-	A agent.Agent
+	A agents.Agent
 } {
 	var calls []struct {
-		A agent.Agent
+		A agents.Agent
 	}
 	mock.lockBrief.RLock()
 	calls = mock.calls.Brief

@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// runner is a program that is known by the script it runs. On macOS the process of python3 is called Python.
+// runner is a shell or the interpreter of a language, such as zsh, node or python3.12. Such a program is known by the script
+// it runs. On macOS the process of python3 is called Python.
 var runner = regexp.MustCompile(`^((ba|z|da|k|fi|c|tc)?sh|nu|elvish|pwsh|node|nodejs|bun|(?i:python|pypy|perl|ruby|php|lua|tclsh)[\d.]*|expect)$`)
 
 // Program is the name of what runs with these arguments, which for a shell or a runtime is its script, and "" for

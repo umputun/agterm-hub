@@ -24,9 +24,9 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/forge"
 	hubs "github.com/umputun/agterm-hub/app/hub"
 	"github.com/umputun/agterm-hub/app/hub/mocks"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -213,7 +213,7 @@ func (h *hub) serve() {
 			return false
 		}
 		h.server = s.Overlays[0].Source
-		_, err := ctl.Run(ctx, h.socket(), ctl.Request{Name: hubs.Asks})
+		_, err := ctl.Run(ctx, h.socket(), ctl.Request{Name: ctl.Asks})
 		return err == nil
 	})
 	require.NoError(h.t, h.front.to(h.server))

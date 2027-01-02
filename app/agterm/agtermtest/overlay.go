@@ -35,9 +35,19 @@ func (a *App) overlayOpen(c *call, in struct {
 	if in.Session != "" {
 		return a.panelOpen(s, in.Session, Overlay{Pane: in.Pane, SizePercent: in.SizePercent, TitleBar: in.TitleBar})
 	}
-	o := Overlay{ID: newID(), Pane: in.Pane, State: "loading", SizePercent: in.SizePercent, Follow: in.FollowFile,
-		Chromeless: in.Chromeless, JavaScript: in.JavaScript, CtrlTab: in.CtrlTab, Navigation: in.Navigation, Browse: in.Browse,
-		Persistent: in.Persistent}
+	o := Overlay{
+		ID:          newID(),
+		Pane:        in.Pane,
+		State:       "loading",
+		SizePercent: in.SizePercent,
+		Follow:      in.FollowFile,
+		Chromeless:  in.Chromeless,
+		JavaScript:  in.JavaScript,
+		CtrlTab:     in.CtrlTab,
+		Navigation:  in.Navigation,
+		Browse:      in.Browse,
+		Persistent:  in.Persistent,
+	}
 	sources := map[string]string{"url": in.URL, "markdown": in.MarkdownFile, "pdf": in.PDF, "image": in.Image, "text": in.TextFile,
 		"folder": in.Folder}
 	for kind, source := range sources {
@@ -59,7 +69,6 @@ func (a *App) overlayOpen(c *call, in struct {
 		return nil, err
 	}
 	s.Overlays = append(s.Overlays, o)
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID, "pageID": o.ID}, nil
 }
 
@@ -82,7 +91,6 @@ func (a *App) panelOpen(s *Session, shown string, o Overlay) (out, error) {
 	}
 	o.Kind, o.Source = kindSession, other.ID
 	s.Overlays = append(s.Overlays, o)
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil
 }
 
@@ -161,7 +169,6 @@ func (a *App) closeSlot(s *Session, pane string) bool {
 	}
 	s.Overlays = slices.Delete(s.Overlays, i, i+1)
 	a.showWaiting(s)
-	a.emit("tree.changed", nil, nil)
 	return true
 }
 
@@ -183,6 +190,5 @@ func (a *App) hide(c *call, in paneArgs, hidden bool) (out, error) {
 	if !found {
 		return nil, refuse("no overlay")
 	}
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil
 }

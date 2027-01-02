@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // tickets answers for a GitLab with one issue, and for a Claude that repeats what it was told to go by.
 type tickets struct{}
 
-func (tickets) Run(_ context.Context, cmd program.Command) ([]byte, error) {
+func (tickets) Run(_ context.Context, cmd proc.Command) ([]byte, error) {
 	line := strings.Join(cmd.Args, " ")
 	switch {
 	case cmd.Model.Line != "" && strings.Contains(line, "all is done"):

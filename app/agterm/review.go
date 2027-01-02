@@ -5,13 +5,6 @@ import (
 	"encoding/json"
 )
 
-// states of a review
-const (
-	ReviewOpen      = "open"
-	ReviewSubmitted = "submitted"
-	ReviewCancelled = "cancelled" //nolint:misspell // agterm's word
-)
-
 // agterm counts the end of a review from 2001
 const appleEpoch = 978307200
 
@@ -158,11 +151,6 @@ func (c *Client) AnswerReview(ctx context.Context, id string, answers Answers) (
 // SubmitReview puts answers on the cards of a review and submits it with what it has already, in one step.
 func (c *Client) SubmitReview(ctx context.Context, id string, answers Answers) (Review, error) {
 	return c.review(ctx, "review.submit", "", reviewArgs{ID: id, Answers: answers.whole()})
-}
-
-// CancelReview ends a review without an answer.
-func (c *Client) CancelReview(ctx context.Context, id string) (Review, error) {
-	return c.review(ctx, "review.cancel", "", reviewArgs{ID: id})
 }
 
 // MoveReview shows a review over another session of its window, which takes the mark of later off it. Its own session

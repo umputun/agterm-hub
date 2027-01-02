@@ -134,8 +134,12 @@ func (s *Setup) planOf(checks []Check, r receipt) []Change {
 	}
 	old, _ := os.ReadFile(s.receiptPath())
 	if text := r.text(); string(old) != text && (len(r.Configs) > 0 || len(r.Files) > 0) {
-		res = slices.Insert(res, 0, Change{Kind: Write, Path: s.receiptPath(), Text: text,
-			About: "A list of what setup did, so that all of it can be removed again."})
+		res = slices.Insert(res, 0, Change{
+			Kind:  Write,
+			Path:  s.receiptPath(),
+			Text:  text,
+			About: "A list of what setup did, so that all of it can be removed again.",
+		})
 	}
 	return res
 }
@@ -155,7 +159,6 @@ func (s *Setup) Doctor(ctx context.Context) []Check {
 	return res
 }
 
-// keyCheck is the name of the check of the key.
 const keyCheck = "Key in agterm"
 
 // agtermAt is the agterm that runs.
@@ -210,8 +213,11 @@ func (s *Setup) checkSkills(r *receipt) ([]Check, error) {
 		}
 		title, path := "Skill for "+a.name, a.skill()
 		if why := foreign(path); why != "" {
-			res = append(res, warn(title, "another skill has its name").With(Change{Kind: Leave, Path: path,
-				About: why + " Rename the one in " + filepath.Dir(path) + " and run setup again to get that of the hub."}))
+			res = append(res, warn(title, "another skill has its name").With(Change{
+				Kind:  Leave,
+				Path:  path,
+				About: why + " Rename the one in " + filepath.Dir(path) + " and run setup again to get that of the hub.",
+			}))
 			continue
 		}
 		r.file(path)
@@ -229,8 +235,12 @@ func (s *Setup) checkSkills(r *receipt) ([]Check, error) {
 		if there != nil {
 			found = "not installed"
 		}
-		res = append(res, warn(title, found).With(Change{Kind: Write, Path: path, Text: text,
-			About: "The skill with which " + a.name + " looks up tasks of the page."}))
+		res = append(res, warn(title, found).With(Change{
+			Kind:  Write,
+			Path:  path,
+			Text:  text,
+			About: "The skill with which " + a.name + " looks up tasks of the page.",
+		}))
 	}
 	return res, nil
 }

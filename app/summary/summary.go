@@ -1,6 +1,16 @@
-// Package summary has a headless Claude write the short texts of a card: what a review is about and what a long command
-// does. Nobody waits for one: it is nil until it is there. A stranger can have written what they are about, so they are
-// for the page alone, never for a row, a mail or autopilot.
+// Package summary has an agent write the short texts on a card: what a review is about, and what a long command does.
+//
+// One sentence in plain words above a diff or a command of twenty lines is meant to make the decision faster. The user
+// can turn that off, and pick the model.
+//
+// There is one Writer for all windows. Review is asked for a review whose text says no decisions by itself, Command for
+// a long command that came without a description. Neither waits: the text is nil until it is there. Run writes what was
+// asked for, one review and one command at a time, and the last ones are kept in memory.
+//
+// A stranger can have written what these texts are about, and so can steer them. They are for the eyes of the user
+// alone. They never get into a mail, and autopilot does not go by them.
+//
+// Which agent writes is decided in app/hub, and the prompts are in config.
 package summary
 
 import (
@@ -8,11 +18,9 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
-
-	"github.com/umputun/agterm-hub/app/config"
 )
 
-// names of the texts that tell Claude what to write
+// names of the texts that tell the agent what to write
 const (
 	ReviewText  = "texts/summary-review.md"
 	CommandText = "texts/summary-command.md"
@@ -20,7 +28,7 @@ const (
 
 const (
 	keptFor   = time.Hour // how long a text stays that nobody looks at
-	readMax   = 20_000    // how much of a text Claude gets
+	readMax   = 20_000    // how much of a text the agent gets
 	reviewMax = 300
 	// a sentence cut short could lose the part that matters, so this is far over the words it is asked for
 	commandMax = 600
@@ -28,9 +36,9 @@ const (
 
 // Settings are those of the user about these texts.
 type Settings struct {
-	On     bool
-	Claude config.Account
-	Model  string
+	On    bool
+	Asker Asker // writes them
+	Model string
 }
 
 // Texts gives a text the user can replace, by its name.
@@ -59,14 +67,15 @@ type review struct {
 }
 
 // New makes a Writer that does nothing before Run. The settings are read for every text.
-func New(runner Runner, texts Texts, settings func() Settings) *Writer {
-	c := claude{runner: runner, texts: texts}
-	return &Writer{settings: settings,
+func New(texts Texts, settings func() Settings) *Writer {
+	a := author{texts: texts}
+	return &Writer{
+		settings: settings,
 		reviews: newWorker[string]("review", func(ctx context.Context, input any) (string, error) {
-			return c.ask(ctx, settings(), ReviewText, input, reviewMax)
+			return a.ask(ctx, settings(), ReviewText, input, reviewMax)
 		}),
 		commands: newWorker[command]("command", func(ctx context.Context, input any) (string, error) {
-			return c.ask(ctx, settings(), CommandText, input, commandMax)
+			return a.ask(ctx, settings(), CommandText, input, commandMax)
 		}),
 	}
 }

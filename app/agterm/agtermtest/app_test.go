@@ -35,7 +35,7 @@ func TestApp_GivesCopies(t *testing.T) {
 	app := New()
 	id := app.AddSession(Session{Right: &Pane{Foreground: []string{"codex"}}, Scratch: &Pane{}, Workspace: "dev", Selected: true})
 	s, _ := app.Session(id)
-	s.Right.Foreground[0], s.Name = "claude", "other"
+	s.Right.Foreground[0] = "claude"
 	again, _ := app.Session(id)
 	assert.Equal(t, []string{"codex"}, again.Right.Foreground)
 	assert.Equal(t, "app", again.Name)

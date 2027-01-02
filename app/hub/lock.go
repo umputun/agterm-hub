@@ -64,7 +64,7 @@ func take(path string) (*Lock, error) {
 
 // handed is the lock of the last version, nil when there is none.
 func handed(path string) *Lock {
-	fd, err := strconv.Atoi(os.Getenv(handedLock))
+	fd, err := strconv.Atoi(os.Getenv(handedLock)) //nolint:forbidigo // the last version leaves it there for this one
 	_ = os.Unsetenv(handedLock)
 	if err != nil || fd <= int(os.Stderr.Fd()) {
 		return nil

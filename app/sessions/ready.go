@@ -11,7 +11,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 )
@@ -24,6 +24,7 @@ const (
 )
 
 var (
+	// notFound is what the shells say of a command that is not there.
 	notFound = regexp.MustCompile(`(?i)not found|unknown command|no such file`)
 )
 
@@ -31,7 +32,7 @@ var (
 type starting struct {
 	session string
 	command string
-	agent   agent.Agent
+	agent   agents.Agent
 
 	awaited  bool // the user opened the hub, so its session may come to the front
 	asked    bool // the user was told to answer the agent
@@ -91,10 +92,10 @@ func (w site) look(ctx context.Context, s *starting, node agterm.Session) (bool,
 	if err != nil {
 		return false, fmt.Errorf("look whether the supervisor is ready: %w", err)
 	}
-	if is == agent.AsksTrust {
+	if is == agents.AsksTrust {
 		return false, w.ask(ctx, s)
 	}
-	return is == agent.Ready, nil
+	return is == agents.Ready, nil
 }
 
 // paneOf is the left pane of a session, as its agent looks at it.
@@ -106,7 +107,12 @@ type paneOf struct {
 
 // Text is what is on its screen.
 func (p paneOf) Text(ctx context.Context) (string, error) {
-	res, err := p.site.Text(ctx, agterm.TextRequest{Window: p.window, Session: p.session, Pane: agterm.Left, Lines: p.lines})
+	res, err := p.site.Text(ctx, agterm.TextRequest{
+		Window:  p.window,
+		Session: p.session,
+		Pane:    agterm.Left,
+		Lines:   p.lines,
+	})
 	if err != nil {
 		return "", fmt.Errorf("read the screen of the session: %w", err)
 	}
@@ -131,7 +137,13 @@ func (w site) ask(ctx context.Context, s *starting) error {
 		return fmt.Errorf("the supervisor asks something in the session %s. Answer it there, then open the hub again: %w", hubName, err)
 	}
 	s.asked, s.deadline = true, time.Now().Add(askWait)
-	if err := w.OpenHUD(ctx, agterm.HUD{Window: w.window, Session: s.session, Message: hubName, Detail: askNote}); err != nil {
+	hud := agterm.HUD{
+		Window:  w.window,
+		Session: s.session,
+		Message: hubName,
+		Detail:  askNote,
+	}
+	if err := w.OpenHUD(ctx, hud); err != nil {
 		log.Printf("[WARN] say what to answer: %v", err)
 	}
 	return nil

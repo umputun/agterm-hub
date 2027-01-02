@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -46,12 +46,18 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 	if err != nil {
 		return Opened{}, err
 	}
-	run, err := s.agents(ctx, with, parent, o)
+	run, err := s.commands(ctx, with, parent, o)
 	if err != nil {
 		return Opened{}, err
 	}
-	id, err := w.NewCompanion(ctx, agterm.NewCompanion{Window: w.window, Parent: parent.ID, Cwd: run.cwd, Name: o.Title,
-		Tint: tint, TintOn: []string{"icon", "name"}})
+	id, err := w.NewCompanion(ctx, agterm.NewCompanion{
+		Window: w.window,
+		Parent: parent.ID,
+		Cwd:    run.cwd,
+		Name:   o.Title,
+		Tint:   tint,
+		TintOn: []string{"icon", "name"},
+	})
 	if err != nil {
 		return Opened{}, fmt.Errorf("open the session: %w", err)
 	}
@@ -63,16 +69,20 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 	return Opened{Session: id, PaneID: pane, Parent: parent.ID}, nil
 }
 
-// agents are the commands that a session gets, and the folder they start in.
-type agents struct {
+// commands are those that a session gets, and the folder they start in.
+type commands struct {
 	left, right string // right is "" for none
 	cwd         string
 }
 
-func (s *Sessions) agents(ctx context.Context, with agent.Agent, parent agterm.Session, o Opening) (agents, error) {
+func (s *Sessions) commands(ctx context.Context, with agents.Agent, parent agterm.Session, o Opening) (commands, error) {
 	if o.How != nil {
 		// its log is with its account, so it cannot move to one with more room
-		res := agents{left: with.Command(agent.Launch{Launcher: o.How.Launcher, ConversationID: o.How.Conversation}), right: o.How.Peer, cwd: o.How.Cwd}
+		res := commands{
+			left:  with.Command(agents.Launch{Launcher: o.How.Launcher, ConversationID: o.How.Conversation}),
+			right: o.How.Peer,
+			cwd:   o.How.Cwd,
+		}
 		if !isDir(res.cwd) {
 			// a worktree can be gone by then, and the conversation is found from any folder
 			res.cwd = o.Project
@@ -81,9 +91,9 @@ func (s *Sessions) agents(ctx context.Context, with agent.Agent, parent agterm.S
 	}
 	line, err := with.Launcher(ctx, parent.Program(agterm.Left), s.limits())
 	if err != nil {
-		return agents{}, err //nolint:wrapcheck // words for the user
+		return commands{}, err //nolint:wrapcheck // words for the user
 	}
-	res := agents{left: with.Command(agent.Launch{Launcher: line}), cwd: o.Project}
+	res := commands{left: with.Command(agents.Launch{Launcher: line}), cwd: o.Project}
 	if s.p.Settings().PeerAgent {
 		res.right = s.peer(parent)
 	}
@@ -91,11 +101,17 @@ func (s *Sessions) agents(ctx context.Context, with agent.Agent, parent agterm.S
 }
 
 // start runs the agents in a session that was just opened and gives the id of its left pane.
-func (w site) start(ctx context.Context, id string, run agents) (string, error) {
+func (w site) start(ctx context.Context, id string, run commands) (string, error) {
 	if err := w.attached(ctx, id); err != nil {
 		return "", err
 	}
-	if _, err := w.Restart(ctx, agterm.Restart{Window: w.window, Session: id, Pane: agterm.Left, Command: run.left}); err != nil {
+	left := agterm.Restart{
+		Window:  w.window,
+		Session: id,
+		Pane:    agterm.Left,
+		Command: run.left,
+	}
+	if _, err := w.Restart(ctx, left); err != nil {
 		return "", fmt.Errorf("start the agent in the session: %w", err)
 	}
 	if run.right != "" {
@@ -126,7 +142,13 @@ func (w site) startPeer(ctx context.Context, id, command string) error {
 	if !ok {
 		return errors.New("the companion's split shell did not start")
 	}
-	if _, err := w.Restart(ctx, agterm.Restart{Window: w.window, Session: id, Pane: agterm.Right, Command: command}); err != nil {
+	right := agterm.Restart{
+		Window:  w.window,
+		Session: id,
+		Pane:    agterm.Right,
+		Command: command,
+	}
+	if _, err := w.Restart(ctx, right); err != nil {
 		return fmt.Errorf("start the second agent: %w", err)
 	}
 	if err := w.FocusPane(ctx, w.window, id, agterm.Left); err != nil {

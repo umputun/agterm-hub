@@ -11,7 +11,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 )
 
 const (
@@ -49,7 +49,7 @@ func (s *Sessions) Limits(ctx context.Context) (Limits, error) {
 		return res, nil
 	}
 	res.Full = float64(set.AccountFull)
-	l := agent.Limits{Used: usedNow(rows), Full: res.Full}
+	l := agents.Limits{Used: usedNow(rows), Full: res.Full}
 	for _, a := range s.p.Agents.All() {
 		maps.Copy(res.Instead, a.Instead(l))
 	}

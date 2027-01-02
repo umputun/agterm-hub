@@ -12,13 +12,13 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 type notInstalled struct{}
 
-func (notInstalled) Run(_ context.Context, cmd program.Command) ([]byte, error) {
+func (notInstalled) Run(_ context.Context, cmd proc.Command) ([]byte, error) {
 	return nil, &exec.Error{Name: cmd.Args[0], Err: exec.ErrNotFound}
 }
 

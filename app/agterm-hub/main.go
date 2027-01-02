@@ -1,4 +1,12 @@
-// Package main is agterm-hub: the server of the page, and the command that sessions and their hooks run.
+// Package main is the program agterm-hub.
+//
+// It is two things in one. As "agterm-hub server" it is the server behind the page, which the key in agterm starts when
+// none runs. With any other command it is a process that a user, a session or a hook of an agent runs. Most commands
+// are sent to the server through its socket. Those that look up tasks, export the settings or set the hub up do their
+// work by themselves.
+//
+// It reads the command line and where it was called from, and waits for a server that starts or hands over to another
+// one. All else is in app/hub, and in app/setup to install, check and remove.
 package main
 
 import (
@@ -21,8 +29,8 @@ import (
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/forge/program"
 	"github.com/umputun/agterm-hub/app/hub"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -120,12 +128,23 @@ func placeFrom(agent string, env func(string) string) (place, error) {
 		}
 		return ""
 	}
-	p := place{home: home, config: env("AGTERM_HUB_CONFIG"), state: env("AGTERM_HUB_STATE"), program: setup.Program(executable),
-		slot: env("AGTERM_PANE"), entrypoint: entrypoint, agent: agent,
+	p := place{
+		home:       home,
+		config:     env("AGTERM_HUB_CONFIG"),
+		state:      env("AGTERM_HUB_STATE"),
+		program:    setup.Program(executable),
+		slot:       env("AGTERM_PANE"),
+		entrypoint: entrypoint,
+		agent:      agent,
 		// agterm gives a session one name of each, and what a key or a hook of its own runs the other
 		socket: either("AGT_SOCKET", "AGTERM_SOCKET"),
-		caller: store.Caller{Window: either("AGT_WINDOW_ID", "AGTERM_WINDOW_ID"), Session: either("AGT_SESSION_ID", "AGTERM_SESSION_ID"),
-			Pane: env("AGTERM_PANE_ID"), Conversation: conversation}}
+		caller: store.Caller{
+			Window:       either("AGT_WINDOW_ID", "AGTERM_WINDOW_ID"),
+			Session:      either("AGT_SESSION_ID", "AGTERM_SESSION_ID"),
+			Pane:         env("AGTERM_PANE_ID"),
+			Conversation: conversation,
+		},
+	}
 	p.folder, _ = os.Getwd() // without one only the full folder of a project is taken
 	if p.config == "" {
 		p.config = filepath.Join(home, ".config", "agterm-hub")
@@ -175,9 +194,19 @@ func (p place) params() (hub.Params, error) {
 		return hub.Params{}, err //nolint:wrapcheck // it says what it did
 	}
 	machine, _ := os.Hostname()
-	return hub.Params{Folder: p.state, Home: p.home, Machine: machine, Program: p.program, Version: revision, Config: cfg, Run: program.Exec{},
-		Client: &http.Client{Timeout: 30 * time.Second}, Pick: hub.PickFolder, Installed: p.setupWith(cfg, "", p.socket),
-		Setup: func(key, socket string) hub.Setup { return p.setupWith(cfg, key, socket) }}, nil
+	return hub.Params{
+		Folder:    p.state,
+		Home:      p.home,
+		Machine:   machine,
+		Program:   p.program,
+		Version:   revision,
+		Config:    cfg,
+		Run:       proc.Exec{},
+		Client:    &http.Client{Timeout: 30 * time.Second},
+		Pick:      hub.PickFolder,
+		Installed: p.setupWith(cfg, "", p.socket),
+		Setup:     func(key, socket string) hub.Setup { return p.setupWith(cfg, key, socket) },
+	}, nil
 }
 
 func main() {
@@ -206,11 +235,19 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		at, err = placeFrom(name, os.Getenv)
 	}
 	if err == nil && len(args) == 2 && args[0] == "hook" {
-		return hub.RunHook(ctx, at.state, hub.Hook{Hook: args[1], Entrypoint: at.entrypoint, Window: at.caller.Window,
-			Session: at.caller.Session, PaneID: at.caller.Pane, Slot: at.slot, Program: at.program, Parent: os.Getppid},
+		return hub.RunHook(ctx, at.state, hub.Hook{
+			Hook:       args[1],
+			Entrypoint: at.entrypoint,
+			Window:     at.caller.Window,
+			Session:    at.caller.Session,
+			PaneID:     at.caller.Pane,
+			Slot:       at.slot,
+			Program:    at.program,
+			Parent:     os.Getppid,
+		},
 			hub.Streams{In: stdin, Out: stdout, Err: stderr})
 	}
-	if err == nil && len(args) > 0 && args[0] == hub.Control {
+	if err == nil && len(args) > 0 && args[0] == ctl.Control {
 		return at.control(ctx, args[1:], output{stdout, stderr})
 	}
 	said := ""
@@ -237,16 +274,16 @@ func (p place) command(ctx context.Context, args []string, stdin io.Reader, stdo
 				return "", err
 			}
 			return hub.Look(ctx, params, p.caller, name, args[1:]) //nolint:wrapcheck // for the caller
-		case name == hub.Add:
+		case name == ctl.Add:
 			// a script that calls it wrongly hears so also where no hub runs
-			if _, err := hub.ParseAdding(args[1:]); err != nil {
+			if _, err := ctl.ParseAdding(args[1:]); err != nil {
 				if help, ok := errors.AsType[*flags.Error](err); ok && help.Type == flags.ErrHelp {
 					return strings.TrimSpace(help.Message), nil
 				}
 				return "", err //nolint:wrapcheck // for the caller
 			}
 			return p.ask(ctx, name, args[1:]...)
-		case name == hub.Asks:
+		case name == ctl.Asks:
 			// the hook that asks holds up a session until it knows
 			soon, cancel := context.WithTimeout(ctx, asksTime)
 			defer cancel()
@@ -264,7 +301,7 @@ func (p place) control(ctx context.Context, args []string, out output) int {
 		_, _ = fmt.Fprintln(out.stderr, "agterm-hub:", err)
 		return code
 	}
-	c, err := hub.ParseControl(args)
+	c, err := ctl.ParseControl(args)
 	if err != nil {
 		if help, ok := errors.AsType[*flags.Error](err); ok && help.Type == flags.ErrHelp {
 			_, _ = fmt.Fprintln(out.stdout, strings.TrimSpace(help.Message))
@@ -272,7 +309,7 @@ func (p place) control(ctx context.Context, args []string, out output) int {
 		}
 		return fail(ctlRefused, err)
 	}
-	said, err := p.send(ctx, hub.Control, c.From(p.folder, args)...)
+	said, err := p.send(ctx, ctl.Control, c.From(p.folder, args)...)
 	switch {
 	case errors.Is(err, ctl.ErrNoServer):
 		return fail(ctlNoAnswer, errors.New("the hub does not run. Its key in agterm starts it"))
@@ -283,7 +320,7 @@ func (p place) control(ctx context.Context, args []string, out output) int {
 	}
 	_, _ = fmt.Fprintln(out.stdout, said)
 	code := 0
-	for _, why := range hub.Refusals(said) {
+	for _, why := range ctl.Refusals(said) {
 		code = fail(ctlRefused, errors.New(why))
 	}
 	return code
@@ -294,7 +331,7 @@ func (p place) ask(ctx context.Context, name string, args ...string) (string, er
 	said, err := p.send(ctx, name, args...)
 	absent := errors.Is(err, ctl.ErrNoServer)
 	// scripts run both of them also where nobody uses the hub
-	if name == hub.Asks || name == hub.Add && absent {
+	if name == ctl.Asks || name == ctl.Add && absent {
 		return said, nil
 	}
 	if absent {
@@ -305,10 +342,17 @@ func (p place) ask(ctx context.Context, name string, args ...string) (string, er
 
 // send has the server run a command, and waits for one that takes over from another right now.
 func (p place) send(ctx context.Context, name string, args ...string) (string, error) {
-	request := ctl.Request{Name: name, Args: args, Caller: p.caller, Agent: p.agent, Entrypoint: p.entrypoint, Socket: p.socket}
+	request := ctl.Request{
+		Name:       name,
+		Args:       args,
+		Caller:     p.caller,
+		Agent:      p.agent,
+		Entrypoint: p.entrypoint,
+		Socket:     p.socket,
+	}
 	said, err := ctl.Run(ctx, hub.Socket(p.state), request)
 	absent := errors.Is(err, ctl.ErrNoServer)
-	waits := !slices.Contains([]string{hub.Asks, hub.Add, hub.Control}, name) || hub.Held(p.state)
+	waits := !slices.Contains([]string{ctl.Asks, ctl.Add, ctl.Control}, name) || hub.Held(p.state)
 	if _, bad := os.Stat(filepath.Join(p.state, hub.Record)); bad == nil && waits {
 		// a report must not get lost while another version takes over, while a script shall not wait for a hub nobody uses
 		since := time.Now()

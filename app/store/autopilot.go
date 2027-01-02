@@ -125,7 +125,16 @@ func (s *Store) AnswerProgram(ctx context.Context, seen Task, text string) error
 		if c.has("SELECT 1 FROM log WHERE task = ? AND state = ? AND reply_to = ?", t.ID, StateOpen, t.Need) {
 			return errAnswered
 		}
-		line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorProgram, Kind: KindText, Text: text, Task: t.ID, ReplyTo: t.Need, State: StateOpen})
+		line := c.addEntry(Entry{
+			Window:  t.Window,
+			View:    ViewTasks,
+			Author:  AuthorProgram,
+			Kind:    KindText,
+			Text:    text,
+			Task:    t.ID,
+			ReplyTo: t.Need,
+			State:   StateOpen,
+		})
 		c.mailTask(t, Message{Kind: MailProgram, Text: text, Log: line, Need: t.Need})
 		return nil
 	})
@@ -157,8 +166,17 @@ func (s *Store) BeginAnswer(ctx context.Context, task int64, a AutoAnswer) (int6
 
 func (c *conn) autoAnswer(t Task, about About, choice string, question int64) int64 {
 	c.exec("UPDATE tasks SET flew = 1 WHERE id = ?", t.ID)
-	return c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindPilot, Text: choice, Task: t.ID, ReplyTo: question,
-		State: StateOpen, Context: jsonOf(about)})
+	return c.addEntry(Entry{
+		Window:  t.Window,
+		View:    ViewTasks,
+		Author:  AuthorServer,
+		Kind:    KindPilot,
+		Text:    choice,
+		Task:    t.ID,
+		ReplyTo: question,
+		State:   StateOpen,
+		Context: jsonOf(about),
+	})
 }
 
 // EndAnswer says that the answer of BeginAnswer arrived, or with failed why nobody can tell.
