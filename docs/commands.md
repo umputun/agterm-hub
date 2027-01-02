@@ -1,7 +1,7 @@
 # Control tasks from a script
 
 `agterm-hub ctl` does from a script what the buttons of the page do: it lists the tasks, opens new ones, sends them texts,
-pauses, stops and snoozes them, and shows one. It makes no difference what runs the script: a key, a scheduler, an agent
+answers their questions, pauses, stops and snoozes them, and shows one. It makes no difference what runs the script: a key, a scheduler, an agent
 or you in a terminal. It can run outside agterm too.
 
 ```sh
@@ -17,6 +17,7 @@ agterm-hub ctl tasks | jq -r '.tasks[] | select(.state == "needs") | "\(.task) \
 | `ctl projects` | the folders a task can start in |
 | `ctl new --project DIR --title 'TITLE' 'TEXT'` | opens a task with a session of its own, which reads the text |
 | `ctl send 12 'TEXT'` | sends a text to a task at work |
+| `ctl answer 12 --question 481 'TEXT'` | answers the question a task waits with |
 | `ctl snooze 12 --for 4h` | hides a task at work for `1h`, `4h`, `8h`, `1d`, `2d` or `1w` |
 | `ctl unsnooze 12` | brings it back |
 | `ctl pause 12` | closes the session of a task at work, to go on later |
@@ -59,6 +60,22 @@ agterm-hub ctl new --project ~/app --title 'Fix the nightly build' 'The nightly 
 - A text that no session could read stands in the task as “Not read”. `send` has ended by then, so it cannot say so.
 - Each `new` starts an agent, and nothing limits how many. A script that runs again and again has to know what it opened
   before.
+
+## Answer a question
+
+```sh
+id=$(agterm-hub ctl task 12 | jq -r '.question.id // empty')
+[ -z "$id" ] || agterm-hub ctl answer 12 --question "$id" 'The second one'
+```
+
+- The id of the question goes along, so an answer never lands on a later one. When another question waits by then, or an answer
+  is on its way already, the command is refused.
+- Only a question that the session asked on the page can be answered. A dialog, a permission or a review is for you alone, also
+  when it covers such a question.
+- **The answer approves nothing**, as any text of a program. It can pick one of two ways to do the work. To “Merge it?” a yes of
+  a program is not enough, and the session asks you again.
+- On autopilot its clock for this question ends, and it goes on with the next one. Once autopilot has answered, a program is
+  too late.
 
 ## What it prints
 

@@ -176,6 +176,7 @@ func TestRepliesIn_OnlyTheFirstTextAfterAQuestionIsAnAnswer(t *testing.T) {
 	pilot := said(2, "server", store.KindPilot, 110, 1)
 	assert.Equal(t, 1, repliesIn([]store.Entry{need, said(2, "user", "text", 110, 1), text}, nil))
 	assert.Equal(t, 0, repliesIn([]store.Entry{need, pilot, text}, nil), "autopilot was first")
+	assert.Equal(t, 0, repliesIn([]store.Entry{need, said(2, store.AuthorProgram, "text", 110, 1), text}, nil), "a program was first")
 	assert.Equal(t, 0, repliesIn([]store.Entry{need, text}, paused([2]float64{100, 300})), "it was answered in the session")
 	assert.Equal(t, 1, repliesIn([]store.Entry{need, text}, paused([2]float64{100, 499.5})))
 }

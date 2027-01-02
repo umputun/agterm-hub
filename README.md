@@ -232,8 +232,8 @@ You can replace the others as well, but the hub counts on what they say. When a 
 one you replaced, the hub shows what is new in it. See [texts](docs/texts.md).
 
 **Scripts** connect the hub with what you have. `agterm-hub ctl` does from a script what the buttons of the page do: it
-lists the tasks as JSON, opens new ones, sends a text to one at work, and snoozes, pauses, continues and stops them. This
-one hides all tasks at work for the night:
+lists the tasks as JSON, opens new ones, sends a text to one at work, answers its question, and snoozes, pauses, continues
+and stops them. This one hides all tasks at work for the night:
 
 ```sh
 agterm-hub ctl tasks | jq -r '.tasks[] | select(.state == "working") | .task' | xargs agterm-hub ctl snooze --for 8h

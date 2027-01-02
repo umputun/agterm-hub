@@ -34,6 +34,8 @@ func TestParseControl(t *testing.T) {
 		{"stop", Controlling{}, "the required argument `TASK (at least 1 argument)` was not provided"},
 		{"stop all", Controlling{}, "all is no number of a task"},
 		{"task 12 13", Controlling{}, "task does not take 13"},
+		{"answer 12 --question 481", Controlling{}, "the text is missing, which is always the last argument"},
+		{"answer --question 481 12", Controlling{}, "the text is missing, which is always the last argument"},
 		{"snooze 12", Controlling{}, "the required flag `--for' was not specified"},
 		{"snooze 12 --for 3h", Controlling{}, "Invalid value `3h' for option `--for'. Allowed values are: 1h, 4h, 8h, 1d, 2d or 1w"},
 	}
@@ -54,6 +56,10 @@ func TestParseControl_ATextIsTheLastArgumentWhateverItLooksLike(t *testing.T) {
 		require.NoError(t, err, text)
 		assert.Equal(t, Controlling{Name: "send", Tasks: []int64{12}, Front: true, New: board.NewTask{Text: text}}, got)
 
+		got, err = ParseControl([]string{"answer", "12", "--question", "481", text})
+		require.NoError(t, err, text)
+		assert.Equal(t, Controlling{Name: "answer", Tasks: []int64{12}, Front: true, Question: 481, New: board.NewTask{Text: text}}, got)
+
 		want := Controlling{Name: "new", Front: true, New: board.NewTask{Project: "../app", Title: "a", Text: text}}
 		got, err = ParseControl([]string{"new", "--project", "../app", "--title", "a", text})
 		require.NoError(t, err, text)
@@ -69,7 +75,7 @@ func TestParseControl_ATextIsTheLastArgumentWhateverItLooksLike(t *testing.T) {
 		require.ErrorAs(t, err, &help)
 		assert.Equal(t, flags.ErrHelp, help.Type)
 	}
-	for _, args := range [][]string{{"send", "12"}, {"send", "12", "13", "fix it"}, {"new", "--title", "a", "fix it"}, {"new", "--project", "/p", "--title", "a"}} {
+	for _, args := range [][]string{{"send", "12"}, {"answer", "12", "yes"}, {"answer", "12", "--question", "481"}, {"answer", "12", "--question", "x", "yes"}, {"send", "12", "13", "fix it"}, {"new", "--title", "a", "fix it"}, {"new", "--project", "/p", "--title", "a"}} {
 		_, err := ParseControl(args)
 		require.Error(t, err, "%v", args)
 	}

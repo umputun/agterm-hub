@@ -239,7 +239,7 @@ func repliesIn(lines []store.Entry, pauses []store.Pause) int {
 		if e.Kind == store.KindPaused || e.Kind == store.KindContinued {
 			breaks = append(breaks, e.Created)
 		}
-		if _, ok := first[e.ReplyTo]; !ok && e.ReplyTo != 0 && e.State == store.StateSettled && (e.Author == store.AuthorUser || e.Kind == store.KindPilot) {
+		if _, ok := first[e.ReplyTo]; !ok && e.ReplyTo != 0 && e.State == store.StateSettled && (e.Author == store.AuthorUser || e.Author == store.AuthorProgram || e.Kind == store.KindPilot) {
 			first[e.ReplyTo] = e
 		}
 	}

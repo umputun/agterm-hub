@@ -111,6 +111,26 @@ func (s *Store) TakeAnswer(ctx context.Context, seen Task, a AutoAnswer) (string
 	return id, err
 }
 
+// AnswerProgram sends the answer of a program to the question a task reported, as the caller saw it. It is refused while
+// another answer is on its way there.
+func (s *Store) AnswerProgram(ctx context.Context, seen Task, text string) error {
+	return s.tx(ctx, "send the answer of a program", func(c *conn) error {
+		t, ok := c.taskIn(seen.Window, seen.ID)
+		if !ok || t.Need == 0 || t.Need != seen.Need || t.Conversation != seen.Conversation {
+			return RefusedError(ReasonStale)
+		}
+		if _, open := c.openTurn(t.ID); open {
+			return RefusedError(ReasonStale)
+		}
+		if c.has("SELECT 1 FROM log WHERE task = ? AND state = ? AND reply_to = ?", t.ID, StateOpen, t.Need) {
+			return errAnswered
+		}
+		line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorProgram, Kind: KindText, Text: text, Task: t.ID, ReplyTo: t.Need, State: StateOpen})
+		c.mailTask(t, Message{Kind: MailProgram, Text: text, Log: line, Need: t.Need})
+		return nil
+	})
+}
+
 // AnswersItself is whether an automatic answer to the question a task reported is on its way to the session.
 func (s *Store) AnswersItself(ctx context.Context, t Task) (bool, error) {
 	return recall(ctx, s, keyOf("answers itself", t.ID, t.Need), func(c *conn) bool { return c.piloted(t) })

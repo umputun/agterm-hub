@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
@@ -468,5 +469,85 @@ func TestWindow_ATurnBeforeTheTextOfAProgramIsKept(t *testing.T) {
 		told := b.takes(b.supervisor())
 		require.NotEmpty(t, told)
 		assert.Contains(t, told[len(told)-1], "What a program, not the user, sent there last:\n\n> and the docs")
+	})
+}
+
+// eAnswers has a program answer a question and gives the reason of a refusal.
+func eAnswers(b *bench, task, question int64, text string) string {
+	b.t.Helper()
+	if err := b.AnswerNeed(b.ctx(), ProgramAnswer{Task: task, Question: question, Text: text}); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+func TestWindow_AProgramAnswersTheQuestionThatWaits(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := cFlown(b)
+		asked := cAsks(b, task, "Merge it?", "Yes (Recommended)", "No")
+		require.Equal(t, string(autopilot.Running), cClock(b, task.ID))
+		assert.Equal(t, errOtherAsk.Error(), eAnswers(b, task.ID, asked-1, "yes"))
+		require.Equal(t, string(autopilot.Running), cClock(b, task.ID), "a refused answer leaves the clock")
+
+		require.Empty(t, eAnswers(b, task.ID, asked, "not yet"))
+		row := b.rowAt(task.ID)
+		assert.Equal(t, []any{true, true, ""}, []any{row.Answered, row.Program, cClock(b, task.ID)})
+		cPass(b, 15)
+		assert.Empty(t, cAnswers(b, task.ID))
+		assert.Equal(t, "An answer to it is on its way already", eAnswers(b, task.ID, asked, "yes"))
+		assert.Equal(t, []string{"not yet"}, b.takes(task))
+		b.works(task)
+		b.round()
+		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, errOtherAsk.Error(), eAnswers(b, task.ID, asked, "yes"))
+
+		cAsks(b, task, "And now?", "Yes (Recommended)", "No")
+		assert.Equal(t, 1, cTask(b, task.ID).Pilot)
+		cOver(b, task.ID)
+		assert.Len(t, cAnswers(b, task.ID), 1, "autopilot has the next question")
+	})
+}
+
+func TestWindow_AProgramAnswersNothingElse(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		before func(b *bench, task store.Task)
+		want   error
+	}{
+		"a dialog comes first": {func(b *bench, task store.Task) { cDialog(b, task, cQuestion("Red?", "Yes")) }, errOthersFirst},
+		"a review comes first": {func(b *bench, task store.Task) { cReview(b, task, agtermtest.Review{Cards: []agtermtest.Card{cYes}}) }, errOthersFirst},
+		"paused":               {func(b *bench, task store.Task) { require.Empty(b.t, eDoes(b, CtlPause, task.ID)[task.ID]) }, errPausedText},
+		"closed":               {func(b *bench, task store.Task) { b.aCloses(task) }, errNoSession},
+		"answered there": {func(b *bench, task store.Task) {
+			time.Sleep(time.Second)
+			b.works(task)
+			b.turns[b.logs[task.Pane]].Typed = []transcript.Text{{Text: "no", At: b.now()}}
+		}, errOtherAsk},
+		"starting again": {func(b *bench, task store.Task) {
+			require.Empty(b.t, eDoes(b, CtlPause, task.ID)[task.ID])
+			cMute(b)
+			require.Empty(b.t, eDoes(b, CtlContinue, task.ID)[task.ID])
+			require.Equal(b.t, rowAssigning, b.rowAt(task.ID).State)
+		}, errNotBegun},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := b.task("fix the lexer")
+				asked := cAsks(b, task, "Merge it?", "Yes", "No")
+				tt.before(b, task)
+				assert.Equal(t, tt.want.Error(), eAnswers(b, task.ID, asked, "yes"))
+				assert.Zero(t, b.bNewest(store.Filter{Authors: []string{store.AuthorProgram}}).ID)
+			})
+		})
+	}
+	t.Run("autopilot was first", func(t *testing.T) {
+		inWindow(t, func(b *bench) {
+			task := cFlown(b)
+			asked := cAsks(b, task, "Merge it?", "Yes (Recommended)", "No")
+			cOver(b, task.ID)
+			require.Len(t, cAnswers(b, task.ID), 1)
+			require.NotEmpty(t, eAnswers(b, task.ID, asked, "no"))
+			assert.Zero(t, b.bNewest(store.Filter{Authors: []string{store.AuthorProgram}}).ID)
+		})
 	})
 }

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	log "github.com/go-pkgz/lgr"
 	"github.com/jessevdk/go-flags"
@@ -29,6 +30,7 @@ const (
 	ctlProjects = "projects"
 	ctlNew      = "new"
 	ctlSend     = "send"
+	ctlAnswer   = "answer"
 )
 
 // aText stands for the text of a program while go-flags reads the line.
@@ -42,7 +44,9 @@ type Controlling struct {
 	Tasks []int64
 	For   string
 	Front bool
-	New   board.NewTask // its text is that of send too
+	New   board.NewTask // its text is that of send and answer too
+
+	Question int64
 }
 
 // From is the command line with the folder of a new task in full, as it is from this one.
@@ -72,7 +76,7 @@ type outcomes struct {
 // a command that takes a text is that text, whatever it looks like, unless nothing else was given.
 func ParseControl(args []string) (Controlling, error) {
 	text := ""
-	if len(args) > 2 && slices.Contains([]string{ctlNew, ctlSend}, args[0]) {
+	if len(args) > 2 && slices.Contains([]string{ctlNew, ctlSend, ctlAnswer}, args[0]) {
 		// as a flag it would be lost, and the caller would believe that it was sent
 		text, args = args[len(args)-1], append(slices.Clone(args[:len(args)-1]), aText)
 	}
@@ -110,6 +114,13 @@ func ParseControl(args []string) (Controlling, error) {
 			Text string `positional-arg-name:"TEXT" description:"up to 8000 characters, always the last argument"`
 		} `positional-args:"yes" required:"yes"`
 	}
+	var answer struct {
+		Question int64 `long:"question" value-name:"ID" required:"yes" description:"the id of the question, as the command task prints it"`
+		Args     struct {
+			Task int64  `positional-arg-name:"TASK" description:"the number the page shows beside the title"`
+			Text string `positional-arg-name:"TEXT" description:"up to 8000 characters, always the last argument"`
+		} `positional-args:"yes" required:"yes"`
+	}
 	parser := flags.NewNamedParser("agterm-hub "+Control, flags.HelpFlag|flags.PassDoubleDash)
 	for _, c := range []struct {
 		name, about string
@@ -120,6 +131,7 @@ func ParseControl(args []string) (Controlling, error) {
 		{ctlProjects, "the folders a task can start in", &struct{}{}},
 		{ctlNew, "open a task with a session of its own", &begin},
 		{ctlSend, "send a text to a task at work", &send},
+		{ctlAnswer, "answer the question a task waits with", &answer},
 		{board.CtlSnooze, "hide tasks at work for some time", &snooze},
 		{board.CtlUnsnooze, "bring snoozed tasks back", &many},
 		{board.CtlPause, "close the sessions of tasks at work, to go on later", &many},
@@ -135,6 +147,10 @@ func ParseControl(args []string) (Controlling, error) {
 		}
 	}
 	rest, err := parser.ParseArgs(args)
+	if err != nil && strings.Contains(err.Error(), strconv.Quote(aText)) {
+		// a number was taken for the text, and aText for the number
+		return Controlling{}, errors.New("the text is missing, which is always the last argument")
+	}
 	if bad, ok := errors.AsType[*strconv.NumError](err); ok {
 		return Controlling{}, fmt.Errorf("%s is no number of a task", bad.Num)
 	}
@@ -152,6 +168,8 @@ func ParseControl(args []string) (Controlling, error) {
 		res.New = board.NewTask{Project: begin.Project, Title: begin.Title, Text: text}
 	case ctlSend:
 		res.Tasks, res.New.Text = []int64{send.Args.Task}, text
+	case ctlAnswer:
+		res.Tasks, res.New.Text, res.Question = []int64{answer.Args.Task}, text, answer.Question
 	case board.CtlSnooze:
 		res.Tasks = snooze.Args.Tasks
 	case board.CtlShow:
@@ -191,7 +209,7 @@ func (s *Server) control(ctx context.Context, r ctl.Request) (string, error) {
 		res, err = s.projectInfos()
 	case ctlNew:
 		res, err = s.openTask(ctx, c.New)
-	case ctlSend:
+	case ctlSend, ctlAnswer:
 		res, err = s.sendText(ctx, c)
 	default:
 		res, err = s.act(ctx, c)
@@ -375,10 +393,15 @@ func (s *Server) front(ctx context.Context, of []*window) *window {
 	return of[0]
 }
 
+// sendText sends a text to a task, which with a question is the answer to that.
 func (s *Server) sendText(ctx context.Context, c Controlling) (any, error) {
 	task := c.Tasks[0]
 	w, err := s.holding(ctx, task)
-	if err == nil {
+	switch {
+	case err != nil:
+	case c.Name == ctlAnswer:
+		err = w.AnswerNeed(ctx, board.ProgramAnswer{Task: task, Question: c.Question, Text: c.New.Text})
+	default:
 		err = w.SendText(ctx, task, c.New.Text)
 	}
 	if errors.Is(err, ctl.ErrStarting) {

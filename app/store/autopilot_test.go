@@ -213,3 +213,51 @@ func TestStore_ARestartOfTheServerLeavesAnAnswerThatIsInTheMail(t *testing.T) {
 	assert.Equal(t, StateOpen, e.pilotLine().State)
 	e.mustDeliver(mid)
 }
+
+func TestStore_AProgramAnswersTheQuestionThatWaitsAndOnlyOnce(t *testing.T) {
+	e := newEnv(t)
+	task := e.asked()
+	old := task
+	old.Need--
+	e.refused(e.AnswerProgram(e.ctx(), old, "yes"), "moved on")
+	e.do(e.AnswerProgram(e.ctx(), task, "yes"))
+	e.refused(e.AnswerProgram(e.ctx(), task, "no"), "on its way already")
+	got := e.mustDeliver(e.waiting())
+	assert.Equal(t, [2]string{MailProgram, "yes"}, [2]string{got.Kind, got.Text})
+	assert.Zero(t, e.task(task.ID).Need)
+	line := e.line(Filter{Authors: []string{AuthorProgram}})
+	assert.Equal(t, []any{StateSettled, task.Need}, []any{line.State, line.ReplyTo})
+
+	e = newEnv(t)
+	task = e.asked()
+	e.takeAnswer(task)
+	e.refused(e.AnswerProgram(e.ctx(), task, "yes"), "on its way already")
+
+	e = newEnv(t)
+	task = e.asked()
+	e.reply(textFor(task.ID, task.Need, "no"))
+	e.refused(e.AnswerProgram(e.ctx(), task, "yes"), "on its way already")
+}
+
+func TestStore_TheAnswerOfAProgramToAnOldQuestionIsNotRead(t *testing.T) {
+	e := newEnv(t)
+	task := e.asked()
+	e.do(e.AnswerProgram(e.ctx(), task, "yes"))
+	mid := e.waiting()
+	e.do(e.Answered(e.ctx(), task.ID, task.Need))
+	_, ok := e.deliver(mid, address)
+	assert.False(t, ok)
+	assert.Equal(t, [][2]string{{"yes", ReasonStale}}, reasons(e.failed()))
+}
+
+func TestStore_ATaskOfAProgramThatOnceAskedStartsAgain(t *testing.T) {
+	e := newEnv(t)
+	task := e.opened()
+	e.mustDeliver(e.waiting())
+	e.report(KindNeed, "push it?", "")
+	e.restart(task.ID)
+	e.bindTo(task.ID, "S2", "C2")
+	got, ok := e.deliver(e.waiting(), Address{"S2", "P", "C2"})
+	require.True(t, ok)
+	assert.Equal(t, "fix it", got.Text)
+}

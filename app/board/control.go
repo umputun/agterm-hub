@@ -40,6 +40,10 @@ const (
 	errPausedText   = store.RefusedError("It is paused, so nothing was sent. Have it go on first with: ctl continue")
 	errStoppedText  = store.RefusedError("It is stopped, so nothing was sent. Start it again first with: ctl continue")
 	errCutOffText   = store.RefusedError("Its turn was cut off, so nothing was sent. The user has it go on")
+	errOtherAsk     = store.RefusedError("That question does not wait for an answer. The one that does is in: ctl task")
+	errOthersFirst  = store.RefusedError("Something else waits for the user in its session first, which a program cannot answer")
+	errFlown        = store.RefusedError("Autopilot has answered it already")
+	errSaidMore     = store.RefusedError("Its session said something since that is not on the page yet. Try again in a moment")
 	errUnread       = store.RefusedError("Its session could not be read. The page says why")
 )
 
@@ -402,6 +406,70 @@ func (w *Window) SendText(ctx context.Context, task int64, text string) error {
 		}
 		return w.Store.PostProgram(ctx, store.ProgramText{Window: w.id, Task: t.ID, Text: text})
 	})
+}
+
+// ProgramAnswer is the answer of a program to a question.
+type ProgramAnswer struct {
+	Task     int64
+	Question int64
+	Text     string
+}
+
+// AnswerNeed answers the question that the session of a task reported and waits with. A dialog, a prompt and a review are
+// for the user alone. Autopilot stays as it is set, for the next question.
+func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
+	text, err := textOf(a.Text, sayMax)
+	if err != nil {
+		return err
+	}
+	// a round in between could start the clock of autopilot again
+	return w.write(ctx, func() error {
+		t, l, err := w.taskNow(ctx, a.Task)
+		if err != nil {
+			return err
+		}
+		r, err := w.rowNow(ctx, t, l, true)
+		if err != nil {
+			return err
+		}
+		if err := w.waitsWith(t, r, a.Question); err != nil {
+			return err
+		}
+		if err := w.uncovered(ctx, t, l); err != nil {
+			return err
+		}
+		if err := w.accept(ctx, t, l, false); err != nil {
+			return err
+		}
+		if err := w.keepSaid(ctx, t, r); err != nil {
+			return err
+		}
+		if err := w.pilot.letGo(t.ID); err != nil {
+			return err
+		}
+		return w.Store.AnswerProgram(ctx, t, text)
+	})
+}
+
+// waitsWith refuses an answer to a question that is not the one a task waits with.
+func (w *Window) waitsWith(t store.Task, r *Row, question int64) error {
+	if err := w.reads(t, r); err != nil {
+		return err
+	}
+	switch {
+	case t.Need == 0 || t.Need != question:
+		return errOtherAsk
+	case r.State == rowAssigning:
+		return errNotBegun
+	case r.State != rowNeeds:
+		// the user answered it in the session, which the look at the row just found
+		return errOtherAsk
+	case r.Need != question:
+		return errOthersFirst
+	case r.end != nil:
+		return errSaidMore
+	}
+	return nil
 }
 
 // reads refuses a text for a task that has no session to read it.

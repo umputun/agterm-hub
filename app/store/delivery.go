@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"sync"
 )
 
@@ -142,10 +143,14 @@ func (b *batch) letter(m Message) (Letter, bool) {
 	return res, true
 }
 
-// program is a text of a program, which opens no finished task again.
+// program is a text of a program, which opens no finished task again. An answer goes only while its question waits.
 func (b *batch) program(l Letter, t Task) (Letter, bool) {
 	if t.Result != 0 {
 		b.fail(l.ID, ReasonFinished)
+		return Letter{}, false
+	}
+	if l.Need != 0 && t.Need != l.Need {
+		b.fail(l.ID, ReasonStale)
 		return Letter{}, false
 	}
 	l.Missed = b.missed(t.ID)
@@ -210,7 +215,7 @@ func (c *conn) deliver(l Letter) {
 		// no context: it left no session
 		c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindRenewed, Task: t.ID, ReplyTo: l.Log})
 	}
-	if (l.Kind == MailUser || l.Kind == MailPilot) && l.Need != 0 && t.Need == l.Need {
+	if slices.Contains([]string{MailUser, MailPilot, MailProgram}, l.Kind) && l.Need != 0 && t.Need == l.Need {
 		t.Need = 0
 	}
 	c.saveTask(t)

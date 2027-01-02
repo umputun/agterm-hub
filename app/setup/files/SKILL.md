@@ -1,6 +1,6 @@
 ---
 name: agterm-hub
-description: Look up the tasks of agterm-hub, the page where the user gives work to agent sessions - list them, search them by words or by the link of a PR, issue or discussion, and read what was asked, decided and done in one - or put the work of an already open agterm session on that page. Use when the user names a hub task ("hub task 123", "task 563", "we did this in hub task N", "as in that hub task"), asks what was done before on the same or a similar PR, issue or topic, asks to list or search hub tasks, or when a prompt carries /agterm-hub along with other work such as a review. Also use when the user says "put this on agterm-hub", "add this to agterm-hub", "show this session in agterm-hub", "track this in agterm-hub", or when a script or scheduled job that opens a session should have it shown there. Also use to control tasks from outside the page, by yourself when the user asks or in a script, key binding or scheduled job you write: list them as JSON, open a new one, send one a text, snooze, pause, continue, stop, remove, flag or show them. Also use to set up or configure agterm-hub: install or remove its plugin, skills and key, explain or change a setting, a prompt or the list of GitHub and GitLab, or find out why something does not work.
+description: Look up the tasks of agterm-hub, the page where the user gives work to agent sessions - list them, search them by words or by the link of a PR, issue or discussion, and read what was asked, decided and done in one - or put the work of an already open agterm session on that page. Use when the user names a hub task ("hub task 123", "task 563", "we did this in hub task N", "as in that hub task"), asks what was done before on the same or a similar PR, issue or topic, asks to list or search hub tasks, or when a prompt carries /agterm-hub along with other work such as a review. Also use when the user says "put this on agterm-hub", "add this to agterm-hub", "show this session in agterm-hub", "track this in agterm-hub", or when a script or scheduled job that opens a session should have it shown there. Also use to control tasks from outside the page, by yourself when the user asks or in a script, key binding or scheduled job you write: list them as JSON, open a new one, send one a text, answer its question, snooze, pause, continue, stop, remove, flag or show them. Also use to set up or configure agterm-hub: install or remove its plugin, skills and key, explain or change a setting, a prompt or the list of GitHub and GitLab, or find out why something does not work.
 ---
 
 <!-- written by agterm-hub setup -->
@@ -75,6 +75,7 @@ apostrophe. Only the Claude in the left pane can add its own session.
 {{.Hub}} ctl projects              # the folders a task can start in
 {{.Hub}} ctl new --project /home/user/app --title 'Fix the nightly build' 'what to do'   # a task with a session of its own
 {{.Hub}} ctl send 12 'the text'    # to a task at work
+{{.Hub}} ctl answer 12 --question 481 'the text'   # the question it waits with, by the id that ctl task 12 prints
 {{.Hub}} ctl snooze 12 13 --for 4h # 1h, 4h, 8h, 1d, 2d or 1w, and ctl unsnooze 12 brings it back
 {{.Hub}} ctl pause 12              # closes its session to go on later, and ctl continue 12 has it go on
 {{.Hub}} ctl stop 12               # ends it and closes its session, and ctl remove 12 takes it off the list
@@ -86,8 +87,9 @@ apostrophe. Only the Claude in the left pane can add its own session.
   named them. Your own task is not yours to stop, pause or remove: report on it as you were told.
 - **A session with a task of its own opens one for the user with `new`**, as it was told there, never with `ctl new`: that
   one brings the words of the user, while a text of `ctl` counts as that of a program and approves nothing.
-- **Open a task or send a text only when the user asked for that**, or for a script that does. Each `ctl new` starts an
-  agent.
+- **Open a task, send a text or answer a question only when the user asked for that**, or for a script that does. Each
+  `ctl new` starts an agent. An answer of `ctl` approves nothing either, and a dialog, a permission or a review is for the
+  user alone.
 - **To look something up, use `tasks` and `task N` from above**: they search, and give the whole conversation as text. `ctl`
   is for the state of the tasks now.
 - **Before you write a script**, read https://github.com/umputun/agterm-hub/blob/master/docs/commands.md: it has each field,

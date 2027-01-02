@@ -172,7 +172,7 @@ func (w *Window) unreported(ctx context.Context, t store.Task, turn transcript.T
 	}
 	// a remark on its way answers nothing, so what the turn asked still counts
 	return !slices.ContainsFunc(mail, func(m store.Message) bool {
-		return m.Task != nil && *m.Task == t.ID && (m.Kind == store.MailUser || m.Kind == store.MailPilot)
+		return m.Task != nil && *m.Task == t.ID && (m.Kind == store.MailUser || m.Kind == store.MailPilot || m.Kind == store.MailProgram && m.Need > 0)
 	}), nil
 }
 

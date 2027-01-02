@@ -518,6 +518,17 @@ func (p *pilot) reply(ctx context.Context, task int64, key string, q question) e
 	return p.w.replied(err)
 }
 
+// letGo ends the clock over the question a task has, whose answer somebody else gives. The switch of autopilot stays.
+func (p *pilot) letGo(task int64) error {
+	return p.clocks.Decide(func(turn autopilot.Turn) error { //nolint:wrapcheck // it is ours
+		if turn.Answered(task) {
+			return errFlown
+		}
+		turn.LetGo(task)
+		return nil
+	})
+}
+
 // choose sets one task on autopilot or has it ask the user, and tells whether that came too late for the question it has.
 func (p *pilot) choose(ctx context.Context, task int64, on bool) (late bool, err error) {
 	t, err := p.w.task(ctx, task)

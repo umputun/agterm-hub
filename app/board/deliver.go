@@ -92,8 +92,8 @@ func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, err
 			return false, w.giveUp(ctx, m, why)
 		}
 	}
-	// the first text of a task has no turn before it
-	late := m.Kind == store.MailProgram && m.Brief == ""
+	// the first text of a task has no turn before it, and before an answer there was a look at that
+	late := m.Kind == store.MailProgram && m.Brief == "" && m.Need == 0
 	if late || slices.Contains([]string{store.MailForward, store.MailNotice, store.MailTell}, m.Kind) {
 		// once this is read, a question the turn before it ended with is not looked for any more
 		if err := w.recordBefore(ctx, m, l); err != nil {

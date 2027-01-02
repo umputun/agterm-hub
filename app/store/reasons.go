@@ -55,6 +55,7 @@ const (
 
 	errUnseen    = RefusedError("It said something that is not on the page yet. Press again once you see it")
 	errNoOffer   = RefusedError("That text is not waiting any more")
+	errAnswered  = RefusedError("An answer to it is on its way already")
 	errMoved     = RefusedError("The task finished or moved on meanwhile, so nothing was done")
 	errNoTask    = RefusedError("This conversation has no task from agterm-hub")
 	errNoWork    = RefusedError("This conversation has no open task from agterm-hub")
