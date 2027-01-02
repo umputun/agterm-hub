@@ -86,7 +86,7 @@ func (cs *Commands) chat(ctx context.Context, c tasks.Call) (string, error) {
 	for i, e := range lines {
 		said[i] = fmt.Sprintf("entry %d, %s, %s:\n%s", e.ID, history.Stamp(e.Created, cs.p.Now().Location()), who[i], words.Quoted(e.Text))
 	}
-	return history.Whole(strings.Join(said, "\n\n"), cs.p.Words.ReadAll()), nil
+	return history.Whole(strings.Join(said, "\n\n"), cs.p.Words.ReadAll), nil
 }
 
 // agentID is an id of a subagent as Claude Code gives it: letters, digits, _ and -.

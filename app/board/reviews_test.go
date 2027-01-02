@@ -362,7 +362,7 @@ func TestWindow_DraftIsApprovedWhenThePageGoesAway(t *testing.T) {
 		task := b.task("fix the lexer")
 		id := cReview(b, task, agtermtest.Review{Tag: "draft"})
 		ctx, cancel := context.WithCancel(b.ctx())
-		b.leaves = cancel
+		b.beforeLeave = cancel
 		require.NoError(t, b.Approve(ctx, questions.OnReview{Task: task.ID, Review: id, Seen: "0"}))
 		a, err := b.Store.Approval(b.ctx(), id)
 		require.NoError(t, err)

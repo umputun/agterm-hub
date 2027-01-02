@@ -58,7 +58,6 @@ type ReportsStore interface {
 
 // ReportsParams is what Reports needs.
 type ReportsParams struct {
-	Window  string // its id
 	Store   ReportsStore
 	Live    *live.Reader
 	Rows    *rows.Maker
@@ -66,7 +65,9 @@ type ReportsParams struct {
 	Callers *Callers
 	// Words are the texts as the agent of this name reads them
 	Words func(agent string) *words.Words
-	Now   func() time.Time
+	// ReadAll has an agent read a long record to its end
+	ReadAll func() string
+	Now     func() time.Time
 }
 
 // Reports takes what the session of a task says about it, by command.
@@ -298,7 +299,7 @@ func (rp *Reports) history(ctx context.Context, c Call) (string, error) {
 	if logs == "" {
 		logs = "No log of an earlier conversation is left."
 	}
-	return history.Whole(strings.Join(append(history.Told(lines, true, rp.p.Now().Location()), logs), "\n\n"), rp.p.Words(c.Agent).ReadAll()), nil
+	return history.Whole(strings.Join(append(history.Told(lines, true, rp.p.Now().Location()), logs), "\n\n"), rp.p.ReadAll), nil
 }
 
 // tellTask brings a text to the session of another task.

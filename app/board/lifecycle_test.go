@@ -650,9 +650,9 @@ func TestWindow_WhatATextIsAboutWaitsWithItUnderAPausedTask(t *testing.T) {
 		return task, b.rowAt(task.ID).Unsent[0]
 	}
 	reads := func(b *bench, task store.Task) [3]string {
-		b.round() // opens the session
-		b.round() // finds its conversation
-		b.round() // lets its texts out
+		b.round()
+		b.round()
+		b.round()
 		now := cTask(b, task.ID)
 		d, err := b.Store.Claim(b.ctx(), store.Address{Session: now.Session, Pane: now.Pane, Conversation: now.Conversation})
 		require.NoError(b.t, err)
@@ -838,7 +838,7 @@ func TestWindow_TextSavedWhileATaskIsRemovedWaits(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		var saved error
-		b.leaves = func() {
+		b.beforeLeave = func() {
 			b.jobs.Go(func() { saved = b.SaveDraft(b.ctx(), cDraft(b, task, "one more thing")) })
 			time.Sleep(time.Second)
 		}

@@ -47,9 +47,9 @@ type bench struct {
 	running context.Context // for what a test leaves running
 	stop    context.CancelFunc
 
-	clock   func() time.Time // the time the window goes by
-	reading func()           // called before the sessions are read, nil for nothing
-	leaves  func()           // called before a review is submitted and a session is closed, nil for nothing
+	clock       func() time.Time
+	beforeRead  func()
+	beforeLeave func()
 
 	hub     string // the session of the supervisor
 	project string // the checkout of app
@@ -74,15 +74,14 @@ type bench struct {
 	sums     *mocks.SummariesMock
 }
 
-// leaving is an agterm that lets a test act right before one of its commands goes out.
 type leaving struct {
 	Agterm
 	b *bench
 }
 
 func (l leaving) Tree(ctx context.Context, window string) (agterm.Tree, error) {
-	if l.b.reading != nil {
-		l.b.reading()
+	if l.b.beforeRead != nil {
+		l.b.beforeRead()
 	}
 	return l.Agterm.Tree(ctx, window)
 }
@@ -98,8 +97,8 @@ func (l leaving) CloseChecked(ctx context.Context, window, session string, expec
 }
 
 func (l leaving) leave() {
-	if l.b.leaves != nil {
-		l.b.leaves()
+	if l.b.beforeLeave != nil {
+		l.b.beforeLeave()
 	}
 }
 

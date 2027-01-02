@@ -154,7 +154,7 @@ func (w *Window) makeRows(ctx context.Context, tasks, filed []store.Task, lines 
 	if err != nil {
 		return err
 	}
-	w.TickClocks()
+	w.Pilot.TickClocks()
 	w.ends.Know(slices.Concat(tasks, filed))
 	type conversation struct{ session, id string }
 	latest := map[conversation]store.Task{}
@@ -216,7 +216,7 @@ func (w *Window) fullRow(ctx context.Context, t store.Task, l *live.Look, lines 
 			return nil, fmt.Errorf("keep what the session of task %d said: %w", t.ID, err)
 		}
 	}
-	r.Clock, err = w.ClockOf(ctx, t, r, l, lines)
+	r.Clock, err = w.Pilot.ClockOf(ctx, t, r, l, lines)
 	return r, err
 }
 

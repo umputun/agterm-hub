@@ -102,9 +102,9 @@ func Logs(a agents.Agent, conversations []string) string {
 }
 
 // Whole puts a request to read all of it before a long record, since an agent may see only its start.
-func Whole(record, request string) string {
+func Whole(record string, request func() string) string {
 	if utf8.RuneCountInString(record) <= ShownMax {
 		return record
 	}
-	return request + "\n\n" + record
+	return request() + "\n\n" + record
 }

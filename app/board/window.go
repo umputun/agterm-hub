@@ -261,13 +261,13 @@ func New(p Params) *Window {
 	w.Unsent = mail.NewUnsent(mail.UnsentParams{Window: w.id, Store: p.Store, Images: p.Images, Board: parts})
 	w.callers = tasks.NewCallers(tasks.CallersParams{Hub: p.Hub, Store: p.Store, Live: w.live, Agents: p.Agents})
 	w.reports = tasks.NewReports(tasks.ReportsParams{
-		Window:  w.id,
 		Store:   p.Store,
 		Live:    w.live,
 		Rows:    w.maker,
 		Agents:  p.Agents,
 		Callers: w.callers,
 		Words:   w.wordsFor,
+		ReadAll: p.Words.ReadAll,
 		Now:     p.Now,
 	})
 	w.starts = tasks.NewStarts(tasks.StartsParams{

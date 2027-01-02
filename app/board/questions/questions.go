@@ -89,7 +89,7 @@ type Questions struct {
 	*Cards
 	*Reviews
 	*Switch
-	*Pilot
+	Pilot *Pilot
 }
 
 // New puts together what answers the questions of a window.

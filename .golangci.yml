@@ -70,7 +70,7 @@ linters:
             - pkg: github.com/stretchr/testify/mock
               desc: make it with moq
         outside-of-tests:
-          files: [$all, "!$test", "!**/agtermtest/**", "!**/boardtest/**"]
+          files: [$all, "!$test", "!**/agtermtest/**"]
           deny:
             - pkg: github.com/umputun/agterm-hub/app/agterm/agtermtest
               desc: it is for tests
@@ -125,7 +125,7 @@ linters:
             - pkg: github.com/umputun/agterm-hub/app/sessions
               desc: only board and its tasks have sessions opened, define an interface
         parts-of-the-board:
-          files: ["**/app/board/*/**", "!$test", "!**/boardtest/**"]
+          files: ["**/app/board/*/**", "!$test"]
           deny:
             - pkg: github.com/umputun/agterm-hub/app/board$
               desc: a part never knows the board

@@ -18,13 +18,12 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-// overview is what the command look prints.
 type overview struct {
 	Tasks    []taskSeen        `json:"tasks"`
 	Finished []taskSeen        `json:"finished"`
 	Sessions []sessionSeen     `json:"sessions"`
 	Projects []string          `json:"projects"`
-	Called   map[string]string `json:"called,omitempty"` // by folder
+	Called   map[string]string `json:"called,omitempty"`
 	Open     []textSeen        `json:"open"`
 	Talk     []textSeen        `json:"talk"`
 	Chats    []chatSeen        `json:"chats"`

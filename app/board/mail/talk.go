@@ -9,8 +9,8 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-// Recent is how many texts and finished tasks a look goes back.
-const Recent = 20
+// recent is how many texts a look goes back.
+const recent = 20
 
 // TalkStore is the part of the record that Talk needs.
 type TalkStore interface {
@@ -75,7 +75,7 @@ func (t *Talk) Said(ctx context.Context, chats []Chat) (given, said []store.Entr
 		Authors: []string{store.AuthorUser},
 		NoTask:  true,
 	}
-	given, err = t.store.Newest(ctx, t.window, Recent, texts)
+	given, err = t.store.Newest(ctx, t.window, recent, texts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the texts: %w", err)
 	}
@@ -84,7 +84,7 @@ func (t *Talk) Said(ctx context.Context, chats []Chat) (given, said []store.Entr
 		Authors: []string{store.AuthorSupervisor},
 		Kinds:   []string{store.KindText},
 	}
-	said, err = t.store.Newest(ctx, t.window, Recent, answers)
+	said, err = t.store.Newest(ctx, t.window, recent, answers)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read what was said: %w", err)
 	}

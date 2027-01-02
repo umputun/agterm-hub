@@ -417,31 +417,37 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 		name   string
 		ask    func(b *bench, t store.Task)
 		change func(b *bench, t store.Task)
+		back   func(b *bench, t store.Task)
 	}{
 		{"a newer question", need, func(b *bench, t store.Task) {
 			b.reports(t, store.Report{Kind: store.KindNeed, Text: "Another?", Context: `["Yes (Recommended)"]`})
-		}},
-		{"its session is on screen", need, func(b *bench, t store.Task) { b.app.Select(t.Session) }},
-		{"a text in the box", need, func(b *bench, t store.Task) { require.NoError(b.t, b.Store.SaveDraft(b.ctx(), cDraft(b, t, "but"))) }},
-		{"a closed session", need, func(b *bench, t store.Task) { b.app.Close(t.Session) }},
-		{"new words of the user", need, func(b *bench, t store.Task) { cWrote(b, t.ID, "ask me") }},
+		}, nil},
+		{"its session is on screen", need, func(b *bench, t store.Task) { b.app.Select(t.Session) },
+			func(b *bench, _ store.Task) { b.app.Select(b.home) }},
+		{"a text in the box", need, func(b *bench, t store.Task) { require.NoError(b.t, b.Store.SaveDraft(b.ctx(), cDraft(b, t, "but"))) },
+			func(b *bench, t store.Task) { require.NoError(b.t, b.Store.SaveDraft(b.ctx(), cDraft(b, t, ""))) }},
+		{"a closed session", need, func(b *bench, t store.Task) { b.app.Close(t.Session) }, nil},
+		{"new words of the user", need, func(b *bench, t store.Task) { cWrote(b, t.ID, "ask me") }, nil},
 		{"words in the session", need, func(b *bench, t store.Task) {
 			b.turns[b.claudes[t.Pane]].Typed = []agents.Text{{Text: "no", At: b.live.Now()}}
-		}},
-		{"the task is opened", need, func(b *bench, t store.Task) { b.RestartClock(t.ID) }},
+		}, nil},
+		{"the task is opened", need, func(b *bench, t store.Task) { b.RestartClock(t.ID) }, func(*bench, store.Task) {}},
 		{"the task asks the user again", need, func(b *bench, t store.Task) {
 			asks := -1
 			require.NoError(b.t, b.Store.ChangeTask(b.ctx(), t.ID, store.Change{Pilot: &asks}))
+		}, func(b *bench, t store.Task) {
+			on := 1
+			require.NoError(b.t, b.Store.ChangeTask(b.ctx(), t.ID, store.Change{Pilot: &on}))
 		}},
 		{"another dialog", dialog, func(b *bench, t store.Task) {
 			b.turns[b.claudes[t.Pane]].Ask = &agents.Ask{ID: "ask2", Questions: []agents.Question{cQuestion("Else?", "a (Recommended)")}}
-		}},
-		{"a dialog the user answered", dialog, func(b *bench, t store.Task) { b.works(t) }},
-		{"a review with a new answer", plan, func(b *bench, _ store.Task) { b.app.ChangeReview("R1", func(*agtermtest.Review) {}) }},
-		{"a review that is closed", plan, func(b *bench, _ store.Task) { b.app.EndReview("R1", false) }},
+		}, nil},
+		{"a dialog the user answered", dialog, func(b *bench, t store.Task) { b.works(t) }, nil},
+		{"a review with a new answer", plan, func(b *bench, _ store.Task) { b.app.ChangeReview("R1", func(*agtermtest.Review) {}) }, nil},
+		{"a review that is closed", plan, func(b *bench, _ store.Task) { b.app.EndReview("R1", false) }, nil},
 		{"a review that is open over the hub", plan, func(b *bench, _ store.Task) {
 			b.app.ChangeReview("R1", func(r *agtermtest.Review) { r.ShownOver = b.hub })
-		}},
+		}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -450,7 +456,7 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 				tt.ask(b, task)
 				require.Equal(t, "running", cClock(b, task.ID))
 				until, looks, changed := b.rowAt(task.ID).Clock.Until, 0, false
-				b.reading = func() {
+				b.beforeRead = func() {
 					looks++
 					if looks == 2 {
 						changed = true
@@ -464,13 +470,19 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 					}
 				}
 				require.True(t, changed)
-				b.reading = nil
+				b.beforeRead = nil
 				assert.Empty(t, cAnswers(b, task.ID))
 				assert.Empty(t, cMail(b, store.MailPilot))
 				assert.Empty(t, b.dialogs.AnswerCalls())
 				assert.Empty(t, b.app.Requests("review.submit"))
 				b.round()
 				assert.NotEqual(t, "failed", cClock(b, task.ID), "the user came first, which is no failure")
+				if tt.back == nil {
+					return
+				}
+				tt.back(b, cTask(b, task.ID))
+				cPass(b, 15)
+				assert.Len(t, cAnswers(b, task.ID), 1)
 			})
 		})
 	}
