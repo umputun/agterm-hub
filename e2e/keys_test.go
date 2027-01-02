@@ -246,3 +246,51 @@ func TestCard_ADialogThatWasNotOnScreenIsNeverClosed(t *testing.T) {
 	p.until("document.body.innerText.includes('Not closed') && " + boxFree)
 	assert.Empty(t, h.typed("S1"))
 }
+
+// taken are the default shortcuts of agterm that the page uses where its keyboard is.
+func (p *page) taken() []string {
+	p.t.Helper()
+	return get[[]string](p, `(() => {
+  const keys = ['⌘n', '⌘⌥n', '⌘⇧n', '⌘o', '⌘w', '⌘⇧t', '⌘z', '⌘+', '⌘-', '⌘0', '⌘d', '⌘⇧d', '⌘j', '⌘⇧j', '⌘r', '⌘⇧Enter', '⌘f', '⌘⌃s', '⌘⌃f', '⌘⇧f',
+    '⌃`+"`"+`', '⌃p', '⌃⇧p', '⌃⇧o', '⌃⇧i', '⌘⇧g', '⌘⇧r', '⌘⌥⇧r', '⌘⌥ArrowLeft', '⌘⌥ArrowRight', '⌘⌥ArrowUp', '⌘⌥ArrowDown', '⌃⌥ArrowUp', '⌃⌥ArrowDown', '⌘[', '⌘]'];
+  const codes = { '\u0060': 'Backquote', 0: 'Digit0', '+': 'Equal', '-': 'Minus', '[': 'BracketLeft', ']': 'BracketRight' };
+  return keys.filter((k) => {
+    const bare = k.replace(/[⌘⌥⌃⇧]/g, ''), letter = /^[a-z]$/.test(bare);
+    const key = letter && k.includes('⇧') ? bare.toUpperCase() : bare, code = letter ? 'Key' + bare.toUpperCase() : codes[bare] || bare;
+    return !document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, code, metaKey: k.includes('⌘'), altKey: k.includes('⌥'),
+      ctrlKey: k.includes('⌃'), shiftKey: k.includes('⇧'), bubbles: true, cancelable: true }));
+  });
+})()`)
+}
+
+func TestKey_TheShortcutsOfAgtermAreNotUsedHere(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	for _, at := range []struct {
+		name string
+		goes func()
+	}{
+		{"a task", func() { p.openTask("two") }},
+		{"the search", func() { p.press("Control+f") }},
+		{"a card", func() { p.press("Escape"); p.decides() }},
+		{"an answer of it", func() { p.press("Enter") }},
+		{"the stop dialog", func() { p.stopping("two") }},
+		{"the settings", func() { p.press("Escape"); p.settings("Tasks") }},
+		{"a setting", func() { p.click(minutes) }},
+		{"a setting with lines", func() {
+			p.click(".prefs nav button >> text=GitHub and GitLab")
+			p.click(".setting:has(#set-github-repos) .unfold")
+			p.waitFor("textarea#set-github-repos")
+		}},
+		{"a prompt", func() {
+			p.click(".prefs nav button >> text=Prompts for the agents")
+			p.click(inner)
+			p.click(".prefs .text >> text=past.md")
+			p.waitFor(".prefs textarea")
+			p.click(".prefs textarea")
+		}},
+	} {
+		at.goes()
+		assert.Empty(t, p.taken(), at.name)
+	}
+}

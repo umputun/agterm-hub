@@ -106,7 +106,7 @@
           if (typed() !== o.value && typed() !== row.sent) { row.sent = typed(); row.saving = save(typed()); }
         };
         field.onblur = row.pending;
-        field.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && (!lines || e.metaKey)) { e.preventDefault(); row.pending(); } };
+        field.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && !agterms(e) && (!lines || e.metaKey)) { e.preventDefault(); row.pending(); } };
         field.oninput = () => { row.sent = undefined; err.remove(); };
       }
       field.id = `set-${o.name}`;
@@ -256,7 +256,7 @@
           err.textContent = e.message;
         }
       };
-      area.onkeydown = (e) => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); save(area.value); } };
+      area.onkeydown = (e) => { if (e.key === 'Enter' && e.metaKey && !agterms(e)) { e.preventDefault(); save(area.value); } };
       side.classList.add('editing');
       side.append(el('p', '', own.title ? el('strong', '', `${own.title}, `) : '', el('code', '', name.replace('texts/', '')), `: ${aboutText(own)}`), driftOf(name), area,
         el('div', 'below', err, plain('tool', leaveText, 'Back'), own.own ? plain('tool', () => save(null), 'Use the built-in prompt') : '', was.error ? '' : plain('tool', () => save(area.value), 'Save', el('kbd', '', '⌘↵'))));
@@ -282,7 +282,7 @@
     });
     prefs.addEventListener('keydown', (e) => {
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], at = document.activeElement;
-      if (!step || !at?.matches('nav button, .text')) return;
+      if (!step || agterms(e) || !at?.matches('nav button, .text')) return;
       const all = [...prefs.querySelectorAll(at.matches('.text') ? '.text' : 'nav button')], next = all[all.indexOf(at) + step];
       e.preventDefault();
       if (at.matches('.text')) next?.focus(); else next?.click();

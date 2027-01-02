@@ -7,6 +7,7 @@ This file only points to the rules. Keep it short.
 
 - `.claude/rules/layout.md`: the packages, who owns which state, what may import what. Read it before adding a file.
 - `.claude/rules/go.md`: how the Go code and its tests are written.
+- `.claude/rules/page.md`: which shortcuts the page may use. Read it before adding one.
 - `.claude/rules/public.md`: what may never be in this repo. It is public.
 - `docs/`: how the parts work, one file for each part.
 

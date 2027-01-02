@@ -134,9 +134,9 @@ func TestWorkspaces_AButtonHidesThemOnTheWholePage(t *testing.T) {
 		return []string{p.text("#about .state b"), p.str("document.getElementById('to').textContent")}
 	}
 	assert.Equal(t, []string{"general", "To · general · two"}, names())
-	p.press("Control+p")
+	p.press("Control+w")
 	assert.Equal(t, []string{"bank > general", "To · bank > general · two"}, names())
-	p.press("Control+p", "Escape")
+	p.press("Control+w", "Escape")
 	h.claude("S1").run("finish", "done")
 	h.files(one)
 	p.click("#to-done")
@@ -147,6 +147,6 @@ func TestWorkspaces_AButtonHidesThemOnTheWholePage(t *testing.T) {
 	h.sql("UPDATE tasks SET archived = ?", store.Now())
 	p.until("document.querySelectorAll('.task').length === 0")
 	assert.Equal(t, "general,general", p.str(namesAt(log)))
-	p.press("Control+p")
+	p.press("Control+w")
 	assert.Equal(t, "shop > general,shop > general", p.str(namesAt(log)))
 }
