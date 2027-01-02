@@ -1,9 +1,3 @@
-// Package rows says where each task stands, as the page shows it.
-//
-// A Maker makes the Row of a task from what the record has of it, what package live tells of its session, and the review
-// that is open there. It also says what a project is called, which item a task is about, and why a turn that ended says
-// nothing about its task. To make a full row can change the record: it keeps the last reply of the session, and ends a question
-// that the user answered there. It sends nothing and opens no session.
 package rows
 
 import (

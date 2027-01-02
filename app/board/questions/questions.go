@@ -1,11 +1,3 @@
-// Package questions is what waits for an answer: the prompts and the reviews of the tasks. The user answers them on the
-// page, and autopilot where they left that to it.
-//
-// A question gets the answer its session recommends once the user left it alone until its clock was over. Whoever is
-// first gives the answer, and each goes out once: what was refused or not confirmed is never tried again.
-//
-// What a task asks with a command of its own is a line in the record, which mail delivers the answer to. What an agent's
-// screen shows is known to screen, and what a review says to review.
 package questions
 
 import (

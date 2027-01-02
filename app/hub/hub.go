@@ -1,8 +1,3 @@
-// Package hub is the running server: it holds the windows that have a hub, and puts the other packages together for them.
-//
-// One process serves all windows of this Mac and is the only writer of the record. Hooks and commands reach it through a
-// socket in the state folder, the pages through a port of 127.0.0.1, each with a token of its own. It ends some time
-// after its last window did, and the key or a start of agterm starts the next one.
 package hub
 
 import (

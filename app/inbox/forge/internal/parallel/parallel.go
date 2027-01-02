@@ -1,5 +1,9 @@
-// Package parallel runs a number of calls side by side, a few at a time, and ends at the first failure. A panic in one
-// is such a failure and not the end of the program.
+// Package parallel runs a number of calls side by side, a few at a time, and ends at the first failure.
+//
+// A forge is asked for many repos and threads at once, and one after the other would take minutes. Do runs them with a
+// limit, and Safely turns a panic in one into an error, so that odd data from a forge does not end the server.
+//
+// It is for forge and activity alone.
 package parallel
 
 import (

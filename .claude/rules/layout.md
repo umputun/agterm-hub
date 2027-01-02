@@ -41,8 +41,8 @@ One program. It is the server, and with other arguments the command that session
 
 ## Rules
 
-- **Each package says what it is for** in its godoc, in `doc.go` or in the file named after it: what it is responsible
-  for and, where that is easy to get wrong, what it leaves to others.
+- **Each package is documented**: what it does, why it exists, how it is used, and what it leaves to others. Where that
+  stands is in `go.md`. A change of what a package does changes this text too.
 - **Shared and local.** `store`, `board`, `review`, `forge`, `summary` and `web` know nothing of this Mac:
   they start no program, read no transcript and do not talk to agterm by themselves. They get that through interfaces
   that they define and the local packages fulfil. `forge` is the exception for `gh`, `glab` and `git`.

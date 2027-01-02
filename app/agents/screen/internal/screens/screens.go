@@ -1,4 +1,8 @@
-// Package screens has made-up terminal screens in the true layout of Claude Code, codex and agy, for the tests.
+// Package screens has terminal screens for the tests of agents/screen.
+//
+// Their words are made up, and their layout is that of Claude Code, Codex and Antigravity: the rows, rules, marks and
+// hints that the patterns look for. Get gives one by the name of its file in the folder text, and the functions build
+// those that differ in a part, such as the options or what is typed.
 package screens
 
 import (

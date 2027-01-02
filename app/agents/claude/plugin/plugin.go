@@ -1,5 +1,13 @@
-// Package plugin is the setup of Claude Code: the plugin whose hooks connect its sessions with the page, in each config
-// folder of the settings, and all else that Claude Code needs for the hub.
+// Package plugin installs what the hub needs in Claude Code, and says what is wrong with it.
+//
+// That is a plugin with the hooks and a skill, in each config folder that the settings name. Without it a session works
+// as always, but the hub hears nothing from it.
+//
+// Plugin fulfills setup.Agent. app/hub gives New to the package setup, which asks for the checks, for the changes that
+// install, renew or remove the plugin, and carries these out. So this package plans and never writes by itself. It runs
+// the program of Claude Code to ask for its version, its plugins and its logins.
+//
+// It is a package of its own because only setup needs it. How a running session is talked to is in the package above.
 package plugin
 
 import (

@@ -1,8 +1,20 @@
-// Package ctl is the Unix socket that the commands and the hooks of the sessions reach the server through. Only the user
-// of this Mac can open it.
+// Package ctl is the connection between the running server and the commands of the hub.
 //
-// A connection has one request, a line of JSON, and gets one reply. That of a hook then belongs to the agent it is from,
-// which can hold it for days.
+// Each command in a terminal and each hook of a session is a short process that has to reach the one server. They talk
+// over a Unix socket in the state folder, which only the user of this Mac can open.
+//
+// # How it is used
+//
+// The server opens the socket with Listen and answers with Serve, which hands each request to a Handler. A command
+// calls Run with a Request and gets what it has to print. Its errors say what the caller can do: ErrNoServer means that
+// nothing was done, so the next server can be asked. After ErrNoAnswer nobody knows. ErrStarting asks for a moment.
+//
+// A connection has one request, a line of JSON, and gets one reply. That of a hook then belongs to the agent it is
+// from, which can hold it for days.
+//
+// # What it leaves to others
+//
+// What a command means is known to app/hub and to the board, and what is in a hook to the package of its agent.
 package ctl
 
 import (

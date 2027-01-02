@@ -1,5 +1,3 @@
-// Package words fills the texts that tell the supervisor and the sessions how to work, and puts together what a
-// session is mailed.
 package words
 
 import (

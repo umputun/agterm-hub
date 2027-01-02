@@ -1,9 +1,25 @@
-// Package supervisor is the work of the supervisor of a window: the agent that reads what the user types to nobody in
-// particular, starts or finds a task for it, and answers what the user asks.
+// Package supervisor is the work of the supervisor of a window.
 //
-// Telling has it told of everything that is open for it, and Commands are what it may do about that. What it left alone
-// twice, or cannot take, goes back to the user. Whether a command comes from the supervisor at all is for the caller of
-// Commands to find out. Its session, and the page that lies over it, belong to sessions.
+// The supervisor is an agent under the page. What the user types to nobody in particular goes to it. It starts a task
+// for it, finds the one it belongs to, or answers it. It also looks at turns that ended without a word about where the
+// task stands.
+//
+// # How it is used
+//
+// It has two halves, which the board makes for its window:
+//
+//   - Telling sends it all that is open for it, in every round. What it left alone twice, or cannot take, goes back to
+//     the user, so that nothing is lost in an agent that does not react.
+//   - Commands is what it may do about that: look at the tasks, start one, pass a text on, ask a session, answer the
+//     user.
+//
+// What it is shown has texts of strangers in it, such as the last reply of a session, so a command only takes words
+// that the user typed.
+//
+// # What it leaves to others
+//
+// That a command comes from the supervisor at all is checked by the board before it calls Verb. The session of the
+// supervisor, and the page that lies over it, belong to app/sessions, and its rules to app/words.
 package supervisor
 
 import (

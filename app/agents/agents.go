@@ -1,8 +1,3 @@
-// Package agents is what the hub wants of a coding agent, whichever it is: the interface Agent with its types, and the
-// Registry that finds an agent by its name or by the program that runs in a pane.
-//
-// Each agent is a package of its own under this one. How it is started, where it keeps its conversations
-// and how a message gets to it is known only there.
 package agents
 
 import "context"

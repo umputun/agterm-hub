@@ -1,4 +1,3 @@
-// Package store is the record: the hubs, the tasks, one log of everything said or reported, and the messages on their way.
 package store
 
 import (

@@ -1,4 +1,11 @@
-// Package main is agterm-hub: the server of the page, and the command that sessions and their hooks run.
+// Package main is the program agterm-hub.
+//
+// It is two things in one. As "agterm-hub server" it is the server behind the page, which the key in agterm starts.
+// With any other command it is a short process that a user, a session or a hook of an agent runs: most commands are
+// sent to the server through its socket, and those that only read the record do so by themselves.
+//
+// It reads the command line and the environment, and nobody else reads the latter after the start. Then it calls
+// app/hub, or app/setup to install, check and remove. It has no logic of its own.
 package main
 
 import (

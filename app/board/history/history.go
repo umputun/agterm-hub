@@ -1,8 +1,3 @@
-// Package history tells from the record what was done.
-//
-// It finds and shows tasks for an agent that asks what was done before, keeps how the work on each finished task went, and
-// makes the events and the page about the day that the user sees. What a task is now is not its matter: that is the row
-// package rows makes of it. It changes nothing but the facts it keeps.
 package history
 
 import (

@@ -1,8 +1,3 @@
-// Package live tells what each session does now and whether it can take a text.
-//
-// A Reader reads agterm's tree once for a round or a request, and corrects it with what the hooks, the log and the screen of
-// an agent say. It changes nothing in the record and types nothing into a session. What a task makes of its session is
-// said by package rows, and what is sent there is up to the board.
 package live
 
 import (

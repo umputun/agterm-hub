@@ -1,6 +1,3 @@
-// Package claude is Claude Code as an agents.Agent: the commands and accounts that start it, what its screen says before
-// a hook runs, the logs of its conversations, and the mail to its sessions. What has to be installed for it is in the
-// package plugin.
 package claude
 
 import (

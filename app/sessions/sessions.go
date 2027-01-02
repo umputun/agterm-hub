@@ -1,5 +1,3 @@
-// Package sessions opens, changes and closes sessions of agterm for the hub: those of the tasks, and the one with the
-// supervisor and the page over it.
 package sessions
 
 import (

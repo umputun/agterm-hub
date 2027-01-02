@@ -1,7 +1,14 @@
-// Package proc runs a program of this Mac with a time limit, stops it with the processes it started once that is over,
-// and tells what it said when it failed. A headless model is such a program too, started by a command of the settings.
+// Package proc runs a program of this Mac to its end.
+//
+// The hub asks many programs: git, gh, brew, an agent without a terminal. Each can hang, leave processes behind, or
+// fail with its reason somewhere in a long output. Exec.Run takes care of that once for all: it has a time limit, stops
+// the program with the processes it started, and gives an ExitError that says what the program said.
+//
+// A Command with a Model runs a command line of the settings in a shell, with the arguments after it. That is how an
+// agent is asked one question.
 //
 // It knows no program by name. What one takes and prints, and which account it is on, is for the caller to know.
+// Packages that run a program name an interface Runner of their own, so their tests start none.
 package proc
 
 import (

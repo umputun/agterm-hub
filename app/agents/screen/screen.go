@@ -1,7 +1,3 @@
-// Package screen reads the dialogs of Claude Code, codex and agy from the text of a terminal, makes the card the page
-// shows for them, and answers them with keys.
-//
-// A key goes out only while the pane shows what the user saw, and never into a text field.
 package screen
 
 import (

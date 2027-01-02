@@ -1,6 +1,3 @@
-// Package setup puts the hub into the agents and agterm, takes it out again, and says what is missing. What an agent
-// needs is its own to know, see Agent. Setup and removal say each change before they make it, a renewal after an update
-// only logs it, and none touches what setup did not write.
 package setup
 
 import (

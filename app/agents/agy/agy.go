@@ -1,5 +1,11 @@
-// Package agy has Antigravity answer one question, with no tool but its web search, which it has no rule against. It
-// works on no tasks here.
+// Package agy asks Antigravity one question and reads the answer.
+//
+// Headless runs its program once, without a terminal, and gives the JSON it printed. Every tool is refused but its web
+// search, which it has no rule against.
+//
+// It exists because the user can pick who judges the items of a forge, and this is one of the choices. app/hub makes a
+// Headless from the command in the settings and hands it to forge. Antigravity works on no tasks here, so it is no
+// agents.Agent, and what its dialogs look like in a pane beside a task is known to agents/screen.
 package agy
 
 import (

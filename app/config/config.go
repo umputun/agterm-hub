@@ -1,5 +1,3 @@
-// Package config reads the settings and the texts a user can replace. All of them are built in, and a file in the
-// user's folder takes the place of the built-in one of its name.
 package config
 
 import (

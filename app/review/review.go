@@ -1,5 +1,3 @@
-// Package review knows what a review of agterm says and what its card on the page can take. It never talks to agterm:
-// it gets what the tree and `review.show` say, and gives the card and the answers to send.
 package review
 
 import (

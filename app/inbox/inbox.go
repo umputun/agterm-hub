@@ -1,5 +1,10 @@
-// Package inbox has the types of a list of what needs the user elsewhere, as the page shows it. What such a place is and
-// how it is read is up to the package under it that fills its list.
+// Package inbox has the types of a list of what needs the user in another place, such as the PRs and issues of a forge.
+//
+// It has no code that reads such a place. It is what the page is given: a List of Items, the thread of an open one, and
+// the numbers of a month and a year.
+//
+// It exists so that the page and the board know only these types. Each place has a package under this one that fills
+// them, now only forge, and another place can show its list in the same way.
 package inbox
 
 // List is one forge as the page shows it.

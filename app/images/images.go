@@ -1,4 +1,14 @@
-// Package images keeps the pictures of a window: those the user pasted, and copies of those an agent named.
+// Package images keeps the pictures that the page of a window shows.
+//
+// There are two kinds: those the user pasted into a text, and copies of those an agent named in its words. An agent
+// often names a screenshot in a temporary folder that is gone or overwritten soon, so it is copied when it is named.
+//
+// There is one Images for a window, with a folder of its own. Save writes a pasted picture and gives its path, which
+// stands on the last lines of the text. Split takes these lines off again. Keep copies what a line of a session names,
+// and Tidy deletes what no text names any more. The page reads a picture by its name alone, so it can never ask for
+// another file.
+//
+// Which texts there are is known to board/mail, which calls Keep and Tidy.
 package images
 
 import (

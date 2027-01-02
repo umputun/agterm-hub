@@ -1,8 +1,3 @@
-// Package forge finds what needs the user at GitHub and GitLab, the titles of the items his tasks are named by, and
-// what changed in the code of his projects.
-//
-// Strangers wrote most of what it reads. That is for the page alone: no title, reason or thread may get into a prompt,
-// a mail or the title of a task.
 package forge
 
 import (
