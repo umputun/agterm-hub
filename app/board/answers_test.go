@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 
@@ -99,6 +100,29 @@ func TestWindow_TaskTakesOneAnswerAtATime(t *testing.T) {
 		assert.Len(t, b.dialogs.PressCalls(), 1)
 		_, open := b.app.Session(task.Session)
 		assert.True(t, open)
+	})
+}
+
+// regression: an answer between the look of a pause and the end of its session counted as sent
+func TestWindow_AnAnswerWaitsForAPauseThatHasBegun(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		cDialog(b, task, cQuestion("Which?", "a", "b"))
+		answers := make(chan error, 1)
+		b.sessions.ReopenFunc = func(_ agterm.Session, t store.Task) (store.Reopen, error) {
+			go func() {
+				_, err := b.Answer(b.ctx(), questions.Answer{Task: task.ID, Key: "dialog1"})
+				answers <- err
+			}()
+			for i := 0; i < 100_000 && !b.IsAnswered(task.ID); i++ {
+				runtime.Gosched()
+			}
+			assert.False(b.t, b.IsAnswered(task.ID))
+			return store.Reopen{Conversation: t.Conversation, Cwd: b.dir, Launcher: "claude"}, nil
+		}
+		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), tasks.PickPause))
+		require.ErrorIs(t, <-answers, live.ErrEnded)
+		assert.Empty(t, b.dialogs.AnswerCalls())
 	})
 }
 
