@@ -235,7 +235,8 @@ func (d *Delivery) giveUpUnstarted(ctx context.Context, m store.Message, l *live
 		return fmt.Errorf("read the lines of task %d: %w", *m.Task, err)
 	}
 	first := slices.Contains([]string{store.MailUser, store.MailProgram}, m.Kind) && m.Log == store.Handed(lines).ID
-	if first || !slices.Contains([]string{store.MailForward, store.MailJob, store.MailUser, store.MailProgram}, m.Kind) {
+	followed := []string{store.MailForward, store.MailJob, store.MailUser, store.MailProgram}
+	if first || !slices.Contains(followed, m.Kind) {
 		return nil
 	}
 	t, err := d.p.Store.Listed(ctx, d.p.Hub.Window, *m.Task)

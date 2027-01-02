@@ -105,11 +105,8 @@ func (g *gitHub) check(ctx context.Context) error {
 		if !ok {
 			name := g.called(last, found, asked)
 			watched = append(watched, name)
-			if err = g.items.fail(ctx, report{
-				Forge: GitHub,
-				Repo:  name,
-				Cwd:   g.folder(asked),
-			}, errNothing.Error()); err != nil {
+			nothing := report{Forge: GitHub, Repo: name, Cwd: g.folder(asked)}
+			if err = g.items.fail(ctx, nothing, errNothing.Error()); err != nil {
 				return err
 			}
 			continue

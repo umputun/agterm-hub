@@ -27,7 +27,7 @@
 - No comments in tests but one line for the defect a regression test pins.
 - Mocks only by moq, into `mocks/`, never by hand and never edited.
 - No fixed sleeps: wait for the state, with `require.Eventually` or `testing/synctest`.
-- Made-up data only, see `public.md`.
+- Made-up data only, see `public.md`. A struct of it can have several fields on a line.
 - Tests are light. `make test` and `make e2e` each end within 30 s where that can be done and within 60 s always, on four
   cores at most, since the user works on the same Mac. Never get there with more tests at once: `time` shows the processor
   time as user and sys, and that is what has to go down.

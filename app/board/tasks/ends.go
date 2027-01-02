@@ -99,7 +99,7 @@ func (e *Ends) Kept(ctx context.Context, t store.Task, l *live.Look) (why string
 // never will. One that cannot be read stays open, since nobody knows what is in it.
 func (e *Ends) kept(ctx context.Context, t store.Task, l *live.Look) (why string, ours bool) {
 	s := l.Sessions[t.Session]
-	if t.Result == 0 || !t.Opened || s == nil || s.Parent != t.Parent || e.atWork[conversation{t.Session, t.Conversation}] {
+	if t.Result == 0 || !t.Opened || s == nil || s.Parent != t.Parent || e.Works(t) {
 		return "", false
 	}
 	e.p.Live.Hold(ctx, t.Session, l)
