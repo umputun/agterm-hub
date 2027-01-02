@@ -457,7 +457,20 @@ The look is that of the approved mockup:
 - [x] an agent with only the skill and the docs writes an adapter for a made-up chat, and `agterm-hub messages` passes it; what it stumbles over is put right in the docs
 - [x] every point of the Overview works with a made-up adapter that prints the example of the docs, and a second check is one start of it and no judge: report the time of both
 - [x] `make test`, `make lint`, `make e2e` pass, each within the time `.claude/rules/go.md` gives
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
+
+## Changed by the reviews
+
+What is built differs from the text above in these points:
+
+- All news of a conversation is read in one check, the oldest first, 100 posts at a time. Above, the 100 newest were read and the rest counted as read, which lost requests.
+- A judge that fails at one conversation ends no question about another. After three failures in a row the rest of the check asks nobody.
+- Of a text over 4000 characters the judge gets the start and the end.
+- A changed setting ends a check that runs, and the next one starts at once.
+- Only a press on “Checked” shows what is held. Opening the list does not.
+- An edit can add a request to a post of an open one.
+- No conversation is read while no window has told its projects.
+- `agterm-hub message` also prints the title and the summary of the request, since one post can hold two.
 
 ## Post-Completion
 
