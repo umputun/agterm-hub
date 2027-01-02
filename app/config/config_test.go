@@ -54,6 +54,7 @@ func TestLoad_RefusesWhatItCannotUse(t *testing.T) {
 		{"a model at a stranger without https", "local-url = http://203.0.113.5:8000/v1", "no http address of this Mac or your own network"},
 		{"a model at a name without https", "local-url = http://models.example.com/v1", "no http address of this Mac or your own network"},
 		{"a model with a login in its address", "local-url = https://me:secret@models.example.com/v1", "is no https address"},
+		{"a model with an open query", "local-url = http://127.0.0.1:8000/v1?", "is no https address"},
 		{"a model without a protocol", "local-url = 127.0.0.1:8000/v1", "is no https address"},
 	}
 	for _, tt := range tests {

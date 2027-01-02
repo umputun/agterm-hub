@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -63,6 +64,8 @@ type tickets struct{}
 func (tickets) Run(_ context.Context, cmd proc.Command) ([]byte, error) {
 	line := strings.Join(cmd.Args, " ")
 	switch {
+	case cmd.Model.Line != "" && !strings.Contains(line, "haiku"):
+		return nil, errors.New("not the model of Claude")
 	case cmd.Model.Line != "" && strings.Contains(line, "all is done"):
 		return []byte(`{"structured_output":{"summary":"","action":"done","owes":"","next":"All is done"}}`), nil
 	case cmd.Model.Line != "":

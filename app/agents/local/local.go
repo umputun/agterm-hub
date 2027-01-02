@@ -21,17 +21,21 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/umputun/agterm-hub/app/agents"
 )
 
-// ErrDown is that of a server that cannot be reached, does not answer in time or has no room for the model now.
+// ErrDown is that of a server that cannot be reached, fails or does not answer in time. Somebody else can be asked then,
+// so a mistake in the settings never gives it.
 var ErrDown = errors.New("the local model cannot be reached")
+
+var errNoKey = errors.New("the key file of the local model does not hold one key and nothing else")
 
 const (
 	reachLimit = 3 * time.Second
-	askLimit   = time.Minute // a big model is loaded in some seconds
 	answerSize = 4 << 20
+	keySize    = 4 << 10
 )
 
 // client takes the question nowhere but to the address of the settings: through no proxy and after no redirect. It is one
@@ -75,7 +79,7 @@ type schema struct {
 	Schema json.RawMessage `json:"schema"`
 }
 
-// Ask gives the answer as JSON by the schema of the prompt, which has to have one. No error quotes what the server said.
+// Ask gives the answer as JSON by the schema of the prompt, which has to have one. No error quotes the text of an answer.
 func (h Headless) Ask(ctx context.Context, p agents.Prompt) ([]byte, error) {
 	if h.URL == "" || p.Model == "" {
 		return nil, errors.New("no address or no model is set for the local model")
@@ -88,13 +92,13 @@ func (h Headless) Ask(ctx context.Context, p agents.Prompt) ([]byte, error) {
 		Model:    p.Model,
 		Messages: []message{{Role: "system", Content: p.Text}, {Role: "user", Content: string(p.Input)}},
 		Format:   format{Type: "json_schema", Schema: schema{Name: "answer", Strict: true, Schema: json.RawMessage(p.Schema)}},
-		// a model that thinks first takes ten times as long. A server that does not know the switch ignores it
+		// a model that thinks first takes ten times as long. Most servers ignore a switch they do not know
 		Template: map[string]bool{"enable_thinking": false},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("write a question for the local model: %w", err)
 	}
-	data, err := h.post(ctx, body, key)
+	data, err := h.post(ctx, body, key, p.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -109,8 +113,8 @@ func (h Headless) Ask(ctx context.Context, p agents.Prompt) ([]byte, error) {
 	return []byte(said.Choices[0].Message.Content), nil
 }
 
-func (h Headless) post(ctx context.Context, body []byte, key string) ([]byte, error) {
-	limited, cancel := context.WithTimeout(ctx, askLimit)
+func (h Headless) post(ctx context.Context, body []byte, key string, limit time.Duration) ([]byte, error) {
+	limited, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(limited, http.MethodPost, strings.TrimRight(h.URL, "/")+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
@@ -122,7 +126,7 @@ func (h Headless) post(ctx context.Context, body []byte, key string) ([]byte, er
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, unanswered(ctx, err)
+		return nil, h.unanswered(ctx, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= http.StatusInternalServerError {
@@ -133,17 +137,22 @@ func (h Headless) post(ctx context.Context, body []byte, key string) ([]byte, er
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, answerSize))
 	if err != nil {
-		return nil, unanswered(ctx, err)
+		return nil, h.unanswered(ctx, err)
 	}
 	return data, nil
 }
 
-// unanswered is ErrDown, but for a check that was stopped: then nobody else is to be asked.
-func unanswered(ctx context.Context, err error) error {
+// unanswered is ErrDown for a connection that failed or took too long. It is not for a check that was stopped, nor for
+// what the settings have wrong, such as the address of a server with a certificate nobody trusts.
+func (Headless) unanswered(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("ask the local model: %w", ctx.Err())
 	}
-	return fmt.Errorf("%w: %w", ErrDown, err)
+	_, broken := errors.AsType[*net.OpError](err)
+	if broken || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("%w: %w", ErrDown, err)
+	}
+	return fmt.Errorf("ask the local model: %w", err)
 }
 
 func (h Headless) key() (string, error) {
@@ -154,9 +163,21 @@ func (h Headless) key() (string, error) {
 	if rest, ok := strings.CutPrefix(file, "~/"); ok {
 		file = filepath.Join(h.Home, rest)
 	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return "", fmt.Errorf("read the key of the local model: %w", err)
+	}
+	// a pipe or a device could be read without an end
+	if !info.Mode().IsRegular() || info.Size() > keySize {
+		return "", errNoKey
+	}
 	data, err := os.ReadFile(file) //nolint:gosec // the user names it in the settings
 	if err != nil {
 		return "", fmt.Errorf("read the key of the local model: %w", err)
 	}
-	return strings.TrimSpace(string(data)), nil
+	key := strings.TrimSpace(string(data))
+	if key == "" || strings.ContainsFunc(key, unicode.IsControl) {
+		return "", errNoKey
+	}
+	return key, nil
 }

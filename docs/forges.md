@@ -56,9 +56,10 @@ judge-models = claude=haiku, local=NAME-OF-THE-MODEL
 judge-gitlab = local
 ```
 
-While the server is down, or has no room for the model, what is new stays without a judgment and the next check tries again.
-With `local-fallback = claude` Claude judges it instead, so then the thread does leave your computers. Small models judge
-worse: try yours on a few items first.
+While the server is down, fails or takes too long, what is new stays without a judgment and the next check tries again.
+With `local-fallback = claude` Claude judges it instead, so then the thread does leave your computers. The requests switch
+off the thinking of the model with `chat_template_kwargs`, which a strict server can refuse. Small models judge worse: try
+yours on a few items first.
 
 `agterm-hub judge LINK` tries your judge on one item, see [texts](texts.md), and changes nothing.
 

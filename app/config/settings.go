@@ -54,9 +54,9 @@ type Settings struct {
 	JudgePrivate    string   `set:"judge-private" group:"GitHub and GitLab" title:"Judge for private repos" kind:"choice" of:"same,claude,codex,agy,local,jev,rules" default:"same" about:"The same for your private repos at GitHub. “same” takes the judge for public repos, but “claude” when that is “jev”: private text goes to typesafe.ai only if you pick “jev” here."`
 	JudgeGitlab     string   `set:"judge-gitlab" group:"GitHub and GitLab" title:"Judge for GitLab" kind:"choice" of:"same,claude,codex,agy,local,jev,rules" default:"same" about:"The same for issues at GitLab. “same” takes the judge for public repos, but “claude” when that is “jev”."`
 	JudgeModels     []string `set:"judge-models" group:"GitHub and GitLab" title:"Models of the judges" default:"claude=haiku" example:"claude=haiku" about:"Which model a judge uses, as in claude=haiku. A judge that is not listed uses the model its own program is set to. “local” has to be listed."`
-	LocalURL        string   `set:"local-url" group:"GitHub and GitLab" title:"Address of your local model" example:"http://127.0.0.1:8000/v1" about:"Only for the judge “local”: a server with the API of OpenAI, such as oMLX, LM Studio or llama.cpp, on this Mac or in your network. “local” can be picked once this is set and “Models of the judges” has its model, as in local=qwen. An address with http has to be a number of your own network, such as 10.0.0.5, others need https."`
+	LocalURL        string   `set:"local-url" group:"GitHub and GitLab" title:"Address of your local model" example:"http://127.0.0.1:8000/v1" about:"Only for the judge “local”: a server with the API of OpenAI, such as oMLX, LM Studio or llama.cpp, on this Mac or in your network. “local” can be picked once this is set and “Models of the judges” has its model, as in local=qwen. An address with http has to be a number of your own network, such as 10.0.0.5, others need https. “same” at the other judges keeps private text with it."`
 	LocalKeyFile    string   `set:"local-key-file" group:"GitHub and GitLab" title:"Key file for your local model" example:"~/.config/local.key" about:"The path of a file that has the key of that server and nothing else. Empty: it wants none."`
-	LocalFallback   string   `set:"local-fallback" group:"GitHub and GitLab" title:"When your local model is down" kind:"choice" of:"none,claude,codex,agy" default:"none" about:"Who judges while that server cannot be reached or has no room for the model. The text then goes to the company of that agent. “none”: what is new stays without a judgment until the server is back."`
+	LocalFallback   string   `set:"local-fallback" group:"GitHub and GitLab" title:"When your local model is down" kind:"choice" of:"none,claude,codex,agy" default:"none" about:"Who judges, chats too, while that server cannot be reached, fails or takes too long. The text then goes to the company of that agent. “none”: what is new stays without a judgment until the server is back."`
 	JevKeyFile      string   `set:"jev-key-file" group:"GitHub and GitLab" title:"Key file for jev" example:"~/.config/jev.key" about:"Only for the judge “jev”: the path of a file that has your key from typesafe.ai and nothing else. Without it “jev” cannot be picked."`
 	HiddenFolder    string   `set:"hidden-folder" group:"GitHub and GitLab" title:"Share what you hide" example:"~/.local/state/hidden" about:"Only for sharing with another tool: the path of a folder where the hub keeps what you hide in the GitHub list. How the files look: docs/settings.md. Empty: the hub keeps it to itself."`
 
@@ -193,17 +193,18 @@ func (o Option) takes(entry string) error {
 			return fmt.Errorf("“%s”: %q is no host such as git.example.com", o.Title, entry)
 		}
 	case "local-url":
-		if !isOwnServer(entry) {
-			return fmt.Errorf("“%s”: %q is no https address, and no http address of this Mac or your own network", o.Title, entry)
+		// the address is not quoted, since it can have a password in it and this gets into the log
+		if !o.isOwnServer(entry) {
+			return fmt.Errorf("“%s” is no https address, and no http address of this Mac or your own network", o.Title)
 		}
 	}
 	return nil
 }
 
 // isOwnServer tells whether private text and a key can go to an address: without https only where no stranger listens.
-func isOwnServer(address string) bool {
+func (Option) isOwnServer(address string) bool {
 	u, err := url.Parse(address)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(address, "?#") {
 		return false
 	}
 	ip, _ := netip.ParseAddr(u.Hostname())

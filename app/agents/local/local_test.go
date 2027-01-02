@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,7 +18,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents"
 )
 
-var asked = agents.Prompt{Text: "the rules", Input: []byte(`{"b":2}`), Schema: `{"type":"object"}`, Model: "small"}
+var asked = agents.Prompt{Text: "the rules", Input: []byte(`{"b":2}`), Schema: `{"type":"object"}`, Model: "small", Limit: time.Minute}
 
 func serves(t *testing.T, status int, body string) Headless {
 	t.Helper()
@@ -80,6 +81,23 @@ func TestHeadless_TellsAServerThatIsDownFromOneThatRefuses(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrDown)
 }
 
+func TestHeadless_IsDownWhenTheAnswerTakesTooLongAndNotWithAWrongAddress(t *testing.T) {
+	released := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-released }))
+	defer slow.Close()
+	defer close(released)
+	short := asked
+	short.Limit = 20 * time.Millisecond
+	_, err := Headless{URL: slow.URL}.Ask(t.Context(), short)
+	require.ErrorIs(t, err, ErrDown)
+
+	untrusted := httptest.NewTLSServer(http.NotFoundHandler())
+	defer untrusted.Close()
+	_, err = Headless{URL: untrusted.URL}.Ask(t.Context(), asked)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrDown)
+}
+
 func TestHeadless_FollowsNoRedirect(t *testing.T) {
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the question went on to another server") }))
 	defer other.Close()
@@ -100,4 +118,19 @@ func TestHeadless_AsksNothingWhenItIsNotSetUp(t *testing.T) {
 	up.KeyFile = filepath.Join(t.TempDir(), "gone")
 	_, err = up.Ask(t.Context(), asked)
 	require.ErrorIs(t, err, os.ErrNotExist)
+	up.KeyFile = "/dev/zero"
+	_, err = up.Ask(t.Context(), asked)
+	require.ErrorIs(t, err, errNoKey)
+}
+
+// a key of two lines made the request fail as if the server were down, and the text went to the fallback
+func TestHeadless_AKeyThatCannotBeSentIsNoServerThatIsDown(t *testing.T) {
+	for _, key := range []string{"", "\n", "one\ntwo"} {
+		up := serves(t, http.StatusOK, `{"choices":[{"message":{"content":"{}"}}]}`)
+		up.KeyFile = filepath.Join(t.TempDir(), "key")
+		require.NoError(t, os.WriteFile(up.KeyFile, []byte(key), 0o600))
+		_, err := up.Ask(t.Context(), asked)
+		require.Error(t, err, "%q", key)
+		assert.NotErrorIs(t, err, ErrDown, "%q", key)
+	}
 }

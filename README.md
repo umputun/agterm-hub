@@ -278,9 +278,10 @@ session of Claude Code is enough: the agent finds the setting, changes it and ch
 - **What leaves your Mac.** There is no service behind the hub that gets your data. Your agents send what they always
   send. Beside them the hub starts Claude by itself for two things: to judge the threads and chats of the lists, and to sum
   up reviews and long commands. `judge = rules` and `summaries = false` switch these off, but for your chats: an agent reads
-  them for as long as `messages-command` is set. With `gh` and `glab` it checks that
-  you are logged in, reads the title of a PR or an issue a task is about, and reads the lists once you have opened them.
-  Once a day it asks GitHub for a new version of itself, which a [setting](docs/updates.md) switches off.
+  them for as long as `messages-command` is set. With the judge `local` the threads and chats go to your
+  own server instead, and to an agent only while that is down and you have set `local-fallback`. With `gh` and `glab` it
+  checks that you are logged in, reads the title of a PR or an issue a task is about, and reads the lists once you have
+  opened them. Once a day it asks GitHub for a new version of itself, which a [setting](docs/updates.md) switches off.
 - **Access.** The page is served on `127.0.0.1` only, with a secret in its address. A program that runs as you could
   read it, as it could read everything else of yours.
 - **Agents.** The hub hears of a task from hooks and logs of Claude Code, so only a Claude can lead one for now. The
