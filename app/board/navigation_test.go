@@ -20,6 +20,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mocks"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -436,7 +437,7 @@ func TestWindow_FileOpensInTheViewForItsKind(t *testing.T) {
 		}
 		opened := len(b.center.OpenViewCalls())
 		for _, path := range []string{"", "a.diff", "--js", "~/a.md", "http://example.com/a.md"} {
-			require.ErrorIs(t, b.OpenFile(b.ctx(), path), ErrValue)
+			require.ErrorIs(t, b.OpenFile(b.ctx(), path), tasks.ErrValue)
 		}
 		for _, path := range []string{filepath.Join(b.dir, "gone.diff"), b.dir} {
 			require.EqualError(t, b.OpenFile(b.ctx(), path), "There is no file "+path)
@@ -473,7 +474,7 @@ func TestWindow_WebAddressOpensOverThePage(t *testing.T) {
 			assert.Equal(t, agterm.Overlay{URL: url, Browse: true, JavaScript: true, Navigation: true, Persistent: true}, calls[len(calls)-1].O)
 		}
 		for _, url := range []string{"", "--js", "file:///etc/hosts", "javascript:alert(1)", "//example.com/a", "https://", "https://example.com/a b", "https://example.com/\n"} {
-			require.ErrorIs(t, b.OpenWeb(b.ctx(), url), ErrValue, url)
+			require.ErrorIs(t, b.OpenWeb(b.ctx(), url), tasks.ErrValue, url)
 		}
 		assert.Len(t, b.center.OpenViewCalls(), 3)
 		b.center.OpenViewFunc = func(context.Context, agterm.Overlay) error { return errors.New("taken") }
@@ -496,7 +497,7 @@ func TestWindow_OnlyARunningPageOfRevmuxOpens(t *testing.T) {
 	w := &Window{Center: center}
 	for _, url := range []string{srv.URL + "/", srv.URL + cKey + "x", srv.URL + cKey + "?a=1", srv.URL + cKey + "\n", "http://example.com" + cKey,
 		strings.Replace(srv.URL, "http:", "https:", 1) + cKey, strings.Replace(srv.URL, "127.0.0.1", "127.0.0.1:1@example.com", 1) + cKey, "file:///etc/hosts", "--help"} {
-		require.ErrorIs(t, w.OpenRevmux(t.Context(), url), ErrValue, url)
+		require.ErrorIs(t, w.OpenRevmux(t.Context(), url), tasks.ErrValue, url)
 	}
 	for _, url := range []string{srv.URL + "/" + strings.Repeat("A", 26) + "/", srv.URL + "/" + strings.Repeat("B", 26) + "/", "http://127.0.0.1:99999" + cKey} {
 		require.ErrorIs(t, w.OpenRevmux(t.Context(), url), errNoRevmux, url)

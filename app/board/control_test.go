@@ -18,16 +18,21 @@ import (
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
+const errNoSnooze = store.RefusedError("Only a task whose session works on it can be snoozed")
+
+const errNoFlag = store.RefusedError("Only a task whose session is open and works on it can be flagged")
+
 // eDoes runs a command on tasks and gives the reasons of those it was refused for.
-func eDoes(b *bench, name string, tasks ...int64) map[int64]string {
+func eDoes(b *bench, name string, all ...int64) map[int64]string {
 	b.t.Helper()
 	res := map[int64]string{}
-	for _, r := range b.Control(b.ctx(), Control{Name: name, Tasks: tasks, For: "4h", Front: true}) {
+	for _, r := range b.Control(b.ctx(), Control{Name: name, Tasks: all, For: "4h", Front: true}) {
 		res[r.Task] = r.Error
 	}
 	return res
@@ -114,7 +119,7 @@ func TestWindow_ControlSaysWhyATaskDoesNotFit(t *testing.T) {
 			b.aCloses(task)
 			b.round()
 			return task.ID
-		}, map[string]error{CtlPause: errAddedGone, CtlStop: errAddedGone, CtlContinue: errNotFromHere}, CtlRemove, false},
+		}, map[string]error{CtlPause: errAddedGone, CtlStop: errAddedGone, CtlContinue: store.RefusedError("It was not started from this page")}, CtlRemove, false},
 		{"a session that was handed over", func(b *bench) int64 {
 			task, yes := b.aAdded("PR 5", false), true
 			require.NoError(b.t, b.Store.ChangeTask(b.ctx(), task.ID, store.Change{Opened: &yes}))
@@ -158,7 +163,7 @@ func TestWindow_ControlGoesOnBesideARefusedTaskWithOneRound(t *testing.T) {
 
 func TestWindow_ControlSnoozesAndFlagsTheSession(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.Now = func() time.Time { return time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) }
+		b.clock = func() time.Time { return time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) }
 		task := b.task("fix the lexer")
 		for _, tt := range []struct {
 			name             string
@@ -179,7 +184,7 @@ func TestWindow_ControlShowsATaskOnThePage(t *testing.T) {
 		})
 		b.app.Select(b.home)
 		res := b.Control(b.ctx(), Control{Name: CtlShow, Tasks: []int64{task.ID}})
-		assert.Equal(t, []Refusal{{Task: task.ID, Error: errNotInFront.Error()}}, res)
+		assert.Equal(t, []tasks.Refusal{{Task: task.ID, Error: errNotInFront.Error()}}, res)
 		assert.Equal(t, b.home, cSelected(b))
 	})
 }
@@ -261,7 +266,7 @@ func TestWindow_AProgramOpensATask(t *testing.T) {
 		for why, n := range map[string]NewTask{
 			ErrNoProject.Error(): {Project: "/nowhere", Title: "fix it", Text: "fix it"},
 			"TITLE":              {Project: b.project, Title: "fix “it”", Text: "fix it"},
-			"8000":               {Project: b.project, Title: "fix it", Text: strings.Repeat("x", sayMax+1)},
+			"8000":               {Project: b.project, Title: "fix it", Text: strings.Repeat("x", tasks.SayMax+1)},
 			"A text of 1 to":     {Project: b.project, Title: "fix it", Text: " \n"},
 		} {
 			_, err := b.OpenTask(b.ctx(), n)
@@ -387,7 +392,7 @@ func TestWindow_ATextOfAProgramThatNobodyReadIsKeptAsThat(t *testing.T) {
 	t.Parallel()
 	for name, leaves := range map[string]func(b *bench, task store.Task){
 		"paused": func(b *bench, task store.Task) {
-			require.NoError(b.t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause))
+			require.NoError(b.t, b.StopOne(b.ctx(), cStop(b, task.ID), tasks.PickPause))
 		},
 		"closed": func(b *bench, task store.Task) { b.aCloses(task) },
 		"started again": func(b *bench, task store.Task) {

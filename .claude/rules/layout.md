@@ -12,6 +12,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/board/live` | what the sessions of a window do right now, by agterm's tree, their logs and their screens |
 | `app/board/rows` | where each task stands, as the page shows it: its state, its names and links, the review that is open there |
 | `app/board/history` | what was done, told from the record: the lookup of tasks, how the work on each went, the events and the page about the day |
+| `app/board/tasks` | a task from its start to its end: opens its session or adds one, takes what that reports, does what the user picked, closes the session and files the task |
 | `app/board/mail` | texts to a session: lets them out, holds them back, gives them up; what the user typed, what is unsent, and the talk with the supervisor |
 | `app/autopilot` | the clock that gives the recommended answer |
 | `app/review` | what an agterm review says, and which of its questions a card can take |
@@ -55,8 +56,8 @@ One program. It is the server, and with other arguments the command that session
 - **A question an agent answers once** is its `Headless`, with its tools off as far as it lets them be. Only its package
   knows how it is asked. `forge` and `summary` ask through an interface of their own, and `app/hub` decides which agent is
   behind it.
-- **The parts of the board** know the parts before them and never the board: `live`, `rows`, `history`, `mail`. A part says
-  with interfaces of its own what it needs of the record, of agterm and of the forges, and takes an earlier part as it is.
+- **The parts of the board** know the parts before them and never the board: `live`, `rows`, `history`, `mail`, `tasks`. A
+  part says with interfaces of its own what it needs of the record, of agterm and of the forges, and takes an earlier part as it is.
   `board` alone has the lock of a window and the round. What a part needs of these it names in its interface `Board`, which
   `shared` in `board` fulfils for all of them.
 - **The types of the record** (`store.Task`, `store.Entry` and so on) are used everywhere. No package has a copy of them.

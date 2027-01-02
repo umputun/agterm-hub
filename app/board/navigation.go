@@ -19,6 +19,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -351,7 +352,7 @@ func isFile(path string) bool {
 // nothing of the file are used.
 func (w *Window) OpenFile(ctx context.Context, path string) error {
 	if !filepath.IsAbs(path) {
-		return fmt.Errorf("%w: not the full path of a file", ErrValue)
+		return fmt.Errorf("%w: not the full path of a file", tasks.ErrValue)
 	}
 	// looked at first, since the last view closes before agterm reads this one
 	if !isFile(path) {
@@ -391,7 +392,7 @@ func (w *Window) openHere(ctx context.Context, what string, o agterm.Overlay) er
 // OpenWeb opens a web address over the page as agterm opens a link clicked in a terminal, with its saved logins.
 func (w *Window) OpenWeb(ctx context.Context, url string) error {
 	if !webPage.MatchString(url) {
-		return fmt.Errorf("%w: not a web address", ErrValue)
+		return fmt.Errorf("%w: not a web address", tasks.ErrValue)
 	}
 	err := w.Center.OpenView(ctx, agterm.Overlay{URL: url, Browse: true, JavaScript: true, Navigation: true, Persistent: true})
 	if err != nil {
@@ -404,7 +405,7 @@ func (w *Window) OpenWeb(ctx context.Context, url string) error {
 // OpenRevmux opens the page of a review by revmux over the page of the hub.
 func (w *Window) OpenRevmux(ctx context.Context, url string) error {
 	if !revmuxPage.MatchString(url) {
-		return fmt.Errorf("%w: not a revmux page", ErrValue)
+		return fmt.Errorf("%w: not a revmux page", tasks.ErrValue)
 	}
 	// agterm reports a page that cannot load as opened
 	if !answers(ctx, url) {

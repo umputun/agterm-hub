@@ -18,6 +18,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -131,7 +132,7 @@ func (b *bench) bGone(title, result string) store.Task {
 func (b *bench) bPaused(title string) store.Task {
 	b.t.Helper()
 	t := b.task(title)
-	require.NoError(b.t, b.StopOne(b.ctx(), Stop{Task: t.ID, Session: t.Session, Conversation: t.Conversation, Parent: b.home}, pickPause))
+	require.NoError(b.t, b.StopOne(b.ctx(), tasks.Stop{Task: t.ID, Session: t.Session, Conversation: t.Conversation, Parent: b.home}, tasks.PickPause))
 	t = b.bTask(t.ID)
 	require.Equal(b.t, store.StagePaused, t.Stage)
 	return t

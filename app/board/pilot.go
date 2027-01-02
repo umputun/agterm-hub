@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -34,9 +34,6 @@ const (
 
 // errLate is an answer that is not given, since the question changed or the user took it over. That is no failure.
 var errLate = errors.New("the question is not autopilot's any more")
-
-// recommended is the mark of a recommended answer.
-var recommended = regexp.MustCompile(`(?i)\(recommended\)$`)
 
 // kinds of questions autopilot can answer
 const (
@@ -277,7 +274,7 @@ func (p *pilot) ofNeed(r *rows.Row, lines []store.Entry) *question {
 func pick(labels []string, several bool) (take []int, choice string) {
 	marks := make([]bool, len(labels))
 	for i, label := range labels {
-		marks[i] = recommended.MatchString(label)
+		marks[i] = tasks.Recommended.MatchString(label)
 	}
 	take = autopilot.Pick(marks, several)
 	if len(take) == 0 {
@@ -285,7 +282,7 @@ func pick(labels []string, several bool) (take []int, choice string) {
 	}
 	res := make([]string, len(take))
 	for i, at := range take {
-		res[i] = strings.TrimSpace(recommended.ReplaceAllString(labels[at], ""))
+		res[i] = strings.TrimSpace(tasks.Recommended.ReplaceAllString(labels[at], ""))
 	}
 	return take, strings.Join(res, ", ")
 }
@@ -596,11 +593,11 @@ func (w *Window) SwitchPilot(ctx context.Context, on bool) error {
 		if on {
 			return nil
 		}
-		tasks, err := w.Store.Tasks(ctx, w.id)
+		all, err := w.Store.Tasks(ctx, w.id)
 		if err != nil {
 			return fmt.Errorf("read the tasks: %w", err)
 		}
-		for _, t := range tasks {
+		for _, t := range all {
 			if t.Pilot == 0 {
 				turn.LetGo(t.ID)
 			}
@@ -621,16 +618,16 @@ func (w *Window) ChoosePilot(ctx context.Context, task int64, on bool) (late boo
 }
 
 // ChoosePilots does so for the tasks the user picked, and gives those it came too late for or that are gone.
-func (w *Window) ChoosePilots(ctx context.Context, tasks []int64, on bool) []Refusal {
+func (w *Window) ChoosePilots(ctx context.Context, picked []int64, on bool) []tasks.Refusal {
 	defer w.Wake()
-	res := []Refusal{}
-	for _, id := range tasks {
+	res := []tasks.Refusal{}
+	for _, id := range picked {
 		late, err := w.pilot.choose(ctx, id, on)
 		switch {
 		case err != nil:
-			res = append(res, Refusal{Task: id, Error: err.Error()})
+			res = append(res, tasks.Refusal{Task: id, Error: err.Error()})
 		case late:
-			res = append(res, Refusal{Task: id, Error: pilotLate})
+			res = append(res, tasks.Refusal{Task: id, Error: pilotLate})
 		}
 	}
 	return res

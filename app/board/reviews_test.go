@@ -354,22 +354,6 @@ func TestWindow_TextOfAReviewIsReadOnce(t *testing.T) {
 	})
 }
 
-// cGone is an agterm whose commands go out as the page that asked for them goes away.
-type cGone struct {
-	Agterm
-	leave func()
-}
-
-func (g cGone) SubmitReview(ctx context.Context, id string, a agterm.Answers) (agterm.Review, error) {
-	g.leave()
-	return g.Agterm.SubmitReview(ctx, id, a) //nolint:wrapcheck // it is passed on as it is
-}
-
-func (g cGone) CloseChecked(ctx context.Context, window, session string, expect ...string) error {
-	g.leave()
-	return g.Agterm.CloseChecked(ctx, window, session, expect...) //nolint:wrapcheck // it is passed on as it is
-}
-
 // the submit went with the context of the request, so the draft lost its approval.
 func TestWindow_DraftIsApprovedWhenThePageGoesAway(t *testing.T) {
 	inWindow(t, func(b *bench) {
@@ -377,7 +361,7 @@ func TestWindow_DraftIsApprovedWhenThePageGoesAway(t *testing.T) {
 		task := b.task("fix the lexer")
 		id := cReview(b, task, agtermtest.Review{Tag: "draft"})
 		ctx, cancel := context.WithCancel(b.ctx())
-		b.Agterm = cGone{b.Agterm, cancel}
+		b.leaves = cancel
 		require.NoError(t, b.Approve(ctx, OnReview{Task: task.ID, Review: id, Seen: "0"}))
 		a, err := b.Store.Approval(b.ctx(), id)
 		require.NoError(t, err)

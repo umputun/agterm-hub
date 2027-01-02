@@ -92,7 +92,7 @@ type Pane struct {
 	Mail       []Mail
 	Live       func(screen string) string // draws the screen as it is at a read, for one with a clock. It must not call the App
 
-	settles int // reads of the tree until its terminal is there
+	Settles int // reads of the tree until its terminal is there
 }
 
 // Mail is a message in the mailbox of a pane.
@@ -172,7 +172,7 @@ func (s *Session) panes() map[string]*Pane {
 // byID is the place of the pane with this id, "" when none has it.
 func (s *Session) byID(id string) string {
 	for place, p := range s.panes() {
-		if p.settles == 0 && strings.EqualFold(p.ID, id) {
+		if p.Settles == 0 && strings.EqualFold(p.ID, id) {
 			return place
 		}
 	}

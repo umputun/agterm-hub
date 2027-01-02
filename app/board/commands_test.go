@@ -13,9 +13,18 @@ import (
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
+
+const waitingOnly = "Waiting is only for a long wait on something outside this session, or for a session the user keeps open while you need nothing from them. " +
+	"It is never for what is under way, such as CI, a build, a merge or a deploy, nor for a review or your own test run. For what you need from the user, run need. " +
+	"For the others, report the stage the work is in now."
+
+const errReplaced = store.RefusedError("The hub knows another conversation in this pane. If this one has taken its place, run the command once more")
+
+const errWrongCaller = store.RefusedError("This conversation is with another agent than --caller names. Run the command as your instructions have it")
 
 func callerOf(t store.Task) store.Caller {
 	return store.Caller{Window: t.Window, Session: t.Session, Pane: t.Pane, Conversation: t.Conversation}
@@ -24,17 +33,17 @@ func callerOf(t store.Task) store.Caller {
 // says runs a command of a task's session and gives what it prints, or why it was refused.
 func (b *bench) says(t store.Task, args ...string) string {
 	b.t.Helper()
-	return b.runCommand(Call{Name: args[0], Args: args[1:], Caller: callerOf(t), Agent: "claude", Entrypoint: seen})
+	return b.runCommand(tasks.Call{Name: args[0], Args: args[1:], Caller: callerOf(t), Agent: "claude", Entrypoint: seen})
 }
 
 // boss runs a command of the supervisor.
 func (b *bench) boss(args ...string) string {
 	b.t.Helper()
-	return b.runCommand(Call{Name: args[0], Args: args[1:], Agent: "claude", Entrypoint: seen,
+	return b.runCommand(tasks.Call{Name: args[0], Args: args[1:], Agent: "claude", Entrypoint: seen,
 		Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: "boss"}})
 }
 
-func (b *bench) runCommand(c Call) string {
+func (b *bench) runCommand(c tasks.Call) string {
 	b.t.Helper()
 	said, err := b.Command(b.ctx(), c)
 	if err != nil {
@@ -63,7 +72,7 @@ func TestWindow_CommandKnowsWhoMayRunWhat(t *testing.T) {
 		assert.Equal(t, "refused: Usage: finish 'RESULT' [--good|--bad] [--answer]", b.says(task, "finish", "--help"))
 		assert.Equal(t, "refused: Usage: finish 'RESULT' [--good|--bad] [--answer]", b.says(task, "finish", "done", "--good", "--bad"))
 
-		headless := Call{Name: "look", Agent: "claude", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane}, Entrypoint: "sdk-cli"}
+		headless := tasks.Call{Name: "look", Agent: "claude", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane}, Entrypoint: "sdk-cli"}
 		assert.Equal(t, "refused: look is for the supervisor of agterm-hub", b.runCommand(headless))
 
 		stranger := store.Task{Window: b.id, Agent: "claude", Session: task.Session, Pane: task.Pane, Conversation: "another"}
@@ -81,7 +90,7 @@ func TestWindow_ACallerNamesItsOwnAgent(t *testing.T) {
 		theirs := b.task("fix the parser")
 		require.Equal(t, []string{"claude", "robot"}, []string{ours.Agent, theirs.Agent})
 		as := func(name string, by store.Caller, args ...string) string {
-			return b.runCommand(Call{Name: args[0], Args: args[1:], Caller: by, Agent: name, Entrypoint: seen})
+			return b.runCommand(tasks.Call{Name: args[0], Args: args[1:], Caller: by, Agent: name, Entrypoint: seen})
 		}
 		report := []string{"stage", "planning", "looks at it"}
 		assert.Equal(t, "ok", as("claude", callerOf(ours), report...))
@@ -114,7 +123,7 @@ func TestWindow_OnlyTheConversationInThePaneCounts(t *testing.T) {
 	// what still ran of an earlier conversation could give orders as the supervisor
 	inWindow(t, func(b *bench) {
 		look := func(conversation string) string {
-			return b.runCommand(Call{Name: "look", Agent: "claude", Entrypoint: seen,
+			return b.runCommand(tasks.Call{Name: "look", Agent: "claude", Entrypoint: seen,
 				Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: conversation}})
 		}
 		const refused = "refused: look is for the supervisor of agterm-hub"
@@ -123,7 +132,7 @@ func TestWindow_OnlyTheConversationInThePaneCounts(t *testing.T) {
 		assert.Equal(t, "refused: "+errReplaced.Error(), look("boss-before"))
 		b.claudes[b.Hub.Pane] = "after a clear"
 		assert.Equal(t, "refused: "+errReplaced.Error(), look("boss"))
-		headless := Call{Name: "look", Agent: "claude", Entrypoint: "sdk-cli", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: "boss"}}
+		headless := tasks.Call{Name: "look", Agent: "claude", Entrypoint: "sdk-cli", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: "boss"}}
 		assert.Equal(t, refused, b.runCommand(headless))
 		b.claudes[b.Hub.Pane] = "boss"
 
@@ -133,7 +142,7 @@ func TestWindow_OnlyTheConversationInThePaneCounts(t *testing.T) {
 		assert.Equal(t, "refused: "+errReplaced.Error(), b.says(task, report...))
 		_, err := b.Asks(b.ctx(), "claude", callerOf(task))
 		require.ErrorIs(t, err, errReplaced)
-		_, _, err = b.Add(b.ctx(), Adding{Title: "x", Caller: callerOf(task), Agent: "claude"})
+		_, _, err = b.Add(b.ctx(), tasks.Adding{Title: "x", Caller: callerOf(task), Agent: "claude"})
 		require.ErrorIs(t, err, errReplaced)
 
 		b.claudes[task.Pane], b.claudes[b.Hub.Pane] = "", ""
@@ -237,12 +246,12 @@ func TestWindow_ASessionOpensATaskOfItsOwnForOtherWork(t *testing.T) {
 		assert.Contains(t, b.says(task, "new", b.project, "write docs", "write the user's docs, after this one"), "is on the user's page and starts in a session of its own")
 		b.round()
 		b.round()
-		tasks, err := b.Store.Tasks(b.ctx(), b.id)
+		all, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
-		require.Len(t, tasks, 2)
-		made := tasks[1]
+		require.Len(t, all, 2)
+		made := all[1]
 		if made.ID == task.ID {
-			made = tasks[0]
+			made = all[0]
 		}
 		assert.Equal(t, "write docs", made.Title)
 		require.NotEmpty(t, made.Session)
@@ -269,11 +278,11 @@ func TestWindow_ATaskGoesToTheWindowThatHasItsProject(t *testing.T) {
 		own, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
 		require.Len(t, own, 1)
-		tasks, err := b.Store.Tasks(b.ctx(), other.id)
+		all, err := b.Store.Tasks(b.ctx(), other.id)
 		require.NoError(t, err)
-		require.Len(t, tasks, 1)
-		assert.Equal(t, []string{"fix it", site}, []string{tasks[0].Title, tasks[0].Project})
-		lines, err := b.Store.Lines(b.ctx(), other.id, tasks[0].ID)
+		require.Len(t, all, 1)
+		assert.Equal(t, []string{"fix it", site}, []string{all[0].Title, all[0].Project})
+		lines, err := b.Store.Lines(b.ctx(), other.id, all[0].ID)
 		require.NoError(t, err)
 		typed, names := other.Images.Split(lines[0].Text)
 		assert.Equal(t, "fix the site", typed)
@@ -390,9 +399,9 @@ func TestWindow_WhatTheUserTypedCanBecomeATaskOfItsOwn(t *testing.T) {
 				continue
 			}
 			require.Contains(t, said, "is on the user's page", tt.name)
-			tasks, err := b.Store.Tasks(b.ctx(), b.id)
+			all, err := b.Store.Tasks(b.ctx(), b.id)
 			require.NoError(t, err)
-			made := tasks[slices.IndexFunc(tasks, func(t store.Task) bool { return t.Title == tt.name })]
+			made := all[slices.IndexFunc(all, func(t store.Task) bool { return t.Title == tt.name })]
 			lines, err := b.Store.Lines(b.ctx(), b.id, made.ID)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, lines[0].Text, tt.name)

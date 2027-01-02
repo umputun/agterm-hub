@@ -140,7 +140,7 @@ func (w *Window) round(ctx context.Context) error {
 		if l.Sessions[w.Hub.Session] == nil {
 			return live.ErrNoHub
 		}
-		err = errors.Join(w.openAssigned(ctx), w.delivery.Deliver(ctx, l), w.delivery.CloseAsks(ctx, l))
+		err = errors.Join(w.starts.Open(ctx), w.delivery.Deliver(ctx, l), w.delivery.CloseAsks(ctx, l))
 	}
 	if e := w.refresh(ctx); e != nil {
 		return staleError{errors.Join(e, err)}
@@ -150,9 +150,9 @@ func (w *Window) round(ctx context.Context) error {
 	err = errors.Join(err, w.surfaceUnheard(ctx, l), w.settleQuiet(ctx, l), w.KeepPictures(ctx), w.recordTurns(ctx))
 	w.settleReviews(ctx, l)
 	w.Center.BringBack(ctx, *l.Sessions[w.Hub.Session])
-	err = errors.Join(err, w.tellSupervisor(ctx, l), w.closeDone(ctx, l))
-	leftSome, leftErr := w.fileLeft(ctx, l)
-	oldSome, oldErr := w.fileOld(ctx)
+	err = errors.Join(err, w.tellSupervisor(ctx, l), w.ends.Close(ctx, l))
+	leftSome, leftErr := w.filing.Left(ctx, l)
+	oldSome, oldErr := w.filing.Old(ctx)
 	err = errors.Join(err, leftErr, oldErr)
 	if leftSome || oldSome {
 		err = errors.Join(err, w.refresh(ctx))
@@ -175,15 +175,10 @@ func (w *Window) owes(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read the tasks: %w", err)
 	}
-	if slices.ContainsFunc(tasks, w.toOpen) {
+	if slices.ContainsFunc(tasks, w.starts.Owed) {
 		return true, nil
 	}
 	return w.delivery.Owes(ctx)
-}
-
-// toOpen tells whether a task still needs a session.
-func (w *Window) toOpen(t store.Task) bool {
-	return t.Session == "" && (t.Stage == "" || t.Stage == store.StageOpening) && !w.isOpening(t.ID)
 }
 
 // recordTurns keeps the ends of turns that did not say where their tasks stand.

@@ -116,7 +116,7 @@ func (a *App) nodes(window, workspace string) []out {
 		}
 		res = append(res, a.node(s))
 		for _, p := range s.panes() {
-			p.settles = max(0, p.settles-1)
+			p.Settles = max(0, p.Settles-1)
 		}
 		for i := range s.Overlays {
 			if s.Overlays[i].State == "loading" {
@@ -129,7 +129,7 @@ func (a *App) nodes(window, workspace string) []out {
 
 func (a *App) node(s *Session) out {
 	res := out{"id": s.ID, "name": s.Name, "cwd": s.Cwd, "active": s.Selected, "split": s.Right != nil && !s.SplitHidden,
-		"overlay": s.overlay("") >= 0 && !s.panelElsewhere(), "scratch": s.ScratchShown, "flagged": s.Flagged, "realized": s.Left.settles == 0,
+		"overlay": s.overlay("") >= 0 && !s.panelElsewhere(), "scratch": s.ScratchShown, "flagged": s.Flagged, "realized": s.Left.Settles == 0,
 		"activePanes": append([]string{}, s.ActivePanes...)}
 	res.put("parent", s.Parent)
 	res.put("context", s.Context)
@@ -186,7 +186,7 @@ func (a *App) putPanes(res out, s *Session) {
 		}
 		node := out{"id": "surface:" + s.ID + ":" + place, "kind": place, "active": place == s.focused(),
 			"visible": true, "backedByZmx": true}
-		if p.settles == 0 {
+		if p.Settles == 0 {
 			node["paneID"], node["lead"] = p.ID, p.Lead
 			node.put("device", p.Device)
 			node.put("pendingMessages", len(p.Mail))

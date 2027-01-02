@@ -47,6 +47,9 @@ type bench struct {
 	running context.Context // for what a test leaves running
 	stop    context.CancelFunc
 
+	clock  func() time.Time // the time the window goes by
+	leaves func()           // called before a review is submitted and a session is closed, nil for nothing
+
 	hub     string // the session of the supervisor
 	project string // the checkout of app
 	home    string // the session there, which gets the companions
@@ -70,6 +73,28 @@ type bench struct {
 	sums     *mocks.SummariesMock
 }
 
+// leaving is an agterm that lets a test act right before one of its commands goes out.
+type leaving struct {
+	Agterm
+	b *bench
+}
+
+func (l leaving) SubmitReview(ctx context.Context, id string, a agterm.Answers) (agterm.Review, error) {
+	l.leave()
+	return l.Agterm.SubmitReview(ctx, id, a) //nolint:wrapcheck // it is passed on as it is
+}
+
+func (l leaving) CloseChecked(ctx context.Context, window, session string, expect ...string) error {
+	l.leave()
+	return l.Agterm.CloseChecked(ctx, window, session, expect...)
+}
+
+func (l leaving) leave() {
+	if l.b.leaves != nil {
+		l.b.leaves()
+	}
+}
+
 // inWindow runs a test on a bench of its own, after a first round and beside other tests. A test has one window.
 func inWindow(t *testing.T, test func(b *bench)) {
 	t.Helper()
@@ -89,7 +114,7 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	b := &bench{t: t, app: app, dir: dir, project: filepath.Join(dir, "app"), drawn: true,
+	b := &bench{t: t, app: app, dir: dir, project: filepath.Join(dir, "app"), drawn: true, clock: time.Now,
 		claudes: map[string]string{}, robots: map[string]string{}, turns: map[string]*agents.Turn{}, deaf: map[string]bool{},
 		prompts: map[string]screen.Prompt{}}
 	b.running, b.stop = context.WithCancel(t.Context())
@@ -108,10 +133,10 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	hub := store.Hub{Window: app.Window(), Machine: "mac", Socket: app.Socket(), Session: b.hub, Pane: b.pane(b.hub), Agent: "claude"}
 	require.NoError(t, record.SaveHub(t.Context(), hub))
 	b.stub()
-	b.Window = New(Params{Hub: hub, Store: record, Agterm: agterm.New(app.Socket()), Agents: agents.NewRegistry(b.coder, b.robot),
+	b.Window = New(Params{Hub: hub, Store: record, Agterm: leaving{agterm.New(app.Socket()), b}, Agents: agents.NewRegistry(b.coder, b.robot),
 		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Lists: b.lists, Forges: b.forges, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
-		Settings: func() config.Settings { return b.set }, Home: filepath.Join(dir, "home"), Now: time.Now, Finder: func(context.Context, string) error { return nil },
+		Settings: func() config.Settings { return b.set }, Home: filepath.Join(dir, "home"), Now: func() time.Time { return b.clock() }, Finder: func(context.Context, string) error { return nil },
 		Others: func() []*Window { return b.others }})
 	return b
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -247,50 +248,50 @@ func TestWindow_ASessionStaysOpenWhileSomethingInItIsLeft(t *testing.T) {
 			r := b.aRow(task)
 			assert.Equal(t, []string{store.StageFinalizing, why}, []string{r.State, r.Kept}, name)
 		}
-		stays("the turn of the report is not over", keptWork)
+		stays("the turn of the report is not over", "is still at work")
 		b.aTurn(task).Ended = b.live.Now()
 
 		b.aSession(task, func(s *agtermtest.Session) { s.Selected = true })
-		stays("the user looks at it", keptOnScreen)
+		stays("the user looks at it", "is open on screen")
 		b.app.Select(b.home)
 		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
 			s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: task.Session}}
 		})
 		b.app.Select(b.hub)
-		stays("the user looks at it over the page", keptOnScreen)
+		stays("the user looks at it over the page", "is open on screen")
 		b.app.Select(b.home)
 		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Overlays = nil })
 		b.aSession(task, func(s *agtermtest.Session) {
 			s.Overlays = []agtermtest.Overlay{{Pane: agterm.Right, Kind: "url", Hidden: true}}
 		})
-		stays("a page out of sight", keptPage)
+		stays("a page out of sight", "has a page open")
 		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: agterm.Left}} })
-		stays("a program over one pane", keptPage)
+		stays("a program over one pane", "has a page open")
 		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = nil })
 
 		b.aSession(task, func(s *agtermtest.Session) { s.ActivePanes = []string{agterm.Right} })
-		stays("the other agent works", keptWork)
+		stays("the other agent works", "is still at work")
 		b.aSession(task, func(s *agtermtest.Session) {
 			s.ActivePanes, s.Left.Mail = nil, []agtermtest.Mail{{ID: "m", Body: "hello"}}
 		})
-		stays("a message of its other agent", keptMail)
+		stays("a message of its other agent", "has unread mail")
 		b.aSession(task, func(s *agtermtest.Session) { s.Left.Mail = nil })
 
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
-		stays("agterm forgets a snooze with the session", keptSnoozed)
+		stays("agterm forgets a snooze with the session", "is snoozed")
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = 0 })
 
 		log := b.claudes[task.Pane]
 		b.claudes[task.Pane] = ""
-		stays("its conversation cannot be read", keptOpen)
+		stays("its conversation cannot be read", "is still open")
 		b.claudes[task.Pane] = log
 
 		b.dialogs.TypingFunc = func(_ context.Context, p screen.Pane, _ screen.Agent) (bool, error) {
 			return p.Session == task.Session, nil
 		}
-		stays("a text in its box", keptText)
+		stays("a text in its box", "has unsent text")
 		b.dialogs.TypingFunc = func(context.Context, screen.Pane, screen.Agent) (bool, error) { return false, errors.New("no answer") }
-		stays("a box that cannot be read", keptUnread)
+		stays("a box that cannot be read", "could not be read")
 
 		b.dialogs.TypingFunc = func(context.Context, screen.Pane, screen.Agent) (bool, error) { return false, nil }
 		b.round()
@@ -406,7 +407,7 @@ func TestWindow_ACompanionThatCannotBeReadStaysOpenAndStopsNothingElse(t *testin
 				require.Len(t, r.Tasks, 1)
 				assert.Equal(t, state, r.Tasks[0].State)
 				if state != rows.Unknown {
-					assert.Equal(t, keptUnread, r.Tasks[0].Kept)
+					assert.Equal(t, "could not be read", r.Tasks[0].Kept)
 				}
 				broken.Store(false)
 				b.after(tick)
@@ -433,7 +434,7 @@ func TestWindow_ACompanionThatCannotBeClosedStopsNothingElse(t *testing.T) {
 		assert.True(t, b.aFiled(own))
 		r := b.shows(StateQuery{})
 		require.Len(t, r.Tasks, 1)
-		assert.Equal(t, []string{store.StageFinalizing, keptUnclosed}, []string{r.Tasks[0].State, r.Tasks[0].Kept})
+		assert.Equal(t, []string{store.StageFinalizing, "could not be closed"}, []string{r.Tasks[0].State, r.Tasks[0].Kept})
 		b.app.Recover()
 		b.after(tick)
 		b.after(tick)
@@ -493,7 +494,7 @@ func TestWindow_AClaudeThatDoesNotListenIsLookedAtByTheUser(t *testing.T) {
 func TestWindow_ASessionThatOpensAnotherConversationGetsNoTextOfAPausedTask(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, pickPause))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, tasks.PickPause))
 		require.True(t, b.aGone(task))
 		assert.Equal(t, store.StagePaused, b.aRow(task).State)
 
@@ -515,7 +516,7 @@ func TestWindow_ASessionThatOpensAnotherConversationGetsNoTextOfAPausedTask(t *t
 func TestWindow_ASessionOfAPausedTaskThatIsClosedPausesItAgain(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, pickPause))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, tasks.PickPause))
 		b.aOpens("claude")
 		require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
 		b.round()

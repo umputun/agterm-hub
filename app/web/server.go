@@ -24,6 +24,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -41,7 +42,7 @@ type Windows func(token string) (Window, bool)
 type Window interface {
 	reader
 	texts
-	tasks
+	picks
 	questions
 	places
 	items
@@ -81,16 +82,16 @@ type texts interface {
 	ClearChat(ctx context.Context, chat int64) error
 }
 
-type tasks interface {
+type picks interface {
 	StartAgain(ctx context.Context, task int64) error
-	GoOn(ctx context.Context, tasks []int64) []board.Refusal
-	TakeOff(ctx context.Context, done []board.Done, gone []int64) []board.Refusal
+	GoOn(ctx context.Context, picked []int64) []tasks.Refusal
+	TakeOff(ctx context.Context, done []tasks.Done, gone []int64) []tasks.Refusal
 	Drop(ctx context.Context, task int64) error
-	Stop(ctx context.Context, tasks []board.Stop, pick string) []board.Refusal
-	StopOne(ctx context.Context, task board.Stop, pick string) error
+	Stop(ctx context.Context, picked []tasks.Stop, pick string) []tasks.Refusal
+	StopOne(ctx context.Context, task tasks.Stop, pick string) error
 	See(ctx context.Context, task, line int64) error
 	Leave(ctx context.Context, task, result int64) error
-	Snooze(ctx context.Context, tasks []int64, length string) []board.Refusal
+	Snooze(ctx context.Context, picked []int64, length string) []tasks.Refusal
 	Flag(ctx context.Context, task int64, on bool) error
 	ShowTask(ctx context.Context, task int64) error
 	OpenSession(ctx context.Context, task int64) error
@@ -114,7 +115,7 @@ type questions interface {
 	SwitchPilot(ctx context.Context, on bool) error
 	ConfirmPilot(ctx context.Context) error
 	ChoosePilot(ctx context.Context, task int64, on bool) (late bool, err error)
-	ChoosePilots(ctx context.Context, tasks []int64, on bool) []board.Refusal
+	ChoosePilots(ctx context.Context, picked []int64, on bool) []tasks.Refusal
 	RestartClock(task int64)
 }
 
@@ -134,7 +135,7 @@ type items interface {
 	Begin(ctx context.Context, item int64, text string, pilot int) error
 	// ReviewLink starts a review of what a session named.
 	ReviewLink(ctx context.Context, item board.Linked) error
-	BeginAll(ctx context.Context, items []int64, text string, pilot int) []board.Refusal
+	BeginAll(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal
 	Hide(ctx context.Context, item int64, changed string, hide bool) error
 	SeeItem(ctx context.Context, item int64, changed string) error
 }

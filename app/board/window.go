@@ -13,6 +13,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/images"
 	"github.com/umputun/agterm-hub/app/inbox"
@@ -34,14 +35,12 @@ import (
 type Agterm interface {
 	live.Agterm
 	rows.Agterm
+	mail.Agterm
+	tasks.StartsAgterm
+	tasks.EndsAgterm
+	tasks.PicksAgterm
 	WindowName(ctx context.Context, window string) (string, error)
 	SetStatus(ctx context.Context, s agterm.Status) error
-	CloseSession(ctx context.Context, window, session string) error
-	CloseUndoable(ctx context.Context, window, session string) error
-	CloseChecked(ctx context.Context, window, session string, companions ...string) error
-	Snooze(ctx context.Context, window, session string, until time.Time) error
-	Unsnooze(ctx context.Context, window, session string) error
-	FlagSession(ctx context.Context, window, session string, on bool) error
 	SelectWindow(ctx context.Context, window string) error
 	SelectSession(ctx context.Context, window, session string) error
 	FocusPane(ctx context.Context, window, session, pane string) error
@@ -57,7 +56,7 @@ type Agterm interface {
 type Dialogs interface {
 	live.Dialogs
 	rows.Dialogs
-	Typing(ctx context.Context, p screen.Pane, agent screen.Agent) (bool, error)
+	tasks.Typing
 	Begun(ctx context.Context, st screen.Status) (bool, error)
 	Read(ctx context.Context, look screen.Look) (screen.Prompt, error)
 	Answer(ctx context.Context, look screen.Look, key string, picks []screen.Pick) (screen.Result, error)
@@ -86,9 +85,8 @@ type Center interface {
 
 // Sessions opens the sessions of the tasks and knows the accounts they run on.
 type Sessions interface {
-	Open(ctx context.Context, o sessions.Opening) (sessions.Opened, error)
-	// Reopen is how the conversation of a task can be opened again after a pause.
-	Reopen(node agterm.Session, task store.Task) (store.Reopen, error)
+	tasks.StartsSessions
+	tasks.PicksSessions
 	// WorkFolder is the folder with the files of a task, its worktree or its project.
 	WorkFolder(node agterm.Session, task store.Task) string
 	// Trust tells whether the agent in a session, by its name, asks whether to trust its folder.
@@ -164,43 +162,36 @@ type Window struct {
 	talks    *mail.Talk
 	delivery *mail.Delivery
 
+	*tasks.Picks
+	callers *tasks.Callers
+	reports *tasks.Reports
+	starts  *tasks.Starts
+	ends    *tasks.Ends
+	filing  *tasks.Filing
+
 	pilot *pilot
 	last  atomic.Pointer[snapshot]
 	wish  atomic.Pointer[wish] // what a request from outside waits for
 	wake  chan struct{}        // has the next round begin at once
 	jobs  sync.WaitGroup
 	going atomic.Int64 // jobs that are not done
-	first time.Time    // when it was made
 
 	wishes atomic.Int64
 
 	// busy is held for a round, and by every request that changes what a round goes by, but for a task that another window
 	// gives this one. What stands below it is only used with it.
-	busy       sync.Mutex
-	rows       []*rows.Row
-	reviewGone map[string]float64 // when the reviews of a finished task's session were first seen gone, infinite while one is open
-	began      map[int64]float64  // when the agent of a session was first seen
-	leftOpen   map[int64]string   // why the last look at a finished task's input box left its session open
-	leaving    map[int64]int64    // the results of the tasks the user read and left
-	filing     map[filing]float64
-	atWork     map[conversation]bool  // what works on an unfinished task
-	working    map[string]rows.Holder // the task of each item that has one
-	visits     map[string]string      // the reviews that were over the hub in the last round, with their sessions
-	lit        light
-	deafSince  float64
+	busy      sync.Mutex
+	rows      []*rows.Row
+	working   map[string]rows.Holder // the task of each item that has one
+	visits    map[string]string      // the reviews that were over the hub in the last round, with their sessions
+	lit       light
+	deafSince float64
 
 	// small is held for a moment, also inside a round
 	small    sync.Mutex
-	opening  map[int64]float64 // the tasks whose session is being opened, by when that began
 	answered map[int64]int     // the tasks an answer of the user is being typed into
 	given    map[string]string // the call of the last question that was answered through its hook, by conversation
 }
-
-// filing is a completed task with its result, or one whose session closed with 0.
-type filing struct{ task, result int64 }
-
-// conversation is one conversation of a session.
-type conversation struct{ session, id string }
 
 // snapshot is what the page gets of a round.
 type snapshot struct {
@@ -220,10 +211,6 @@ type snapshot struct {
 	style      Style
 }
 
-const (
-	closedMax = 60 // how many filed tasks are looked at for a session to close
-)
-
 // why a session cannot take a text now, in words for the user
 const (
 	errGone          = store.RefusedError("Its session is gone or on other work")
@@ -235,16 +222,15 @@ const (
 
 // New makes a window that nobody has looked at yet.
 func New(p Params) *Window {
-	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1),
-		reviewGone: map[string]float64{}, began: map[int64]float64{}, leftOpen: map[int64]string{},
-		leaving: map[int64]int64{}, filing: map[filing]float64{}, atWork: map[conversation]bool{},
-		working: map[string]rows.Holder{}, visits: map[string]string{},
-		opening: map[int64]float64{}, answered: map[int64]int{}, given: map[string]string{}, lit: newLight()}
-	w.first = time.Now()
+	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1), working: map[string]rows.Holder{}, visits: map[string]string{},
+		answered: map[int64]int{}, given: map[string]string{}, lit: newLight()}
 	w.live = live.New(live.Params{Hub: p.Hub, Agterm: p.Agterm, Agents: p.Agents, Dialogs: p.Dialogs, Settings: p.Settings, Now: p.Now,
 		Since: p.Since, Shown: w.shownPrompt})
 	w.maker = rows.New(rows.Params{Window: w.id, Store: p.Store, Live: w.live, Agterm: p.Agterm, Dialogs: p.Dialogs, Forges: p.Forges,
-		Summaries: p.Summaries, Settings: p.Settings, Home: p.Home, Checkout: func(folder string) string { return p.Sessions.Checkout(folder) }, AdvanceStart: w.starting, Answered: w.isAnswered})
+		Summaries: p.Summaries, Settings: p.Settings, Home: p.Home, Checkout: func(folder string) string { return p.Sessions.Checkout(folder) },
+		AdvanceStart: func(ctx context.Context, t store.Task, l *live.Look) (rows.StartState, error) {
+			return w.starts.Advance(ctx, t, l)
+		}, Answered: w.isAnswered})
 	w.facts = history.NewFacts(w.id, p.Store, w.live)
 	w.days = history.NewDays(history.DaysParams{Window: w.id, Store: p.Store, Rows: w.maker, Forges: p.Forges, Now: p.Now})
 	parts := shared{w}
@@ -254,6 +240,15 @@ func New(p Params) *Window {
 	w.Box = mail.NewBox(mail.BoxParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Talk: w.talks,
 		Board: parts, Words: w.wordsFor})
 	w.Unsent = mail.NewUnsent(mail.UnsentParams{Window: w.id, Store: p.Store, Images: p.Images, Board: parts})
+	w.callers = tasks.NewCallers(tasks.CallersParams{Hub: p.Hub, Store: p.Store, Live: w.live, Agents: p.Agents})
+	w.reports = tasks.NewReports(tasks.ReportsParams{Window: w.id, Store: p.Store, Live: w.live, Rows: w.maker, Agents: p.Agents, Callers: w.callers,
+		Words: w.wordsFor, Now: p.Now})
+	w.starts = tasks.NewStarts(tasks.StartsParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Agterm: p.Agterm, Agents: p.Agents,
+		Sessions: p.Sessions, Callers: w.callers, Board: parts, Settings: p.Settings, Words: w.wordsFor})
+	w.Picks = tasks.NewPicks(tasks.PicksParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Unsent: w.Unsent,
+		Starts: w.starts, Agterm: p.Agterm, Sessions: p.Sessions, Board: parts, Answering: w.isAnswered, Words: w.wordsFor, Now: p.Now})
+	w.ends = tasks.NewEnds(tasks.EndsParams{Window: w.id, Store: p.Store, Live: w.live, Rows: w.maker, Agterm: p.Agterm, Dialogs: p.Dialogs})
+	w.filing = tasks.NewFiling(tasks.FilingParams{Window: w.id, Store: p.Store, Ends: w.ends, Picks: w.Picks, Board: parts, Settings: p.Settings})
 	w.pilot = newPilot(w)
 	w.last.Store(&snapshot{look: &live.Look{Sessions: map[string]*agterm.Session{}}, light: lightIdle, style: styleIn(p.AgtermSettings)})
 	return w
@@ -276,10 +271,6 @@ func (w *Window) TellFacts(ctx context.Context) (bool, error) {
 // place is where the sessions of this window are.
 func (w *Window) place() sessions.Place { return sessions.Place{Window: w.id, Socket: w.Hub.Socket} }
 
-// awake is the time since the start without what the Mac slept, never 0. Nobody sees a page meanwhile. Only a time right
-// from time.Now has the clock that stops then.
-func (w *Window) awake() float64 { return 1 + time.Since(w.first).Seconds() }
-
 // wordsFor are the texts as the agent of this name reads them.
 func (w *Window) wordsFor(name string) *words.Words { return w.Words.For(w.Agents.Of(name)) }
 
@@ -293,17 +284,29 @@ func (w *Window) shownPrompt(session string) (prompt string, waits bool) {
 	return prompt, waits
 }
 
-// isOpening tells whether the session of a task is being opened right now.
-func (w *Window) isOpening(task int64) bool {
-	w.small.Lock()
-	defer w.small.Unlock()
-	_, ok := w.opening[task]
-	return ok
-}
-
 // isAnswered tells whether an answer of the user is being typed into the task's session right now.
 func (w *Window) isAnswered(task int64) bool {
 	w.small.Lock()
 	defer w.small.Unlock()
 	return w.answered[task] > 0
+}
+
+// Add puts a session on the page as a task, and tells what to print. It returns false when this window does not have it.
+func (w *Window) Add(ctx context.Context, a tasks.Adding) (said string, here bool, err error) {
+	return w.starts.Add(ctx, a)
+}
+
+// Asks is the number and the words of the question the calling conversation's task has open, "" with none.
+func (w *Window) Asks(ctx context.Context, agent string, by store.Caller) (string, error) {
+	return w.reports.Asks(ctx, agent, by)
+}
+
+// Leave files a finished task whose result the user has seen, now or once its session is closed.
+func (w *Window) Leave(ctx context.Context, task, result int64) error {
+	return w.filing.Leave(ctx, task, result)
+}
+
+// TakeOff takes the picked tasks off the list, and gives those that stay with the reason.
+func (w *Window) TakeOff(ctx context.Context, done []tasks.Done, gone []int64) []tasks.Refusal {
+	return w.filing.TakeOff(ctx, done, gone)
 }

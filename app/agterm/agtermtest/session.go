@@ -81,7 +81,7 @@ func (a *App) pane(c *call, s *Session, in paneArgs, fallback string, strict boo
 		}
 		return "", nil, refuse("invalid pane: %s", place)
 	}
-	if p.settles > 0 {
+	if p.Settles > 0 {
 		return "", nil, refuse("session not realized")
 	}
 	c.about.Pane = p.ID

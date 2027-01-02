@@ -129,7 +129,7 @@ func (a *App) fill(p *Pane, settles int) {
 		a.pid++
 		p.PID = a.pid
 	}
-	p.settles = settles
+	p.Settles = max(p.Settles, settles)
 }
 
 // Session is a session as it is now, false when it is closed.
@@ -161,7 +161,7 @@ func (a *App) ChangeSession(id string, change func(*Session)) {
 	s := must(a.session(id))
 	change(s)
 	for _, p := range s.panes() {
-		a.fill(p, p.settles)
+		a.fill(p, p.Settles)
 	}
 	a.showWaiting(s)
 }

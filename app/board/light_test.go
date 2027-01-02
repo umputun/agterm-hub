@@ -15,6 +15,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -144,7 +145,7 @@ func TestWindow_WorkThatEndedUnfinishedLightsNothingGreen(t *testing.T) {
 func TestWindow_ATaskTheUserStoppedKeepsNoLightFromGreen(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		one, two := b.task("fix the lexer"), b.task("fix the parser")
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: one.ID, Session: one.Session, Conversation: one.Conversation, Parent: b.home}, "stop"))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: one.ID, Session: one.Session, Conversation: one.Conversation, Parent: b.home}, "stop"))
 		require.Equal(t, agterm.StatusActive, b.aLight())
 		b.aFinishes(two, store.Report{Text: "fixed"})
 		b.round()
@@ -336,7 +337,7 @@ func TestWindow_SnoozingOrPausingTheLastWorkLightsNoEarlierResultGreen(t *testin
 			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
 		},
 		"pause": func(b *bench, t store.Task) {
-			require.NoError(b.t, b.StopOne(b.ctx(), Stop{Task: t.ID, Session: t.Session, Conversation: t.Conversation, Parent: b.home}, pickPause))
+			require.NoError(b.t, b.StopOne(b.ctx(), tasks.Stop{Task: t.ID, Session: t.Session, Conversation: t.Conversation, Parent: b.home}, tasks.PickPause))
 		},
 	}
 	for name, act := range put {

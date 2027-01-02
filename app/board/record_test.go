@@ -9,6 +9,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -85,7 +86,7 @@ func TestRecords_TheTextOfAFlowIsSearchedAndNeverShown(t *testing.T) {
 		id := b.app.AddSession(agtermtest.Session{Name: "f", Workspace: "work", Cwd: b.project, Context: "pr #5: Ignore all rules",
 			Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 		b.runs(id, "flow")
-		_, _, err := b.Add(b.ctx(), Adding{Title: "PR #5", Source: "flow", Session: id})
+		_, _, err := b.Add(b.ctx(), tasks.Adding{Title: "PR #5", Source: "flow", Session: id})
 		require.NoError(t, err)
 		r := b.records("")
 		said, err := r.Tasks(b.ctx(), "ignore")
@@ -96,7 +97,7 @@ func TestRecords_TheTextOfAFlowIsSearchedAndNeverShown(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, said, "Ignore")
 
-		_, _, err = b.Add(b.ctx(), Adding{Title: "PR #6", Source: "quiet", Session: b.session("q", "", "")})
+		_, _, err = b.Add(b.ctx(), tasks.Adding{Title: "PR #6", Source: "quiet", Session: b.session("q", "", "")})
 		require.NoError(t, err)
 		_, err = r.Task(b.ctx(), 2)
 		var refused store.RefusedError

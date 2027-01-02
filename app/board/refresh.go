@@ -3,7 +3,6 @@ package board
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -48,7 +47,7 @@ func (w *Window) refresh(ctx context.Context) error {
 	if err = w.makeRows(ctx, tasks, filed, lines, l); err != nil {
 		return err
 	}
-	w.watchFiling(ctx, lines)
+	w.filing.Watch(ctx, lines)
 	w.working = w.maker.Holders(ctx, slices.Concat(tasks, sorted.done), lines, now)
 
 	shown := slices.DeleteFunc(slices.Clone(tasks), func(t store.Task) bool { return t.Quiet })
@@ -156,13 +155,8 @@ func (w *Window) makeRows(ctx context.Context, tasks, filed []store.Task, lines 
 		return err
 	}
 	w.pilot.clocks.Tick(w.live.Now())
-	// a session can go on with a task the user removed
-	w.atWork = map[conversation]bool{}
-	for _, t := range slices.Concat(tasks, filed) {
-		if t.Result == 0 && (t.Archived == 0 || t.Stage == store.StageHalted) {
-			w.atWork[conversation{t.Session, t.Conversation}] = true
-		}
-	}
+	w.ends.Know(slices.Concat(tasks, filed))
+	type conversation struct{ session, id string }
 	latest := map[conversation]store.Task{}
 	for _, t := range tasks {
 		at := conversation{t.Session, t.Conversation}
@@ -172,9 +166,8 @@ func (w *Window) makeRows(ctx context.Context, tasks, filed []store.Task, lines 
 	}
 	made := make([]*rows.Row, 0, len(tasks))
 	for _, t := range tasks {
-		own := conversation{t.Session, t.Conversation}
 		// what a session shows belongs to the task it works on, or else to the one it finished last
-		passed := t.Result > 0 && (w.atWork[own] || latest[own].ID != t.ID)
+		passed := t.Result > 0 && (w.ends.Works(t) || latest[conversation{t.Session, t.Conversation}].ID != t.ID)
 		r, err := w.fullRow(ctx, t, l, lines[t.ID], passed, briefed)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -200,8 +193,8 @@ func (w *Window) fullRow(ctx context.Context, t store.Task, l *live.Look, lines 
 		return nil, err
 	}
 	if r.State == rows.Completed {
-		if why, ours := w.kept(ctx, t, l); ours {
-			r.State, r.Kept = store.StageFinalizing, cmp.Or(why, w.leftOpen[t.ID])
+		if why, ours := w.ends.Kept(ctx, t, l); ours {
+			r.State, r.Kept = store.StageFinalizing, why
 		}
 	}
 	r.Stops = w.maker.Stops(t, l, briefed)
@@ -257,95 +250,4 @@ func (w *Window) follow(ctx context.Context, t store.Task, r *rows.Row) error {
 		}
 	}
 	return nil
-}
-
-// watchFiling keeps since when each row that leaves by itself has shown that it is over.
-func (w *Window) watchFiling(ctx context.Context, lines map[int64][]store.Entry) {
-	now, next := w.awake(), map[filing]float64{}
-	for _, r := range w.rows {
-		var at filing
-		switch {
-		case r.State == rows.Completed && !r.Sending && !r.Quiet && !r.Held && r.Snoozed == 0:
-			at = filing{r.ID, r.Result}
-			if !slices.ContainsFunc(lines[r.ID], func(e store.Entry) bool { return e.Kind == store.KindDone && e.ID > r.Result }) {
-				// the next round tries again
-				_ = w.Store.KeepDone(ctx, r.ID, r.Result)
-			}
-		// one the user started here can be started again and goes to no other list, so it waits until it was opened
-		case r.Why == rows.WhyClosed && r.Added && !r.Sending && !r.Quiet && len(r.Unsent) == 0:
-			at = filing{r.ID, 0}
-		default:
-			continue
-		}
-		if !r.Answer {
-			next[at] = cmp.Or(w.filing[at], now)
-		}
-	}
-	w.filing = next
-}
-
-// fileOld files each task whose row has long shown that it is over, read or not.
-func (w *Window) fileOld(ctx context.Context) (bool, error) {
-	some, errs := false, []error(nil)
-	for at, since := range w.filing {
-		if w.awake()-since < float64(w.Settings().FileMinutes)*60 {
-			continue
-		}
-		done, err := w.Store.Archive(ctx, store.Filing{Window: w.id, Task: at.task, Result: at.result, Unread: true})
-		if err != nil {
-			errs = append(errs, fmt.Errorf("file task %d: %w", at.task, err))
-		}
-		some = some || done
-	}
-	return some, errors.Join(errs...)
-}
-
-// canLeave tells whether a task the user read and left can be filed now. One that went on is not looked at again.
-func (w *Window) canLeave(ctx context.Context, id, result int64, l *live.Look) (bool, error) {
-	t, err := w.Store.Task(ctx, w.id, id)
-	gone := errors.Is(err, store.ErrNotFound)
-	if err != nil && !gone {
-		return false, fmt.Errorf("read task %d: %w", id, err)
-	}
-	i := slices.IndexFunc(w.rows, func(r *rows.Row) bool { return r.ID == id })
-	if gone || i < 0 || t.Result != result || t.Archived > 0 || result == 0 && w.rows[i].Why != rows.WhyClosed {
-		delete(w.leaving, id)
-		return false, nil
-	}
-	if r := w.rows[i]; r.State == rows.Needs || r.State == rows.Unknown || r.Held || r.Snoozed > 0 {
-		return false, nil
-	}
-	_, ours := w.kept(ctx, t, l)
-	return !ours, nil
-}
-
-// fileLeft files each task the user has read and left. One whose session waits, or could not be read, stays, since a filed
-// row shows no dialog, and so does a snoozed one until its time.
-func (w *Window) fileLeft(ctx context.Context, l *live.Look) (bool, error) {
-	some, errs := false, make([]error, 0, len(w.leaving))
-	for id, result := range w.leaving {
-		done, err := w.fileOne(ctx, id, result, l)
-		some, errs = some || done, append(errs, err)
-	}
-	return some, errors.Join(errs...)
-}
-
-func (w *Window) fileOne(ctx context.Context, id, result int64, l *live.Look) (bool, error) {
-	if leaves, err := w.canLeave(ctx, id, result, l); err != nil || !leaves {
-		return false, err
-	}
-	if result > 0 {
-		// one whose companion closed in this round had no completed row yet, and a filed one gets none
-		if err := w.Store.KeepDone(ctx, id, result); err != nil {
-			return false, fmt.Errorf("complete task %d: %w", id, err)
-		}
-	}
-	done, err := w.Store.Archive(ctx, store.Filing{Window: w.id, Task: id, Result: result})
-	if err != nil {
-		return false, fmt.Errorf("file task %d: %w", id, err)
-	}
-	if done || result == 0 {
-		delete(w.leaving, id)
-	}
-	return done, nil
 }

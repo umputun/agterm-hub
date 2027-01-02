@@ -539,7 +539,7 @@ func TestWindow_ATaskWhoseSessionIsGoneSaysWhy(t *testing.T) {
 		assert.Equal(t, []any{store.StageStopped, rows.WhyClosed, "Its session was closed", true, false, false}, shown(closed))
 		assert.Equal(t, []any{store.StageStopped, rows.WhyConversation, "Its session runs another conversation now", true, true, false}, shown(other))
 		assert.Equal(t, []any{store.StageFinalizing, "", "fixed", false, true, false}, shown(done), "it cannot be read right now")
-		assert.Equal(t, keptOpen, b.rowAt(done.ID).Kept)
+		assert.Equal(t, "is still open", b.rowAt(done.ID).Kept)
 		b.aCloses(done)
 		b.round()
 		assert.Equal(t, []any{rows.Completed, "", "fixed", false, false, true}, shown(done))

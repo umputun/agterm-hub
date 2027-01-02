@@ -10,7 +10,7 @@ import (
 
 	"github.com/jessevdk/go-flags"
 
-	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -96,7 +96,7 @@ func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
 	if w == nil {
 		return "", errNoHub
 	}
-	return w.Command(ctx, board.Call{Name: r.Name, Args: r.Args, Caller: r.Caller, Agent: r.Agent, Entrypoint: r.Entrypoint}) //nolint:wrapcheck // for the caller
+	return w.Command(ctx, tasks.Call{Name: r.Name, Args: r.Args, Caller: r.Caller, Agent: r.Agent, Entrypoint: r.Entrypoint}) //nolint:wrapcheck // for the caller
 }
 
 // ParseAdding reads the command line of add. A call for help is a flags.Error with the usage in it.
@@ -122,9 +122,9 @@ func (s *Server) add(ctx context.Context, r ctl.Request) (string, error) {
 	if err != nil {
 		return "", store.RefusedError(err.Error())
 	}
-	a := board.Adding{Title: opts.Args.Title, Source: opts.Source, Session: opts.Session, Handoff: opts.Handoff, Caller: r.Caller, Agent: r.Agent}
+	a := tasks.Adding{Title: opts.Args.Title, Source: opts.Source, Session: opts.Session, Handoff: opts.Handoff, Caller: r.Caller, Agent: r.Agent}
 	if err = a.Check(); err != nil {
-		return "", err //nolint:wrapcheck // for the caller
+		return "", err
 	}
 	var unread error
 	for _, w := range s.all() {

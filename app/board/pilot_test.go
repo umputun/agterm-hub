@@ -18,6 +18,7 @@ import (
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -180,7 +181,7 @@ func TestPilot_SwitchAndButton(t *testing.T) {
 		assert.Empty(t, b.ChoosePilots(b.ctx(), []int64{own.ID}, true))
 		require.NoError(t, b.SwitchPilot(b.ctx(), false))
 		assert.Equal(t, []string{"", "running"}, clocks())
-		assert.Equal(t, []Refusal{{Task: 999, Error: store.ErrNotListed.Error()}}, b.ChoosePilots(b.ctx(), []int64{999}, true))
+		assert.Equal(t, []tasks.Refusal{{Task: 999, Error: store.ErrNotListed.Error()}}, b.ChoosePilots(b.ctx(), []int64{999}, true))
 	})
 }
 
@@ -254,7 +255,7 @@ func TestPilot_DialogIsAnsweredInItsSessionOnce(t *testing.T) {
 			assert.Equal(t, &rows.Clock{State: "sending", Choice: "Apple · S, L · " + decidesItself}, b.rowAt(task.ID).Clock)
 			_, err = b.Answer(ctx, Answer{Task: task.ID, Key: "dialog1", Picks: []Pick{{Choices: []int{0}}}})
 			require.ErrorIs(t, err, errAnswering)
-			require.ErrorIs(t, b.StopOne(ctx, cStop(b, task.ID), pickStop), errAnswerOnWay)
+			require.ErrorIs(t, b.StopOne(ctx, cStop(b, task.ID), tasks.PickStop), store.RefusedError("Your answer is still on its way to it"))
 			return screen.Resolved, nil
 		}
 		cOver(b, task.ID)
@@ -728,7 +729,7 @@ func TestPilot_AnswerGoesWithTheTaskItWasFor(t *testing.T) {
 		cAsks(b, task, "Now?", "Yes (Recommended)")
 		cOver(b, task.ID)
 		require.Len(t, cMail(b, store.MailPilot), 1)
-		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickStop))
+		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), tasks.PickStop))
 		assert.Empty(t, cMail(b, store.MailPilot))
 		assert.Equal(t, []string{"failed Yes"}, cAnswers(b, task.ID))
 		assert.Empty(t, b.rowAt(task.ID).Unsent, "it is no text of the user")

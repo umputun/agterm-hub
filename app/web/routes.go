@@ -16,6 +16,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -24,7 +25,7 @@ type done struct {
 }
 
 type refusals struct {
-	Refused []board.Refusal `json:"refused"`
+	Refused []tasks.Refusal `json:"refused"`
 }
 
 type result struct {
@@ -76,9 +77,9 @@ func act[T any](s *Server, do func(ctx context.Context, win Window, req T) error
 	})
 }
 
-func refused(list []board.Refusal) refusals {
+func refused(list []tasks.Refusal) refusals {
 	if list == nil {
-		list = []board.Refusal{}
+		list = []tasks.Refusal{}
 	}
 	return refusals{Refused: list}
 }
@@ -221,7 +222,7 @@ func (s *Server) taskRoutes(r *routegroup.Bundle) {
 		return done{OK: true}, win.StartAgain(ctx, req.Task)
 	}))
 	type off struct {
-		Done []board.Done `json:"done"`
+		Done []tasks.Done `json:"done"`
 		Gone []int64      `json:"gone"`
 	}
 	r.HandleFunc("POST /take-off", post(s, func(ctx context.Context, win Window, req off) (any, error) {
@@ -231,8 +232,8 @@ func (s *Server) taskRoutes(r *routegroup.Bundle) {
 		return win.Drop(ctx, req.Task)
 	}))
 	type stop struct {
-		board.Stop
-		Tasks []board.Stop `json:"tasks"`
+		tasks.Stop
+		Tasks []tasks.Stop `json:"tasks"`
 		Pick  string       `json:"pick"`
 	}
 	r.HandleFunc("POST /stop", post(s, func(ctx context.Context, win Window, req stop) (any, error) {

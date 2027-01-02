@@ -8,6 +8,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -106,19 +107,19 @@ func (w *Window) Ready() bool { return w.last.Load().ready }
 func (w *Window) Name() string { return w.last.Load().name }
 
 // Control does one thing to several tasks and gives those it was refused for with the reason.
-func (w *Window) Control(ctx context.Context, c Control) []Refusal {
-	res, fit := []Refusal{}, make([]int64, 0, len(c.Tasks))
+func (w *Window) Control(ctx context.Context, c Control) []tasks.Refusal {
+	res, fit := []tasks.Refusal{}, make([]int64, 0, len(c.Tasks))
 	for _, id := range c.Tasks {
 		if err := w.fits(ctx, c.Name, id); err != nil {
-			res = append(res, Refusal{Task: id, Error: err.Error()})
+			res = append(res, tasks.Refusal{Task: id, Error: err.Error()})
 			continue
 		}
 		fit = append(fit, id)
 	}
-	one := func(do func(id int64) error) []Refusal {
+	one := func(do func(id int64) error) []tasks.Refusal {
 		for _, id := range fit {
 			if err := do(id); err != nil {
-				res = append(res, Refusal{Task: id, Error: err.Error()})
+				res = append(res, tasks.Refusal{Task: id, Error: err.Error()})
 			}
 		}
 		return res
@@ -134,9 +135,9 @@ func (w *Window) Control(ctx context.Context, c Control) []Refusal {
 		fit = slices.DeleteFunc(fit, func(id int64) bool { r := w.listed(id); return r != nil && r.Flagged == nil })
 		return append(res, w.Snooze(ctx, fit, "")...)
 	case CtlPause:
-		return append(res, w.Stop(ctx, w.seen(fit), pickPause)...)
+		return append(res, w.Stop(ctx, w.seen(fit), tasks.PickPause)...)
 	case CtlStop:
-		return append(res, w.Stop(ctx, w.seen(fit), pickStop)...)
+		return append(res, w.Stop(ctx, w.seen(fit), tasks.PickStop)...)
 	case CtlRemove:
 		return append(res, w.removeNow(ctx, fit)...)
 	case CtlContinue:
@@ -146,7 +147,7 @@ func (w *Window) Control(ctx context.Context, c Control) []Refusal {
 	case CtlShow:
 		return one(func(id int64) error { return w.BringUp(ctx, id, c.Front) })
 	}
-	return one(func(int64) error { return fmt.Errorf("%w: %s", ErrValue, c.Name) })
+	return one(func(int64) error { return fmt.Errorf("%w: %s", tasks.ErrValue, c.Name) })
 }
 
 // fits refuses what the page has no button for. The methods behind the buttons take it for a click that came too late and
@@ -256,10 +257,10 @@ func (w *Window) listed(id int64) *rows.Row {
 }
 
 // seen are tasks to end as their rows showed them, which is what a click on the page sends along.
-func (w *Window) seen(ids []int64) []Stop {
-	res := make([]Stop, 0, len(ids))
+func (w *Window) seen(ids []int64) []tasks.Stop {
+	res := make([]tasks.Stop, 0, len(ids))
 	for _, id := range ids {
-		at := Stop{Task: id}
+		at := tasks.Stop{Task: id}
 		if r := w.listed(id); r != nil {
 			at.Session, at.Conversation, at.Parent = r.Session, r.Conversation, r.Parent
 		}
@@ -269,26 +270,26 @@ func (w *Window) seen(ids []int64) []Stop {
 }
 
 // removeNow takes tasks off the list, each as its button does.
-func (w *Window) removeNow(ctx context.Context, ids []int64) []Refusal {
-	var done []Done
+func (w *Window) removeNow(ctx context.Context, ids []int64) []tasks.Refusal {
+	var done []tasks.Done
 	var gone, letGo []int64
 	for _, id := range ids {
 		r := w.listed(id)
 		switch {
 		case r != nil && r.Result > 0:
-			done = append(done, Done{Task: id, Result: r.Result})
+			done = append(done, tasks.Done{Task: id, Result: r.Result})
 		case r != nil && r.Stops == rows.StopsRemove:
 			letGo = append(letGo, id)
 		default:
 			gone = append(gone, id)
 		}
 	}
-	res := []Refusal{}
+	res := []tasks.Refusal{}
 	if len(done)+len(gone) > 0 {
 		res = append(res, w.TakeOff(ctx, done, gone)...)
 	}
 	if len(letGo) > 0 {
-		res = append(res, w.Stop(ctx, w.seen(letGo), pickRemove)...)
+		res = append(res, w.Stop(ctx, w.seen(letGo), tasks.PickRemove)...)
 	}
 	return res
 }
@@ -365,17 +366,17 @@ type NewTask struct {
 
 // Starts tells whether a task can start in this folder from this window.
 func (w *Window) Starts(project string) bool {
-	_, err := w.startsIn(project)
+	_, err := w.starts.In(project)
 	return err == nil
 }
 
 // OpenTask puts a task of a program on the page, whose session the next round opens. It is off autopilot until the user
 // turns that on.
 func (w *Window) OpenTask(ctx context.Context, n NewTask) (int64, error) {
-	if err := checkTitle(n.Title); err != nil {
+	if err := tasks.CheckTitle(n.Title); err != nil {
 		return 0, err
 	}
-	text, err := textOf(n.Text, sayMax)
+	text, err := tasks.Text(n.Text, tasks.SayMax)
 	if err != nil {
 		return 0, err
 	}
@@ -393,7 +394,7 @@ func (w *Window) OpenTask(ctx context.Context, n NewTask) (int64, error) {
 
 // SendText brings the text of a program to a task whose session is at work or still starting.
 func (w *Window) SendText(ctx context.Context, task int64, text string) error {
-	text, err := textOf(text, sayMax)
+	text, err := tasks.Text(text, tasks.SayMax)
 	if err != nil {
 		return err
 	}
@@ -426,7 +427,7 @@ type ProgramAnswer struct {
 // AnswerNeed answers the question that the session of a task reported and waits with. A dialog, a prompt and a review are
 // for the user alone. Autopilot stays as it is set, for the next question.
 func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
-	text, err := textOf(a.Text, sayMax)
+	text, err := tasks.Text(a.Text, tasks.SayMax)
 	if err != nil {
 		return err
 	}

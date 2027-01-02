@@ -7,7 +7,7 @@ import (
 )
 
 func TestSession_PanesByPlaceAndID(t *testing.T) {
-	s := Session{Left: Pane{ID: "P1"}, Right: &Pane{ID: "P2"}, Scratch: &Pane{ID: "P3", settles: 1}}
+	s := Session{Left: Pane{ID: "P1"}, Right: &Pane{ID: "P2"}, Scratch: &Pane{ID: "P3", Settles: 1}}
 	assert.Equal(t, "P2", s.at(right).ID)
 	assert.Equal(t, "P3", s.at(scratch).ID)
 	assert.Nil(t, s.at("top"))

@@ -15,6 +15,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/history"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -77,7 +78,7 @@ type chatSeen struct {
 }
 
 // lookAround is the tasks, the sessions, the projects, what is open, and the talk so far.
-func (w *Window) lookAround(ctx context.Context, _ Call) (string, error) {
+func (w *Window) lookAround(ctx context.Context, _ tasks.Call) (string, error) {
 	// what an earlier command of the same turn changed has to be in it
 	if err := w.refresh(ctx); err != nil {
 		return "", err
@@ -101,11 +102,11 @@ func (w *Window) lookAround(ctx context.Context, _ Call) (string, error) {
 }
 
 func (w *Window) seeTasks(ctx context.Context, res *overview) error {
-	tasks, filed, err := w.Store.Lists(ctx, w.id)
+	current, filed, err := w.Store.Lists(ctx, w.id)
 	if err != nil {
 		return fmt.Errorf("read the tasks: %w", err)
 	}
-	f, err := w.flows(ctx, tasks, filed)
+	f, err := w.flows(ctx, current, filed)
 	if err != nil {
 		return err
 	}
@@ -127,7 +128,7 @@ func (w *Window) seeTasks(ctx context.Context, res *overview) error {
 		}
 	}
 	l, taken := w.last.Load().look, map[string]bool{}
-	for _, t := range tasks {
+	for _, t := range current {
 		if _, ok := w.live.Find(t, l); ok {
 			taken[t.Session] = true
 		}
@@ -140,7 +141,7 @@ func (w *Window) seeTasks(ctx context.Context, res *overview) error {
 			continue
 		}
 		seen := sessionSeen{Session: s.ID, Name: s.Name, About: other.Title, Project: other.Project, Status: cmp.Or(s.Status, agterm.StatusIdle),
-			HasTask: taken[s.ID], LastReply: words.LastRunes(other.Reply, replyMax)}
+			HasTask: taken[s.ID], LastReply: words.LastRunes(other.Reply, tasks.ReplyMax)}
 		if named, ok := f.named[s.ID]; ok {
 			seen.About = named
 		}
@@ -163,14 +164,14 @@ type flows struct {
 	given  map[int64]string  // that text by task, which stands as the line of one that only made a plan
 }
 
-func (w *Window) flows(ctx context.Context, tasks, filed []store.Task) (flows, error) {
+func (w *Window) flows(ctx context.Context, current, filed []store.Task) (flows, error) {
 	res := flows{silent: map[string]bool{}, named: map[string]string{}, given: map[int64]string{}}
-	for _, t := range tasks {
+	for _, t := range current {
 		if t.Source != "" && t.Reported == 0 {
 			res.silent[t.Session] = true
 		}
 	}
-	all := slices.DeleteFunc(slices.Concat(filed, tasks), func(t store.Task) bool {
+	all := slices.DeleteFunc(slices.Concat(filed, current), func(t store.Task) bool {
 		// one the user continued has no source any more, and its session can put the title of an item there too
 		return t.Source == rows.SourceSession || t.Source == "" && t.Origin == ""
 	})
@@ -268,8 +269,8 @@ func talkSeen(lines []store.Entry) []textSeen {
 }
 
 // chat is all that was said in one chat, or only what came after one entry.
-func (w *Window) chat(ctx context.Context, c Call) (string, error) {
-	n, err := numbersOf(append(slices.Clone(c.Args), "0")[:2]...)
+func (w *Window) chat(ctx context.Context, c tasks.Call) (string, error) {
+	n, err := tasks.Numbers(append(slices.Clone(c.Args), "0")[:2]...)
 	if err != nil {
 		return "", err
 	}
@@ -297,8 +298,8 @@ func (w *Window) chat(ctx context.Context, c Call) (string, error) {
 
 var agentID = regexp.MustCompile(`^[\w-]+$`)
 
-func (w *Window) keepAgent(ctx context.Context, c Call) (string, error) {
-	n, err := numberOf(c.Args[0])
+func (w *Window) keepAgent(ctx context.Context, c tasks.Call) (string, error) {
+	n, err := tasks.Number(c.Args[0])
 	if err != nil {
 		return "", err
 	}
@@ -310,7 +311,7 @@ func (w *Window) keepAgent(ctx context.Context, c Call) (string, error) {
 
 // typedHere is a text the user typed to the supervisor.
 func (w *Window) typedHere(ctx context.Context, value string) (store.Entry, error) {
-	id, err := numberOf(value)
+	id, err := tasks.Number(value)
 	if err != nil {
 		return store.Entry{}, err
 	}
@@ -324,32 +325,32 @@ func (w *Window) typedHere(ctx context.Context, value string) (store.Entry, erro
 	return e, nil
 }
 
-func (w *Window) answer(ctx context.Context, c Call) (string, error) {
+func (w *Window) answer(ctx context.Context, c tasks.Call) (string, error) {
 	e, err := w.typedHere(ctx, c.Args[0])
 	if err != nil {
 		return "", err
 	}
-	text, err := prose(c.Args[1], sayMax)
+	text, err := tasks.Prose(c.Args[1], tasks.SayMax)
 	if err != nil {
 		return "", err
 	}
 	return "", w.Store.AnswerQuestion(ctx, w.id, e.ID, text) //nolint:wrapcheck // Command says it
 }
 
-func (w *Window) say(ctx context.Context, c Call) (string, error) {
+func (w *Window) say(ctx context.Context, c tasks.Call) (string, error) {
 	return "", w.tellUser(ctx, c, store.KindOpen)
 }
 
-func (w *Window) note(ctx context.Context, c Call) (string, error) {
+func (w *Window) note(ctx context.Context, c tasks.Call) (string, error) {
 	return "", w.tellUser(ctx, c, store.KindNote)
 }
 
-func (w *Window) tellUser(ctx context.Context, c Call, kind string) error {
+func (w *Window) tellUser(ctx context.Context, c tasks.Call, kind string) error {
 	e, err := w.typedHere(ctx, c.Args[0])
 	if err != nil {
 		return err
 	}
-	text, err := prose(c.Args[1], sayMax)
+	text, err := tasks.Prose(c.Args[1], tasks.SayMax)
 	if err != nil {
 		return err
 	}
@@ -358,16 +359,16 @@ func (w *Window) tellUser(ctx context.Context, c Call, kind string) error {
 	return err //nolint:wrapcheck // Command says it
 }
 
-func (w *Window) done(ctx context.Context, c Call) (string, error) {
-	n, err := numberOf(c.Args[0])
+func (w *Window) done(ctx context.Context, c tasks.Call) (string, error) {
+	n, err := tasks.Number(c.Args[0])
 	if err != nil {
 		return "", err
 	}
 	return "", w.Store.FinishEntry(ctx, w.id, n) //nolint:wrapcheck // Command says it
 }
 
-func (w *Window) offer(ctx context.Context, c Call) (string, error) {
-	n, err := numbersOf(c.Args...)
+func (w *Window) offer(ctx context.Context, c tasks.Call) (string, error) {
+	n, err := tasks.Numbers(c.Args...)
 	if err != nil {
 		return "", err
 	}
@@ -376,19 +377,19 @@ func (w *Window) offer(ctx context.Context, c Call) (string, error) {
 
 // forward hands a text to the task it is about. A session that only cannot take it now gets it later, or the user sees
 // why it did not.
-func (w *Window) forward(ctx context.Context, c Call) (string, error) {
+func (w *Window) forward(ctx context.Context, c tasks.Call) (string, error) {
 	args, brief, err := briefIn(c.Args)
 	if err != nil {
 		return "", err
 	}
 	if len(args) < 2 || len(args) > 3 {
-		return "", errUsage
+		return "", tasks.ErrUsage
 	}
 	e, err := w.typedHere(ctx, args[0])
 	if err != nil {
 		return "", err
 	}
-	id, err := numberOf(args[1])
+	id, err := tasks.Number(args[1])
 	if err != nil {
 		return "", err
 	}
@@ -457,8 +458,8 @@ func (w *Window) asked(ctx context.Context, id string) (store.Task, error) {
 	return res, w.live.Obstacle(ctx, res, l)
 }
 
-func (w *Window) ask(ctx context.Context, c Call) (string, error) {
-	entry, err := numberOf(c.Args[0])
+func (w *Window) ask(ctx context.Context, c tasks.Call) (string, error) {
+	entry, err := tasks.Number(c.Args[0])
 	if err != nil {
 		return "", err
 	}
@@ -466,7 +467,7 @@ func (w *Window) ask(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text, err := textOf(c.Args[2], sayMax)
+	text, err := tasks.Text(c.Args[2], tasks.SayMax)
 	if err != nil {
 		return "", err
 	}
@@ -482,15 +483,15 @@ func (w *Window) ask(ctx context.Context, c Call) (string, error) {
 		"Deal with everything else you were told of and can do now, then end your turn", id), nil
 }
 
-func (w *Window) start(ctx context.Context, c Call) (string, error) {
-	project, err := w.startsIn(c.Args[2])
+func (w *Window) start(ctx context.Context, c tasks.Call) (string, error) {
+	project, err := w.starts.In(c.Args[2])
 	if err != nil {
 		return "", err
 	}
 	return w.assign(ctx, c, store.Task{Window: w.id, Project: project, Agent: w.Settings().WorkerAgent})
 }
 
-func (w *Window) use(ctx context.Context, c Call) (string, error) {
+func (w *Window) use(ctx context.Context, c tasks.Call) (string, error) {
 	to, err := w.asked(ctx, c.Args[2])
 	if err != nil {
 		return "", err
@@ -500,12 +501,12 @@ func (w *Window) use(ctx context.Context, c Call) (string, error) {
 }
 
 // assign makes a part of a text of the user a task: ENTRY PART WHERE 'TITLE' 'BRIEF' ['WORDS'].
-func (w *Window) assign(ctx context.Context, c Call, t store.Task) (string, error) {
-	n, err := numbersOf(c.Args[0], c.Args[1])
+func (w *Window) assign(ctx context.Context, c tasks.Call, t store.Task) (string, error) {
+	n, err := tasks.Numbers(c.Args[0], c.Args[1])
 	if err != nil {
 		return "", err
 	}
-	if err = checkTitle(c.Args[3]); err != nil {
+	if err = tasks.CheckTitle(c.Args[3]); err != nil {
 		return "", err
 	}
 	t.Title = c.Args[3]
@@ -562,8 +563,8 @@ func (w *Window) share(e store.Entry, part string) (string, error) {
 	return strings.Join(res, "\n"), nil
 }
 
-func (w *Window) settle(ctx context.Context, c Call) (string, error) {
-	turn, err := numberOf(c.Args[0])
+func (w *Window) settle(ctx context.Context, c tasks.Call) (string, error) {
+	turn, err := tasks.Number(c.Args[0])
 	if err != nil {
 		return "", err
 	}
@@ -574,7 +575,7 @@ func (w *Window) settle(ctx context.Context, c Call) (string, error) {
 		r.Context = kind
 	case "need":
 		r.Kind = store.KindNeed
-		if r.Context, err = likely(choices); err != nil {
+		if r.Context, err = tasks.Likely(choices); err != nil {
 			return "", err
 		}
 		choices = nil
@@ -588,7 +589,7 @@ func (w *Window) settle(ctx context.Context, c Call) (string, error) {
 	if len(choices) > 0 {
 		return "", store.Refuse("Likely answers go only with need")
 	}
-	if r.Text, err = prose(c.Args[2], sayMax); err != nil {
+	if r.Text, err = tasks.Prose(c.Args[2], tasks.SayMax); err != nil {
 		return "", err
 	}
 	return "", w.Store.SettleTurn(ctx, w.id, turn, r) //nolint:wrapcheck // Command says it

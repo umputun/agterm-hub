@@ -15,6 +15,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -80,8 +81,8 @@ func TestWindow_TaskTakesOneAnswerAtATime(t *testing.T) {
 			_, err = b.Answer(ctx, Answer{Task: task.ID, Key: "trust1"})
 			require.ErrorIs(t, err, errAnswering)
 			require.ErrorIs(t, b.CloseCard(ctx, Close{Task: task.ID, Key: "trust1"}), errAnswering)
-			for _, pick := range []string{pickPause, pickStop, pickStopRemove, pickRemove} {
-				require.ErrorIs(t, b.StopOne(ctx, cStop(b, task.ID), pick), errAnswerOnWay)
+			for _, pick := range []string{tasks.PickPause, tasks.PickStop, tasks.PickStopRemove, tasks.PickRemove} {
+				require.ErrorIs(t, b.StopOne(ctx, cStop(b, task.ID), pick), store.RefusedError("Your answer is still on its way to it"))
 			}
 			return screen.Sent, nil
 		}

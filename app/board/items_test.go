@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
@@ -100,9 +101,9 @@ func TestWindow_ItemGetsOneTaskAndNoTextIsLost(t *testing.T) {
 		assert.Equal(t, "merge it", b.shows(StateQuery{}).Drafts["item:5"].Text)
 		require.NoError(t, b.Begin(b.ctx(), 5, "", 0))
 		require.ErrorIs(t, b.Begin(b.ctx(), 99, "", 0), errOffList)
-		tasks, err := b.Store.Tasks(b.ctx(), b.id)
+		all, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
-		assert.Len(t, tasks, 1)
+		assert.Len(t, all, 1)
 	})
 }
 
@@ -121,9 +122,9 @@ func TestWindow_NoCheckoutIsReadWhileTheTaskOfAnItemIsWritten(t *testing.T) {
 		}
 		require.NoError(t, b.Begin(b.ctx(), 5, "", 0))
 		assert.Positive(t, asked)
-		tasks, err := b.Store.Tasks(b.ctx(), b.id)
+		all, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
-		assert.Len(t, tasks, 2)
+		assert.Len(t, all, 2)
 	})
 }
 
@@ -140,24 +141,24 @@ func TestWindow_LinkInTheWordsOfATaskNamesItsItem(t *testing.T) {
 func TestWindow_PickedItemsStartEachOnItsOwn(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.bItems(b.bPR(5, "5"), b.bPR(6, "6"), b.bPR(7, "7"))
-		assert.Equal(t, []Refusal{}, b.BeginAll(b.ctx(), []int64{6}, "", 0))
+		assert.Equal(t, []tasks.Refusal{}, b.BeginAll(b.ctx(), []int64{6}, "", 0))
 		require.NoError(t, b.SaveDraft(b.ctx(), store.Draft{View: store.ViewAttention, Text: "is it safe?"}))
 		require.NoError(t, b.SaveDraft(b.ctx(), store.Draft{View: store.ViewAttention, Chat: 5, Text: "its own"}))
 		refused := b.BeginAll(b.ctx(), []int64{5, 6, 99, 7}, "is it safe?", 1)
-		assert.Equal(t, []Refusal{{Item: 6, Error: errHasTask.Error()}, {Item: 99, Error: errOffList.Error()}}, refused)
-		tasks, err := b.Store.Tasks(b.ctx(), b.id)
+		assert.Equal(t, []tasks.Refusal{{Item: 6, Error: errHasTask.Error()}, {Item: 99, Error: errOffList.Error()}}, refused)
+		all, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
-		require.Len(t, tasks, 3)
-		assert.Equal(t, []string{"Review app PR 6", "app PR 5", "app PR 7"}, []string{tasks[0].Title, tasks[1].Title, tasks[2].Title})
+		require.Len(t, all, 3)
+		assert.Equal(t, []string{"Review app PR 6", "app PR 5", "app PR 7"}, []string{all[0].Title, all[1].Title, all[2].Title})
 		assert.Equal(t, "is it safe?\nhttps://github.com/owner/app/pull/7", b.bFirst(3).Text)
 		drafts := b.shows(StateQuery{}).Drafts
 		assert.Empty(t, drafts["attention"].Text)
 		assert.Equal(t, "its own", drafts["item:5"].Text)
 
 		assert.Len(t, b.BeginAll(b.ctx(), []int64{5, 7}, " ", 0), 2)
-		tasks, err = b.Store.Tasks(b.ctx(), b.id)
+		all, err = b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
-		assert.Len(t, tasks, 3)
+		assert.Len(t, all, 3)
 	})
 }
 
@@ -200,6 +201,6 @@ func TestWindow_AnItemWithNoKnownCheckoutGetsNoTask(t *testing.T) {
 		got := b.BeginAll(b.ctx(), []int64{5}, "", 0)
 		require.Len(t, got, 1)
 		assert.Contains(t, got[0].Error, "There is no checkout of")
-		assert.Equal(t, []Refusal{{Error: "Nothing is picked"}}, b.BeginAll(b.ctx(), nil, "", 0))
+		assert.Equal(t, []tasks.Refusal{{Error: "Nothing is picked"}}, b.BeginAll(b.ctx(), nil, "", 0))
 	})
 }

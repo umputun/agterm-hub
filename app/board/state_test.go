@@ -21,6 +21,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
@@ -441,7 +442,7 @@ func TestWindow_PictureASessionNamesIsKept(t *testing.T) {
 		task := b.task("fix the lexer")
 		gone := b.task("fix the parser")
 		b.reports(gone, store.Report{Kind: store.KindStage, Text: "going on", Context: store.StageAnalyzing})
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: gone.ID, Session: gone.Session, Conversation: gone.Conversation, Parent: b.home}, pickRemove))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: gone.ID, Session: gone.Session, Conversation: gone.Conversation, Parent: b.home}, tasks.PickRemove))
 		shot := filepath.Join(b.dir, "shot.png")
 		require.NoError(t, os.WriteFile(shot, []byte("\x89PNG\r\n\x1a\nxx"), 0o600))
 		time.Sleep(time.Hour * 24 * 365 * 40)

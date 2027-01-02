@@ -9,6 +9,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -30,7 +31,7 @@ import (
 //			BeginFunc: func(ctx context.Context, item int64, text string, pilot int) error {
 //				panic("mock out the Begin method")
 //			},
-//			BeginAllFunc: func(ctx context.Context, items []int64, text string, pilot int) []board.Refusal {
+//			BeginAllFunc: func(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal {
 //				panic("mock out the BeginAll method")
 //			},
 //			BringUpFunc: func(ctx context.Context, task int64, front bool) error {
@@ -45,7 +46,7 @@ import (
 //			ChoosePilotFunc: func(ctx context.Context, task int64, on bool) (bool, error) {
 //				panic("mock out the ChoosePilot method")
 //			},
-//			ChoosePilotsFunc: func(ctx context.Context, tasks []int64, on bool) []board.Refusal {
+//			ChoosePilotsFunc: func(ctx context.Context, picked []int64, on bool) []tasks.Refusal {
 //				panic("mock out the ChoosePilots method")
 //			},
 //			ClearChatFunc: func(ctx context.Context, chat int64) error {
@@ -72,7 +73,7 @@ import (
 //			FlagFunc: func(ctx context.Context, task int64, on bool) error {
 //				panic("mock out the Flag method")
 //			},
-//			GoOnFunc: func(ctx context.Context, tasks []int64) []board.Refusal {
+//			GoOnFunc: func(ctx context.Context, picked []int64) []tasks.Refusal {
 //				panic("mock out the GoOn method")
 //			},
 //			HideFunc: func(ctx context.Context, item int64, changed string, hide bool) error {
@@ -180,7 +181,7 @@ import (
 //			SkillsFunc: func(ctx context.Context, task int64) ([]board.Skill, error) {
 //				panic("mock out the Skills method")
 //			},
-//			SnoozeFunc: func(ctx context.Context, tasks []int64, length string) []board.Refusal {
+//			SnoozeFunc: func(ctx context.Context, picked []int64, length string) []tasks.Refusal {
 //				panic("mock out the Snooze method")
 //			},
 //			StartAgainFunc: func(ctx context.Context, task int64) error {
@@ -189,10 +190,10 @@ import (
 //			StateFunc: func(ctx context.Context, q board.StateQuery) (any, error) {
 //				panic("mock out the State method")
 //			},
-//			StopFunc: func(ctx context.Context, tasks []board.Stop, pick string) []board.Refusal {
+//			StopFunc: func(ctx context.Context, picked []tasks.Stop, pick string) []tasks.Refusal {
 //				panic("mock out the Stop method")
 //			},
-//			StopOneFunc: func(ctx context.Context, task board.Stop, pick string) error {
+//			StopOneFunc: func(ctx context.Context, task tasks.Stop, pick string) error {
 //				panic("mock out the StopOne method")
 //			},
 //			SwitchPilotFunc: func(ctx context.Context, on bool) error {
@@ -201,7 +202,7 @@ import (
 //			TakeBackFunc: func(ctx context.Context, entry int64, unasked bool) (store.Draft, error) {
 //				panic("mock out the TakeBack method")
 //			},
-//			TakeOffFunc: func(ctx context.Context, done []board.Done, gone []int64) []board.Refusal {
+//			TakeOffFunc: func(ctx context.Context, done []tasks.Done, gone []int64) []tasks.Refusal {
 //				panic("mock out the TakeOff method")
 //			},
 //			TakeOverFunc: func(task int64)  {
@@ -230,7 +231,7 @@ type WindowMock struct {
 	BeginFunc func(ctx context.Context, item int64, text string, pilot int) error
 
 	// BeginAllFunc mocks the BeginAll method.
-	BeginAllFunc func(ctx context.Context, items []int64, text string, pilot int) []board.Refusal
+	BeginAllFunc func(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal
 
 	// BringUpFunc mocks the BringUp method.
 	BringUpFunc func(ctx context.Context, task int64, front bool) error
@@ -245,7 +246,7 @@ type WindowMock struct {
 	ChoosePilotFunc func(ctx context.Context, task int64, on bool) (bool, error)
 
 	// ChoosePilotsFunc mocks the ChoosePilots method.
-	ChoosePilotsFunc func(ctx context.Context, tasks []int64, on bool) []board.Refusal
+	ChoosePilotsFunc func(ctx context.Context, picked []int64, on bool) []tasks.Refusal
 
 	// ClearChatFunc mocks the ClearChat method.
 	ClearChatFunc func(ctx context.Context, chat int64) error
@@ -272,7 +273,7 @@ type WindowMock struct {
 	FlagFunc func(ctx context.Context, task int64, on bool) error
 
 	// GoOnFunc mocks the GoOn method.
-	GoOnFunc func(ctx context.Context, tasks []int64) []board.Refusal
+	GoOnFunc func(ctx context.Context, picked []int64) []tasks.Refusal
 
 	// HideFunc mocks the Hide method.
 	HideFunc func(ctx context.Context, item int64, changed string, hide bool) error
@@ -380,7 +381,7 @@ type WindowMock struct {
 	SkillsFunc func(ctx context.Context, task int64) ([]board.Skill, error)
 
 	// SnoozeFunc mocks the Snooze method.
-	SnoozeFunc func(ctx context.Context, tasks []int64, length string) []board.Refusal
+	SnoozeFunc func(ctx context.Context, picked []int64, length string) []tasks.Refusal
 
 	// StartAgainFunc mocks the StartAgain method.
 	StartAgainFunc func(ctx context.Context, task int64) error
@@ -389,10 +390,10 @@ type WindowMock struct {
 	StateFunc func(ctx context.Context, q board.StateQuery) (any, error)
 
 	// StopFunc mocks the Stop method.
-	StopFunc func(ctx context.Context, tasks []board.Stop, pick string) []board.Refusal
+	StopFunc func(ctx context.Context, picked []tasks.Stop, pick string) []tasks.Refusal
 
 	// StopOneFunc mocks the StopOne method.
-	StopOneFunc func(ctx context.Context, task board.Stop, pick string) error
+	StopOneFunc func(ctx context.Context, task tasks.Stop, pick string) error
 
 	// SwitchPilotFunc mocks the SwitchPilot method.
 	SwitchPilotFunc func(ctx context.Context, on bool) error
@@ -401,7 +402,7 @@ type WindowMock struct {
 	TakeBackFunc func(ctx context.Context, entry int64, unasked bool) (store.Draft, error)
 
 	// TakeOffFunc mocks the TakeOff method.
-	TakeOffFunc func(ctx context.Context, done []board.Done, gone []int64) []board.Refusal
+	TakeOffFunc func(ctx context.Context, done []tasks.Done, gone []int64) []tasks.Refusal
 
 	// TakeOverFunc mocks the TakeOver method.
 	TakeOverFunc func(task int64)
@@ -486,8 +487,8 @@ type WindowMock struct {
 		ChoosePilots []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// Tasks is the tasks argument value.
-			Tasks []int64
+			// Picked is the picked argument value.
+			Picked []int64
 			// On is the on argument value.
 			On bool
 		}
@@ -551,8 +552,8 @@ type WindowMock struct {
 		GoOn []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// Tasks is the tasks argument value.
-			Tasks []int64
+			// Picked is the picked argument value.
+			Picked []int64
 		}
 		// Hide holds details about calls to the Hide method.
 		Hide []struct {
@@ -817,8 +818,8 @@ type WindowMock struct {
 		Snooze []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// Tasks is the tasks argument value.
-			Tasks []int64
+			// Picked is the picked argument value.
+			Picked []int64
 			// Length is the length argument value.
 			Length string
 		}
@@ -840,8 +841,8 @@ type WindowMock struct {
 		Stop []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// Tasks is the tasks argument value.
-			Tasks []board.Stop
+			// Picked is the picked argument value.
+			Picked []tasks.Stop
 			// Pick is the pick argument value.
 			Pick string
 		}
@@ -850,7 +851,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Task is the task argument value.
-			Task board.Stop
+			Task tasks.Stop
 			// Pick is the pick argument value.
 			Pick string
 		}
@@ -875,7 +876,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Done is the done argument value.
-			Done []board.Done
+			Done []tasks.Done
 			// Gone is the gone argument value.
 			Gone []int64
 		}
@@ -1109,7 +1110,7 @@ func (mock *WindowMock) BeginCalls() []struct {
 }
 
 // BeginAll calls BeginAllFunc.
-func (mock *WindowMock) BeginAll(ctx context.Context, items []int64, text string, pilot int) []board.Refusal {
+func (mock *WindowMock) BeginAll(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal {
 	if mock.BeginAllFunc == nil {
 		panic("WindowMock.BeginAllFunc: method is nil but Window.BeginAll was just called")
 	}
@@ -1297,23 +1298,23 @@ func (mock *WindowMock) ChoosePilotCalls() []struct {
 }
 
 // ChoosePilots calls ChoosePilotsFunc.
-func (mock *WindowMock) ChoosePilots(ctx context.Context, tasks []int64, on bool) []board.Refusal {
+func (mock *WindowMock) ChoosePilots(ctx context.Context, picked []int64, on bool) []tasks.Refusal {
 	if mock.ChoosePilotsFunc == nil {
 		panic("WindowMock.ChoosePilotsFunc: method is nil but Window.ChoosePilots was just called")
 	}
 	callInfo := struct {
-		Ctx   context.Context
-		Tasks []int64
-		On    bool
+		Ctx    context.Context
+		Picked []int64
+		On     bool
 	}{
-		Ctx:   ctx,
-		Tasks: tasks,
-		On:    on,
+		Ctx:    ctx,
+		Picked: picked,
+		On:     on,
 	}
 	mock.lockChoosePilots.Lock()
 	mock.calls.ChoosePilots = append(mock.calls.ChoosePilots, callInfo)
 	mock.lockChoosePilots.Unlock()
-	return mock.ChoosePilotsFunc(ctx, tasks, on)
+	return mock.ChoosePilotsFunc(ctx, picked, on)
 }
 
 // ChoosePilotsCalls gets all the calls that were made to ChoosePilots.
@@ -1321,14 +1322,14 @@ func (mock *WindowMock) ChoosePilots(ctx context.Context, tasks []int64, on bool
 //
 //	len(mockedWindow.ChoosePilotsCalls())
 func (mock *WindowMock) ChoosePilotsCalls() []struct {
-	Ctx   context.Context
-	Tasks []int64
-	On    bool
+	Ctx    context.Context
+	Picked []int64
+	On     bool
 } {
 	var calls []struct {
-		Ctx   context.Context
-		Tasks []int64
-		On    bool
+		Ctx    context.Context
+		Picked []int64
+		On     bool
 	}
 	mock.lockChoosePilots.RLock()
 	calls = mock.calls.ChoosePilots
@@ -1625,21 +1626,21 @@ func (mock *WindowMock) FlagCalls() []struct {
 }
 
 // GoOn calls GoOnFunc.
-func (mock *WindowMock) GoOn(ctx context.Context, tasks []int64) []board.Refusal {
+func (mock *WindowMock) GoOn(ctx context.Context, picked []int64) []tasks.Refusal {
 	if mock.GoOnFunc == nil {
 		panic("WindowMock.GoOnFunc: method is nil but Window.GoOn was just called")
 	}
 	callInfo := struct {
-		Ctx   context.Context
-		Tasks []int64
+		Ctx    context.Context
+		Picked []int64
 	}{
-		Ctx:   ctx,
-		Tasks: tasks,
+		Ctx:    ctx,
+		Picked: picked,
 	}
 	mock.lockGoOn.Lock()
 	mock.calls.GoOn = append(mock.calls.GoOn, callInfo)
 	mock.lockGoOn.Unlock()
-	return mock.GoOnFunc(ctx, tasks)
+	return mock.GoOnFunc(ctx, picked)
 }
 
 // GoOnCalls gets all the calls that were made to GoOn.
@@ -1647,12 +1648,12 @@ func (mock *WindowMock) GoOn(ctx context.Context, tasks []int64) []board.Refusal
 //
 //	len(mockedWindow.GoOnCalls())
 func (mock *WindowMock) GoOnCalls() []struct {
-	Ctx   context.Context
-	Tasks []int64
+	Ctx    context.Context
+	Picked []int64
 } {
 	var calls []struct {
-		Ctx   context.Context
-		Tasks []int64
+		Ctx    context.Context
+		Picked []int64
 	}
 	mock.lockGoOn.RLock()
 	calls = mock.calls.GoOn
@@ -2949,23 +2950,23 @@ func (mock *WindowMock) SkillsCalls() []struct {
 }
 
 // Snooze calls SnoozeFunc.
-func (mock *WindowMock) Snooze(ctx context.Context, tasks []int64, length string) []board.Refusal {
+func (mock *WindowMock) Snooze(ctx context.Context, picked []int64, length string) []tasks.Refusal {
 	if mock.SnoozeFunc == nil {
 		panic("WindowMock.SnoozeFunc: method is nil but Window.Snooze was just called")
 	}
 	callInfo := struct {
 		Ctx    context.Context
-		Tasks  []int64
+		Picked []int64
 		Length string
 	}{
 		Ctx:    ctx,
-		Tasks:  tasks,
+		Picked: picked,
 		Length: length,
 	}
 	mock.lockSnooze.Lock()
 	mock.calls.Snooze = append(mock.calls.Snooze, callInfo)
 	mock.lockSnooze.Unlock()
-	return mock.SnoozeFunc(ctx, tasks, length)
+	return mock.SnoozeFunc(ctx, picked, length)
 }
 
 // SnoozeCalls gets all the calls that were made to Snooze.
@@ -2974,12 +2975,12 @@ func (mock *WindowMock) Snooze(ctx context.Context, tasks []int64, length string
 //	len(mockedWindow.SnoozeCalls())
 func (mock *WindowMock) SnoozeCalls() []struct {
 	Ctx    context.Context
-	Tasks  []int64
+	Picked []int64
 	Length string
 } {
 	var calls []struct {
 		Ctx    context.Context
-		Tasks  []int64
+		Picked []int64
 		Length string
 	}
 	mock.lockSnooze.RLock()
@@ -3061,23 +3062,23 @@ func (mock *WindowMock) StateCalls() []struct {
 }
 
 // Stop calls StopFunc.
-func (mock *WindowMock) Stop(ctx context.Context, tasks []board.Stop, pick string) []board.Refusal {
+func (mock *WindowMock) Stop(ctx context.Context, picked []tasks.Stop, pick string) []tasks.Refusal {
 	if mock.StopFunc == nil {
 		panic("WindowMock.StopFunc: method is nil but Window.Stop was just called")
 	}
 	callInfo := struct {
-		Ctx   context.Context
-		Tasks []board.Stop
-		Pick  string
+		Ctx    context.Context
+		Picked []tasks.Stop
+		Pick   string
 	}{
-		Ctx:   ctx,
-		Tasks: tasks,
-		Pick:  pick,
+		Ctx:    ctx,
+		Picked: picked,
+		Pick:   pick,
 	}
 	mock.lockStop.Lock()
 	mock.calls.Stop = append(mock.calls.Stop, callInfo)
 	mock.lockStop.Unlock()
-	return mock.StopFunc(ctx, tasks, pick)
+	return mock.StopFunc(ctx, picked, pick)
 }
 
 // StopCalls gets all the calls that were made to Stop.
@@ -3085,14 +3086,14 @@ func (mock *WindowMock) Stop(ctx context.Context, tasks []board.Stop, pick strin
 //
 //	len(mockedWindow.StopCalls())
 func (mock *WindowMock) StopCalls() []struct {
-	Ctx   context.Context
-	Tasks []board.Stop
-	Pick  string
+	Ctx    context.Context
+	Picked []tasks.Stop
+	Pick   string
 } {
 	var calls []struct {
-		Ctx   context.Context
-		Tasks []board.Stop
-		Pick  string
+		Ctx    context.Context
+		Picked []tasks.Stop
+		Pick   string
 	}
 	mock.lockStop.RLock()
 	calls = mock.calls.Stop
@@ -3101,13 +3102,13 @@ func (mock *WindowMock) StopCalls() []struct {
 }
 
 // StopOne calls StopOneFunc.
-func (mock *WindowMock) StopOne(ctx context.Context, task board.Stop, pick string) error {
+func (mock *WindowMock) StopOne(ctx context.Context, task tasks.Stop, pick string) error {
 	if mock.StopOneFunc == nil {
 		panic("WindowMock.StopOneFunc: method is nil but Window.StopOne was just called")
 	}
 	callInfo := struct {
 		Ctx  context.Context
-		Task board.Stop
+		Task tasks.Stop
 		Pick string
 	}{
 		Ctx:  ctx,
@@ -3126,12 +3127,12 @@ func (mock *WindowMock) StopOne(ctx context.Context, task board.Stop, pick strin
 //	len(mockedWindow.StopOneCalls())
 func (mock *WindowMock) StopOneCalls() []struct {
 	Ctx  context.Context
-	Task board.Stop
+	Task tasks.Stop
 	Pick string
 } {
 	var calls []struct {
 		Ctx  context.Context
-		Task board.Stop
+		Task tasks.Stop
 		Pick string
 	}
 	mock.lockStopOne.RLock()
@@ -3217,13 +3218,13 @@ func (mock *WindowMock) TakeBackCalls() []struct {
 }
 
 // TakeOff calls TakeOffFunc.
-func (mock *WindowMock) TakeOff(ctx context.Context, done []board.Done, gone []int64) []board.Refusal {
+func (mock *WindowMock) TakeOff(ctx context.Context, done []tasks.Done, gone []int64) []tasks.Refusal {
 	if mock.TakeOffFunc == nil {
 		panic("WindowMock.TakeOffFunc: method is nil but Window.TakeOff was just called")
 	}
 	callInfo := struct {
 		Ctx  context.Context
-		Done []board.Done
+		Done []tasks.Done
 		Gone []int64
 	}{
 		Ctx:  ctx,
@@ -3242,12 +3243,12 @@ func (mock *WindowMock) TakeOff(ctx context.Context, done []board.Done, gone []i
 //	len(mockedWindow.TakeOffCalls())
 func (mock *WindowMock) TakeOffCalls() []struct {
 	Ctx  context.Context
-	Done []board.Done
+	Done []tasks.Done
 	Gone []int64
 } {
 	var calls []struct {
 		Ctx  context.Context
-		Done []board.Done
+		Done []tasks.Done
 		Gone []int64
 	}
 	mock.lockTakeOff.RLock()

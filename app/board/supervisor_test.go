@@ -14,6 +14,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -418,9 +419,9 @@ func TestWindow_TurnWithSomethingStillRunningNeverBecomesAQuestionBySilence(t *t
 
 func TestWindow_TurnOfATaskTheUserStoppedHoldsUpNoRound(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		for _, pick := range []string{pickStop, pickStopRemove, pickRemove} {
+		for _, pick := range []string{tasks.PickStop, tasks.PickStopRemove, tasks.PickRemove} {
 			task := b.bUnreported("fix by "+pick, "Shall I merge it?")
-			require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, pick), pick)
+			require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, pick), pick)
 			b.bBossReads()
 			b.round()
 			entry := b.bTyped("fix the page")

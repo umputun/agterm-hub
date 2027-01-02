@@ -11,6 +11,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -164,9 +165,9 @@ func TestWindow_ATaskThatOnlyNamesAnItemLeavesItInItsList(t *testing.T) {
 		assert.Zero(t, b.aWorksOn("5", 0))
 		require.NoError(t, b.Begin(b.ctx(), 5, "", 0))
 		b.round()
-		tasks, err := b.Store.Tasks(b.ctx(), b.id)
+		all, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)
-		require.Len(t, tasks, 2)
+		require.Len(t, all, 2)
 		assert.NotEqual(t, asks.ID, b.aWorksOn("5", 0))
 		assert.NotZero(t, b.aWorksOn("5", 0))
 	})
@@ -204,7 +205,7 @@ func TestWindow_AnItemStaysWithItsFinishedTaskUntilItsListIsReadAgain(t *testing
 func TestWindow_AStoppedOrMovedTaskFreesItsItem(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.onPR5("PR #5")
-		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, "stop"))
+		require.NoError(t, b.StopOne(b.ctx(), tasks.Stop{Task: task.ID, Session: task.Session, Conversation: task.Conversation, Parent: b.home}, "stop"))
 		assert.Zero(t, b.aWorksOn("5", 0))
 		next := b.onPR5("Review PR 5")
 		assert.Equal(t, next.ID, b.aWorksOn("5", 0))

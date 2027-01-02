@@ -22,6 +22,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/web/mocks"
@@ -171,11 +172,11 @@ func TestServer_AWebAddressOpensAsItIs(t *testing.T) {
 }
 
 func TestServer_StateIsSentOnce(t *testing.T) {
-	tasks := 1
+	count := 1
 	var got board.StateQuery
 	win := &mocks.WindowMock{StateFunc: func(_ context.Context, q board.StateQuery) (any, error) {
 		got = q
-		return map[string]int{"tasks": tasks}, nil
+		return map[string]int{"tasks": count}, nil
 	}}
 	s := newServer(t, win)
 
@@ -190,7 +191,7 @@ func TestServer_StateIsSentOnce(t *testing.T) {
 	assert.Empty(t, same.Body.String())
 	assert.Equal(t, tag, same.Header().Get("ETag"))
 
-	tasks = 2
+	count = 2
 	changed := ask(s, "GET", "/api/state", "", "If-None-Match", tag)
 	assert.Equal(t, 200, changed.Code)
 	assert.JSONEq(t, `{"tasks":2}`, changed.Body.String())
@@ -268,17 +269,17 @@ func TestServer_RefusesWhatThePageNeverSends(t *testing.T) {
 func TestServer_OneTaskAndSeveral(t *testing.T) {
 	win := &mocks.WindowMock{
 		StartAgainFunc: func(context.Context, int64) error { return nil },
-		GoOnFunc:       func(context.Context, []int64) []board.Refusal { return nil },
-		StopOneFunc:    func(context.Context, board.Stop, string) error { return nil },
-		StopFunc: func(context.Context, []board.Stop, string) []board.Refusal {
-			return []board.Refusal{{Task: 2, Error: "no"}}
+		GoOnFunc:       func(context.Context, []int64) []tasks.Refusal { return nil },
+		StopOneFunc:    func(context.Context, tasks.Stop, string) error { return nil },
+		StopFunc: func(context.Context, []tasks.Stop, string) []tasks.Refusal {
+			return []tasks.Refusal{{Task: 2, Error: "no"}}
 		},
 		FlagFunc:         func(context.Context, int64, bool) error { return nil },
 		ChoosePilotFunc:  func(context.Context, int64, bool) (bool, error) { return true, nil },
-		ChoosePilotsFunc: func(context.Context, []int64, bool) []board.Refusal { return nil },
+		ChoosePilotsFunc: func(context.Context, []int64, bool) []tasks.Refusal { return nil },
 		BeginFunc:        func(context.Context, int64, string, int) error { return nil },
-		BeginAllFunc: func(context.Context, []int64, string, int) []board.Refusal {
-			return []board.Refusal{{Item: 5, Error: "Nothing to send"}}
+		BeginAllFunc: func(context.Context, []int64, string, int) []tasks.Refusal {
+			return []tasks.Refusal{{Item: 5, Error: "Nothing to send"}}
 		},
 	}
 	s := newServer(t, win)
@@ -298,7 +299,7 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 		assert.Equal(t, 200, w.Code, tt.path)
 		assert.JSONEq(t, tt.want, w.Body.String(), tt.path)
 	}
-	assert.Equal(t, board.Stop{Task: 1, Session: "S", Conversation: "C", Parent: "P"}, win.StopOneCalls()[0].Task)
+	assert.Equal(t, tasks.Stop{Task: 1, Session: "S", Conversation: "C", Parent: "P"}, win.StopOneCalls()[0].Task)
 	require.Len(t, win.FlagCalls(), 1)
 	assert.True(t, win.FlagCalls()[0].Task == 3 && win.FlagCalls()[0].On)
 }

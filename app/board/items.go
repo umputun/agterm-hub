@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/umputun/agterm-hub/app/board/mail"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -67,17 +68,17 @@ func (w *Window) Begin(ctx context.Context, item int64, text string, pilot int) 
 }
 
 // BeginAll starts a task from each item the user picked, and gives those that got none with the reason.
-func (w *Window) BeginAll(ctx context.Context, items []int64, text string, pilot int) []Refusal {
+func (w *Window) BeginAll(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal {
 	w.busy.Lock()
 	defer w.busy.Unlock()
 	defer w.again(ctx)
-	res := []Refusal{}
+	res := []tasks.Refusal{}
 	if len(items) == 0 {
-		return append(res, Refusal{Error: "Nothing is picked"})
+		return append(res, tasks.Refusal{Error: "Nothing is picked"})
 	}
 	for _, id := range items {
 		if err := w.beginOne(ctx, id, 0, text, pilot); err != nil {
-			res = append(res, Refusal{Item: id, Error: err.Error()})
+			res = append(res, tasks.Refusal{Item: id, Error: err.Error()})
 		}
 	}
 	return res
@@ -116,17 +117,17 @@ func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot
 
 // taskOf is the newest unfinished task that works on an item, 0 for none.
 func (w *Window) taskOf(ctx context.Context, ref string) (int64, error) {
-	tasks, err := w.Store.Tasks(ctx, w.id)
+	all, err := w.Store.Tasks(ctx, w.id)
 	if err != nil {
 		return 0, fmt.Errorf("read the tasks: %w", err)
 	}
-	tasks = slices.DeleteFunc(tasks, func(t store.Task) bool { return t.Result > 0 || t.Stage == store.StageHalted })
-	lines, err := w.Store.LinesOf(ctx, w.id, store.Filter{Tasks: store.IDs(tasks)})
+	all = slices.DeleteFunc(all, func(t store.Task) bool { return t.Result > 0 || t.Stage == store.StageHalted })
+	lines, err := w.Store.LinesOf(ctx, w.id, store.Filter{Tasks: store.IDs(all)})
 	if err != nil {
 		return 0, err
 	}
 	var res int64
-	for _, t := range tasks {
+	for _, t := range all {
 		if slices.Contains(w.maker.WorksFor(ctx, t, store.Typed(lines[t.ID])), ref) {
 			res = max(res, t.ID)
 		}

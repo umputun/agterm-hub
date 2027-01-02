@@ -3,121 +3,76 @@ package board
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/umputun/agterm-hub/app/agents"
-	"github.com/umputun/agterm-hub/app/board/history"
-	"github.com/umputun/agterm-hub/app/board/rows"
-	"github.com/umputun/agterm-hub/app/review"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
-const (
-	lineMax    = 300
-	sayMax     = 8000 // what a session says is one argument of a command
-	choicesMax = 4
-	stepsMax   = 40
+// what every session can run, and what the supervisor alone can, in the order an answer lists them
+var (
+	forSessions   = []string{"stage", "plan", "need", "answered", "finish", "moved", "reply", "history", "new", "tell"}
+	forSupervisor = []string{"look", "chat", "agent", "say", "note", "answer", "done", "forward", "offer", "ask", "start", "use", "settle"}
 )
-
-const (
-	waitingOnly = "Waiting is only for a long wait on something outside this session, or for a session the user keeps open while you need nothing from them. " +
-		"It is never for what is under way, such as CI, a build, a merge or a deploy, nor for a review or your own test run. For what you need from the user, run need. " +
-		"For the others, report the stage the work is in now."
-	leftOut = "--left %d was left out: it is the minutes of work until all of the task is done, and you said %.0f with %.0f minutes of work since. " +
-		"If you meant steps, or only this phase, run this again with the minutes for all of the task. If it is right, go on."
-	noneMarked = "\nNo answer was marked as recommended. Leave this question as it is. In the next one put the answer you recommend first, " +
-		`ending in " (Recommended)", with its reason as a point of the question, unless none is better.`
-)
-
-var errUsage = errors.New("usage")
-
-// Call is one command that a session or the supervisor runs.
-type Call struct {
-	Name       string
-	Args       []string
-	Caller     store.Caller
-	Agent      string // the name of the agent that calls, by its own word
-	Entrypoint string // how that was started, as it says it itself
-}
-
-// verb is what one name does. usage is its arguments, of which it takes low to high.
-type verb struct {
-	usage     string
-	low, high int
-	boss      bool // only for the supervisor
-	run       func(w *Window, ctx context.Context, c Call) (string, error)
-}
-
-// commandNames are all of them in the order an answer lists them.
-var commandNames = []string{"stage", "plan", "need", "answered", "finish", "moved", "reply", "history", "new", "tell",
-	"look", "chat", "agent", "say", "note", "answer", "done", "forward", "offer", "ask", "start", "use", "settle"}
-
-func commandOf(name string) (verb, bool) {
-	res, ok := map[string]verb{
-		"stage":    {"NAME 'LINE' [--left MINUTES] [--answer]", 2, 5, false, (*Window).stage},
-		"plan":     {"DONE [--left MINUTES] 'STEP' ...", 2, stepsMax + 2, false, (*Window).plan},
-		"need":     {"'QUESTION' ['LIKELY ANSWER' ...]", 1, 1 + choicesMax, false, (*Window).need},
-		"answered": {"QUESTION", 1, 1, false, (*Window).answeredHere},
-		"finish":   {"'RESULT' [--good|--bad] [--answer]", 1, 3, false, (*Window).finish},
-		"moved":    {"'WHO WORKS ON IT NOW'", 1, 1, false, (*Window).movedTo},
-		"reply":    {"ASK 'ANSWER'", 2, 2, false, (*Window).replyAsk},
-		"history":  {"", 0, 0, false, (*Window).history},
-		"new":      {"PROJECT 'TITLE' 'WORDS'", 3, 3, false, (*Window).open},
-		"tell":     {"TASK 'TEXT'", 2, 2, false, (*Window).tellTask},
-		"look":     {"", 0, 0, true, (*Window).lookAround},
-		"chat":     {"CHAT [AFTER]", 1, 2, true, (*Window).chat},
-		"agent":    {"CHAT ID", 2, 2, true, (*Window).keepAgent},
-		"say":      {"ENTRY 'TEXT'", 2, 2, true, (*Window).say},
-		"note":     {"ENTRY 'TEXT'", 2, 2, true, (*Window).note},
-		"answer":   {"ENTRY 'TEXT'", 2, 2, true, (*Window).answer},
-		"done":     {"ENTRY", 1, 1, true, (*Window).done},
-		"forward":  {"ENTRY TASK ['WORDS'] [--brief 'BRIEF']", 2, 5, true, (*Window).forward},
-		"offer":    {"ENTRY TASK", 2, 2, true, (*Window).offer},
-		"ask":      {"ENTRY SESSION 'QUESTION'", 3, 3, true, (*Window).ask},
-		"start":    {"ENTRY PART PROJECT 'TITLE' 'BRIEF' ['WORDS']", 5, 6, true, (*Window).start},
-		"use":      {"ENTRY PART SESSION 'TITLE' 'BRIEF' ['WORDS']", 5, 6, true, (*Window).use},
-		"settle": {"TURN stage|finalizing|waiting|need|finish|answer|moved 'TEXT' ['LIKELY ANSWER' ...]", 3, 3 + choicesMax, true,
-			(*Window).settle},
-	}[name]
-	return res, ok
-}
 
 // Commands are the names of the commands a session may run, or with boss those of the supervisor alone.
 func Commands(boss bool) []string {
-	return slices.DeleteFunc(slices.Clone(commandNames), func(name string) bool {
-		c, _ := commandOf(name)
-		return c.boss != boss
-	})
+	if boss {
+		return slices.Clone(forSupervisor)
+	}
+	return slices.Clone(forSessions)
+}
+
+// verb is the command of a name, false for one that nobody knows. With boss only the supervisor may run it.
+func (w *Window) verb(name string) (v tasks.Verb, boss, ok bool) {
+	if name == "new" {
+		return tasks.Verb{Usage: "PROJECT 'TITLE' 'WORDS'", Low: 3, High: 3, Run: w.open}, false, true
+	}
+	if v, ok = w.reports.Verb(name); ok {
+		return v, false, true
+	}
+	v, ok = map[string]tasks.Verb{
+		"look":    {Usage: "", Low: 0, High: 0, Run: w.lookAround},
+		"chat":    {Usage: "CHAT [AFTER]", Low: 1, High: 2, Run: w.chat},
+		"agent":   {Usage: "CHAT ID", Low: 2, High: 2, Run: w.keepAgent},
+		"say":     {Usage: "ENTRY 'TEXT'", Low: 2, High: 2, Run: w.say},
+		"note":    {Usage: "ENTRY 'TEXT'", Low: 2, High: 2, Run: w.note},
+		"answer":  {Usage: "ENTRY 'TEXT'", Low: 2, High: 2, Run: w.answer},
+		"done":    {Usage: "ENTRY", Low: 1, High: 1, Run: w.done},
+		"forward": {Usage: "ENTRY TASK ['WORDS'] [--brief 'BRIEF']", Low: 2, High: 5, Run: w.forward},
+		"offer":   {Usage: "ENTRY TASK", Low: 2, High: 2, Run: w.offer},
+		"ask":     {Usage: "ENTRY SESSION 'QUESTION'", Low: 3, High: 3, Run: w.ask},
+		"start":   {Usage: "ENTRY PART PROJECT 'TITLE' 'BRIEF' ['WORDS']", Low: 5, High: 6, Run: w.start},
+		"use":     {Usage: "ENTRY PART SESSION 'TITLE' 'BRIEF' ['WORDS']", Low: 5, High: 6, Run: w.use},
+		"settle":  {Usage: "TURN stage|finalizing|waiting|need|finish|answer|moved 'TEXT' ['LIKELY ANSWER' ...]", Low: 3, High: 7, Run: w.settle},
+	}[name]
+	return v, true, ok
 }
 
 // Command runs one command and returns what the caller reads. What a caller has to put right comes as
 // store.RefusedError.
-func (w *Window) Command(ctx context.Context, c Call) (string, error) {
-	cmd, ok := commandOf(c.Name)
+func (w *Window) Command(ctx context.Context, c tasks.Call) (string, error) {
+	cmd, boss, ok := w.verb(c.Name)
 	switch {
 	case !ok:
-		return "", store.Refuse("Commands: %s", strings.Join(commandNames, ", "))
-	case cmd.boss && !w.isBoss(c):
+		return "", store.Refuse("Commands: %s", strings.Join(slices.Concat(forSessions, forSupervisor), ", "))
+	case boss && !w.callers.IsSupervisor(c):
 		return "", store.Refuse("%s is for the supervisor of agterm-hub", c.Name)
 	}
-	if err := w.speaksFor(ctx, c.Agent, c.Caller); err != nil {
+	if err := w.callers.SpeaksFor(ctx, c.Agent, c.Caller); err != nil {
 		return "", store.ForUser(err)
 	}
-	said, err := "", errUsage
-	if len(c.Args) >= cmd.low && len(c.Args) <= cmd.high && !slices.Contains(c.Args, "-h") && !slices.Contains(c.Args, "--help") {
+	said, err := "", tasks.ErrUsage
+	if len(c.Args) >= cmd.Low && len(c.Args) <= cmd.High && !slices.Contains(c.Args, "-h") && !slices.Contains(c.Args, "--help") {
 		said, err = w.runs(ctx, c, cmd)
 	}
 	switch {
-	case errors.Is(err, errUsage):
-		return "", store.Refuse("Usage: %s %s", c.Name, cmd.usage)
+	case errors.Is(err, tasks.ErrUsage):
+		return "", store.Refuse("Usage: %s %s", c.Name, cmd.Usage)
 	case errors.Is(err, store.ErrLetGo):
 		return "", store.Refuse("%s. Go on in this session, and ask them here what you need from them", store.ErrLetGo)
 	case err != nil:
@@ -129,117 +84,11 @@ func (w *Window) Command(ctx context.Context, c Call) (string, error) {
 }
 
 // runs holds back the round, which has to see all or nothing of a command, and has the next one begin at once.
-func (w *Window) runs(ctx context.Context, c Call, cmd verb) (string, error) {
+func (w *Window) runs(ctx context.Context, c tasks.Call, cmd tasks.Verb) (string, error) {
 	w.busy.Lock()
 	defer w.busy.Unlock()
 	defer w.Wake()
-	return cmd.run(w, ctx, c)
-}
-
-// isBoss tells whether the supervisor calls, or a subagent of it, which has its conversation. Whether another conversation
-// has replaced that is for speaksFor.
-func (w *Window) isBoss(c Call) bool {
-	return c.Caller.Session == w.Hub.Session && c.Caller.Pane == w.Hub.Pane && c.Agent == w.Hub.Agent &&
-		c.Caller.Conversation != "" && w.live.Boss().Interactive(c.Entrypoint)
-}
-
-// replaced tells whether another conversation is known to have taken the place of the caller's. While none is known, as
-// before the hooks found a new server, nobody can say so.
-func (w *Window) replaced(a agents.Agent, by store.Caller) bool {
-	now := a.Conversation(by.Pane)
-	return now != "" && now != by.Conversation
-}
-
-const errWrongCaller = store.RefusedError("This conversation is with another agent than --caller names. Run the command as your instructions have it")
-
-const errReplaced = store.RefusedError("The hub knows another conversation in this pane. If this one has taken its place, run the command once more")
-
-// speaksFor refuses a caller that names another agent than the one its session, or its conversation, is known with. The
-// name gives no rights: who may do what still goes by the session, the pane and the conversation. It refuses one whose
-// conversation was replaced too.
-func (w *Window) speaksFor(ctx context.Context, name string, by store.Caller) error {
-	own, err := w.Agents.Get(name)
-	if err != nil {
-		return store.Refuse("%v", err)
-	}
-	if by.Session != "" && by.Session == w.Hub.Session && by.Pane == w.Hub.Pane && name != w.Hub.Agent {
-		return errWrongCaller
-	}
-	for _, a := range w.Agents.All() {
-		if a.Name() != name && by.Conversation != "" && a.Conversation(by.Pane) == by.Conversation {
-			return errWrongCaller
-		}
-	}
-	if by.Conversation != "" && w.replaced(own, by) {
-		return errReplaced
-	}
-	by.Window = w.id
-	another, err := w.Store.WithAnother(ctx, by, name)
-	if err != nil {
-		return fmt.Errorf("read which agent is there: %w", err)
-	}
-	if another {
-		return errWrongCaller
-	}
-	return nil
-}
-
-func textOf(value string, limit int) (string, error) {
-	if strings.TrimSpace(value) == "" || utf8.RuneCountInString(value) > limit {
-		return "", store.Refuse("A text of 1 to %d characters is needed", limit)
-	}
-	return strings.TrimSpace(value), nil
-}
-
-// prose is a text for the user. A command is one line, so its line breaks come written as \n.
-func prose(value string, limit int) (string, error) {
-	return textOf(strings.ReplaceAll(value, `\n`, "\n"), limit)
-}
-
-var digits = regexp.MustCompile(`^\d{1,18}$`)
-
-func numberOf(value string) (int64, error) {
-	if !digits.MatchString(value) {
-		return 0, store.Refuse("%q is not a number", value)
-	}
-	return strconv.ParseInt(value, 10, 64) //nolint:wrapcheck // 18 digits always fit
-}
-
-func numbersOf(values ...string) ([]int64, error) {
-	res := make([]int64, len(values))
-	for i, value := range values {
-		n, err := numberOf(value)
-		if err != nil {
-			return nil, err
-		}
-		res[i] = n
-	}
-	return res, nil
-}
-
-var (
-	minutesGiven = regexp.MustCompile(`^[1-9]\d{0,3}$`)
-	leftFlag     = regexp.MustCompile(`^--left(=.*)?$`)
-)
-
-// minutesIn takes the minutes of work left out of a report's arguments, 0 for none given.
-func minutesIn(args []string) (rest []string, minutes int, err error) {
-	rest = slices.Clone(args)
-	if at := slices.Index(rest, "--left"); at >= 0 {
-		given := ""
-		if at+1 < len(rest) {
-			given = rest[at+1]
-		}
-		if minutesGiven.MatchString(given) {
-			minutes, _ = strconv.Atoi(given)
-			rest = slices.Delete(rest, at, at+2)
-		}
-	}
-	// a second one, or --left=25, would else become a step of the plan
-	if slices.ContainsFunc(rest, leftFlag.MatchString) {
-		return nil, 0, store.Refuse("--left is the whole minutes of work left, 1 or more, given once as --left 25")
-	}
-	return rest, minutes, nil
+	return cmd.Run(ctx, c)
 }
 
 // briefIn takes --brief with its text out of the arguments. An empty one is none.
@@ -257,236 +106,13 @@ func briefIn(args []string) (rest []string, brief string, err error) {
 	return rest, brief, nil
 }
 
-// likely is the likely answers of a question as its line keeps them.
-func likely(choices []string) (string, error) {
-	res := make([]string, len(choices))
-	for i, choice := range choices {
-		text, err := textOf(choice, lineMax)
-		if err != nil {
-			return "", err
-		}
-		res[i] = strings.ReplaceAll(text, "\n", " ")
-	}
-	data, err := json.Marshal(res)
-	if err != nil {
-		return "", fmt.Errorf("keep the likely answers: %w", err)
-	}
-	return string(data), nil
-}
-
-// answersReport is what a report is answered with: the question the task has open, and why its minutes were left out.
-func (w *Window) answersReport(t store.Task, minutes int) string {
-	said := ""
-	if t.Need > 0 {
-		said = fmt.Sprintf("ok. %s\nIf the user answered all of it in this session, run %s answered %d", t.StillWaits(), w.wordsFor(t.Agent).Program(), t.Need)
-	}
-	pace, _ := t.Bar()
-	// a number that was taken is the last one there
-	if minutes == 0 || pace.Guess() == 0 || pace.Guess() == float64(minutes) {
-		return said
-	}
-	if said == "" {
-		said = "ok."
-	}
-	return said + "\n" + fmt.Sprintf(leftOut, minutes, pace.Guess(), pace.Ran(w.live.Now())/60)
-}
-
-func (w *Window) stage(ctx context.Context, c Call) (string, error) {
-	name := c.Args[0]
-	if !store.IsStage(name) && name != store.StageWaiting {
-		return "", store.Refuse("A stage is one of %s, %s", strings.Join(store.Stages, ", "), store.StageWaiting)
-	}
-	line, minutes, err := minutesIn(c.Args[1:])
-	if err != nil {
-		return "", err
-	}
-	r := store.Report{Kind: store.KindStage, Context: name, Minutes: minutes}
-	if slices.Contains(line, "--answer") {
-		line, r.Reason = slices.DeleteFunc(line, func(arg string) bool { return arg == "--answer" }), store.ReasonAnswer
-	}
-	if len(line) != 1 {
-		return "", errUsage
-	}
-	r.Text, err = prose(line[0], lineMax)
-	if err != nil {
-		return "", err
-	}
-	t, err := w.Store.Report(ctx, c.Caller, r)
-	if err != nil {
-		return "", err //nolint:wrapcheck // Command says it
-	}
-	said := w.answersReport(t, minutes)
-	if name != store.StageWaiting {
-		return said, nil
-	}
-	// a session loses its brief when its conversation is compacted, and then takes a review of the user for a wait
-	if said == "" {
-		return "ok. " + waitingOnly, nil
-	}
-	return said + "\n" + waitingOnly, nil
-}
-
-func (w *Window) plan(ctx context.Context, c Call) (string, error) {
-	steps, minutes, err := minutesIn(c.Args[1:])
-	if err != nil {
-		return "", err
-	}
-	if len(steps) == 0 || len(steps) > stepsMax {
-		return "", errUsage
-	}
-	done, err := numberOf(c.Args[0])
-	if err != nil {
-		return "", err
-	}
-	for i, step := range steps {
-		if steps[i], err = textOf(step, lineMax); err != nil {
-			return "", err
-		}
-	}
-	if done >= int64(len(steps)) {
-		// the record takes no minutes with all steps done
-		minutes = 0
-	}
-	t, err := w.Store.Plan(ctx, c.Caller, store.Steps{Done: int(done), Items: steps}, minutes)
-	if err != nil {
-		return "", err //nolint:wrapcheck // Command says it
-	}
-	return w.answersReport(t, minutes), nil
-}
-
-// shows is what the calling agent has open to ask the user already, "" with nothing or when that cannot be read.
-func (w *Window) shows(ctx context.Context, by store.Caller) string {
-	l, err := w.live.Read(ctx)
-	if err != nil {
-		return ""
-	}
-	s := l.Sessions[by.Session]
-	if s == nil {
-		return ""
-	}
-	if slices.ContainsFunc(rows.Listed(s), func(r review.Listed) bool { return r.Pane == "" || s.PaneID(r.Pane) == by.Pane }) {
-		return "review"
-	}
-	there, ok := w.live.Find(store.Task{Window: by.Window, Session: by.Session, Pane: by.Pane, Conversation: by.Conversation}, l)
-	if !ok {
-		return ""
-	}
-	if turn, err := w.live.Turn(there.Agent, there.Conversation, false); err == nil && turn.Ask != nil {
-		return "dialog"
-	}
-	return ""
-}
-
-func (w *Window) need(ctx context.Context, c Call) (string, error) {
-	choices, err := likely(c.Args[1:])
-	if err != nil {
-		return "", err
-	}
-	text, err := prose(c.Args[0], sayMax)
-	if err != nil {
-		return "", err
-	}
-	if shown := w.shows(ctx, c.Caller); shown != "" {
-		// a task the user removed is not on the page, which this refuses in its own words
-		if _, err = w.Store.AtWork(ctx, c.Caller); err != nil {
-			return "", err //nolint:wrapcheck // Command says it
-		}
-		return "", store.Refuse("The %s is already on the user's page. If a separate question remains, ask it after the %s.", shown, shown)
-	}
-	t, err := w.Store.Report(ctx, c.Caller, store.Report{Kind: store.KindNeed, Text: text, Context: choices})
-	if err != nil {
-		return "", err //nolint:wrapcheck // Command says it
-	}
-	said := fmt.Sprintf("ok, question %d is on the user's page and stays until they answer it. End the turn now, and open no page or dialog for the same question. "+
-		"If they answer all of it in this session, run %s answered %d", t.Need, w.wordsFor(t.Agent).Program(), t.Need)
-	if len(c.Args) > 2 && !slices.ContainsFunc(c.Args[1:], isRecommended) {
-		// about the next one only: asked again, this one would be a second question and lose what the user picked
-		said += noneMarked
-	}
-	return said, nil
-}
-
-func isRecommended(choice string) bool { return recommended.MatchString(strings.TrimSpace(choice)) }
-
-func (w *Window) answeredHere(ctx context.Context, c Call) (string, error) {
-	question, err := numberOf(c.Args[0])
-	if err != nil {
-		return "", err
-	}
-	return "", w.Store.AnsweredHere(ctx, c.Caller, question) //nolint:wrapcheck // Command says it
-}
-
-func (w *Window) finish(ctx context.Context, c Call) (string, error) {
-	var texts []string
-	r, went := store.Report{Kind: store.KindResult}, 0
-	for _, arg := range c.Args {
-		switch arg {
-		case "--answer":
-			r.Context = store.KindAnswer
-		case "--good":
-			r.Reason, went = store.ReasonGood, went+1
-		case "--bad":
-			r.Reason, went = store.ReasonBad, went+1
-		default:
-			texts = append(texts, arg)
-		}
-	}
-	if len(texts) != 1 || went > 1 {
-		return "", errUsage
-	}
-	return "", w.result(ctx, c, texts[0], r)
-}
-
-func (w *Window) movedTo(ctx context.Context, c Call) (string, error) {
-	return "", w.result(ctx, c, c.Args[0], store.Report{Kind: store.KindResult, Context: store.StageMoved})
-}
-
-func (w *Window) result(ctx context.Context, c Call, text string, r store.Report) error {
-	var err error
-	if r.Text, err = prose(text, sayMax); err != nil {
-		return err
-	}
-	_, err = w.Store.Report(ctx, c.Caller, r)
-	return err //nolint:wrapcheck // Command says it
-}
-
-func (w *Window) replyAsk(ctx context.Context, c Call) (string, error) {
-	ask, err := numberOf(c.Args[0])
-	if err != nil {
-		return "", err
-	}
-	text, err := textOf(c.Args[1], sayMax)
-	if err != nil {
-		return "", err
-	}
-	_, err = w.Store.Answer(ctx, c.Caller, ask, text)
-	return "", err //nolint:wrapcheck // Command says it
-}
-
-// history is what was said and reported on the caller's task, and where its earlier conversations are.
-func (w *Window) history(ctx context.Context, c Call) (string, error) {
-	a, err := w.Agents.Get(c.Agent)
-	if err != nil {
-		return "", store.Refuse("%v", err)
-	}
-	lines, err := w.Store.Told(ctx, c.Caller)
-	if err != nil {
-		return "", err //nolint:wrapcheck // Command says it
-	}
-	logs := history.Logs(a, history.Conversations(lines))
-	if logs == "" {
-		logs = "No log of an earlier conversation is left."
-	}
-	return history.Whole(strings.Join(append(history.Told(lines, true, w.Now().Location()), logs), "\n\n"), w.Words.ReadAll()), nil
-}
-
 // open starts a task that the user asked a session for and that is none of its own work.
-func (w *Window) open(ctx context.Context, c Call) (string, error) {
+func (w *Window) open(ctx context.Context, c tasks.Call) (string, error) {
 	from, err := w.Store.Reports(ctx, c.Caller)
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
-	if err = checkTitle(c.Args[1]); err != nil {
+	if err = tasks.CheckTitle(c.Args[1]); err != nil {
 		return "", err
 	}
 	// before the project, or a session with no text of the user could try out what other windows have open
@@ -498,7 +124,7 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 	if to := w.windowOf(ctx, task.Project); to != nil {
 		return w.openIn(ctx, to, task, text)
 	}
-	if _, err = w.startsIn(task.Project); err != nil {
+	if _, err = w.starts.In(task.Project); err != nil {
 		return "", store.Refuse("%v\nor the full folder of a project that is open in another window with agterm-hub", err)
 	}
 	task.Window = w.id
@@ -593,14 +219,14 @@ func (w *Window) carried(text string, to *Window) (string, error) {
 
 // typedTo is a part of what the user typed for the caller's task, with its pictures. The new task reads it as the user's
 // words, and what a session writes by itself can come from a stranger whose text it read.
-func (w *Window) typedTo(ctx context.Context, c Call, copied string) (string, error) {
-	part, err := textOf(copied, sayMax)
+func (w *Window) typedTo(ctx context.Context, c tasks.Call, copied string) (string, error) {
+	part, err := tasks.Text(copied, tasks.SayMax)
 	if err != nil {
 		return "", err
 	}
 	// a \n is a line break of the command, or the user typed it so
 	forms := []string{part}
-	if broken, failed := prose(copied, sayMax); failed == nil && broken != part {
+	if broken, failed := tasks.Prose(copied, tasks.SayMax); failed == nil && broken != part {
 		forms = append(forms, broken)
 	}
 	lines, err := w.Store.Told(ctx, c.Caller)
@@ -620,60 +246,4 @@ func (w *Window) typedTo(ctx context.Context, c Call, copied string) (string, er
 	}
 	return "", store.Refuse("WORDS is one part, copied exactly, of a text the user typed for this task after its first one. " +
 		"The history command prints them")
-}
-
-// startsIn is a project that work can start in, given by its folder.
-func (w *Window) startsIn(folder string) (string, error) {
-	all := w.Sessions.Projects(w.last.Load().projects)
-	if !slices.Contains(all, folder) {
-		called, listed := w.maker.Called(all), slices.Clone(all)
-		for i, project := range listed {
-			if name := called[project]; name != "" {
-				listed[i] += " (called " + name + ")"
-			}
-		}
-		return "", store.Refuse("PROJECT is one of these folders:\n%s", strings.Join(listed, "\n"))
-	}
-	return folder, nil
-}
-
-// tellTask brings a text to the session of another task.
-func (w *Window) tellTask(ctx context.Context, c Call) (string, error) {
-	from, err := w.Store.Reports(ctx, c.Caller)
-	if err != nil {
-		return "", err //nolint:wrapcheck // Command says it
-	}
-	id, err := numberOf(c.Args[0])
-	if err != nil {
-		return "", err
-	}
-	text, err := textOf(c.Args[1], sayMax)
-	if err != nil {
-		return "", err
-	}
-	if id == from.ID {
-		return "", store.Refuse("Task %d is your own", id)
-	}
-	to, l, err := w.maker.TaskNow(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	if _, ok := w.live.Find(to, l); !ok {
-		return "", store.Refuse("The session of task %d is not at work, so nothing was sent", id)
-	}
-	m := store.Message{Task: &to.ID, Kind: store.MailTell, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation,
-		Text: w.wordsFor(to.Agent).Tell(words.From{Task: from.ID, Title: from.Title, Text: text})}
-	if _, err := w.Store.Post(ctx, m); err != nil {
-		return "", fmt.Errorf("send it to task %d: %w", id, err)
-	}
-	return fmt.Sprintf("ok, the session of task %d gets it at its next step. Do not send it again", id), nil
-}
-
-var plainTitle = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{N}_ .,:#/()+-]{0,79}$`)
-
-func checkTitle(value string) error {
-	if !plainTitle.MatchString(value) {
-		return store.Refuse("TITLE is up to 80 plain characters")
-	}
-	return nil
 }

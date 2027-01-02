@@ -9,20 +9,6 @@ type StateQuery struct {
 	Task  int64  // the open task, whose row comes also when it is an older one
 }
 
-// Stop is a task to end, as its row was when the user chose to.
-type Stop struct {
-	Task         int64  `json:"task"`
-	Session      string `json:"session"`
-	Conversation string `json:"conversation"`
-	Parent       string `json:"parent"`
-}
-
-// Done is a completed task to file, with the result its row showed.
-type Done struct {
-	Task   int64 `json:"task"`
-	Result int64 `json:"result"`
-}
-
 // Answer is an answer to a dialog. Picks are those of a question dialog, else Choice is the option of a permission.
 type Answer struct {
 	Task   int64  `json:"task"`
@@ -64,13 +50,6 @@ type Linked struct {
 	Repo   string `json:"repo"` // owner/name
 	Kind   string `json:"kind"` // as in the address
 	Number int    `json:"number"`
-}
-
-// Refusal is why one of several tasks or items was left out.
-type Refusal struct {
-	Task  int64  `json:"task,omitempty"`
-	Item  int64  `json:"item,omitempty"`
-	Error string `json:"error"`
 }
 
 // Skill is one the open task's agent can run.
