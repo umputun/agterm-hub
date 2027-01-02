@@ -18,9 +18,26 @@ import (
 // errHasTask is a text for an item that has a task, which would be lost.
 const errHasTask = store.RefusedError("A task works on it already. Open it to send this there")
 
+const errNoItem = store.RefusedError("It is not in the list any more")
+
+// listOf is where an item is listed, and its number there.
+func (w *Window) listOf(item inbox.ID) (Lists, int64, error) {
+	name, number := item.Split()
+	for _, one := range w.Lists {
+		if one.Name() == name && number > 0 {
+			return one, number, nil
+		}
+	}
+	return nil, 0, errNoItem
+}
+
 // Item is what the open item shows beside its row.
-func (w *Window) Item(ctx context.Context, id int64) (any, error) {
-	res, err := w.Lists.Details(ctx, id)
+func (w *Window) Item(ctx context.Context, id inbox.ID) (any, error) {
+	list, number, err := w.listOf(id)
+	if err != nil {
+		return nil, err
+	}
+	res, err := list.Details(ctx, number)
 	if err != nil {
 		return nil, fmt.Errorf("read the item: %w", err)
 	}
@@ -28,8 +45,12 @@ func (w *Window) Item(ctx context.Context, id int64) (any, error) {
 }
 
 // ItemPicture is a picture in the thread of an item, by its address there.
-func (w *Window) ItemPicture(ctx context.Context, id int64, address string) (Picture, error) {
-	data, kind, err := w.Forges.Picture(ctx, id, address)
+func (w *Window) ItemPicture(ctx context.Context, id inbox.ID, address string) (Picture, error) {
+	name, number := id.Split()
+	if name != w.Forges.Name() {
+		return Picture{}, errNoItem
+	}
+	data, kind, err := w.Forges.Picture(ctx, number, address)
 	if err != nil {
 		return Picture{}, fmt.Errorf("read a picture of the item: %w", err)
 	}
@@ -42,20 +63,32 @@ func (w *Window) Image(name string) (Picture, bool) {
 	return Picture{Data: data, Type: kind}, ok
 }
 
-// CheckForge has the list of a forge read again.
-func (w *Window) CheckForge(name string) { w.Lists.Check(name) }
+// CheckList has a list read again, by its own name. The user pressed for it, or only opened the list.
+func (w *Window) CheckList(name string, pressed bool) {
+	for _, one := range w.Lists {
+		one.Check(name, pressed)
+	}
+}
 
 // Hide hides an item for as long as it is as the user saw it, or shows it again.
-func (w *Window) Hide(ctx context.Context, item int64, changed string, hide bool) error {
-	if err := w.Lists.Hide(ctx, item, changed, hide); err != nil {
+func (w *Window) Hide(ctx context.Context, item inbox.ID, changed string, hide bool) error {
+	list, number, err := w.listOf(item)
+	if err != nil {
+		return err
+	}
+	if err = list.Hide(ctx, number, changed, hide); err != nil {
 		return fmt.Errorf("hide the item: %w", err)
 	}
 	return nil
 }
 
 // SeeItem keeps the version of an item the user has read.
-func (w *Window) SeeItem(ctx context.Context, item int64, changed string) error {
-	if err := w.Lists.Look(ctx, w.id, item, changed); err != nil {
+func (w *Window) SeeItem(ctx context.Context, item inbox.ID, changed string) error {
+	list, number, err := w.listOf(item)
+	if err != nil {
+		return err
+	}
+	if err = list.Look(ctx, w.id, number, changed); err != nil {
 		return fmt.Errorf("keep that the item was read: %w", err)
 	}
 	return nil
@@ -63,12 +96,12 @@ func (w *Window) SeeItem(ctx context.Context, item int64, changed string) error 
 
 // Begin starts a task from an item, with the user's own words or with those for a review. An item that has a task gets no
 // other one.
-func (w *Window) Begin(ctx context.Context, item int64, text string, pilot int) error {
-	return w.write(ctx, func() error { return w.beginOne(ctx, item, item, text, pilot) })
+func (w *Window) Begin(ctx context.Context, item inbox.ID, text string, pilot int) error {
+	return w.write(ctx, func() error { return w.beginOne(ctx, begun{item: item, box: item, text: text, pilot: pilot}) })
 }
 
 // BeginAll starts a task from each item the user picked, and gives those that got none with the reason.
-func (w *Window) BeginAll(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal {
+func (w *Window) BeginAll(ctx context.Context, items []inbox.ID, text string, pilot int) []tasks.Refusal {
 	w.busy.Lock()
 	defer w.busy.Unlock()
 	defer w.again(ctx)
@@ -77,31 +110,59 @@ func (w *Window) BeginAll(ctx context.Context, items []int64, text string, pilot
 		return append(res, tasks.Refusal{Error: "Nothing is picked"})
 	}
 	for _, id := range items {
-		if err := w.beginOne(ctx, id, 0, text, pilot); err != nil {
+		if err := w.beginOne(ctx, begun{item: id, text: text, pilot: pilot}); err != nil {
 			res = append(res, tasks.Refusal{Item: id, Error: err.Error()})
 		}
 	}
 	return res
 }
 
-// beginOne records the task of one item. box is the item whose box the text was typed in, 0 for that over the list.
-func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot int) error {
-	if text != "" {
-		if err := mail.CheckText(text); err != nil {
+// begun is an item the user starts a task from.
+type begun struct {
+	item  inbox.ID
+	box   inbox.ID // the item whose box the text was typed in, "" for that over the list
+	text  string
+	pilot int
+}
+
+// beginOne records the task of one item.
+func (w *Window) beginOne(ctx context.Context, from begun) error {
+	if from.text != "" {
+		if err := mail.CheckText(from.text); err != nil {
 			return err
 		}
 	}
-	item, err := w.Lists.Item(ctx, id)
+	list, number, err := w.listOf(from.item)
+	if err != nil {
+		return err
+	}
+	item, err := list.Item(ctx, number)
 	if err != nil {
 		return err //nolint:wrapcheck // words for the user
 	}
-	if item.Cwd == "" {
-		return store.RefusedError("There is no checkout of " + item.Repo + " that the hub knows. Open a session in one, or name a folder that holds it in the settings")
+	version := ""
+	if of, ok := w.request(from.item); ok {
+		version = w.Messages.Version(of)
+		// the judge can have named a project of another window
+		if _, err = w.starts.In(item.Cwd); err != nil {
+			item.Cwd = ""
+		}
 	}
-	title, prompt, brief := w.workOn(item, text)
+	if item.Cwd == "" {
+		return store.RefusedError(item.Begin.NoFolder)
+	}
+	title, prompt, brief := w.workOn(item, from.text)
 	b := store.Beginning{
-		Task:  store.Task{Window: w.id, Project: item.Cwd, Agent: w.Settings().WorkerAgent, Title: title, Pilot: pilot},
-		Item:  box,
+		Task: store.Task{
+			Window:      w.id,
+			Project:     item.Cwd,
+			Agent:       w.Settings().WorkerAgent,
+			Title:       title,
+			Pilot:       from.pilot,
+			Item:        string(from.item),
+			ItemVersion: version,
+		},
+		Box:   string(from.box),
 		Words: prompt,
 		Brief: brief,
 	}
@@ -114,7 +175,7 @@ func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot
 	switch {
 	case err != nil:
 		return store.ForUser(err)
-	case text != "" && !isNew:
+	case from.text != "" && !isNew:
 		return errHasTask
 	}
 	return nil
@@ -140,32 +201,25 @@ func (w *Window) taskOf(ctx context.Context, ref string) (int64, error) {
 	return res, nil
 }
 
-// workOn is the title, the first text and the instructions of a task about an item. The title has only what no stranger
-// can write, since the supervisor and other sessions read it.
+// workOn is the title, the first text and the instructions of a task about an item.
 func (w *Window) workOn(item inbox.Item, text string) (title, first, brief string) {
-	kind := item.Kind
-	if kind == "pr" {
-		kind = "PR"
-	}
 	own := w.wordsFor(w.Settings().WorkerAgent)
-	it := words.Item{Link: item.URL, About: fmt.Sprintf("%s %s %d", path.Base(item.Repo), kind, item.Number)}
+	it := words.Item{Link: item.URL, About: item.Begin.About}
 	typed, names := w.Images.Split(text)
-	switch {
-	case strings.TrimSpace(typed) != "" || len(names) > 0:
-		// a link in the user's own words would leave it open which of them it is about, so the item comes on its own line
-		var parts []string
-		if typed != "" {
-			parts = append(parts, typed)
-		}
-		parts = append(parts, item.URL)
-		for _, name := range names {
-			parts = append(parts, w.Images.Dir()+"/"+name)
-		}
-		return it.About, strings.Join(parts, "\n"), own.TypedItem(it)
-	case item.Review:
-		return "Review " + it.About, own.ReviewItem(it), own.Report()
+	if strings.TrimSpace(typed) == "" && len(names) == 0 {
+		return item.Begin.Title, own.StartItem(item.Begin.Text, it), own.Report()
 	}
-	return "Work on " + it.About, own.WorkItem(it), own.Report()
+	// a link in the user's own words would leave it open which of them it is about, so the item comes on its own line
+	var parts []string
+	for _, part := range []string{typed, item.URL} {
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	for _, name := range names {
+		parts = append(parts, w.Images.Dir()+"/"+name)
+	}
+	return it.About, strings.Join(parts, "\n"), own.TypedItem(item.Begin.Typed, it)
 }
 
 // ReviewLink starts a review of an item at GitHub that a session named by its link.
@@ -183,7 +237,7 @@ func (w *Window) ReviewLink(ctx context.Context, item Linked) error {
 		text := store.Entry{
 			Window:  w.id,
 			View:    store.ViewTasks,
-			Text:    w.Words.ReviewItem(words.Item{Link: link, About: about}),
+			Text:    w.Words.StartItem("review-item", words.Item{Link: link, About: about}),
 			Context: store.ContextSeparate,
 		}
 		_, err = w.ToSupervisor(ctx, text, store.Draft{Window: w.id, View: store.ViewTasks})

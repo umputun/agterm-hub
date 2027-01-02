@@ -163,7 +163,7 @@ func TestWindow_ATaskThatOnlyNamesAnItemLeavesItInItsList(t *testing.T) {
 		b.bItems(b.bPR(5, "5"))
 		asks := b.task("PR 5 is not shown")
 		assert.Zero(t, b.aWorksOn("5", 0))
-		require.NoError(t, b.Begin(b.ctx(), 5, "", 0))
+		require.NoError(t, b.Begin(b.ctx(), "forge/5", "", 0))
 		b.round()
 		all, err := b.Store.Tasks(b.ctx(), b.id)
 		require.NoError(t, err)

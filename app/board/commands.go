@@ -16,7 +16,7 @@ import (
 
 // what every session can run, and what the supervisor alone can, in the order an answer lists them
 var (
-	forSessions   = []string{"stage", "plan", "need", "answered", "finish", "moved", "reply", "history", "new", "tell"}
+	forSessions   = []string{"stage", "plan", "need", "answered", "finish", "moved", "reply", "history", "message", "new", "tell"}
 	forSupervisor = []string{"look", "chat", "agent", "say", "note", "answer", "done", "forward", "offer", "ask", "start", "use", "settle"}
 )
 
@@ -32,6 +32,9 @@ func Commands(boss bool) []string {
 func (w *Window) verb(name string) (v tasks.Verb, boss, ok bool) {
 	if name == "new" {
 		return tasks.Verb{Usage: "PROJECT 'TITLE' 'WORDS'", Low: 3, High: 3, Run: w.open}, false, true
+	}
+	if name == "message" {
+		return tasks.Verb{Run: w.message}, false, true
 	}
 	if v, ok = w.reports.Verb(name); ok {
 		return v, false, true

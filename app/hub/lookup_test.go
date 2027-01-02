@@ -22,7 +22,14 @@ func TestLook_ApprovalIsSeenWhileAnOlderServerWritesIt(t *testing.T) {
 		old, err := sqlx.Open("sqlite", path)
 		require.NoError(t, err)
 		defer old.Close()
-		_, err = old.Exec("DROP INDEX task_session; PRAGMA user_version=4")
+		_, err = old.Exec(`DROP INDEX task_session;
+			ALTER TABLE tasks DROP COLUMN item;
+			ALTER TABLE tasks DROP COLUMN item_version;
+			ALTER TABLE messages DROP COLUMN version;
+			ALTER TABLE places DROP COLUMN sorted_lists;
+			ALTER TABLE places ADD COLUMN github_sorted INTEGER NOT NULL DEFAULT 0;
+			ALTER TABLE places ADD COLUMN gitlab_sorted INTEGER NOT NULL DEFAULT 0;
+			PRAGMA user_version=4`)
 		require.NoError(t, err)
 		_, err = old.Exec(`INSERT INTO approvals (review, state, "by", at) VALUES ('R1', 'asked', 'user', ?)`, store.Now())
 		require.NoError(t, err)

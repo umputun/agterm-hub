@@ -321,7 +321,7 @@ func TestMenu_ActsOnWhatWasOnScreenWhenItWasOpened(t *testing.T) {
 	p.menu("#item-list >> text=three")
 	h.itemsSQL("UPDATE items SET changed = ? WHERE id = ?", later, last)
 	p.rounds()
-	assert.Equal(t, map[string]any{"item": float64(last), "changed": version}, p.asks("/api/hide", func() { p.choose("Hide until it changes") }))
+	assert.Equal(t, map[string]any{"item": string(last), "changed": version}, p.asks("/api/hide", func() { p.choose("Hide until it changes") }))
 	p.click("#to-tasks")
 	p.until("document.querySelector('.task.complete') !== null")
 	p.menu(".task >> text=one")
@@ -482,7 +482,7 @@ func TestMenu_OfAPickedItemIsForAllThatArePicked(t *testing.T) {
 	p.press("Escape")
 	assert.Equal(t, []string{"Start 2 reviews", "Start 2 reviews on autopilot", "Clear the picks"}, p.menu("#item-list >> text=one"))
 	sent := p.asks("/api/begin", func() { p.choose("Start 2 reviews on autopilot") })
-	assert.Equal(t, []any{[]any{float64(one), float64(two)}, float64(1)}, []any{sent["items"], sent["pilot"]})
+	assert.Equal(t, []any{[]any{string(one), string(two)}, float64(1)}, []any{sent["items"], sent["pilot"]})
 	p.until(atWork(2))
 }
 

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"github.com/umputun/agterm-hub/app/ctl"
 	hubs "github.com/umputun/agterm-hub/app/hub"
 	"github.com/umputun/agterm-hub/app/hub/mocks"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -134,8 +136,8 @@ func newHub(t *testing.T, more ...setup) *hub {
 	h.serve()
 	h.items = h.sqlite("items.db")
 	if !s.unopened {
-		h.post("/api/check", map[string]any{"forge": forge.GitHub})
-		h.post("/api/check", map[string]any{"forge": forge.GitLab})
+		h.post("/api/check", map[string]any{"list": forge.GitHub})
+		h.post("/api/check", map[string]any{"list": forge.GitLab})
 	}
 	h.boss = h.claude("HUB")
 	h.boss.listen()
@@ -478,7 +480,28 @@ func (h *hub) draft(view string, chat, task int64) string {
 	return res.Text
 }
 
-// drafts are the texts in the boxes of a view, by the item or the chat.
+// itemDraft is the text the record keeps for the box of an item, "" for the box over the list.
+func (h *hub) itemDraft(id inbox.ID) string {
+	h.t.Helper()
+	return h.itemDrafts()[id]
+}
+
+// itemDrafts are the texts in the boxes of the items, and in the one over the list.
+func (h *hub) itemDrafts() map[inbox.ID]string {
+	h.t.Helper()
+	h.settles()
+	all, err := h.record.Drafts(h.t.Context(), h.window)
+	require.NoError(h.t, err)
+	res := map[inbox.ID]string{}
+	for _, one := range all {
+		if one.View == store.ViewAttention && one.Text != "" {
+			res[inbox.ID(one.Item)] = one.Text
+		}
+	}
+	return res
+}
+
+// drafts are the texts in the boxes of a view, by the chat.
 func (h *hub) drafts(view string) map[int64]string {
 	h.t.Helper()
 	h.settles()
@@ -512,7 +535,7 @@ func (p *page) savesPlace(change func(*store.Place)) {
 			p.t.Logf("the place is %+v, not %+v", last, want)
 		}
 	}()
-	p.untilHere("the place is saved", func() bool { last = p.h.savedPlace(); return last == want })
+	p.untilHere("the place is saved", func() bool { last = p.h.savedPlace(); return reflect.DeepEqual(last, want) })
 }
 
 // png is the smallest picture there is.

@@ -322,3 +322,24 @@ func TestDelivery_AMissedTextOfAProgramIsNotTheUsers(t *testing.T) {
 	require.NotNil(t, letter.Missed, "a later text of a program brings it too")
 	assert.True(t, letter.Missed.Program)
 }
+
+func TestDelivery_OnlyTheLastNewsWaitsAndItsVersionIsKnownOnceItWasRead(t *testing.T) {
+	e := newEnv(t)
+	task := e.working()
+	news := Message{Task: &task.ID, Session: "S1", Pane: "P1", Conversation: "C1", Text: "there is news"}
+	for _, version := range []string{"v2", "v3"} {
+		news.Version = version
+		e.do(e.PostNews(e.ctx(), news))
+	}
+	assert.Empty(t, e.task(task.ID).ItemVersion)
+	d := e.claim(address)
+	require.Equal(t, []string{"there is news"}, letterTexts(d))
+	e.do(d.Commit(e.ctx(), d.ids()...))
+	assert.Equal(t, "v3", e.task(task.ID).ItemVersion)
+
+	news.Version = "v4"
+	e.do(e.PostNews(e.ctx(), news))
+	e.report(KindResult, "done", "")
+	assert.Empty(t, e.claim(address).Letters)
+	assert.Positive(t, e.task(task.ID).Result, "news opens no finished task again")
+}

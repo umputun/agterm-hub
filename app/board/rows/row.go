@@ -572,7 +572,7 @@ func (m *Maker) turnFor(ctx context.Context, t store.Task, s live.Found, lines [
 		return turn, err
 	}
 	// a turn whose start is out of sight can be one that only a note started, or the one that reported a wait
-	noted, err := m.p.Store.LastDelivered(ctx, t.ID, store.MailNotice, store.MailTell)
+	noted, err := m.p.Store.LastDelivered(ctx, t.ID, store.Notes...)
 	if err != nil {
 		return turn, fmt.Errorf("read what task %d got: %w", t.ID, err)
 	}

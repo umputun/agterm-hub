@@ -82,7 +82,7 @@ func TestFolds_AWideBarHasThemAndTheCheck(t *testing.T) {
 	assert.True(t, p.is(ends("item-list")))
 	press("Hidden")
 	assert.Equal(t, "box", p.str(focused))
-	assert.Equal(t, forge.GitHub, p.asks("/api/check", func() { press("Checked now") })["forge"])
+	assert.Equal(t, forge.GitHub, p.asks("/api/check", func() { press("Checked now") })["list"])
 	p.fill("#query", "waits")
 	p.until("document.querySelectorAll('#item-list .item').length === 6")
 	assert.Equal(t, "Checked now -", p.str(foldsNow))

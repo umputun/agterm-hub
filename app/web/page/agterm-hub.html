@@ -213,7 +213,7 @@ div.code { --names:108px; display:grid; grid-template-columns:var(--names) auto 
 .year span { grid-row:8; width:0; margin-top:4px; font:11px/1 var(--mono); color:var(--faint); white-space:nowrap }
 .offers { margin-top:auto }
 .calm [hidden] { display:none }
-.offer { display:grid; grid-template-columns:50px 128px minmax(0,1fr) auto 28px; gap:0 12px; align-items:center; padding:8px 12px; border-radius:8px; background:var(--head); cursor:pointer }
+.offer { display:grid; grid-template-columns:58px 128px minmax(0,1fr) auto 28px; gap:0 12px; align-items:center; padding:8px 12px; border-radius:8px; background:var(--head); cursor:pointer }
 .offer + .offer { margin-top:4px }
 .offer:hover { background:var(--raised) }
 .offer > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -301,7 +301,7 @@ div.code { --names:108px; display:grid; grid-template-columns:var(--names) auto 
 :is(.title, .at-work) .wheel, .title .flag { align-self:center }
 .title .flag { margin:0 -4px 0 -3px }
 .number { flex:none; align-self:center; padding:3px 6px; border-radius:5px; background:color-mix(in srgb, var(--ink) 9%, transparent); font:11px/1 var(--mono); color:var(--dim) }
-.place { flex:none; display:flex; max-width:40%; margin-left:auto; font:700 12px var(--mono); color:var(--project) }
+.place { flex:none; display:flex; max-width:40%; margin-left:auto; font:700 12px var(--mono); color:var(--project, var(--faint)) }
 .place span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:pre }
 .place span + span { flex-shrink:0; max-width:100% }
 .task.focus { --line:color-mix(in srgb, var(--sel) 70%, var(--ink)); --orange:color-mix(in srgb, var(--blocked) 45%, var(--ink)); background:var(--sel) }
@@ -797,6 +797,11 @@ code { font-family:var(--mono); font-size:.92em }
 .by a { color:color-mix(in srgb, var(--blue) 45%, var(--ink)) }
 .thread .post :is(.snippet, table) + p { margin-top:8px }
 .thread .text > :last-child { margin-bottom:0 }
+.thread .text > .text + * { margin-top:8px }
+/* of a chat, what belongs to another request or to none */
+.thread .other { opacity:.5 }
+.thread .files { margin-top:6px; font:12px/1.5 var(--mono); color:var(--dim) }
+.state .tool.to-project { padding:2px 8px; font:700 12px/1.5 var(--mono); color:var(--project, var(--faint)) }
 .happened { padding-left:14px; color:var(--dim); font-size:13px; overflow-wrap:anywhere }
 .happened:not(details)::before, .happened summary::before { content:''; display:inline-block; width:5px; height:5px; margin:0 9px 2px 1px; border-radius:50%; background:var(--faint) }
 .happened + .happened { margin-top:-10px }
@@ -823,10 +828,10 @@ code { font-family:var(--mono); font-size:.92em }
     header h1 { display:none }
   }
   @container (min-width: 721px) and (max-width: 950px) {
-    header:has(.to-items:not([hidden]) + .to-items:not([hidden])) :is(h1, .window) { display:none }
+    header:has(.to-items:not([hidden]) ~ .to-items:not([hidden])) :is(h1, .window) { display:none }
   }
   @container (max-width: 1430px) {
-    header:has(.folds:not([hidden])):has(.to-items:not([hidden]) + .to-items:not([hidden])) :is(h1, .mark) { display:none }
+    header:has(.folds:not([hidden])):has(.to-items:not([hidden]) ~ .to-items:not([hidden])) :is(h1, .mark) { display:none }
   }
   @container (max-width: 576px) {
     header #every { display:none }
@@ -835,7 +840,7 @@ code { font-family:var(--mono); font-size:.92em }
     header:has(.to-items:not([hidden])) #every { display:none }
   }
   @container (max-width: 1130px) {
-    header:has(.to-items:not([hidden]) + .to-items:not([hidden])) #every { display:none }
+    header:has(.to-items:not([hidden]) ~ .to-items:not([hidden])) #every { display:none }
   }
   @container (max-width: 440px) {
     .icons { display:none }
@@ -982,16 +987,16 @@ code { font-family:var(--mono); font-size:.92em }
   }
   /* and five more than four */
   @container (max-width: 1105px) {
-    header:has(.to-items:not([hidden]) + .to-items:not([hidden])) { gap:10px; & .mark { display:none } & .views { gap:4px } & .tab { --gap:4px; --room:19px } & #to-chat { --room:13px } }
+    header:has(.to-items:not([hidden]) ~ .to-items:not([hidden])) { gap:10px; & .mark { display:none } & .views { gap:4px } & .tab { --gap:4px; --room:19px } & #to-chat { --room:13px } }
   }
   @container (max-width: 915px) {
-    header:has(.to-items:not([hidden]) + .to-items:not([hidden])) { gap:8px; & :is(#every, #sort) { display:none } & h1 { max-width:7ch } & .tab { padding-inline:6px } }
+    header:has(.to-items:not([hidden]) ~ .to-items:not([hidden])) { gap:8px; & :is(#every, #sort) { display:none } & h1 { max-width:7ch } & .tab { padding-inline:6px } }
   }
   @container (max-width: 575px) {
-    header:has(.to-items:not([hidden]) + .to-items:not([hidden])) { gap:5px; padding-left:4px; & h1, & .attention span { display:none } & .tab { --gap:3px; --room:16px; padding-inline:4px } & #to-chat { --room:10px } & .views { gap:1px } }
+    header:has(.to-items:not([hidden]) ~ .to-items:not([hidden])) { gap:5px; padding-left:4px; & h1, & .attention span { display:none } & .tab { --gap:3px; --room:16px; padding-inline:4px } & #to-chat { --room:10px } & .views { gap:1px } }
   }
   @container (max-width: 430px) {
-    header:has(.to-items:not([hidden]) + .to-items:not([hidden])) { & :is(#tasks-count, #done-count), & :is(#to-tasks, #to-done)::before { display:none } & .tab { padding-inline:2px } }
+    header:has(.to-items:not([hidden]) ~ .to-items:not([hidden])) { & :is(#tasks-count, #done-count), & :is(#to-tasks, #to-done)::before { display:none } & .tab { padding-inline:2px } }
   }
 }
 /* the agterm iPhone app, upright or sideways, while a narrow page on the Mac stays as it is: no keys to name, 44px for a
@@ -1181,8 +1186,6 @@ code { font-family:var(--mono); font-size:.92em }
     <div class="views">
       <button class="tab" id="to-tasks" title="← → with an empty box, ⌃J from Chat">Tasks <span id="tasks-count"></span></button>
       <button class="tab" id="to-done" title="← → with an empty box">Done <span id="done-count"></span></button>
-      <button class="tab to-items" id="to-github" title="← → with an empty box" hidden><i class="long">GitHub</i> <i class="short" data-name="GH"></i> <span id="github-count"></span></button>
-      <button class="tab to-items" id="to-gitlab" title="← → with an empty box" hidden><i class="long">GitLab</i> <i class="short" data-name="GL"></i> <span id="gitlab-count"></span></button>
       <button class="tab" id="to-chat" title="⌃J, or ← → with an empty box">Chat <span id="new-count"></span></button>
     </div>
     <button class="tool" id="to-limits" tabindex="-1" popovertarget="limits" aria-label="Weekly limits of the agents" title="Weekly limits of the agents, ⌃G"><svg viewBox="0 0 15 15"><path d="M2.4 11.8A6 6 0 1 1 12.6 11.8M7.5 8.6L10 5.6"/></svg></button>
@@ -1319,12 +1322,13 @@ code { font-family:var(--mono); font-size:.92em }
   const left = /*__PLACE__*/{};
   // gitea: hosts that run it, clock: seconds until autopilot answers, revmux: it is on this Mac
   const settings = /*__SETTINGS__*/{};
-  const FORGES = { github: 'GitHub', gitlab: 'GitLab' };
   // chat is the open one, 0 while the box starts a new one
-  let view = left.view in FORGES ? 'attention' : ['chat', 'attention'].includes(left.view) ? left.view : 'tasks', showDone = left.view === 'completed', byProject = { tasks: !!(left.tasks_sorted ?? true), completed: !!left.sorted, github: !!left.github_sorted, gitlab: !!left.gitlab_sorted }, chat = left.chat || 0;
-  // the forge whose list is open or was last, and state.attention that list; without one it is that of most sessions
-  let atForge = left.view in FORGES ? left.view : '';
-  const listAt = (forges) => forges.find((x) => x.forge === atForge) || forges[0] || null;
+  let view = ['tasks', 'completed'].includes(left.view) ? 'tasks' : left.view === 'chat' ? 'chat' : 'attention', showDone = left.view === 'completed', byProject = { tasks: !!(left.tasks_sorted ?? true), completed: !!left.sorted, ...Object.fromEntries(left.sorted_lists.map((id) => [id, true])) }, chat = left.chat || 0;
+  // the list that is open or was last by its id, and state.attention that list; without one it is that of most sessions
+  let atList = ['tasks', 'completed', 'chat', 'attention'].includes(left.view) ? '' : left.view;
+  // as their tabs stand. state.forges has that of most sessions first
+  const byName = (all) => [...all].sort((a, b) => a.name < b.name ? -1 : 1);
+  const listAt = (all) => all.find((x) => x.id === atList) || all[0] || null;
   // whether a project is named with its workspace, one choice for the whole page
   let fullNames = !!(left.full_names ?? true);
   // the share of the page that the list has, one for all views
@@ -1599,6 +1603,7 @@ code { font-family:var(--mono); font-size:.92em }
   const slots = getComputedStyle(document.documentElement), hues = new Map();
   const COLORS = [...new Map([3, 4, 2, 5, 6, 1].map((n) => [slots.getPropertyValue(`--slot-${n}`), `color-mix(in srgb, var(--slot-${n}) 72%, var(--ink))`])).values()];
   function colored(n, t) {
+    if (!t.project && !t.repo) return n;
     if (!hues.has(t.project)) {
       let at = [...t.name].reduce((sum, c) => sum * 31 + c.codePointAt(0) >>> 0, 7) % COLORS.length;
       for (let i = 0; i < COLORS.length && [...hues.values()].includes(at); i++) at = (at + 1) % COLORS.length;
@@ -1612,7 +1617,7 @@ code { font-family:var(--mono); font-size:.92em }
   const nameOf = (t) => fullNames ? t.place : t.name;
   // in a row the workspace gives way first, or the project would be cut off
   const drawPlace = (t) => colored(el('b', 'place', ...(nameOf(t) === t.name ? [el('span', '', t.name)] : [el('span', '', t.place.slice(0, -t.name.length - 3)), el('span', '', ` > ${t.name}`)])), t);
-  const list = () => view === 'attention' ? atForge : showDone ? 'completed' : 'tasks', byTime = () => !byProject[list()];
+  const list = () => view === 'attention' ? atList : showDone ? 'completed' : 'tasks', byTime = () => !byProject[list()];
   // by number, or an open task would go to the end of the list once it is filed
   const asGiven = (tasks) => byProject.tasks ? inProjects(tasks) : [...tasks].sort((a, b) => a.id - b.id);
   const rows = () => !showDone ? asGiven(listed()) : byTime() ? listed() : cameIn(listed()).flat();
@@ -2077,8 +2082,8 @@ code { font-family:var(--mono); font-size:.92em }
   function reviewPilot(at) {
     const on = byItself(pilotNew(at)), b = button('tool pilot', () => switchNew(at), wheel()), key = at === place() ? ', ⌃O' : '';
     b.setAttribute('aria-pressed', on);
-    b.setAttribute('aria-label', 'Autopilot for the review');
-    b.title = on ? `The review is on autopilot${key}` : `The review asks you. Press for autopilot${key}`;
+    b.setAttribute('aria-label', `Autopilot for the ${state.attention?.work}`);
+    b.title = on ? `The ${state.attention?.work} is on autopilot${key}` : `The ${state.attention?.work} asks you. Press for autopilot${key}`;
     return b;
   }
   // the tasks he just took over: the server says so a moment later, and an answer from before that would bring the clock back
@@ -2349,14 +2354,14 @@ code { font-family:var(--mono); font-size:.92em }
   }
   // the page of Tasks while there is none, also none he has just typed
   const allQuiet = () => !!state.day && !showDone && !filters() && !state.tasks.length && state.given.every((g) => g.state === 'settled');
-  // the newest that need him on each forge, the newest last
-  const offers = () => state.forges.flatMap((own) => own.rows.filter((x) => partOf(x) === 'needs').map((x) => ({ x, at: own.forge }))).sort((a, b) => a.x.at - b.x.at).slice(-6);
+  // the newest that need him in each list, the newest last
+  const offers = () => state.forges.flatMap((own) => own.rows.filter((x) => partOf(x) === 'needs').map((x) => ({ x, at: own }))).sort((a, b) => a.x.at - b.x.at).slice(-6);
   function openOffer({ x, at }) {
-    openForge(at);
+    openList(at.id);
     openItem(x.id);
   }
   function drawOffer(offer) {
-    const { x, at } = offer, row = el('article', 'offer', el('span', '', FORGES[at]), el('b', '', `${x.name} #${x.number}`), el('p', '', x.title), el('span', '', KINDS[x.kind]), el('time', '', age(x.at)));
+    const { x, at } = offer, row = el('article', 'offer', el('span', '', at.name), el('b', '', `${x.name} ${x.tag}`), el('p', '', x.title), el('span', '', KINDS[x.kind] || ''), el('time', '', age(x.at)));
     row.onclick = () => { if (!String(getSelection())) openOffer(offer); };
     return row;
   }
@@ -2457,7 +2462,7 @@ code { font-family:var(--mono); font-size:.92em }
       ...(spent.size ? [el('h3', 'went', 'Where the time went'), ...drawSplit(spent)] : []), ...drawCode(tasks), ...(state.day.year ? drawYear(state.day.year, 'Tasks by day', (n) => `${n} task${n === 1 ? '' : 's'} done`, (n) => `${n.toLocaleString('en')} done`) : [])];
   }
   function drawCalm() {
-    const all = offers(), from = Object.keys(FORGES).filter((id) => all.some((o) => o.at === id)).map((id) => FORGES[id]).join(' and ');
+    const all = offers(), from = new Intl.ListFormat('en-GB').format(byName(state.forges).filter((own) => all.some((o) => o.at === own)).map((own) => own.name));
     return el('div', 'calm', ...withProject(drawDay()), all.length ? el('div', 'offers', el('h3', '', 'Pick one up', el('span', '', `newest from ${from}`)), ...all.map(drawOffer)) : '');
   }
   // the older offers go first, then where the time went, what changed and the year. what still has no room scrolls
@@ -3643,7 +3648,7 @@ code { font-family:var(--mono); font-size:.92em }
   theirs.renderer.rules.image = (tokens, i, options, env) => {
     const url = tokens[i].attrGet('src'), name = theirs.utils.escapeHtml(tokens[i].content || 'Picture');
     const own = env.pictures.find((at) => [url, theirs.utils.lib.mdurl.decode(url)].includes(at));
-    if (own) return `<img src="/api/item-image?t=${encodeURIComponent(token)}&amp;id=${env.id}&amp;at=${encodeURIComponent(own)}" alt="${name}" title="Click to enlarge">`;
+    if (own) return `<img src="/api/item-image?t=${encodeURIComponent(token)}&amp;id=${encodeURIComponent(env.id)}&amp;at=${encodeURIComponent(own)}" alt="${name}" title="Click to enlarge">`;
     return isWeb(url) ? `${webLink(url)}${name}</a>` : name;
   };
   // a folded part is the one HTML that is taken over: whole lines with its tags, outside a code block
@@ -3670,20 +3675,21 @@ code { font-family:var(--mono); font-size:.92em }
     return withCode(n);
   }
   const KINDS = { pr: 'PR', issue: 'Issue', discussion: 'Discussion' };
-  const named = (x) => `${KINDS[x.kind]} ${x.number}`;
-  const forge = () => FORGES[state.attention.forge];
+  const named = (x) => x.about;
+  // the name of a request is that of its sender, and he does something with the message and not with them
+  const itself = (x) => state.attention.places ? `this ${state.attention.item}` : named(x);
   // each list has folds of its own
-  const folds = new Set(), foldOf = (part) => `${atForge} ${part}`, isOpen = (part) => folds.has(foldOf(part));
+  const folds = new Set(), foldOf = (part) => `${atList} ${part}`, isOpen = (part) => folds.has(foldOf(part));
   function turnFold(part) { if (!folds.delete(foldOf(part))) folds.add(foldOf(part)); }
   // the bar has room for the folds and the check beside all it can show; else they stand over the list
   const roomy = matchMedia('(min-width: 1337px)'), inBar = () => !touch && roomy.matches;
   // one with a task is not waiting for him, whatever the forge says
   const partOf = (x) => ['needs', 'waiting'].includes(x.section) && x.task ? 'work' : x.section;
   const workOn = (x) => x.task > 0 && [...state.tasks, ...state.completed, ...state.attention.quiet].find((t) => t.id === x.task);
-  const itemsIn = (part) => (state.attention?.rows || []).filter((x) => partOf(x) === part && (!filters() || has(x.title, named(x), `#${x.number}`, x.repo, x.author, x.reason))).reverse();
+  const itemsIn = (part) => (state.attention?.rows || []).filter((x) => partOf(x) === part && (!filters() || has(x.title, named(x), x.tag, x.repo || x.name, x.author, x.reason))).reverse();
   const openItems = () => ['hidden', 'waiting'].filter((part) => isOpen(part) || filters());
   // as they stand on screen
-  const itemRows = () => [...[...openItems(), 'gone', 'work'].flatMap(itemsIn), ...(byProject[atForge] ? cameIn(itemsIn('needs'), 'repo').flat() : itemsIn('needs'))];
+  const itemRows = () => [...[...openItems(), 'gone', 'work'].flatMap(itemsIn), ...(byProject[atList] ? cameIn(itemsIn('needs'), 'group').flat() : itemsIn('needs'))];
   const openedItem = () => state.attention?.rows.find((x) => x.id === item);
   // what he has seen of each, known here before the server says it
   const seenItems = {};
@@ -3739,7 +3745,7 @@ code { font-family:var(--mono); font-size:.92em }
     $('picks').hidden = !n;
     if ($('picks').contains(pressed)) drawn = '';
     else put($('picks'), [n, !item, byItself(pilotNew('attention'))], () => [el('b', '', `${n} picked`), button('tool', dropPicks, 'Clear ', item ? '' : el('kbd', '', 'Esc')), reviewPilot('attention'),
-      button('send', () => reviewPicked(), n === 1 ? 'Review it ' : `Review all ${n} `, el('kbd', '', '⌃R'))]);
+      button('send', () => reviewPicked(), `${state.attention?.start} ${n === 1 ? 'it' : `all ${n}`} `, el('kbd', '', '⌃R'))]);
   }
   // where a ⇧-click counts from in the list on screen, and what the last one picked, since the next one from there takes its place
   let reached = { from: 0, last: [] };
@@ -3906,7 +3912,7 @@ code { font-family:var(--mono); font-size:.92em }
     return row;
   }
   function checkButton(checking, checked) {
-    const b = button(inBar() ? 'tool' : '', checkItems, checking ? 'Checking…' : checked ? `Checked ${inBar() ? age(checked) : took(checked)}` : 'Not checked yet');
+    const b = button(inBar() ? 'tool' : '', () => checkItems(true), checking ? 'Checking…' : checked ? `Checked ${inBar() ? age(checked) : took(checked)}` : 'Not checked yet');
     b.title = checkTitle();
     return b;
   }
@@ -3943,19 +3949,29 @@ code { font-family:var(--mono); font-size:.92em }
     standList(at);
   }
   // a phone has no room for both in its bar: there it has the one that was open last, and the switch stands over the list
-  function drawForges() {
-    const at = state.attention?.forge, counts = state.forges.map((own) => [own.forge, own.rows.filter((x) => partOf(x) === 'needs').length || '']);
-    const countOf = (id) => counts.find(([own]) => own === id)?.[1];
-    for (const id of Object.keys(FORGES)) {
-      const b = $(`to-${id}`);
-      b.hidden = countOf(id) === undefined || touch && id !== at;
-      b.classList.toggle('on', view === 'attention' && id === at);
-      putCount(`${id}-count`, countOf(id) ?? '');
+  function listTab({ id, name, short }) {
+    const count = el('span'), little = el('i', 'short'), b = el('button', 'tab to-items', el('i', 'long', name), ' ', little, ' ', count);
+    b.id = `to-${id}`;
+    Object.assign(b.dataset, { list: id, name });
+    b.title = $('to-done').title;
+    little.dataset.name = short;
+    count.id = `${id}-count`;
+    b.onclick = () => openList(id);
+    return b;
+  }
+  function drawListTabs() {
+    const at = state.attention?.id, all = byName(state.forges), counts = all.map((own) => [own.id, own.name, own.rows.filter((x) => partOf(x) === 'needs').length || '']);
+    for (const own of all) if (!$(`to-${own.id}`)) ([...document.querySelectorAll('.to-items')].find((b) => b.dataset.name > own.name) || $('to-chat')).before(listTab(own));
+    for (const b of document.querySelectorAll('.to-items')) {
+      const { list } = b.dataset, count = counts.find(([id]) => id === list)?.[2];
+      b.hidden = count === undefined || touch && list !== at;
+      b.classList.toggle('on', view === 'attention' && list === at);
+      putCount(`${list}-count`, count ?? '');
     }
     $('forges').hidden = !touch || counts.length < 2;
     if ($('forges').contains(pressed)) drawn = '';
-    else if (!$('forges').hidden) put($('forges'), [at, counts], () => Object.keys(FORGES).map((id) => {
-      const b = button(`tab${id === at ? ' on' : ''}`, () => openForge(id), `${FORGES[id]} `, el('span', '', countOf(id)));
+    else if (!$('forges').hidden) put($('forges'), [at, counts], () => counts.map(([id, name, count]) => {
+      const b = button(`tab${id === at ? ' on' : ''}`, () => openList(id), `${name} `, el('span', '', count));
       b.setAttribute('aria-pressed', id === at);
       return b;
     }));
@@ -3989,14 +4005,14 @@ code { font-family:var(--mono); font-size:.92em }
     bar.style.width = `${share * 100}%`;
     return el('div', `measure ${cls}`, name, bar, ...says);
   }
-  // a press on a row that leads to the forge; none after a drag that marked text
+  // a press on a row that leads out of the page; none after a drag that marked text
   function leads(row, url) {
     row.onclick = () => { if (!String(getSelection())) web(url); };
     return row;
   }
   const repoOf = ({ repo, cwd }) => { const name = repo.split('/').at(-1); return { repo, project: cwd, name, place: name }; };
   function drawNear(x) {
-    const row = el('article', `offer${x.id === item ? ' focus' : ''}${picks.has(x.id) ? ' picked' : ''}`, el('b', '', `${x.name.split('/').at(-1)} #${x.number}`), el('p', '', x.title), el('span', '', state.attention.forge === 'gitlab' ? '' : KINDS[x.kind]), el('time', '', longAgo(x.at)));
+    const row = el('article', `offer${x.id === item ? ' focus' : ''}${picks.has(x.id) ? ' picked' : ''}`, el('b', '', `${x.name.split('/').at(-1)} ${x.tag}`), el('p', '', x.title), el('span', '', state.attention.kinds ? KINDS[x.kind] : ''), el('time', '', longAgo(x.at)));
     row.dataset.id = x.id;
     drawnOf.set(row, x);
     pressRow(row, () => openItem(x.id), canPick(x) && (() => pick([x])), () => pickTo(x));
@@ -4008,23 +4024,23 @@ code { font-family:var(--mono); font-size:.92em }
     const count = new Map();
     for (const name of waiting.flatMap((x) => x.owes.replace(/\(.*?\)/g, '').split(/,| and /)).map((name) => name.trim()).filter(Boolean)) count.set(name, (count.get(name) || 0) + 1);
     const all = [...count].sort((a, b) => b[1] - a[1]).slice(0, 5);
-    return all.length ? [el('h3', '', 'Who has the next step', el('span', '', 'tickets that wait for others')), ...all.map(([name, n]) => drawMeasure('', el('span', 'who', name), n / all[0][1], el('span', '', `${n} ticket${n === 1 ? '' : 's'}`)))] : [];
+    return all.length ? [el('h3', '', 'Who has the next step', el('span', '', `${state.attention.item}s that wait for others`)), ...all.map(([name, n]) => drawMeasure('', el('span', 'who', name), n / all[0][1], el('span', '', `${n} ${state.attention.item}${n === 1 ? '' : 's'}`)))] : [];
   }
   function drawResting() {
-    const { forge, checked, month, watched, rows } = state.attention, atWork = forge === 'gitlab', own = itemsIn('waiting'), done = own.filter((x) => x.action === 'done'), waiting = own.filter((x) => x.action !== 'done');
+    const { id, checked, month, watched, thing } = state.attention, own = itemsIn('waiting'), done = own.filter((x) => x.action === 'done'), waiting = own.filter((x) => x.action !== 'done');
     const figure = (n, one, many) => el('div', '', el('b', '', n.toLocaleString('en')), n === 1 ? one : many), total = month?.merged.flat().reduce((sum, n) => sum + n, 0);
-    const { failed = [], releases = [] } = month || {}, looked = atWork ? rows.length : watched, thing = atWork ? 'ticket' : 'project';
-    const page = el('div', 'calm resting', el('h2', '', 'Nothing needs you', el('span', '', `${looked} ${thing}${looked === 1 ? '' : 's'} checked ${took(checked)}`)),
-      ...failed.map((x) => leads(el('article', 'offer failed', el('b', '', repoOf(x).name), el('p', '', 'A build on its main branch failed')), x.url)),
-      ...(month ? [el('div', 'figures', figure(total, 'merged in 30 days', 'merged in 30 days'), ...(atWork
+    const { failed, releases = [] } = month || {};
+    const page = el('div', 'calm resting', el('h2', '', 'Nothing needs you', el('span', '', `${watched} ${thing}${watched === 1 ? '' : 's'} checked ${took(checked)}`)),
+      ...(failed || []).map((x) => leads(el('article', 'offer failed', el('b', '', repoOf(x).name), el('p', '', 'A build on its main branch failed')), x.url)),
+      ...(month ? [el('div', 'figures', figure(total, 'merged in 30 days', 'merged in 30 days'), ...('open' in month
         ? [figure(month.closed, 'ticket closed', 'tickets closed'), figure(month.opened, 'new ticket', 'new tickets'), figure(month.open, 'open merge request', 'open merge requests')]
         : [figure(month.closed, 'issue closed', 'issues closed'), figure(month.opened, 'issue opened', 'issues opened'), figure(month.people, 'person took part', 'people took part')])), ...drawMonth(month),
         ...(month.year ? drawYear(month.year, 'Merged', (n) => `${n} merged`, (n) => n.toLocaleString('en')) : [])] : []),
       ...(releases.length ? [el('h3', '', 'Waiting for a release', el('span', '', 'commits since the last one')), ...releases.map((x) => leads(drawMeasure('link', drawPlace(repoOf(x)), x.commits / releases[0].commits,
         el('span', '', `${x.commits} commit${x.commits === 1 ? '' : 's'}`), el('span', 'since', longAgo(x.at), el('i', '', ` since ${x.tag}`))), x.url))] : []),
-      ...(atWork ? drawOwing(waiting) : []), ...drawNears('Nobody owes anything, you can close these', String(done.length), done), ...drawNears('Waiting longest for others', `${waiting.length} in all`, waiting),
-      month && !atWork && !failed.length ? el('p', 'sound', 'No build fails on a main branch') : '');
-    page.dataset.forge = forge;
+      ...drawOwing(waiting), ...drawNears('Nobody owes anything, you can close these', String(done.length), done), ...drawNears('Waiting longest for others', `${waiting.length} in all`, waiting),
+      failed && !failed.length ? el('p', 'sound', 'No build fails on a main branch') : '');
+    page.dataset.list = id;
     return page;
   }
   // the newest of the waiting ones go first, then bars, then the year. two of each list and three bars always stay
@@ -4035,7 +4051,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (!restsIn(at) || !at.clientHeight) return;
     fitYear(at, [...rows, ...bars].map((n) => [n]));
     // the list can be out of sight later, where nothing can be measured
-    onPage = [...at.querySelectorAll('[data-id]')].filter((n) => !n.hidden).map((n) => Number(n.dataset.id));
+    onPage = [...at.querySelectorAll('[data-id]')].filter((n) => !n.hidden).map((n) => n.dataset.id);
   }
   function drawItems() {
     const { checked, checking, error, unread } = state.attention, needs = itemsIn('needs');
@@ -4062,7 +4078,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (isOpen('unread') && !filters()) parts.push(...unread.map((repo) => el('p', 'unread', `${repo.repo}: ${repo.error}`)));
     for (const [key, name] of [['hidden', 'Hidden'], ['waiting', 'Waiting for others']]) if (openItems().includes(key)) parts.push(...part(name, itemsIn(key), key));
     parts.push(...part('Not in the list any more', itemsIn('gone')), ...part('At work', itemsIn('work')));
-    parts.push(...(byProject[atForge] ? cameIn(needs, 'repo').map((own) => colored(el('section', 'project', el('h2', '', own[0].place, checkBox(own, `Pick all of ${own[0].place}`)), ...own.map(drawItemRow)), own[0])) : part('Needs you', needs)));
+    parts.push(...(byProject[atList] ? cameIn(needs, 'group').map((own) => colored(el('section', 'project', el('h2', '', own[0].place, checkBox(own, `Pick all of ${own[0].place}`)), ...own.map(drawItemRow)), own[0])) : part('Needs you', needs)));
     const at = $('item-list'), rests = resting(), its = lists[at.id];
     if (rests) parts.push(drawResting());
     else if ((checked || error || filters()) && !(filters() ? itemRows() : needs).length) parts.push(el('p', 'empty', filters() ? nothing('Nothing here') : 'Nothing needs you.'));
@@ -4071,7 +4087,7 @@ code { font-family:var(--mono); font-size:.92em }
       drawList(at, parts);
       return;
     }
-    const top = restsIn(at)?.dataset.forge === atForge ? at.scrollTop : 0;
+    const top = restsIn(at)?.dataset.list === atList ? at.scrollTop : 0;
     if (!keepScroll(at, parts)) return;
     fitResting();
     at.scrollTop = top;
@@ -4091,7 +4107,7 @@ code { font-family:var(--mono); font-size:.92em }
     const source = e.source && el('a', '', e.source);
     if (source) Object.assign(source, { href: e.url, title: e.url, target: '_blank', rel: 'noopener noreferrer' });
     const n = e.kind in DID ? el('div', 'happened', `${e.author} ${DID[e.kind]}${e.body.split('\n', 1)[0]}`)
-      : el('div', `post${e.isViewer ? ' own' : ''}`, byLine(e.author, e.at, i ? POSTS[e.kind] || '' : ' · description', source ? ' · in ' : '', source), postText(e.body.slice(0, POST_MAX)), e.body.length > POST_MAX ? el('p', 'happened', `There is more of it on ${forge()}.`) : '');
+      : el('div', `post${e.isViewer ? ' own' : ''}`, byLine(e.author, e.at, i ? POSTS[e.kind] || '' : ' · description', source ? ' · in ' : '', source), postText(e.body.slice(0, POST_MAX)), e.body.length > POST_MAX ? el('p', 'happened', `There is more of it on ${state.attention.name}.`) : '');
     if (e.kind in DID && e.at) n.title = when(seconds(e.at));
     // what he opened is found by it, in this item alone and also after an entry came in before it
     n.dataset.id = `${read.id} ${e.at} ${e.author}`;
@@ -4108,8 +4124,25 @@ code { font-family:var(--mono); font-size:.92em }
     n.dataset.id = `${n.children[1].dataset.id} on`;
     return n;
   }
+  const BOX_SECONDS = 600;
+  // what one person wrote in a row stands in one box, unless only some of it belongs to the request
+  function drawTalk({ posts, truncated }) {
+    const boxes = [];
+    for (const post of posts) {
+      const last = boxes.at(-1)?.at(-1);
+      if (last && last.author === post.author && last.mine === post.mine && last.own === post.own && post.at - last.at < BOX_SECONDS) boxes.at(-1).push(post);
+      else boxes.push([post]);
+    }
+    const own = boxes.map((all) => {
+      const [{ id, author, mine, own, at }] = all, text = el('div', 'text', ...all.flatMap((one) => [one.text ? postText(one.text.slice(0, POST_MAX)) : '', one.files.length ? el('p', 'files', one.files.join(', ')) : ''])), n = el('div', `post${mine ? ' own' : ''}${own ? '' : ' other'}`, byLine(mine ? 'you' : author, new Date(at * 1000).toISOString()), text);
+      n.dataset.id = `${read.id} ${id}`;
+      return n;
+    });
+    return [...own, truncated ? el('p', 'happened', 'Some of what was said in between is left out.') : ''].filter(Boolean);
+  }
   function drawThread() {
-    const { thread } = read;
+    const { thread, talk } = read;
+    if (talk) return drawTalk(talk);
     if (!thread) return [el('p', 'happened', 'Its thread comes with a later check.')];
     const posts = [thread.opening, ...thread.events, ...(thread.references || [])].map((e, i) => ({ e, i, at: seconds(e.at) })).sort((a, b) => !!a.i - !!b.i || a.at - b.at);
     const runs = [];
@@ -4117,7 +4150,7 @@ code { font-family:var(--mono); font-size:.92em }
       if (mentioned(post) && runs.length && mentioned(runs.at(-1)[0])) runs.at(-1).push(post);
       else runs.push([post]);
     }
-    return [...runs.map((run) => run.length > 1 ? foldMentions(run) : drawPost(run[0].e, run[0].i)), thread.truncated ? el('p', 'happened', `There is more of it on ${forge()}.`) : ''].filter(Boolean);
+    return [...runs.map((run) => run.length > 1 ? foldMentions(run) : drawPost(run[0].e, run[0].i)), thread.truncated ? el('p', 'happened', `There is more of it on ${state.attention.name}.`) : ''].filter(Boolean);
   }
   // it opens at its newest post, at the start of one that is taller than the panel, and stays there while pictures come in, until he scrolls
   let newestAt = -1;
@@ -4132,7 +4165,7 @@ code { font-family:var(--mono); font-size:.92em }
   }
   function toNewest() {
     const at = $('thread');
-    at.scrollTop = lastPlace('.post');
+    at.scrollTop = lastPlace('.post:not(.other)');
     newestAt = at.clientHeight ? at.scrollTop : 0;
   }
   function keepNewest() { if ($('thread').scrollTop === newestAt) toNewest(); }
@@ -4147,20 +4180,20 @@ code { font-family:var(--mono); font-size:.92em }
     $('app').classList.add('with-detail');
     // read before the lines over it are built again, at which webkit can move it
     const at = $('thread').scrollTop;
-    const { opening } = read.thread || {}, hidden = x.section === 'hidden';
+    const first = read.talk?.posts.find((post) => post.own), since = read.talk ? first?.at : seconds(read.thread?.opening.at), hidden = x.section === 'hidden';
     drawnOf.set($('item'), x);
     if ($('item-about').contains(pressed)) drawn = '';
-    else put($('item-about'), [x, workOn(x), state.autopilot, pilotNew(`item:${x.id}`), read.url, !picks.size, opening?.at && took(seconds(opening.at))], () => {
+    else put($('item-about'), [x, workOn(x), state.autopilot, pilotNew(`item:${x.id}`), read.url, read.talk?.chat, canPlace(x), !picks.size, since && took(since)], () => {
       const hide = x.section !== 'gone' && button('tool', () => hideItem(x, hidden), hidden ? 'Show it again' : touch ? 'Hide' : 'Hide until it changes');
       return [el('div', 'top', el('h2', '', x.title), crossButton('Close, Esc', () => openItem(0))),
-        el('div', 'state', colored(el('b', '', x.place), x), el('span', 'number', named(x)), el('span', '', `${x.author}${opening?.at ? ` · opened ${took(seconds(opening.at))}` : ''}`), ...workLabel(x)),
-        el('div', 'acts', workOn(x) ? button('send', () => openWork(x), 'Open task') : x.task ? '' : button('send', () => review(), 'Review ', picks.size ? '' : el('kbd', '', '⌃R')), x.task ? '' : reviewPilot(`item:${x.id}`), hide || '', button('tool', () => change('/api/web', { url: read.url }), `Open on ${forge()}`)), x.refused ? el('p', 'answer-here', refusal(x)) : ''];
+        el('div', 'state', canPlace(x) ? projectButton(x) : colored(el('b', '', x.place), x), el('span', 'number', read.talk ? CHATS[read.talk.kind] || read.talk.chat : named(x)), el('span', '', `${x.author}${since ? ` · opened ${took(since)}` : ''}`), ...workLabel(x)),
+        el('div', 'acts', workOn(x) ? button('send', () => openWork(x), 'Open task') : x.task ? '' : button('send', () => review(), `${state.attention.start} `, picks.size ? '' : el('kbd', '', '⌃R')), x.task ? '' : reviewPilot(`item:${x.id}`), hide || '', read.url ? button('tool', () => change('/api/web', { url: read.url }), state.attention.opens) : ''), x.refused ? el('p', 'answer-here', refusal(x)) : ''];
     });
     put($('owed'), [x.section, x.reason, read.more], () => [el('b', '', x.section === 'needs' ? 'What it needs from you' : 'Where it stands'), el('p', '', x.reason), read.more && read.more !== x.reason ? el('p', '', read.more) : ''].filter(Boolean));
     const another = $('thread').dataset.of !== String(x.id);
     if (picking($('thread')) || $('thread').contains(pressed)) drawn = '';
     else {
-      const redrawn = put($('thread'), [read.id, read.thread, read.pictures], drawThread);
+      const redrawn = put($('thread'), [read.id, read.thread, read.talk?.posts, read.talk?.truncated, read.pictures], drawThread);
       if (another) {
         $('thread').dataset.of = x.id;
         openedWith = read.changed;
@@ -4180,7 +4213,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (now === readFor) return;
     readFor = now;
     if (!x) return;
-    const got = await call('/api/item', null, `&id=${x.id}`).catch(() => null);
+    const got = await call('/api/item', null, `&id=${encodeURIComponent(x.id)}`).catch(() => null);
     if (readFor !== now) return;
     // the next round asks again
     if (!got) { readFor = ''; return; }
@@ -4190,12 +4223,12 @@ code { font-family:var(--mono); font-size:.92em }
   // the item as it is on the page, and as he saw it: what it opened with, or what came in since once he is at its last line
   let drawnItem = null, openedWith = '', saw = null;
   // a picture that still loads has no height yet, so what is below it only seems to be on screen
-  const atLast = () => [...$('thread').querySelectorAll('img')].every((img) => img.complete) && $('thread').scrollTop >= lastPlace('[data-id]') - 2;
+  const atLast = () => [...$('thread').querySelectorAll('img')].every((img) => img.complete) && $('thread').scrollTop >= lastPlace('[data-id]:not(.other)') - 2;
   function markItem() {
     const x = view === 'attention' && openedItem();
     if (!x || drawnItem?.id !== x.id || $('item').hidden || !looking() || drawnItem.changed !== openedWith && !atLast()) return;
     saw = drawnItem;
-    if (!x.new || !saw.thread || seenItems[x.id] === saw.changed) return;
+    if (!x.new || !(saw.thread || saw.talk) || seenItems[x.id] === saw.changed) return;
     seenItems[x.id] = saw.changed;
     post('/api/seen-item', { item: x.id, changed: saw.changed }).catch(() => { delete seenItems[x.id]; });
   }
@@ -4215,7 +4248,38 @@ code { font-family:var(--mono); font-size:.92em }
   function review(x = openedItem(), pilot = pilotNew(`item:${x?.id}`)) {
     if (!x || x.task) return;
     if (textOf(x).trim()) { say(`Send or clear the text in the box${x.id === boxItem() ? '' : ` of ${named(x)}`} first`, true); return; }
-    change('/api/begin', { item: x.id, text: '', pilot }, 'Not started. ', () => { pilotsNew[`item:${x.id}`] = 0; unhideStatus(); });
+    const start = () => change('/api/begin', { item: x.id, text: '', pilot }, 'Not started. ', () => { pilotsNew[`item:${x.id}`] = 0; unhideStatus(); });
+    if (x.cwd || !canPlace(x)) start(); else offerProjects(x, start);
+  }
+  const CHATS = { direct: 'direct message', group: 'group' };
+  // whose project the judge can only guess
+  const canPlace = (x) => state.attention.places && !x.task && state.folders.length > 0;
+  function projectButton(x) {
+    const b = button('tool to-project', () => offerProjects(x), `${x.place} ⌄`);
+    b.setAttribute('aria-haspopup', 'menu');
+    b.setAttribute('aria-label', `Project: ${x.place}`);
+    b.title = 'Press for another project';
+    return colored(b, x);
+  }
+  async function toProject(x, folder, after) {
+    let kept = false;
+    await change('/api/pick-project', { item: x.id, project: folder }, 'Not changed. ', () => { kept = true; });
+    if (kept) after?.();
+  }
+  // a folder is named with those above it where two end the same
+  function folderName(folder, all) {
+    const parts = folder.split('/'), end = (n) => parts.slice(-n).join('/');
+    let n = 1;
+    while (n < parts.length && all.some((one) => one !== folder && one.endsWith(`/${end(n)}`))) n++;
+    return end(n);
+  }
+  const projectEntries = (x, after) => state.folders.map((at) => [at === x.cwd ? 'tick' : 'none', folderName(at, state.folders), () => toProject(x, at, after)]);
+  function offerProjects(x, after) {
+    const at = x.id === item && $('item-about').querySelector('.to-project') || $('item-list').querySelector(`[data-id="${x.id}"]`) || $('events').querySelector(`[data-item="${x.id}"]`);
+    if (busy || !at) return;
+    const { left, bottom } = at.getBoundingClientRect();
+    keepField();
+    showMenu([projectEntries(x, after)], left, bottom + 4);
   }
   function reviewPicked(pilot = pilotNew()) {
     // they can leave the list under an open menu, and the box is then another one. With a text in it that was said already
@@ -4224,7 +4288,7 @@ code { font-family:var(--mono); font-size:.92em }
     beginPicked('', pilot);
   }
   function beginPicked(text, pilot = pilotNew()) {
-    const from = place(), ids = [...picks], names = new Map(state.attention.rows.map((x) => [x.id, `${x.repo} ${named(x)}`]));
+    const from = place(), ids = [...picks], names = new Map(state.attention.rows.map((x) => [x.id, `${x.repo} ${named(x)}`.trim()]));
     // those that got a task leave the picks in leaveGone, and so does one that left the list
     return change('/api/begin', { items: ids, text, pilot }, 'Not started. ', ({ refused }) => {
       if (refused.length < ids.length) { pilotsNew[from] = 0; unhideStatus(); }
@@ -4236,7 +4300,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (workOn(x)?.quiet) await change('/api/show-task', { task: x.task });
     followTask(x.task);
   }
-  const checkItems = () => post('/api/check', { forge: atForge }).catch((e) => say(e.message, true));
+  const checkItems = (pressed) => post('/api/check', { list: atList, pressed }).catch((e) => say(e.message, true));
   function hideItem(x, hidden) {
     // for what he saw, which can have changed since: of one that is not open, its row
     const changed = x.id !== item ? x.changed : saw?.id === x.id ? saw.changed : '';
@@ -4302,7 +4366,7 @@ code { font-family:var(--mono); font-size:.92em }
   }
   // the name of each repo that is his, by its address: without the owner, unless two of them have that name
   let repoNames = new Map();
-  const addressOf = (x) => `${new URL(x.url).host}/${x.repo}`;
+  const addressOf = (x) => x.repo && `${new URL(x.url).host}/${x.repo}`;
   function nameRepos(d) {
     const all = new Set([...d.repos, ...[...d.tasks, ...d.completed].map((t) => t.origin), ...d.forges.flatMap((own) => own.rows.map(addressOf))].filter(Boolean));
     const path = (at) => at.slice(at.indexOf('/') + 1), last = (at) => at.split('/').at(-1), owners = new Map();
@@ -4481,7 +4545,7 @@ code { font-family:var(--mono); font-size:.92em }
     $('to').className = pending() || t && (t.moved || t.closed || t.state === 'completed') ? '' : 'plain';
     $('fresh').hidden = view === 'chat' ? !chat : view === 'attention' ? !x || aside : !t && !pending();
     put($('fresh'), view, () => [view === 'chat' ? '+ New chat ' : '+ New task ', el('kbd', '', '⌃N')]);
-    const name = view === 'chat' ? chat ? 'Send to this chat' : 'Start new chat' : answers ? 'Send reply' : t?.closed ? 'Continue this task' : pending() || t && !t.moved ? 'Send to this task' : several > 1 ? `Start ${several} tasks` : x ? `Start on ${named(x)}` : 'Start new task';
+    const name = view === 'chat' ? chat ? 'Send to this chat' : 'Start new chat' : answers ? 'Send reply' : t?.closed ? 'Continue this task' : pending() || t && !t.moved ? 'Send to this task' : several > 1 ? `Start ${several} tasks` : x ? `Start on ${itself(x)}` : 'Start new task';
     // his words go to the open item, as they do to an open task
     $('field').classList.toggle('starts', name.startsWith('Start') && !x);
     const short = answers || several > 1 || x ? name : name.split(' ')[0].replace('Continue', 'Send');
@@ -4493,7 +4557,7 @@ code { font-family:var(--mono); font-size:.92em }
     // the other name leaves the text another width
     if (put($('send-name'), short, () => [short]) && !aside) fit();
     $('send').title = `${name}. Shift+Enter starts a new line`;
-    box.placeholder = view === 'chat' ? chat ? 'Go on with this chat…' : 'Ask about your sessions or projects…' : several ? touch ? 'Say what to do with each…' : 'Say what to do with each of them, or press Review' : x ? touch ? `Say what to do with ${named(x)}…` : `Say what to do with ${named(x)}, or press Review`
+    box.placeholder = view === 'chat' ? chat ? 'Go on with this chat…' : 'Ask about your sessions or projects…' : several ? touch ? 'Say what to do with each…' : `Say what to do with each of them, or press ${state.attention.start}` : x ? touch ? `Say what to do with ${itself(x)}…` : `Say what to do with ${itself(x)}, or press ${state.attention.start}`
       : inside ? touch ? 'It waits for you in its session' : 'It waits for you in its session: ⌃↵ opens it' : answers ? freely(t) ? 'Write your answer…' : 'Write it in your words…' : t?.closed ? touch ? 'What is next here?' : 'What is next here? Other work becomes a task of its own' : t && !t.moved ? 'Tell this task…' : touch ? 'What should be done? It finds its project by itself…' : 'New task: what should be done?';
     box.setAttribute('aria-label', label);
     const asked = view === 'tasks' && !t && !reopens && !pending() ? state.said : [];
@@ -4615,9 +4679,9 @@ code { font-family:var(--mono); font-size:.92em }
     if (!state.tasks.length) without.clear();
     if (!state.tasks.length || only !== 'snoozed' && !without.size && !inTasks().some(isFlagged) && statusesOf(inTasks(), state.given).every((status) => status === only)) only = '';
     if (within && within !== opened()) { within = ''; $('query').value = ''; }
-    $('query').placeholder = `${opened() ? `Search in this ${{ chat: 'chat', attention: 'thread' }[view] || 'task'}` : view === 'chat' ? 'Search chats' : view === 'attention' ? state.attention ? `Search ${forge()}` : 'Search' : showDone ? 'Search completed' : 'Search tasks'}${touch ? '' : ' ⌃F'}`;
+    $('query').placeholder = `${opened() ? `Search in this ${{ chat: 'chat', attention: 'thread' }[view] || 'task'}` : view === 'chat' ? 'Search chats' : view === 'attention' ? state.attention ? `Search ${state.attention.name}` : 'Search' : showDone ? 'Search completed' : 'Search tasks'}${touch ? '' : ' ⌃F'}`;
     $('query').setAttribute('aria-label', $('query').placeholder);
-    const now = JSON.stringify([state.version, state.find, state.light, state.talk.version, selected, reopens, detail, view, showDone, only, [...without], every, chat, atForge, item, read?.id, query(), Math.floor(Date.now() / 60000)]);
+    const now = JSON.stringify([state.version, state.find, state.light, state.talk.version, selected, reopens, detail, view, showDone, only, [...without], every, chat, atList, item, read?.id, query(), Math.floor(Date.now() / 60000)]);
     if (now === drawn && !force) return;
     drawn = now;
     if (selected) visits = [selected, ...visits.filter((id) => id !== selected)];
@@ -4635,13 +4699,13 @@ code { font-family:var(--mono); font-size:.92em }
     $('to-chat').classList.toggle('on', view === 'chat');
     $('to-tasks').classList.toggle('on', view === 'tasks' && !showDone);
     $('to-done').classList.toggle('on', view === 'tasks' && showDone);
-    drawForges();
+    drawListTabs();
     $('tasks').hidden = view !== 'tasks';
     $('items').hidden = view !== 'attention';
     const sorts = (view === 'attention' ? touch ? [] : itemsIn('needs') : showDone ? completed() : touch ? [] : state.tasks).length > 0;
     $('sort').hidden = view === 'chat' || !sorts && touch;
     $('sort').classList.toggle('away', !sorts);
-    $('sort').setAttribute('aria-pressed', byProject[list()]);
+    $('sort').setAttribute('aria-pressed', !!byProject[list()]);
     $('full').hidden = touch || view === 'chat';
     // the items of Attention are named by their repo
     $('full').classList.toggle('away', view === 'attention');
@@ -4714,7 +4778,7 @@ code { font-family:var(--mono); font-size:.92em }
     clearTimeout(draftTimer);
     // the box says nothing about the saved texts before they are here
     if (!loaded) return Promise.resolve();
-    const draft = { view, text: picked ? '' : message(), ...(view === 'tasks' ? bound : { chat: view === 'chat' ? chat : boxItem() }) };
+    const draft = { view, text: picked ? '' : message(), ...(view === 'tasks' ? bound : view === 'chat' ? { chat } : { item: boxItem() || '' }) };
     // a likely answer he only picked is kept on the page alone
     drafts[place()] = picked ? { ...draft, text: message(), picked: true } : draft;
     return post('/api/draft', draft);
@@ -4940,8 +5004,8 @@ code { font-family:var(--mono); font-size:.92em }
     const all = [...own.map((x) => x.id), 0], now = all.indexOf(at);
     open(all[Math.min(Math.max((now < 0 ? all.length - 1 : now) + by, 0), all.length - 1)]);
   }
-  function show(next, open = chat, at = atForge) {
-    if (busy || next === view && at === atForge) return;
+  function show(next, open = chat, at = atList) {
+    if (busy || next === view && at === atList) return;
     saveDraft();
     picks.clear();
     chosen.clear();
@@ -4950,12 +5014,12 @@ code { font-family:var(--mono); font-size:.92em }
     leaveDetail();
     view = next;
     chat = open;
-    if (at !== atForge) {
+    if (at !== atList) {
       // either would hold back the redraw of the list that both share
       getSelection().removeAllRanges();
       press(null);
       item = 0;
-      atForge = at;
+      atList = at;
       state.attention = listAt(state.forges);
       readItem();
     }
@@ -5001,10 +5065,10 @@ code { font-family:var(--mono); font-size:.92em }
     // the text of a request that is on its way would be saved again after it was sent
     if (busy) return;
     // the server knows it once it has looked at the sessions
-    const none = state.ready && !state.attention, other = state.attention && atForge && state.attention.forge !== atForge;
+    const none = state.ready && !state.attention, other = state.attention && atList && state.attention.id !== atList;
     if (other) lists['item-list'].ended = true;
     if (view === 'attention' && (none || other)) startAt(0);
-    if (state.attention) atForge = state.attention.forge;
+    if (state.attention) atList = state.attention.id;
     const left = [...picks].filter((id) => !state.attention?.rows.some((x) => x.id === id && canPick(x)));
     if (left.length) {
       const text = message();
@@ -5326,13 +5390,12 @@ code { font-family:var(--mono); font-size:.92em }
     all[(at + by + all.length) % all.length].click();
   }
   $('to-chat').onclick = () => show('chat');
-  function openForge(id) {
-    if (view === 'attention' && id === atForge) return;
+  function openList(id) {
+    if (view === 'attention' && id === atList) return;
     looksFirst.add(id);
     show('attention', chat, id);
-    if (view === 'attention' && id === atForge) checkItems();
+    if (view === 'attention' && id === atList) checkItems(false);
   }
-  for (const id of Object.keys(FORGES)) $(`to-${id}`).onclick = () => openForge(id);
   $('to-tasks').onclick = () => board(false);
   $('to-done').onclick = () => board(true);
   $('sort').onclick = sortByProject;
@@ -5414,6 +5477,7 @@ code { font-family:var(--mono); font-size:.92em }
     cross: '<path d="M4 4l8 8M12 4l-8 8"/>', quote: '<path d="M3 4.500v7M6 5.500h7M6 8h7M6 10.500h4.5"/>', plus: '<path d="M8 3v10M3 8h10"/>', search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.200l3.3 3.3"/>',
     code: '<path d="M5.5 4.500L2 8l3.5 3.500M10.5 4.500L14 8l-3.5 3.5"/>', folder: '<path d="M2 4.500A1.2 1.2 0 0 1 3.2 3.300h3l1.5 1.700h5.100A1.2 1.2 0 0 1 14 6.200v5.300a1.2 1.2 0 0 1-1.2 1.200H3.200A1.2 1.2 0 0 1 2 11.500z"/>',
     picture: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><circle cx="5.6" cy="6.3" r="1.1"/><path d="M2.5 12l3.7-3.5 2.3 2 2.3-2.6 2.9 3"/>', eye: '<path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.8"/>',
+    tick: '<path d="M3 8.600l3.200 3.100L13 4.600"/>', none: '',
     hide: '<path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8zM3 13L13 3"/>', check: '<rect x="2.8" y="2.8" width="10.4" height="10.4" rx="2.4"/><path d="M5.4 8.200l1.9 1.8 3.4-3.9"/>',
   };
   const forgeOf = (url) => (({ hostname, host }) => hostname === 'github.com' ? 'GitHub' : settings.gitea.includes(host) ? 'Gitea' : 'GitLab')(new URL(url));
@@ -5547,17 +5611,17 @@ code { font-family:var(--mono); font-size:.92em }
     ];
   }
   function itemMenu(x) {
-    const hidden = x.section === 'hidden', starts = !workOn(x) && x.section !== 'gone' && !x.task;
+    const hidden = x.section === 'hidden', start = `Start a ${state.attention.work}`, starts = !workOn(x) && x.section !== 'gone' && !x.task;
     return [
-      [workOn(x) && ['page', 'Open task', () => openWork(x)], ['out', `Open on ${forge()}`, () => web(x.url)]],
-      starts && [['play', 'Start a review', () => review(x), x.id === item && !picks.size ? '⌃R' : ''], state.autopilot && ['ask', 'Start a review that asks you', () => review(x, -1)],
-        ['wheel', 'Start a review on autopilot', () => turnPilot(true, () => review(x, 1))], canPick(x) && ['check', picks.has(x.id) ? 'Pick it no more' : 'Pick it', () => pick([x]), '⌘ click']],
-      [['link', 'Copy link', () => copy(x.url)]],
+      [workOn(x) && ['page', 'Open task', () => openWork(x)], x.url && ['out', state.attention.opens, () => web(x.url)], canPlace(x) && ['folder', 'Project', [projectEntries(x)]]],
+      starts && [['play', start, () => review(x), x.id === item && !picks.size ? '⌃R' : ''], state.autopilot && ['ask', `${start} that asks you`, () => review(x, -1)],
+        ['wheel', `${start} on autopilot`, () => turnPilot(true, () => review(x, 1))], canPick(x) && ['check', picks.has(x.id) ? 'Pick it no more' : 'Pick it', () => pick([x]), '⌘ click']],
+      [x.url && ['link', 'Copy link', () => copy(x.url)]],
       x.section !== 'gone' && [[hidden ? 'eye' : 'hide', hidden ? 'Show it again' : 'Hide until it changes', () => hideItem(x, hidden)]],
     ];
   }
   function picksMenu() {
-    const all = `Start ${picks.size} reviews`;
+    const all = `Start ${picks.size} ${state.attention.work}s`;
     return [
       [['play', all, () => reviewPicked(), '⌃R'], state.autopilot && ['ask', `${all} that ask you`, () => reviewPicked(-1)], ['wheel', `${all} on autopilot`, () => turnPilot(true, () => reviewPicked(1))]],
       [['check', 'Clear the picks', dropPicks, item ? '' : 'Esc']],
@@ -5926,7 +5990,7 @@ code { font-family:var(--mono); font-size:.92em }
 
   let placed = '';
   function keepPlace() {
-    const now = { view: view === 'attention' ? atForge || view : view === 'tasks' && showDone ? 'completed' : view, task: selected || reopens, chat, sorted: byProject.completed, tasks_sorted: byProject.tasks, full_names: fullNames, github_sorted: byProject.github, gitlab_sorted: byProject.gitlab, split: listShare }, text = JSON.stringify(now);
+    const now = { view: view === 'attention' ? atList || view : view === 'tasks' && showDone ? 'completed' : view, task: selected || reopens, chat, sorted: byProject.completed, tasks_sorted: byProject.tasks, full_names: fullNames, sorted_lists: Object.keys(byProject).filter((id) => byProject[id] && !['tasks', 'completed'].includes(id)).sort(), split: listShare }, text = JSON.stringify(now);
     if (text === placed) return;
     placed = text;
     // the next round tries again
@@ -5970,9 +6034,10 @@ code { font-family:var(--mono); font-size:.92em }
       d.events ??= [];
       d.forges ??= [];
       d.projects ??= [];
+      d.folders ??= [];
       if (d.day) d.day.code ??= [];
       nameRepos(d);
-      for (const x of d.forges.flatMap((own) => own.rows)) { x.name = x.place = repoNames.get(addressOf(x)); x.project = x.cwd; }
+      for (const x of d.forges.flatMap((own) => own.rows)) { x.name = x.place = repoNames.get(addressOf(x)) || (x.repo ? x.cwd.split('/').at(-1) : folderName(x.cwd, d.folders)) || 'no project'; x.project = x.cwd; x.group = x.repo || x.cwd; }
       // an answer for the chat he just left takes nothing from the one he opened since
       state = { ...d, tasks: letGo(d.tasks), find, attention: listAt(d.forges), talk: d.talk.chat === chat ? d.talk : state.talk };
       imageDir = d.images;

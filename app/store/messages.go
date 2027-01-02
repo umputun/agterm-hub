@@ -44,6 +44,19 @@ func (s *Store) Post(ctx context.Context, m Message) (string, error) {
 	return id, err
 }
 
+// PostNews tells the session of a task that its item has another version. Of news that wait for it only the last stay: it
+// reads the item as it is then.
+func (s *Store) PostNews(ctx context.Context, m Message) error {
+	return s.tx(ctx, "store news for a task", func(c *conn) error {
+		n := c.exec("UPDATE messages SET version = ? WHERE task = ? AND kind = ? AND delivered IS NULL", m.Version, *m.Task, MailNews)
+		if n == 0 {
+			m.Kind = MailNews
+			c.addMessage(m)
+		}
+		return nil
+	})
+}
+
 // ProgramText is what a program sends to a task.
 type ProgramText struct {
 	Window string
@@ -165,6 +178,10 @@ func (s *Store) FailMessage(ctx context.Context, id, reason string) error {
 // texts are the kinds of messages that answer the task or go on with it: those of the user and of a program, and an
 // automatic answer.
 var texts = []string{MailUser, MailForward, MailPilot, MailProgram}
+
+// Notes are the kinds of messages that only tell a session something. A turn that one of them started is no work of its
+// task.
+var Notes = []string{MailNotice, MailTell, MailNews}
 
 // GoesOn is whether a message answers the task or has it go on.
 func (m Message) GoesOn() bool { return slices.Contains(texts, m.Kind) }

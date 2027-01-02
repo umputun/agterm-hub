@@ -51,7 +51,7 @@ func (b *bench) bDetails(id int64) details {
 }
 
 const (
-	bStateKeys = "tasks events day light window images ready old_rules wish style projects repos found autopilot autopilot_known completed forges older chats talk given said drafts"
+	bStateKeys = "tasks events day light window images ready old_rules wish style projects repos folders autopilot autopilot_known completed forges older chats talk given said drafts"
 	bRowKeys   = `id session title heading project name place conversation origin link state stage source from flew told added quiet line report steps pace
 		need question free kept held asked result dialog prompt panel review decisions preview aside notes there again why stops parent moved closed now
 		answered snoozed flagged reported created idle idle_since last new blink pilot clock answer unsent sending program`
@@ -76,7 +76,7 @@ func TestWindow_EmptyStateHasListsAndNoNull(t *testing.T) {
 		assert.Equal(t, filepath.Join(b.dir, "pictures"), got["images"])
 		assert.Equal(t, []any{b.project}, got["projects"])
 		assert.Equal(t, []any{"github.com/owner/" + filepath.Base(b.project)}, got["repos"])
-		assert.InDelta(t, 1, got["found"], 0)
+		assert.Equal(t, []any{b.project}, got["folders"])
 		look := func(color string) map[string]any { return map[string]any{"color": color, "shape": "circle"} }
 		assert.Equal(t, map[string]any{"active": look("#DBD9E6"), "blocked": look("#FF9F0A"), "completed": look("#32D74B")}, got["style"])
 	})
@@ -94,7 +94,7 @@ func TestWindow_StateBeforeTheFirstRoundSaysThatItIsNotReady(t *testing.T) {
 func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, _ func(string, float64) int64) []inbox.List {
-			return []inbox.List{{Forge: forge.GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{{ID: 5, Kind: "pr"}}}}
+			return []inbox.List{{ID: forge.GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{{ID: "forge/5", Kind: "pr"}}}}
 		}
 		b.bGone("fix the parser", "done")
 		b.after(6 * time.Minute)
@@ -121,8 +121,8 @@ func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 		bKeys(t, bRowKeys+" older", got["completed"].([]any)[0], "completed row")
 		assert.Equal(t, []any{}, got["completed"].([]any)[0].(map[string]any)["unsent"])
 		bKeys(t, "id task kind at text new", got["events"].([]any)[0], "event")
-		bKeys(t, "forge checked error watched month unread rows checking opened judge quiet", got["forges"].([]any)[0], "forge")
-		bKeys(t, "id kind number title author reason url repo cwd action owes at changed new pressed section refused ref task",
+		bKeys(t, "id name short setting opens start work thing item kinds places checked error watched month unread rows checking opened judge quiet", got["forges"].([]any)[0], "forge")
+		bKeys(t, "id about tag kind number title author reason url repo cwd action owes at changed new pressed section refused ref task",
 			got["forges"].([]any)[0].(map[string]any)["rows"].([]any)[0], "item")
 		row = got["chats"].([]any)[0].(map[string]any)
 		bKeys(t, "id title last unsent at looking asked new answer found", row, "chat")
@@ -131,7 +131,7 @@ func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 		bKeys(t, "id text", row["found"], "found")
 		bKeys(t, "id who text pictures state reason at tasks", got["talk"].(map[string]any)["lines"].([]any)[0], "line of a chat")
 		bKeys(t, "id text state reason at", got["given"].([]any)[0], "given")
-		bKeys(t, "window view text task conversation need picked chat pilot", got["drafts"].(map[string]any)[fmt.Sprintf("task:%d", task.ID)], "draft")
+		bKeys(t, "window view text task conversation need picked chat item pilot", got["drafts"].(map[string]any)[fmt.Sprintf("task:%d", task.ID)], "draft")
 
 		all := bJSON(t, b.bDetails(task.ID))
 		bKeys(t, "id steps seen result prompt lines", all, "details")
@@ -240,7 +240,7 @@ func TestWindow_EachBoxKeepsItsDraft(t *testing.T) {
 		boxes := map[string]store.Draft{
 			"tasks": {View: store.ViewTasks}, "0": {View: store.ViewChat}, strconv.FormatInt(chat, 10): {View: store.ViewChat, Chat: chat},
 			fmt.Sprintf("task:%d", one.ID): {View: store.ViewTasks, Task: one.ID}, fmt.Sprintf("task:%d", two.ID): {View: store.ViewTasks, Task: two.ID},
-			"item:5": {View: store.ViewAttention, Chat: 5}, "attention": {View: store.ViewAttention},
+			"item:forge/5": {View: store.ViewAttention, Item: "forge/5"}, "attention": {View: store.ViewAttention},
 		}
 		for at, d := range boxes {
 			d.Text = "half " + at
@@ -425,7 +425,7 @@ func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 		yes := true
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), quiet.ID, store.Change{Quiet: &yes}))
 		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, worksOn func(string, float64) int64) []inbox.List {
-			return []inbox.List{{Forge: forge.GitHub, Rows: []inbox.Item{{ID: 5, Task: worksOn("github.com/owner/app#5", 0)}}}, {Forge: forge.GitLab}}
+			return []inbox.List{{ID: forge.GitHub, Rows: []inbox.Item{{ID: "forge/5", Task: worksOn("github.com/owner/app#5", 0)}}}, {ID: forge.GitLab}}
 		}
 		b.round()
 		shown := b.shows(StateQuery{})

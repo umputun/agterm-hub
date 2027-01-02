@@ -100,8 +100,9 @@ func (s *Server) start(ctx context.Context, h store.Hub) (*window, error) {
 		Dialogs:        screen.New(panes{sessions.Terminal(client), client}, live.Turns{Agents: s.agents}, s.path("claims")),
 		Sessions:       s.sessions,
 		Center:         s.sessions.Center(h, h.URL, stale),
-		Lists:          s.forges,
+		Lists:          []board.Lists{s.forges, s.messages},
 		Forges:         s.forges,
+		Messages:       s.messages,
 		Summaries:      s.summaries,
 		Images:         images.New(filepath.Join(s.path("images"), h.Window), s.Home),
 		Words:          s.words,
@@ -136,6 +137,7 @@ func (s *Server) run(w *window) {
 	}
 	s.mu.Unlock()
 	s.forges.Leave(w.hub.Window)
+	s.messages.Leave(w.hub.Window)
 	if gone {
 		log.Printf("[INFO] the hub of window %s ended: %v", w.hub.Window, err)
 	}

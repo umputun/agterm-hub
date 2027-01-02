@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
@@ -19,7 +20,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge/activity"
-	"github.com/umputun/agterm-hub/app/inbox/forge/internal/parallel"
+	"github.com/umputun/agterm-hub/app/inbox/internal/parallel"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -58,6 +59,7 @@ type Options struct {
 	Run      Runner
 	Client   Doer // for jev and for titles from Gitea
 	Settings Settings
+	Places   chan struct{}                     // for the agents that judge, as many as can at once over all lists
 	Text     func(name string) (string, error) // a replaceable text by its name
 	Drafted  func() ([]int64, error)           // the items with an unsent text in any window, which are never deleted
 	// Now is the present time in the zone the days begin in, that of this Mac at the start of the program when it is nil
@@ -118,6 +120,33 @@ type window struct {
 	boards  map[string]board
 }
 
+// labels are what the page calls the list of each forge.
+var labels = map[string]inbox.Labels{
+	GitHub: {
+		ID:      GitHub,
+		Name:    "GitHub",
+		Short:   "GH",
+		Setting: "Judge for public repos",
+		Opens:   "Open on GitHub",
+		Start:   "Review",
+		Work:    "review",
+		Thing:   "project",
+		Item:    "item",
+		Kinds:   true,
+	},
+	GitLab: {
+		ID:      GitLab,
+		Name:    "GitLab",
+		Short:   "GL",
+		Setting: "Judge for GitLab",
+		Opens:   "Open on GitLab",
+		Start:   "Review",
+		Work:    "review",
+		Thing:   "ticket",
+		Item:    "ticket",
+	},
+}
+
 // board is a list with what it was read at.
 type board struct {
 	rev     uint64
@@ -138,7 +167,7 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 		opts:      opts,
 		items:     db,
 		now:       opts.Now,
-		agents:    make(chan struct{}, agentsAtOnce),
+		agents:    opts.Places,
 		jevs:      make(chan struct{}, jevAtOnce),
 		set:       opts.Settings,
 		windows:   map[string]*window{},
@@ -149,7 +178,7 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 	}
 	opened, err := db.opened(ctx)
 	if err != nil {
-		return nil, errors.Join(err, db.close())
+		return nil, errors.Join(err, db.Close())
 	}
 	for _, forge := range opened {
 		if own := m.clocks[forge]; own != nil {
@@ -176,7 +205,7 @@ func (m *Manager) Close() error {
 	m.cancel()
 	m.mu.Unlock()
 	m.wg.Wait()
-	return m.items.close()
+	return m.items.Close()
 }
 
 // Set takes changed settings, and has both forges read again.
@@ -292,6 +321,9 @@ func (m *Manager) Code(name string, day activity.Day) (rows []activity.Code, due
 	return own.code.Of(day)
 }
 
+// Name stands in the ids of the items at GitHub and GitLab, which have their numbers from one database.
+func (m *Manager) Name() string { return "forge" }
+
 // Tick starts what is due, in the background.
 func (m *Manager) Tick() {
 	m.mu.Lock()
@@ -358,8 +390,8 @@ func (m *Manager) forges() []string {
 }
 
 // Check has a forge read again with the next Tick, or right after a check that runs already. The first call is the user
-// opening its list, from which on it is read by itself. An unknown forge is ignored.
-func (m *Manager) Check(forge string) {
+// opening its list, from which on it is read by itself. An unknown forge is ignored, and a press is no other check here.
+func (m *Manager) Check(forge string, _ bool) {
 	m.mu.Lock()
 	own := m.clocks[forge]
 	if own == nil {
@@ -673,7 +705,7 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 		return res
 	}
 	for _, forge := range m.readable(own) {
-		rev := m.items.rev.Load()
+		rev := m.items.Rev()
 		last, ok := own.boards[forge]
 		if !ok || last.rev != rev || !slices.Equal(last.drafted, drafted) {
 			list, err := m.items.board(ctx, forge, name, drafted)
@@ -681,7 +713,7 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 				// the tasks must show all the same
 				log.Printf("[WARN] %v", err)
 				res = append(res, inbox.List{
-					Forge:  forge,
+					Labels: labels[forge],
 					Error:  errNoList.Error(),
 					Unread: []inbox.Unread{},
 					Rows:   []inbox.Item{},
@@ -689,7 +721,11 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 				continue
 			}
 			for i := range list.Rows {
-				m.name(&list.Rows[i], forge)
+				m.describe(&list.Rows[i], forge)
+			}
+			if forge == GitLab {
+				// its reports are of hosts, which say nothing to the user
+				list.Watched = len(list.Rows)
 			}
 			last = board{rev: rev, drafted: slices.Clone(drafted), list: list}
 			own.boards[forge] = last
@@ -701,9 +737,26 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 	return res
 }
 
-// name gives an item of a forge its Ref, and says what it asks for. The lock is held.
-func (m *Manager) name(item *inbox.Item, forge string) {
-	item.Review = forge == GitHub
+// describe gives an item of a forge its id and its Ref, and says what a task about it starts with. The lock is held.
+func (m *Manager) describe(item *inbox.Item, forge string) {
+	kind := item.Kind
+	if kind == kindPR {
+		kind = "PR"
+	}
+	about := fmt.Sprintf("%s %s %d", path.Base(item.Repo), kind, item.Number)
+	item.About = strings.ToUpper(kind[:1]) + kind[1:] + " " + strconv.Itoa(item.Number)
+	item.Tag = "#" + strconv.Itoa(item.Number)
+	item.ID = inbox.NewID(m.Name(), item.Row)
+	item.Begin = inbox.Begin{
+		Title:    "Work on " + about,
+		About:    about,
+		Text:     "work-item",
+		Typed:    "typed-item",
+		NoFolder: "There is no checkout of " + item.Repo + " that the hub knows. Open a session in one, or name a folder that holds it in the settings",
+	}
+	if forge == GitHub {
+		item.Begin.Title, item.Begin.Text = "Review "+about, "review-item"
+	}
 	item.Ref = m.set.Hosts.Ref(item.Host+"/"+item.Repo, item.Kind, strconv.Itoa(item.Number))
 }
 
@@ -714,7 +767,7 @@ func (m *Manager) Item(ctx context.Context, id int64) (inbox.Item, error) {
 		return inbox.Item{}, err
 	}
 	res := inbox.Item{
-		ID:      one.ID,
+		Row:     one.ID,
 		Kind:    one.Kind,
 		Number:  one.Number,
 		Title:   one.Title,
@@ -732,7 +785,7 @@ func (m *Manager) Item(ctx context.Context, id int64) (inbox.Item, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.name(&res, one.Forge)
+	m.describe(&res, one.Forge)
 	return res, nil
 }
 
@@ -754,7 +807,7 @@ func (m *Manager) Details(ctx context.Context, id int64) (inbox.Details, error) 
 		return inbox.Details{}, err
 	}
 	res := inbox.Details{
-		ID:       one.ID,
+		ID:       inbox.NewID(m.Name(), one.ID),
 		Changed:  one.Changed,
 		URL:      one.URL,
 		More:     one.More,

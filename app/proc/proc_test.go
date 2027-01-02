@@ -37,6 +37,21 @@ func TestExec_Run(t *testing.T) {
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
+func TestExec_AProgramThatPrintsTooMuchIsEnded(t *testing.T) {
+	run := func(script string) ([]byte, error) {
+		return Exec{}.Run(t.Context(), Command{Args: []string{"sh", "-c", script}, Dir: t.TempDir(), Limit: time.Minute, Most: 5})
+	}
+	out, err := run("printf 12345; printf 12345 >&2")
+	require.NoError(t, err)
+	assert.Equal(t, "12345", string(out))
+	for _, script := range []string{"printf 123456; exec sleep 30", "printf 123456 >&2; exec sleep 30"} {
+		began := time.Now()
+		_, err = run(script)
+		require.EqualError(t, err, "run sh: it printed more than 5 bytes")
+		assert.Less(t, time.Since(began), 20*time.Second)
+	}
+}
+
 func TestExec_AModelRunsWithItsOwnEnvironment(t *testing.T) {
 	t.Setenv("OTHER", "z")
 	t.Setenv("OWN", "ours")

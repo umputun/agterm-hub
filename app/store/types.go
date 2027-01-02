@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,6 +84,7 @@ const (
 	MailPilot   = "pilot"
 	MailTell    = "tell" // what the session of another task wrote to it
 	MailProgram = "program"
+	MailNews    = "news" // that others wrote on the item of the task
 )
 
 // Hub is the session of one agterm window that has the page.
@@ -130,7 +132,10 @@ type Task struct {
 	IdleSince    float64 `db:"idle_since"`
 	Pilot        int     `db:"pilot"`  // 1 answers by itself, -1 asks the user, 0 follows the switch of the window
 	Origin       string  `db:"origin"` // the source it was added with, which stays when it goes on in a session of the hub
-	Flew         int     `db:"flew"`   // 1 was on autopilot at some time, 0 never was, -1 nobody can tell
+	Item         string  `db:"item"`   // the id of the item it was started from, "" for none
+	// ItemVersion is that of the item at the start or in the last news the session got, "" for one whose news it is not told of
+	ItemVersion string `db:"item_version"`
+	Flew        int    `db:"flew"` // 1 was on autopilot at some time, 0 never was, -1 nobody can tell
 }
 
 // Steps is the plan of a task.
@@ -205,7 +210,8 @@ type Draft struct {
 	Conversation string `db:"conversation" json:"conversation"`
 	Need         int64  `db:"need" json:"need"` // Asked of the task at that time
 	Picked       bool   `db:"-" json:"picked"`  // a likely answer sent as it was offered, never kept
-	Chat         int64  `db:"chat" json:"chat"` // in the view attention the id of an item
+	Chat         int64  `db:"chat" json:"chat"`
+	Item         string `db:"item" json:"item"` // the id of an item in the view attention, "" for the box over the list
 	Pilot        int    `db:"-" json:"pilot"`   // the choice for autopilot that goes with the text
 }
 
@@ -220,21 +226,46 @@ type Approval struct {
 
 // Place is where the user was on the page.
 type Place struct {
-	Window       string  `db:"window" json:"window"`
-	View         string  `db:"view" json:"view"`
-	Task         int64   `db:"task" json:"task"`
-	Chat         int64   `db:"chat" json:"chat"`
-	Sorted       bool    `db:"sorted" json:"sorted"`
-	TasksSorted  bool    `db:"tasks_sorted" json:"tasks_sorted"`
-	FullNames    bool    `db:"full_names" json:"full_names"`
-	GithubSorted bool    `db:"github_sorted" json:"github_sorted"`
-	GitlabSorted bool    `db:"gitlab_sorted" json:"gitlab_sorted"`
-	Split        float64 `db:"split" json:"split"`
+	Window      string  `db:"window" json:"window"`
+	View        string  `db:"view" json:"view"`
+	Task        int64   `db:"task" json:"task"`
+	Chat        int64   `db:"chat" json:"chat"`
+	Sorted      bool    `db:"sorted" json:"sorted"`
+	TasksSorted bool    `db:"tasks_sorted" json:"tasks_sorted"`
+	FullNames   bool    `db:"full_names" json:"full_names"`
+	SortedLists Names   `db:"sorted_lists" json:"sorted_lists"` // the lists of items that stand by project
+	Split       float64 `db:"split" json:"split"`
+}
+
+// Names are names in one column.
+type Names []string
+
+// Scan reads them from their column.
+func (n *Names) Scan(from any) error {
+	text, ok := from.(string)
+	if !ok {
+		return fmt.Errorf("names of the type %T", from)
+	}
+	res := Names{}
+	if err := json.Unmarshal([]byte(text), &res); err != nil {
+		return fmt.Errorf("read names: %w", err)
+	}
+	*n = res
+	return nil
+}
+
+// Value is their text in the column.
+func (n Names) Value() (driver.Value, error) {
+	text, err := json.Marshal(append([]string{}, n...))
+	if err != nil {
+		return nil, fmt.Errorf("write names: %w", err)
+	}
+	return string(text), nil
 }
 
 // NewPlace is the place in a window where the page was never open.
 func NewPlace(window string) Place {
-	return Place{Window: window, View: ViewTasks, TasksSorted: true, FullNames: true, Split: 0.5}
+	return Place{Window: window, View: ViewTasks, TasksSorted: true, FullNames: true, SortedLists: Names{}, Split: 0.5}
 }
 
 // Message is one text for the agent in one pane.
@@ -256,6 +287,8 @@ type Message struct {
 	Need         int64    `db:"need"` // the last question the task had asked when the text was begun, 0 for a forwarded one
 	// Out tells whether its session may have it, which a round of the board decides. See LetOut
 	Out bool `db:"out"`
+	// Version is that of the item in MailNews, which the task has known since its session got it
+	Version string `db:"version"`
 }
 
 // Chat is a talk of the user with the supervisor.

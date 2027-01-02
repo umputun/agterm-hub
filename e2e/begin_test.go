@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -26,7 +27,7 @@ func atWork(count int) string {
 }
 
 // itemOf is an item of the project app, whose number and title are these.
-func (h *hub) itemOf(number int, title string, section ...string) int64 {
+func (h *hub) itemOf(number int, title string, section ...string) inbox.ID {
 	h.t.Helper()
 	i := item{number: number, title: title, cwd: h.checkout("app")}
 	if len(section) > 0 {
@@ -36,7 +37,7 @@ func (h *hub) itemOf(number int, title string, section ...string) int64 {
 }
 
 // threeItems is the list with the PRs one, two and three, whose numbers are 5, 6 and 7. The newest stands last.
-func (h *hub) threeItems() (p *page, one, two, three int64) {
+func (h *hub) threeItems() (p *page, one, two, three inbox.ID) {
 	h.t.Helper()
 	one, two, three = h.itemOf(5, "one"), h.itemOf(6, "two"), h.itemOf(7, "three")
 	return h.attention(), one, two, three
@@ -123,10 +124,10 @@ func TestBegin_WordsStartATaskForEachPickedItem(t *testing.T) {
 	assert.ElementsMatch(t, []string{"close it as stale\n" + pullLink + "5", "close it as stale\n" + pullLink + "6"}, words)
 	assert.Equal(t, []string{"", "three"}, []string{p.box(), p.text("#item-about h2")})
 	p.picks()
-	assert.Empty(t, h.drafts(store.ViewAttention))
+	assert.Empty(t, h.itemDrafts())
 	p.types("and this one")
 	p.quiet()
-	assert.Equal(t, map[int64]string{three: "and this one"}, h.drafts(store.ViewAttention))
+	assert.Equal(t, map[inbox.ID]string{three: "and this one"}, h.itemDrafts())
 }
 
 func TestPicks_WorkFromTheKeyboard(t *testing.T) {
@@ -174,7 +175,7 @@ func TestPicks_AnItemWithATextInItsOwnBoxIsNotPicked(t *testing.T) {
 	p.check("two")
 	assert.Equal(t, "look at the tests", p.box())
 	p.quiet()
-	assert.Equal(t, map[int64]string{one: "look at the tests"}, h.drafts(store.ViewAttention))
+	assert.Equal(t, map[inbox.ID]string{one: "look at the tests"}, h.itemDrafts())
 	p.press("Control+s")
 	for _, want := range [][]string{{"three", "two"}, {}} {
 		p.click(".project h2 .check")
@@ -220,7 +221,7 @@ func TestPicks_AReviewOfTheOpenItemLooksAtItsOwnText(t *testing.T) {
 	assert.Equal(t, []string{"Review app PR 7"}, h.taskTitles())
 	assert.Equal(t, "close it", p.box())
 	p.picks("two")
-	assert.Equal(t, "look at the tests", h.draft(store.ViewAttention, one, 0))
+	assert.Equal(t, "look at the tests", h.itemDraft(one))
 }
 
 func TestPicks_AHiddenItemIsNotPicked(t *testing.T) {
@@ -333,7 +334,7 @@ func TestBegin_WordsStartTheTaskOfTheOpenItem(t *testing.T) {
 	p.until("document.querySelector('#item-about .send')?.textContent === 'Open task'")
 	assert.Equal(t, []string{"app PR 6"}, h.taskTitles())
 	assert.Equal(t, "close it as stale\n"+pullLink+"6", h.lines(h.tasks()[0].ID)[0].Text)
-	assert.Equal(t, map[int64]string{0: "over the list", one: "look at the tests"}, h.drafts(store.ViewAttention))
+	assert.Equal(t, map[inbox.ID]string{"": "over the list", one: "look at the tests"}, h.itemDrafts())
 	p.quiet()
 	p.press("Escape")
 	assert.Equal(t, "over the list", p.box())
@@ -379,7 +380,7 @@ func TestForge_AnItemThatLeftStaysWithTheTextInItsBox(t *testing.T) {
 	p.press("Control+u")
 	p.until("document.getElementById('item').hidden")
 	assert.Equal(t, []string{"two"}, p.items())
-	assert.Empty(t, h.draft(store.ViewAttention, one, 0))
+	assert.Empty(t, h.itemDraft(one))
 }
 
 func TestBegin_ATextSentFromAnItemThatLeftDoesNotBringItBack(t *testing.T) {
@@ -396,7 +397,7 @@ func TestBegin_ATextSentFromAnItemThatLeftDoesNotBringItBack(t *testing.T) {
 	p.quiet()
 	assert.Equal(t, "over the list", p.box())
 	assert.Empty(t, p.items())
-	assert.Empty(t, h.draft(store.ViewAttention, one, 0))
+	assert.Empty(t, h.itemDraft(one))
 	assert.Equal(t, []string{"app PR 5"}, h.taskTitles())
 }
 
@@ -424,7 +425,7 @@ func TestForge_AQuietTaskThatIsDeletedAsItFinishesKeepsItsItemAtWork(t *testing.
 	h.session(agtermtest.Session{ID: "S9", Name: "nightly", Cwd: h.checkout("app")})
 	by := h.claude("S9")
 	by.run("add", "PR #5", "--from", "nightly")
-	dim := fmt.Sprintf("document.querySelector('#item-list [data-id=\"%d\"]').matches('.dim')", id)
+	dim := fmt.Sprintf("document.querySelector('#item-list [data-id=%q]').matches('.dim')", id)
 	p.until(dim)
 	by.run("finish", "approved")
 	p.untilHere("the task is deleted", func() bool { return len(h.tasks()) == 0 })

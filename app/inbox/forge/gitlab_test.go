@@ -142,15 +142,15 @@ func TestLab_AnIssueHasWhatThePageShows(t *testing.T) {
 	f.labels[5] = []object{{"user": object{"username": "me"}, "created_at": "2026-01-02T00:00:00Z", "action": "add", "label": object{"name": "bug"}},
 		{"user": object{"username": "me"}, "created_at": "2026-01-02T00:00:00Z", "action": "add", "label": nil}}
 	row := f.check()[5]
-	assert.Equal(t, inbox.Item{ID: row.ID, Kind: kindIssue, Number: 5, Title: "t5", Author: "kim", Reason: "Fix it", URL: "https://git.example.com/group/app/-/issues/5",
+	assert.Equal(t, inbox.Item{Row: row.Row, Kind: kindIssue, Number: 5, Title: "t5", Author: "kim", Reason: "Fix it", URL: "https://git.example.com/group/app/-/issues/5",
 		Repo: "group/app", Host: labHost, Cwd: "/home/user/group/app", Action: actWork, Owes: "me", At: seconds("2026-01-03T00:00:00Z"), Changed: "2026-02-01T00:00:00Z",
 		New: true, Section: sectionNeeds}, row)
-	got := f.thread(row.ID)
+	got := f.thread(row.Row)
 	assert.False(t, got.Opening.IsViewer)
 	require.Len(t, got.Events, 3)
 	assert.Equal(t, inbox.Event{Kind: "label", Author: "me", At: "2026-01-02T00:00:00Z", Body: "add label bug", IsViewer: true}, got.Events[0])
 	assert.Equal(t, strings.Repeat("я", systemBytes), got.Events[2].Body)
-	one, _, err := f.items.item(t.Context(), row.ID)
+	one, _, err := f.items.item(t.Context(), row.Row)
 	require.NoError(t, err)
 	assert.Equal(t, "It is about the feed.", one.More)
 	assert.JSONEq(t, fmt.Sprintf(`{"/uploads/%s/a.png": "git.example.com/7/%s/a.png"}`, secret, secret), one.Uploads)
@@ -195,10 +195,10 @@ func TestLab_WhatAnotherIssueSaysMakesOneNewAndShowsItAgain(t *testing.T) {
 	f.add(5, actWork)
 	six := f.add(6, actWork)
 	five := f.check()[5]
-	ok, err := f.items.hide(t.Context(), five.ID, five.Changed)
+	ok, err := f.items.hide(t.Context(), five.Row, five.Changed)
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.NoError(t, f.items.look(t.Context(), "w1", five.ID, five.Changed))
+	require.NoError(t, f.items.look(t.Context(), "w1", five.Row, five.Changed))
 	assert.Equal(t, sectionHidden, f.check()[5].Section)
 
 	six["updated_at"] = "2026-02-03T00:00:00Z"
@@ -211,7 +211,7 @@ func TestLab_WhatAnotherIssueSaysMakesOneNewAndShowsItAgain(t *testing.T) {
 	assert.InEpsilon(t, seconds("2026-02-03T00:00:00Z"), five.At, 0)
 	assert.Len(t, f.judged, 2)
 	assert.Equal(t, []inbox.Reference{{Source: "group/app#6", URL: "https://git.example.com/group/app/-/issues/6", At: "2026-02-03T00:00:00Z", Author: "me", Body: "#5 is the same", IsViewer: true}},
-		f.thread(five.ID).References)
+		f.thread(five.Row).References)
 
 	f.issues = f.issues[:1]
 	assert.Equal(t, "2026-02-03T00:00:00Z", f.check()[5].Changed)
@@ -224,7 +224,7 @@ func TestLab_AThreadThatCannotBeRead(t *testing.T) {
 	six := f.add(6, actWork)
 	f.notes[5] = []object{note("2026-01-03T00:00:00Z", "kim", "one")}
 	row := f.check()[5]
-	ok, err := f.items.hide(t.Context(), row.ID, row.Changed)
+	ok, err := f.items.hide(t.Context(), row.Row, row.Changed)
 	require.NoError(t, err)
 	require.True(t, ok)
 
@@ -235,7 +235,7 @@ func TestLab_AThreadThatCannotBeRead(t *testing.T) {
 	assert.Equal(t, sectionNeeds, got.Section)
 	assert.Equal(t, "Its thread could not be read", got.Reason)
 	assert.Equal(t, row.Changed, got.Changed)
-	assert.Len(t, f.thread(got.ID).Events, 1)
+	assert.Len(t, f.thread(got.Row).Events, 1)
 
 	f.broken = nil
 	got = f.check()[5]
@@ -294,5 +294,5 @@ func TestLab_EveryPageOfAListIsReadAndTimesAreCompared(t *testing.T) {
 	f.notes[1] = []object{note("2026-03-01T01:00:00.000+02:00", "kim", "second"), note("2026-02-28T22:00:00.000Z", "kim", "first")}
 	got := f.check()
 	assert.Len(t, got, pageSize+1)
-	assert.Equal(t, "first", f.thread(got[1].ID).Events[0].Body)
+	assert.Equal(t, "first", f.thread(got[1].Row).Events[0].Body)
 }

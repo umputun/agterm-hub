@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/sqlite"
 )
 
 // env is a record with one window, W1, whose session S1 works in the pane P1 as the conversation C1.
@@ -371,17 +373,17 @@ func TestUpgrade_KeepsACopyThatTheProgramBeforeCanRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	s, err := Open(t.Context(), path, "mac")
 	require.NoError(t, err)
-	assert.NoFileExists(t, path+".version-5")
+	assert.NoFileExists(t, path+".version-6")
 	for range 2 {
 		require.NoError(t, s.upgrade(t.Context(), path, slices.Concat(versions, []string{"CREATE TABLE more (id INTEGER)"})))
-		_, err = s.write.Exec("PRAGMA user_version=5; DROP TABLE more")
+		_, err = s.write.Exec("PRAGMA user_version=6; DROP TABLE more")
 		require.NoError(t, err)
 	}
 	require.NoError(t, s.Close())
-	info, err := os.Stat(path + ".version-5")
+	info, err := os.Stat(path + ".version-6")
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	old, err := OpenReadOnly(t.Context(), path+".version-5")
+	old, err := OpenReadOnly(t.Context(), path+".version-6")
 	require.NoError(t, err)
 	require.NoError(t, old.Close())
 }
@@ -389,7 +391,7 @@ func TestUpgrade_KeepsACopyThatTheProgramBeforeCanRead(t *testing.T) {
 func third(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hub.db")
-	db, err := connect(path, "")
+	db, err := sqlite.Connect(path, "")
 	require.NoError(t, err)
 	defer db.Close()
 	for _, script := range append(slices.Clone(versions[:3]), "PRAGMA user_version=3",
@@ -432,9 +434,41 @@ func TestUpgrade_GivesTheOldRecordsTheirAgent(t *testing.T) {
 	assert.Equal(t, map[string]string{"by user": AuthorUser, "by claude": AuthorSupervisor, "by session": AuthorSession, "by server": AuthorServer}, authors)
 }
 
+func TestUpgrade_KeepsTheUnsentTextsOfTheItemsAndHowTheListsWereSorted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	db, err := sqlite.Connect(path, "")
+	require.NoError(t, err)
+	for _, script := range append(slices.Clone(versions[:5]), "PRAGMA user_version=5",
+		`INSERT INTO drafts (window, view, chat, task, text) VALUES ('W1', 'attention', 12, 0, 'of 12'), ('W1', 'attention', 13, 0, 'of 13'),
+			('W1', 'attention', 0, 0, 'over the list'), ('W1', 'chat', 12, 0, 'in a chat'), ('W1', 'tasks', 0, 12, 'at a task')`,
+		`INSERT INTO places (window, view, task, chat, sorted, github_sorted, gitlab_sorted) VALUES ('W0', 'tasks', 0, 0, 0, 0, 0), ('W1', 'github', 0, 0, 0, 1, 0),
+			('W2', 'tasks', 0, 0, 0, 0, 1), ('W3', 'tasks', 0, 0, 0, 1, 1)`) {
+		_, err = db.Exec(script)
+		require.NoError(t, err, script)
+	}
+	require.NoError(t, db.Close())
+	s, err := Open(t.Context(), path, "mac")
+	require.NoError(t, err)
+	defer s.Close()
+	got, err := s.Drafts(t.Context(), "W1")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []Draft{
+		{Window: "W1", View: ViewAttention, Text: "of 12", Item: "forge/12"},
+		{Window: "W1", View: ViewAttention, Text: "of 13", Item: "forge/13"},
+		{Window: "W1", View: ViewAttention, Text: "over the list"},
+		{Window: "W1", View: ViewChat, Text: "in a chat", Chat: 12},
+		{Window: "W1", View: ViewTasks, Text: "at a task", Task: 12},
+	}, got)
+	for window, want := range map[string]Names{"W0": {}, "W1": {"github"}, "W2": {"gitlab"}, "W3": {"github", "gitlab"}} {
+		place, err := s.Place(t.Context(), window)
+		require.NoError(t, err)
+		assert.Equal(t, want, place.SortedLists, window)
+	}
+}
+
 func TestUpgrade_FindsTheTasksOfASessionByAnIndex(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
-	db, err := connect(path, "")
+	db, err := sqlite.Connect(path, "")
 	require.NoError(t, err)
 	for _, script := range append(slices.Clone(versions[:4]), "PRAGMA user_version=4") {
 		_, err = db.Exec(script)
@@ -482,7 +516,7 @@ func TestOpenReadOnly_NeverWrites(t *testing.T) {
 
 func TestOpenReadOnly_ReadsTheRecordBeforeTheServerUpgradesIt(t *testing.T) {
 	path := third(t)
-	old, err := connect(path, "")
+	old, err := sqlite.Connect(path, "")
 	require.NoError(t, err)
 	defer old.Close()
 	_, err = old.Exec("PRAGMA journal_mode=WAL; UPDATE tasks SET title = 'fix the login'")

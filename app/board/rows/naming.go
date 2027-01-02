@@ -105,15 +105,18 @@ func (m *Maker) RefsOf(ctx context.Context, t store.Task, typed string) []string
 	return res
 }
 
-// WorksFor are the items of RefsOf that a task works on. One that only its title names can be what a question is about, so
+// WorksFor are the items of RefsOf that a task works on, and the one it was started from, by its id. One that only its title names can be what a question is about, so
 // that counts for a flow alone, which names its task by its item and adds it with no words of the user.
 func (m *Maker) WorksFor(ctx context.Context, t store.Task, typed string) []string {
 	refs := m.RefsOf(ctx, t, typed)
-	if t.Origin != "" && t.Origin != SourceSession {
-		return refs
+	if t.Origin == "" || t.Origin == SourceSession {
+		linked := m.Hosts().Refs(t.PRs + " " + typed)
+		refs = slices.DeleteFunc(refs, func(ref string) bool { return !slices.Contains(linked, ref) })
 	}
-	linked := m.Hosts().Refs(t.PRs + " " + typed)
-	return slices.DeleteFunc(refs, func(ref string) bool { return !slices.Contains(linked, ref) })
+	if t.Item != "" {
+		refs = append(refs, t.Item)
+	}
+	return refs
 }
 
 // Holders finds the task of each item. One that finished holds its item until the lists were read again after that, and

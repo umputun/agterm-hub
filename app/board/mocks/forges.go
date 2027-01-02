@@ -23,6 +23,9 @@ import (
 //			CodeFunc: func(window string, day activity.Day) ([]activity.Code, bool) {
 //				panic("mock out the Code method")
 //			},
+//			NameFunc: func() string {
+//				panic("mock out the Name method")
+//			},
 //			PictureFunc: func(ctx context.Context, id int64, address string) ([]byte, string, error) {
 //				panic("mock out the Picture method")
 //			},
@@ -44,6 +47,9 @@ type ForgesMock struct {
 
 	// CodeFunc mocks the Code method.
 	CodeFunc func(window string, day activity.Day) ([]activity.Code, bool)
+
+	// NameFunc mocks the Name method.
+	NameFunc func() string
 
 	// PictureFunc mocks the Picture method.
 	PictureFunc func(ctx context.Context, id int64, address string) ([]byte, string, error)
@@ -69,6 +75,9 @@ type ForgesMock struct {
 			Window string
 			// Day is the day argument value.
 			Day activity.Day
+		}
+		// Name holds details about calls to the Name method.
+		Name []struct {
 		}
 		// Picture holds details about calls to the Picture method.
 		Picture []struct {
@@ -98,6 +107,7 @@ type ForgesMock struct {
 	}
 	lockAddress sync.RWMutex
 	lockCode    sync.RWMutex
+	lockName    sync.RWMutex
 	lockPicture sync.RWMutex
 	lockSettle  sync.RWMutex
 	lockTitle   sync.RWMutex
@@ -172,6 +182,33 @@ func (mock *ForgesMock) CodeCalls() []struct {
 	mock.lockCode.RLock()
 	calls = mock.calls.Code
 	mock.lockCode.RUnlock()
+	return calls
+}
+
+// Name calls NameFunc.
+func (mock *ForgesMock) Name() string {
+	if mock.NameFunc == nil {
+		panic("ForgesMock.NameFunc: method is nil but Forges.Name was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockName.Lock()
+	mock.calls.Name = append(mock.calls.Name, callInfo)
+	mock.lockName.Unlock()
+	return mock.NameFunc()
+}
+
+// NameCalls gets all the calls that were made to Name.
+// Check the length with:
+//
+//	len(mockedForges.NameCalls())
+func (mock *ForgesMock) NameCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockName.RLock()
+	calls = mock.calls.Name
+	mock.lockName.RUnlock()
 	return calls
 }
 

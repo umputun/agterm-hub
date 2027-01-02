@@ -8,6 +8,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/config` | settings, and the built-in texts the user can replace |
 | `app/words` | fills the texts for the supervisor and the sessions, and says how a text is shown to one |
 | `app/store` | the record in SQLite. The server is its only writer |
+| `app/sqlite` | opens a database with one writer and brings its tables up to date |
 | `app/board` | the tasks of each window: the round, and what the user, the sessions and programs do to a task |
 | `app/board/live` | what the sessions of a window do right now, by agterm's tree, their logs and their screens |
 | `app/board/rows` | where each task stands, as the page shows it: its state, its names and links, the review that is open there |
@@ -20,6 +21,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/inbox` | the types of a list of what needs the user elsewhere. Each place with such a list has a package under it |
 | `app/inbox/forge` | what needs the user at GitHub and GitLab, and the names of the items a task is about, at Gitea too |
 | `app/inbox/forge/activity` | counts what was done: the month and the year of a forge, and the code of a day |
+| `app/inbox/messages` | what people want from the user in their chats: what the user’s own program brings, and the requests a judge finds in it |
 | `app/summary` | short texts an agent writes for a card |
 | `app/web` | the HTTP server, the page |
 | `app/agterm` | the client of agterm's control socket; `agtermtest` is the stand-in for tests |
@@ -43,7 +45,7 @@ One program. It is the server, and with other arguments the command that session
 
 - **Each package is documented**: what it does, why it exists, how it is used, and what it leaves to others. Where that
   stands is in `go.md`. A change of what a package does changes this text too.
-- **Shared and local.** `store`, `board`, `review`, `forge`, `summary` and `web` know nothing of this Mac:
+- **Shared and local.** `store`, `board`, `review`, `forge`, `messages`, `summary` and `web` know nothing of this Mac:
   they start no program, read no transcript and do not talk to agterm by themselves. They get that through interfaces
   that they define and the local packages fulfil. `forge` is the exception for `gh`, `glab` and `git`.
 - **The linters hold part of this**: `depguard` in `.golangci.yml` has who may import whom, so a new package that must
@@ -55,7 +57,7 @@ One program. It is the server, and with other arguments the command that session
   `app/agents/claude/plugin` imports `app/agents/claude`, for its name. What is under `app/agents/claude/internal` stays
   inside `app/agents/claude`.
 - **A question an agent answers once** is its `Headless`, with its tools off as far as it lets them be. Only its package
-  knows how it is asked. `forge` and `summary` ask through an interface of their own, and `app/hub` decides which agent is
+  knows how it is asked. `forge`, `messages` and `summary` ask through an interface of their own, and `app/hub` decides which agent is
   behind it.
 - **The parts of the board** know the parts before them and never the board: `live`, `rows`, `history`, `mail`, `tasks`,
   `questions`, `supervisor`. A part says with interfaces of its own what it needs of the record, of agterm and of the forges, and takes an earlier part as it is.

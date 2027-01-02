@@ -27,6 +27,13 @@ type Settings struct {
 	Agents map[string]Asker
 }
 
+// Agent is an agent of the user as a judge.
+type Agent struct {
+	Asker Asker
+	Name  string // for the user, with its model
+	Model string // "" for its default
+}
+
 // model is the one a judge is set to, "" for its own default.
 func (s Settings) model(judge string) string {
 	for _, one := range s.Models {
@@ -60,6 +67,19 @@ func (s Settings) closed(own string) string {
 		return judgeClaude
 	}
 	return s.public()
+}
+
+// Agent is the agent that judges for a list that is no forge. Own is the setting of that list, same for the judge of
+// private repos. Only an agent can judge there, so jev and the rules become Claude.
+func (s Settings) Agent(own string) Agent {
+	who := s.closed(s.JudgePrivate)
+	if own != "" && own != judgeSame {
+		who = own
+	}
+	if who == judgeJev || who == judgeRules {
+		who = judgeClaude
+	}
+	return Agent{Asker: s.Agents[who], Name: s.called(who), Model: s.model(who)}
 }
 
 // judges names who judges the items of a forge.

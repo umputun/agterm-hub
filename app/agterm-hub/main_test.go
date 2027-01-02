@@ -97,6 +97,7 @@ func TestRun_WithoutAServer(t *testing.T) {
 		{"open outside agterm", []string{"open"}, 1, "", "agterm-hub: run it in agterm, or press its key there\n"},
 		{"judge without a link", []string{"judge"}, 1, "", "agterm-hub: the required argument `LINK` was not provided\n"},
 		{"judge of something else", []string{"judge", "owner/app#5"}, 1, "", "agterm-hub: That is no link of a PR, an issue or a discussion\n"},
+		{"messages without a program", []string{"messages"}, 1, "", "agterm-hub: no program is set. Name one, or put it into the setting messages-command\n"},
 		{"hook", []string{"hook", "stop"}, 0, "", ""},
 		{"control", []string{"ctl", "tasks"}, 2, "", "agterm-hub: the hub does not run. Its key in agterm starts it\n"},
 		{"control of no task", []string{"ctl", "stop", "all"}, 1, "", "agterm-hub: all is no number of a task\n"},

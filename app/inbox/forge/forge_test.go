@@ -113,13 +113,13 @@ func newManagerTest(t *testing.T) *managerTest {
 		}
 		return both{hub: m.hub, lab: m.lab}.Run(ctx, cmd)
 	}}
-	made, err := New(t.Context(), Options{Database: filepath.Join(m.root, "items.db"), Pictures: filepath.Join(m.root, "pictures"), Run: run, Client: noNet(), Text: builtIn,
+	made, err := New(t.Context(), Options{Places: make(chan struct{}, 4), Database: filepath.Join(m.root, "items.db"), Pictures: filepath.Join(m.root, "pictures"), Run: run, Client: noNet(), Text: builtIn,
 		Settings: Settings{Agents: map[string]Asker{judgeClaude: both{hub: m.hub, lab: m.lab}}, Hosts: Hosts{GitLab: []string{labHost, "other.example.com"}}, Minutes: 10},
 		Drafted:  func() ([]int64, error) { return m.drafted, m.noDraft }, Now: func() time.Time { return m.at }})
 	require.NoError(t, err)
 	m.Manager = made
-	made.Check(GitHub)
-	made.Check(GitLab)
+	made.Check(GitHub, false)
+	made.Check(GitLab, false)
 	t.Cleanup(func() { assert.NoError(t, made.Close()) })
 	return m
 }
@@ -141,7 +141,7 @@ func (m *managerTest) state(drafted ...int64) []inbox.List {
 func forgesOf(lists []inbox.List) []string {
 	res := make([]string, 0, len(lists))
 	for _, one := range lists {
-		res = append(res, one.Forge)
+		res = append(res, one.ID)
 	}
 	return res
 }
@@ -203,8 +203,8 @@ func TestManager_AForgeIsCheckedWhenItIsDue(t *testing.T) {
 	}
 	m.tick()
 	assert.Equal(t, 1, asked())
-	m.Check("elsewhere")
-	m.Check(GitHub)
+	m.Check("elsewhere", false)
+	m.Check(GitHub, false)
 	m.tick()
 	assert.Equal(t, 2, asked())
 	m.at = m.at.Add(10 * time.Minute)
@@ -217,7 +217,7 @@ func TestManager_AForgeIsCheckedWhenItIsDue(t *testing.T) {
 
 func TestManager_NothingIsReadBeforeTheListWasOpened(t *testing.T) {
 	m := newManagerTest(t)
-	_, err := m.items.exec(t.Context(), "forget it", "DELETE FROM checks")
+	_, err := m.items.Exec(t.Context(), "forget it", "DELETE FROM checks")
 	require.NoError(t, err)
 	view := View{Sessions: []string{m.checkout("app", "github.com/owner/app"), m.checkout("lab", labHost+"/group/app")}}
 	again := func() {
@@ -236,7 +236,7 @@ func TestManager_NothingIsReadBeforeTheListWasOpened(t *testing.T) {
 	assert.False(t, m.state()[0].Opened)
 	assert.Zero(t, m.state()[0].Checked)
 
-	m.Check(GitHub)
+	m.Check(GitHub, false)
 	m.tick()
 	assert.NotEmpty(t, m.hub.calls)
 	assert.Empty(t, m.lab.asked)
@@ -271,7 +271,7 @@ func TestManager_ACheckAskedForDuringOneRunsAfterIt(t *testing.T) {
 	m.Settle(t.Context(), "w1", View{Sessions: []string{m.checkout("app", "github.com/owner/app")}})
 	m.clocks[GitHub].running, m.clocks[GitHub].next = true, m.at.Add(time.Hour)
 	assert.True(t, m.state()[0].Checking)
-	m.Check(GitHub)
+	m.Check(GitHub, false)
 	m.checked(GitHub)
 	assert.False(t, m.state()[0].Checking)
 	assert.True(t, m.clocks[GitHub].next.IsZero())
@@ -287,7 +287,7 @@ func TestManager_ACheckThatBrokeShowsUntilAGoodOne(t *testing.T) {
 	assert.Zero(t, m.state()[0].Checked)
 	clear(m.hub.fails)
 	m.noDraft = errors.New("no record")
-	m.Check(GitHub)
+	m.Check(GitHub, false)
 	m.tick()
 	assert.Empty(t, m.state()[0].Error)
 	assert.Len(t, m.state()[0].Rows, 1)
@@ -417,7 +417,7 @@ func TestManager_OneGitLabThatFailsStopsNoOther(t *testing.T) {
 	require.NoError(t, m.checkLabs(t.Context()))
 	assert.Empty(t, m.state()[1].Unread)
 	m.lab.broken = []string{"user"}
-	m.Check(GitLab)
+	m.Check(GitLab, false)
 	m.tick()
 	assert.Equal(t, "GitLab could not be read", m.state()[1].Error)
 	assert.Len(t, m.state()[1].Rows, 1)
@@ -460,7 +460,7 @@ func TestManager_TheMonthIsCountedOnceTheReposAreKnown(t *testing.T) {
 
 	m.repos.trouble = "RESOURCE_LIMITS_EXCEEDED"
 	kept := m.state()[0].Month
-	_, err := m.items.exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
+	_, err := m.items.Exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
 	require.NoError(t, err)
 	require.ErrorIs(t, m.month(t.Context(), GitHub), errGitHub)
 	assert.Equal(t, kept, m.state()[0].Month)
@@ -473,7 +473,7 @@ func TestManager_ADayBeginsWhereTheMacIsNow(t *testing.T) {
 	m.checked(GitLab)
 	for _, name := range []string{"America/Chicago", "Asia/Tokyo"} {
 		m.at = m.at.In(zone(t, name))
-		_, err := m.items.exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
+		_, err := m.items.Exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
 		require.NoError(t, err)
 		require.NoError(t, m.month(t.Context(), GitLab))
 		month := m.state()[0].Month
@@ -509,7 +509,7 @@ func TestManager_TheMonthOfGitLab(t *testing.T) {
 	assert.Nil(t, month.GitHubMonth)
 
 	m.lab.broken = []string{"state=opened"}
-	_, err := m.items.exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
+	_, err := m.items.Exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
 	require.NoError(t, err)
 	require.ErrorIs(t, m.month(t.Context(), GitLab), errGitLab)
 	assert.Equal(t, month, m.state()[0].Month)
@@ -521,16 +521,16 @@ func TestManager_TheOpenItem(t *testing.T) {
 	m.Settle(t.Context(), "w1", View{Sessions: []string{m.checkout("app", labHost+"/group/app")}})
 	m.checked(GitLab)
 	row := m.state()[0].Rows[0]
-	one, err := m.Item(t.Context(), row.ID)
+	one, err := m.Item(t.Context(), row.Row)
 	require.NoError(t, err)
 	assert.Equal(t, row.Ref, one.Ref)
-	details, err := m.Details(t.Context(), row.ID)
+	details, err := m.Details(t.Context(), row.Row)
 	require.NoError(t, err)
 	assert.Equal(t, "It is about the feed.", details.More)
 	assert.Equal(t, "kim", details.Thread.Opening.Author)
 	address := "/uploads/" + secret + "/a.png"
 	assert.Equal(t, []string{address}, details.Pictures)
-	data, kind, err := m.Picture(t.Context(), row.ID, address)
+	data, kind, err := m.Picture(t.Context(), row.Row, address)
 	require.NoError(t, err)
 	assert.Equal(t, "PNG", string(data))
 	assert.Equal(t, "image/png", kind)
@@ -541,25 +541,25 @@ func TestManager_TheOpenItem(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, want, own.Error())
 	}
-	_, _, err = m.Picture(t.Context(), row.ID, "/uploads/"+secret+"/b.png")
+	_, _, err = m.Picture(t.Context(), row.Row, "/uploads/"+secret+"/b.png")
 	refused(err, "There is no such picture")
 	_, err = m.Details(t.Context(), 99)
 	refused(err, "It is not in the list any more")
 	_, err = m.Item(t.Context(), 99)
 	refused(err, "It is not in the list any more")
 
-	require.NoError(t, m.Look(t.Context(), "w1", row.ID, row.Changed))
+	require.NoError(t, m.Look(t.Context(), "w1", row.Row, row.Changed))
 	assert.False(t, m.state()[0].Rows[0].New)
-	refused(m.Hide(t.Context(), row.ID, "older", true), "Not hidden. It changed since you saw it")
-	require.NoError(t, m.Hide(t.Context(), row.ID, row.Changed, true))
+	refused(m.Hide(t.Context(), row.Row, "older", true), "Not hidden. It changed since you saw it")
+	require.NoError(t, m.Hide(t.Context(), row.Row, row.Changed, true))
 	assert.Equal(t, sectionHidden, m.state()[0].Rows[0].Section)
-	require.NoError(t, m.Hide(t.Context(), row.ID, row.Changed, false))
+	require.NoError(t, m.Hide(t.Context(), row.Row, row.Changed, false))
 	assert.Equal(t, sectionNeeds, m.state()[0].Rows[0].Section)
 	m.lab.issues = nil
 	m.checked(GitLab)
 	assert.Empty(t, m.state()[0].Rows)
-	assert.Equal(t, sectionGone, m.state(row.ID)[0].Rows[0].Section)
-	refused(m.Hide(t.Context(), row.ID, row.Changed, true), "It is not in the list any more")
+	assert.Equal(t, sectionGone, m.state(row.Row)[0].Rows[0].Section)
+	refused(m.Hide(t.Context(), row.Row, row.Changed, true), "It is not in the list any more")
 }
 
 func TestManager_TheTaskOfAnItemIsSaidByTheCaller(t *testing.T) {
@@ -575,9 +575,9 @@ func TestManager_TheTaskOfAnItemIsSaidByTheCaller(t *testing.T) {
 	second := m.state()
 	assert.Equal(t, int64(7), first[0].Rows[0].Task)
 	assert.Zero(t, second[0].Rows[0].Task)
-	require.NoError(t, m.items.read.Close())
+	require.NoError(t, m.items.Read.Close())
 	require.NoError(t, m.Look(t.Context(), "w1", 1, day1))
-	assert.Equal(t, inbox.List{Forge: GitHub, Error: "The list could not be read", Unread: []inbox.Unread{}, Rows: []inbox.Item{}}, m.state()[0])
+	assert.Equal(t, inbox.List{Labels: labels[GitHub], Error: "The list could not be read", Unread: []inbox.Unread{}, Rows: []inbox.Item{}}, m.state()[0])
 }
 
 func TestManager_TitlesAndCodeAreReadInTheBackground(t *testing.T) {
@@ -608,7 +608,7 @@ func TestManager_AnItemWithoutCopiesOfPicturesHasAnEmptyList(t *testing.T) {
 	m.hub.repo("owner/app").add(kindPR, 5).body = "![](https://example.com/a.png)"
 	m.Settle(t.Context(), "w1", View{Sessions: []string{m.checkout("app", "github.com/owner/app")}})
 	m.checked(GitHub)
-	details, err := m.Details(t.Context(), m.state()[0].Rows[0].ID)
+	details, err := m.Details(t.Context(), m.state()[0].Rows[0].Row)
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, details.Pictures)
 }
@@ -654,8 +654,15 @@ func TestManager_OnlyAnItemAtGitHubAsksForAReview(t *testing.T) {
 	lists := m.state()
 	require.Len(t, lists, 2)
 	for _, list := range lists {
-		one, err := m.Item(t.Context(), list.Rows[0].ID)
+		one, err := m.Item(t.Context(), list.Rows[0].Row)
 		require.NoError(t, err)
-		assert.Equal(t, list.Forge == GitHub, one.Review)
+		want := inbox.Begin{Title: "Work on app issue 5", About: "app issue 5", Text: "work-item", Typed: "typed-item", NoFolder: one.Begin.NoFolder}
+		if list.ID == GitHub {
+			want.Title, want.About, want.Text = "Review app PR 5", "app PR 5", "review-item"
+		}
+		assert.Equal(t, want, one.Begin)
+		assert.Contains(t, one.Begin.NoFolder, "There is no checkout of "+one.Repo)
+		assert.Equal(t, inbox.NewID("forge", list.Rows[0].Row), list.Rows[0].ID)
+		assert.Equal(t, list.Rows[0].ID, one.ID)
 	}
 }

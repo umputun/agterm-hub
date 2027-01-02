@@ -1,6 +1,6 @@
 ---
 name: agterm-hub
-description: Look up the tasks of agterm-hub, the page where the user gives work to agent sessions - list them, search them by words or by the link of a PR, issue or discussion, and read what was asked, decided and done in one - or put the work of an already open agterm session on that page. Use when the user names a hub task ("hub task 123", "task 563", "we did this in hub task N", "as in that hub task"), asks what was done before on the same or a similar PR, issue or topic, asks to list or search hub tasks, or when a prompt carries /agterm-hub along with other work such as a review. Also use when the user says "put this on agterm-hub", "add this to agterm-hub", "show this session in agterm-hub", "track this in agterm-hub", or when a script or scheduled job that opens a session should have it shown there. Also use to control tasks from outside the page, by yourself when the user asks or in a script, key binding or scheduled job you write: list them as JSON, open a new one, send one a text, answer its question, snooze, pause, continue, stop, remove, flag or show them. Also use to set up or configure agterm-hub: install or remove its plugin, skills and key, explain or change a setting, a prompt or the list of GitHub and GitLab, or find out why something does not work.
+description: Look up the tasks of agterm-hub, the page where the user gives work to agent sessions - list them, search them by words or by the link of a PR, issue or discussion, and read what was asked, decided and done in one - or put the work of an already open agterm session on that page. Use when the user names a hub task ("hub task 123", "task 563", "we did this in hub task N", "as in that hub task"), asks what was done before on the same or a similar PR, issue or topic, asks to list or search hub tasks, or when a prompt carries /agterm-hub along with other work such as a review. Also use when the user says "put this on agterm-hub", "add this to agterm-hub", "show this session in agterm-hub", "track this in agterm-hub", or when a script or scheduled job that opens a session should have it shown there. Also use to control tasks from outside the page, by yourself when the user asks or in a script, key binding or scheduled job you write: list them as JSON, open a new one, send one a text, answer its question, snooze, pause, continue, stop, remove, flag or show them. Also use to set up or configure agterm-hub: install or remove its plugin, skills and key, explain or change a setting, a prompt or the list of GitHub and GitLab, connect a messaging app to its list of messages, or find out why something does not work.
 ---
 
 <!-- written by agterm-hub setup -->
@@ -132,8 +132,15 @@ what they asked for, and tell them the old and the new value.
   one and keep its parts in double braces, which the hub fills in. `doctor` does not see an error in it: the settings
   screen does, under “Prompts for the agents”. Those meant to be changed are `review-item.md` and `work-item.md` (what
   the button Review tells a task about GitHub and GitLab, such as a skill to run), `judge-github.md`, `judge-gitlab.md`,
-  `decide.md`, `autopilot-on.md` and `autopilot-off.md`. The two for autopilot are empty at first, and a session is told
-  the one for off only when it got the one for on. The hub counts on the others: say so before you change one.
+  `judge-messages.md`, `parts/message.md` (how a task about a chat message replies), `decide.md`, `autopilot-on.md` and
+  `autopilot-off.md`. The two for autopilot are empty at first, and a session is told the one for off only when it got
+  the one for on. The hub counts on the others: say so before you change one.
+- **Connect a chat**: the list “Messages” shows what people want from the user in chat. A program brings the messages.
+  Read https://github.com/umputun/agterm-hub/blob/master/docs/messages.md, which has the format and an example, and write
+  that program for the user's app, in a folder of the user and never in a checkout of agterm-hub. Ask the user which chats
+  it may read. Check it with `{{.Hub}} messages PROGRAM` until that finds nothing wrong, then set `messages-command`. To
+  have a task send its replies, write a `parts/message.md` that names the skill or the program for it and says to ask the
+  user before each one.
 - **What users ask for most**: a second Claude account (`claude`), Codex beside Claude in each task (`peer-agent`), the
   repos of the GitHub list (`github-repos`, after `gh auth login`), a GitLab server (`gitlab-hosts`, after
   `glab auth login --hostname HOST`), projects with no open session (`project-folders`).

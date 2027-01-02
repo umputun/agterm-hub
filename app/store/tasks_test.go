@@ -88,27 +88,28 @@ func TestStore_ASessionOpenedForATaskGetsItsFirstMessage(t *testing.T) {
 	require.ErrorIs(t, e.ChangeTask(e.ctx(), 99, Change{}), ErrNotFound)
 }
 
-func (e *env) begin(item, there int64) (Task, bool) {
+func (e *env) begin(item string, there int64) (Task, bool) {
 	e.t.Helper()
-	task, isNew, err := e.Begin(e.ctx(), Beginning{Task: Task{Window: "W1", Project: "/p/app", Title: "Review app PR 5"}, Item: item,
+	task, isNew, err := e.Begin(e.ctx(), Beginning{Task: Task{Window: "W1", Project: "/p/app", Title: "Review app PR 5", Item: "forge/1"}, Box: item,
 		Words: "/rr LINK", Brief: "the hook", There: there})
 	require.NoError(e.t, err)
 	return task, isNew
 }
 
 func TestStore_ATaskFromAnItemBeginsWithItsWordsAndEmptiesTheBoxOfThatItemAlone(t *testing.T) {
-	for _, item := range []int64{1, 0} {
+	for item, other := range map[string]string{"forge/1": "", "": "forge/1"} {
 		e := newEnv(t)
-		kept := []Draft{{Window: "W1", View: ViewTasks, Text: "a"}, {Window: "W1", View: ViewAttention, Text: "b", Chat: 1 - item},
-			{Window: "W1", View: ViewAttention, Text: "c", Chat: 2}}
+		kept := []Draft{{Window: "W1", View: ViewTasks, Text: "a"}, {Window: "W1", View: ViewAttention, Text: "b", Item: other},
+			{Window: "W1", View: ViewAttention, Text: "c", Item: "other/1"}}
 		for _, d := range kept {
 			e.save(d)
 		}
-		e.save(Draft{Window: "W1", View: ViewAttention, Text: "d", Chat: item})
+		e.save(Draft{Window: "W1", View: ViewAttention, Text: "d", Item: item})
 		task, isNew := e.begin(item, 0)
 		assert.True(t, isNew)
 		assert.Nil(t, task.Assignment)
-		assert.Empty(t, e.draft(Box{View: ViewAttention, Chat: item}).Text)
+		assert.Equal(t, "forge/1", e.task(task.ID).Item)
+		assert.Empty(t, e.draft(Box{View: ViewAttention, Item: item}).Text)
 		assert.Subset(t, e.drafts(), kept)
 		line, mail := e.line(Filter{Tasks: []int64{task.ID}}), e.mail()[0]
 		assert.Equal(t, [4]string{"/rr LINK", "the hook", StateSettled, AuthorUser}, [4]string{line.Text, line.Context, line.State, line.Author})
@@ -119,28 +120,28 @@ func TestStore_ATaskFromAnItemBeginsWithItsWordsAndEmptiesTheBoxOfThatItemAlone(
 
 func TestStore_AnItemHasOneUnfinishedTask(t *testing.T) {
 	e := newEnv(t)
-	first, _ := e.begin(1, 0)
+	first, _ := e.begin("forge/1", 0)
 	e.do(e.ChangeTask(e.ctx(), first.ID, Change{Quiet: new(true)}))
-	e.save(Draft{Window: "W1", View: ViewAttention, Text: "and the tests", Chat: 1})
-	there, isNew := e.begin(1, first.ID)
+	e.save(Draft{Window: "W1", View: ViewAttention, Text: "and the tests", Item: "forge/1"})
+	there, isNew := e.begin("forge/1", first.ID)
 	assert.False(t, isNew)
 	assert.Equal(t, first.ID, there.ID)
 	assert.False(t, e.task(first.ID).Quiet)
-	assert.Equal(t, "and the tests", e.draft(Box{View: ViewAttention, Chat: 1}).Text)
+	assert.Equal(t, "and the tests", e.draft(Box{View: ViewAttention, Item: "forge/1"}).Text)
 
 	e.do(e.ChangeTask(e.ctx(), first.ID, Change{Stage: new(StageHalted)}))
-	second, isNew := e.begin(1, first.ID)
+	second, isNew := e.begin("forge/1", first.ID)
 	assert.True(t, isNew)
 	require.True(t, e.file(second.ID))
-	_, isNew = e.begin(1, second.ID)
+	_, isNew = e.begin("forge/1", second.ID)
 	assert.True(t, isNew)
-	_, isNew = e.begin(1, 99)
+	_, isNew = e.begin("forge/1", 99)
 	assert.True(t, isNew)
 }
 
 func TestStore_ATaskFromAnItemStartsAgainWithItsWordsAndItsBrief(t *testing.T) {
 	e := newEnv(t)
-	task, _ := e.begin(1, 0)
+	task, _ := e.begin("forge/1", 0)
 	e.do(e.Unopened(e.ctx(), task.ID, "no session"))
 	now := e.task(task.ID)
 	assert.Equal(t, [2]string{StageStopped, "no session"}, [2]string{now.Stage, now.Line})

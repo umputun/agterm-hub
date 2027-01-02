@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/inbox/forge/internal/parallel"
+	"github.com/umputun/agterm-hub/app/inbox/internal/parallel"
 	"github.com/umputun/agterm-hub/app/proc"
 )
 

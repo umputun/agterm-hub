@@ -12,6 +12,17 @@ import (
 	"github.com/umputun/agterm-hub/app/proc"
 )
 
+// chats is a program that brings no chat, or at its second run what cannot be read.
+type chats struct{ broken, ran bool }
+
+func (c *chats) Run(context.Context, proc.Command) ([]byte, error) {
+	if c.broken && c.ran {
+		return []byte("no json"), nil
+	}
+	c.ran = true
+	return []byte(`{"conversations":[]}`), nil
+}
+
 // tickets answers for a GitLab with one issue, and for a Claude that repeats what it was told to go by.
 type tickets struct{}
 
@@ -45,4 +56,23 @@ func TestJudge_GoesByTheRulesOfTheUser(t *testing.T) {
 	_, err = Judge(t.Context(), p, "https://gitlab.com/group/app/-/issues/6")
 	require.ErrorContains(t, err, "assigned to you")
 	assert.NoFileExists(t, p.path("items.db"))
+}
+
+func TestTryMessages_RunsTheProgramOfTheSettingsOrAnotherOne(t *testing.T) {
+	cfg, err := config.Load(t.TempDir())
+	require.NoError(t, err)
+	p := Params{Folder: t.TempDir(), Home: t.TempDir(), Config: cfg, Run: &chats{}}
+	_, err = TryMessages(t.Context(), p, "")
+	require.ErrorContains(t, err, "no program is set")
+	require.NoError(t, cfg.Set("messages-command", new("chats")))
+	for _, program := range []string{"", "other"} {
+		said, failed := TryMessages(t.Context(), p, program)
+		require.NoError(t, failed)
+		assert.Contains(t, said, "The first run brought no post")
+	}
+	p.Run = &chats{broken: true}
+	_, err = TryMessages(t.Context(), p, "")
+	require.ErrorContains(t, err, "First run, with an empty cursor: 0 conversations", "what went right is said too")
+	require.ErrorContains(t, err, "did not print what docs/messages.md says")
+	assert.NoFileExists(t, p.path("messages.db"))
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -113,11 +114,15 @@ type (
 		Project string `json:"project"`
 	}
 	itemArgs struct {
-		Item    int64   `json:"item"`
-		Items   []int64 `json:"items"`
-		Changed string  `json:"changed"`
-		Text    string  `json:"text"`
-		Pilot   int     `json:"pilot"`
+		Item    inbox.ID   `json:"item"`
+		Items   []inbox.ID `json:"items"`
+		Changed string     `json:"changed"`
+		Text    string     `json:"text"`
+		Pilot   int        `json:"pilot"`
+	}
+	projectArgs struct {
+		Item    inbox.ID `json:"item"`
+		Project string   `json:"project"` // its folder
 	}
 )
 
@@ -134,10 +139,10 @@ func (s *Server) readRoutes(r *routegroup.Bundle) {
 		return win.Limits(ctx)
 	}))
 	r.HandleFunc("GET /item", get(s, func(ctx context.Context, win Window, r *http.Request) (any, error) {
-		return win.Item(ctx, number(r, "id"))
+		return win.Item(ctx, inbox.ID(r.URL.Query().Get("id")))
 	}))
 	r.HandleFunc("GET /item-image", func(w http.ResponseWriter, r *http.Request) {
-		pic, err := window(r).ItemPicture(r.Context(), number(r, "id"), r.URL.Query().Get("at"))
+		pic, err := window(r).ItemPicture(r.Context(), inbox.ID(r.URL.Query().Get("id")), r.URL.Query().Get("at"))
 		if err != nil {
 			s.refuse(w, r, err)
 			return
@@ -172,7 +177,7 @@ func (s *Server) textRoutes(r *routegroup.Bundle) {
 		if err := checkBox(req.Draft); err != nil {
 			return nil, err
 		}
-		if req.View == store.ViewAttention && req.Chat != 0 {
+		if req.Item != "" {
 			return nil, malformedError("what is typed for an item goes to /api/begin")
 		}
 		takeOver(win, req.Task)
@@ -350,11 +355,16 @@ var webAddress = regexp.MustCompile(`^((?i:https?))(://[^/?#:].*)$`)
 // It comes from the words of a session, so nothing else is opened.
 var revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
 
+// viewName is a view of the page, or a list by its id, such as completed or github.
+var viewName = regexp.MustCompile(`^[a-z]+$`)
+
 func (s *Server) placeRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /place", act(s, func(ctx context.Context, win Window, req store.Place) error {
-		views := []string{store.ViewTasks, "completed", store.ViewAttention, "github", "gitlab", store.ViewChat}
-		if !slices.Contains(views, req.View) {
-			return malformedError("no such view")
+		// the view is one of the page, or a list by its name
+		for _, name := range append(req.SortedLists, req.View) {
+			if !viewName.MatchString(name) {
+				return malformedError("no such view")
+			}
 		}
 		return win.SavePlace(ctx, req)
 	}))
@@ -398,11 +408,12 @@ func (s *Server) placeRoutes(r *routegroup.Bundle) {
 var repoName = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 
 func (s *Server) itemRoutes(r *routegroup.Bundle) {
-	type forge struct {
-		Forge string `json:"forge"`
+	type check struct {
+		List    string `json:"list"`
+		Pressed bool   `json:"pressed"`
 	}
-	r.HandleFunc("POST /check", act(s, func(_ context.Context, win Window, req forge) error {
-		win.CheckForge(req.Forge)
+	r.HandleFunc("POST /check", act(s, func(_ context.Context, win Window, req check) error {
+		win.CheckList(req.List, req.Pressed)
 		return nil
 	}))
 	r.HandleFunc("POST /begin", post(s, func(ctx context.Context, win Window, req itemArgs) (any, error) {
@@ -428,6 +439,9 @@ func (s *Server) itemRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /unhide", act(s, func(ctx context.Context, win Window, req itemArgs) error {
 		return win.Hide(ctx, req.Item, req.Changed, false)
 	}))
+	r.HandleFunc("POST /pick-project", act(s, func(ctx context.Context, win Window, req projectArgs) error {
+		return win.PickProject(ctx, req.Item, req.Project)
+	}))
 	r.HandleFunc("POST /seen-item", act(s, func(ctx context.Context, win Window, req itemArgs) error {
 		return win.SeeItem(ctx, req.Item, req.Changed)
 	}))
@@ -452,6 +466,12 @@ func checkBox(d store.Draft) error {
 	views := []string{store.ViewTasks, store.ViewAttention, store.ViewChat}
 	if !slices.Contains(views, d.View) || d.View == store.ViewAttention && d.Task != 0 {
 		return malformedError("no such view")
+	}
+	if d.View == store.ViewAttention && d.Chat != 0 {
+		return malformedError("a text there belongs to no chat")
+	}
+	if list, _ := inbox.ID(d.Item).Split(); d.Item != "" && (list == "" || d.View != store.ViewAttention) {
+		return malformedError("no such item")
 	}
 	return checkPilot(d.Pilot)
 }

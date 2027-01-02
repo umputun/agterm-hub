@@ -21,10 +21,10 @@ const (
 
 func TestMonth_AListWithNothingForTheUserTellsTheMonthAndWhatWaits(t *testing.T) {
 	h := newHub(t)
-	waits := func(n int, title string) int64 {
+	waits := func(n int, title string) inbox.ID {
 		return h.found(item{number: n, title: title, section: "waiting", at: float64(time.Now().Unix() - int64(n)*86400)})
 	}
-	ids := map[int]int64{}
+	ids := map[int]inbox.ID{}
 	for n := 1; n < 21; n++ {
 		ids[n] = waits(n, fmt.Sprintf("waits %d", n))
 	}
@@ -60,7 +60,7 @@ func TestMonth_AListWithNothingForTheUserTellsTheMonthAndWhatWaits(t *testing.T)
 	p.until("document.querySelector('#item-list .offer.focus b')?.textContent === 'app #19'")
 	assert.Zero(t, p.num(stands))
 	p.click("#item-list >> text=waits 20")
-	p.until(fmt.Sprintf("document.querySelector('#item-list .offer.focus')?.dataset.id === '%d' && !document.getElementById('item').hidden", ids[20]))
+	p.until(fmt.Sprintf("document.querySelector('#item-list .offer.focus')?.dataset.id === '%s' && !document.getElementById('item').hidden", ids[20]))
 	p.press("Escape")
 	p.until("document.getElementById('item').hidden")
 	p.click("#item-list >> text=waits 19", "Meta")

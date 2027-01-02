@@ -81,7 +81,7 @@ func picture(w http.ResponseWriter, _ *http.Request) {
 
 func TestThread_APictureThatLoadsKeepsThePlaceAndReadsNoNewPost(t *testing.T) {
 	h := newHub(t)
-	keep := func(changed string, more ...string) int64 {
+	keep := func(changed string, more ...string) inbox.ID {
 		return h.found(item{number: 5, changed: changed, uploads: map[string]string{"/uploads/a/s.png": "/tmp/s.png"},
 			thread: opening("![shot](/uploads/a/s.png)", thread(append([]string{long, "the end"}, more...)...))})
 	}

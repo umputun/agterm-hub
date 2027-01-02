@@ -261,7 +261,7 @@ func TestPhone_AnItemIsReviewedAndHiddenByATapAndLeftByBack(t *testing.T) {
 	p.tap("text=Hide")
 	p.until("document.getElementById('item').hidden")
 	require.Len(t, h.front.posts("/api/hide"), 1)
-	assert.InDelta(t, one, h.front.posts("/api/hide")[0]["item"], 0)
+	assert.Equal(t, string(one), h.front.posts("/api/hide")[0]["item"])
 }
 
 func TestPhone_ItemsArePickedAndReviewedByATap(t *testing.T) {

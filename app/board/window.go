@@ -30,6 +30,7 @@ import (
 //go:generate moq -out mocks/center.go -pkg mocks -skip-ensure -fmt goimports . Center
 //go:generate moq -out mocks/lists.go -pkg mocks -skip-ensure -fmt goimports . Lists
 //go:generate moq -out mocks/forges.go -pkg mocks -skip-ensure -fmt goimports . Forges
+//go:generate moq -out mocks/messages.go -pkg mocks -skip-ensure -fmt goimports . Messages
 //go:generate moq -out mocks/summaries.go -pkg mocks -skip-ensure -fmt goimports . Summaries
 
 // Agterm is what a window asks of its agterm.
@@ -87,18 +88,24 @@ type Sessions interface {
 	Checkout(folder string) string
 }
 
-// Lists are what needs the user elsewhere, in a list for each place. A window is named by its id.
+// Lists are what needs the user elsewhere, with a list for each place that one package reads. A window is named by its id,
+// and an item by the number it has there.
 type Lists interface {
+	// Name stands in the ids of their items.
+	Name() string
 	State(ctx context.Context, window string, drafted []int64, worksOn func(ref string, checked float64) int64) []inbox.List
 	Item(ctx context.Context, id int64) (inbox.Item, error)
 	Details(ctx context.Context, id int64) (inbox.Details, error)
 	Look(ctx context.Context, window string, id int64, changed string) error
 	Hide(ctx context.Context, id int64, changed string, hide bool) error
-	Check(list string)
+	// Check has a list read again. The user pressed for it, or only opened the list
+	Check(list string, pressed bool)
 }
 
 // Forges know the projects, and the PRs, issues and discussions that tasks are named by. A window is named by its id.
 type Forges interface {
+	// Name stands in the ids of their items.
+	Name() string
 	rows.Forges
 	history.Forges
 	Settle(ctx context.Context, window string, view forge.View)
@@ -121,8 +128,9 @@ type Params struct {
 	Dialogs   Dialogs
 	Sessions  Sessions
 	Center    Center
-	Lists     Lists
+	Lists     []Lists // in the order of the page
 	Forges    Forges
+	Messages  Messages
 	Summaries Summaries
 	Images    *images.Images
 	Words     *words.Words
@@ -188,7 +196,7 @@ type snapshot struct {
 	working    map[string]rows.Holder
 	projects   []string // those with an open session
 	repos      []string // of the user, as host/owner/repo
-	found      int      // projects that work can start in
+	folders    []string // that work can start in
 	ready      bool     // a round was done
 	light      string
 	name       string // of the window

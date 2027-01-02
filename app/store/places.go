@@ -16,8 +16,8 @@ func (s *Store) Place(ctx context.Context, window string) (Place, error) {
 func (s *Store) SavePlace(ctx context.Context, p Place) error {
 	return s.tx(ctx, "save the place on the page", func(c *conn) error {
 		c.put(`INSERT OR REPLACE INTO places
-				(window, view, task, chat, sorted, tasks_sorted, full_names, github_sorted, gitlab_sorted, split)
-			VALUES (:window, :view, :task, :chat, :sorted, :tasks_sorted, :full_names, :github_sorted, :gitlab_sorted, :split)`, p)
+				(window, view, task, chat, sorted, tasks_sorted, full_names, sorted_lists, split)
+			VALUES (:window, :view, :task, :chat, :sorted, :tasks_sorted, :full_names, :sorted_lists, :split)`, p)
 		return nil
 	})
 }

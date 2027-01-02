@@ -66,6 +66,11 @@ type options struct {
 			Link string `positional-arg-name:"LINK" required:"yes"`
 		} `positional-args:"yes"`
 	} `command:"judge" description:"try your rules on one PR, issue or discussion by its link: whether it needs you and why. It changes nothing"`
+	Messages struct {
+		With struct {
+			Program string `positional-arg-name:"PROGRAM"`
+		} `positional-args:"yes"`
+	} `command:"messages" description:"try the program that reads your chats, that of the settings or another one: what it brings and what is wrong with it. It saves nothing and shows no message"`
 	Export struct {
 		To struct {
 			Folder string `positional-arg-name:"FOLDER" required:"yes"`
@@ -81,8 +86,8 @@ Commands of the agent sessions:
   add 'TITLE'       put this session on the page
   approval REVIEW   who approved a draft on the page
   ctl COMMAND       control tasks from a script, in JSON. See ctl --help
-  stage, plan, need, answered, finish, moved, reply, history, new, tell
-                    report on a task. Each says how it is used without arguments
+  stage, plan, need, answered, finish, moved, reply, history, message, new,
+  tell              report on a task. Each says how it is used without arguments
   --caller NAME stands before any of them and names the agent that runs it
 `
 
@@ -186,6 +191,14 @@ func (p place) judge(ctx context.Context, link string) (string, error) {
 		return "", err
 	}
 	return hub.Judge(ctx, params, link) //nolint:wrapcheck // for the user
+}
+
+func (p place) messages(ctx context.Context, program string) (string, error) {
+	params, err := p.params()
+	if err != nil {
+		return "", err
+	}
+	return hub.TryMessages(ctx, params, program) //nolint:wrapcheck // for the user
 }
 
 func (p place) params() (hub.Params, error) {
@@ -397,6 +410,8 @@ func (p place) person(ctx context.Context, args []string, stdin io.Reader, stdou
 		return export(p.config, opts.Export.To.Folder)
 	case "judge":
 		return p.judge(ctx, opts.Judge.Of.Link)
+	case "messages":
+		return p.messages(ctx, opts.Messages.With.Program)
 	case "stop":
 		return "", hub.Stop(ctx, p.state) //nolint:wrapcheck // for the user
 	case "restart":

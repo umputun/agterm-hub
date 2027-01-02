@@ -132,6 +132,10 @@ be searched, by you and by your agents.
 you. One press on Review starts a task about an item. Pick several, and each gets a task of its own. The hub itself
 writes nothing there. [GitHub and GitLab](docs/forges.md) says how to set up the lists.
 
+**Messages** does the same for your chats: it lists what people want from you there, and one press on Start makes a task
+of it. The hub knows no messaging app. A small program brings your messages, and your agent can write it from
+[Messages](docs/messages.md) for the app you use.
+
 ![The GitHub tab: two of four items are picked, and an open PR shows its thread](docs/images/github.png)
 
 **Chat** is for questions: “what did we change in app today?”, “why does this take so long?”. The answer comes from your
@@ -213,18 +217,21 @@ github-repos = owner/app, owner/site
 | Where tasks can start | `project-folders`, `new-projects`, `skip-workspaces` |
 | How long autopilot waits, and when a result moves to Done | `autopilot-seconds`, `file-minutes` |
 | Which repos and servers are looked at, and who judges what needs you: Claude, Codex, Antigravity, an outside service or plain rules | `github-repos`, `gitlab-hosts`, `judge`, `judge-private`, `judge-gitlab`, `judge-models` |
+| The list of what people want from you in chat: the program that brings your messages, and who reads them | `messages-command`, `messages-wait-minutes`, `judge-messages` |
 
 [Settings](docs/settings.md) explains each one. There are none for a single project, on purpose: a repo you cloned could
 then change how the hub acts.
 
 **Prompts** are all the texts the hub tells the agents. A file of the same name in `~/.config/agterm-hub/texts` takes the
-place of a built-in one. Seven are meant to be changed:
+place of a built-in one. Nine are meant to be changed:
 
 | Prompt | What it decides |
 |---|---|
 | `review-item.md` | what the button Review tells a new task. With `/my-review {{.Link}}` it runs a review skill of yours |
 | `work-item.md` | the same for an issue at GitLab |
 | `judge-github.md`, `judge-gitlab.md` | what counts as “needs you” in the lists. `agterm-hub judge LINK` tries it on one item |
+| `judge-messages.md` | what counts as a request in your chats |
+| `parts/message.md` | how a task about a message replies. It can name a skill of yours that sends the reply |
 | `decide.md` | what autopilot says when the agent recommended nothing |
 | `autopilot-on.md`, `autopilot-off.md` | what a session is told when its task goes on autopilot, and off it again when it got the first one. Empty until you write them |
 
@@ -269,8 +276,9 @@ session of Claude Code is enough: the agent finds the setting, changes it and ch
   does where you switched it on. The hub allows two things by itself: a session runs the commands of `agterm-hub` that
   report to the page, and the supervisor reads and searches files, both without asking you.
 - **What leaves your Mac.** There is no service behind the hub that gets your data. Your agents send what they always
-  send. Beside them the hub starts Claude by itself for two things: to judge the threads of the lists, and to sum up
-  reviews and long commands. `judge = rules` and `summaries = false` switch these off. With `gh` and `glab` it checks that
+  send. Beside them the hub starts Claude by itself for two things: to judge the threads and chats of the lists, and to sum
+  up reviews and long commands. `judge = rules` and `summaries = false` switch these off, but for your chats: an agent reads
+  them for as long as `messages-command` is set. With `gh` and `glab` it checks that
   you are logged in, reads the title of a PR or an issue a task is about, and reads the lists once you have opened them.
   Once a day it asks GitHub for a new version of itself, which a [setting](docs/updates.md) switches off.
 - **Access.** The page is served on `127.0.0.1` only, with a secret in its address. A program that runs as you could

@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/inbox/forge/mocks"
 )
 
 func TestSettings_AnItemThatIsNotPublicGoesToJevOnlyWhenItsSettingSaysSo(t *testing.T) {
@@ -20,6 +22,21 @@ func TestSettings_AnItemThatIsNotPublicGoesToJevOnlyWhenItsSettingSaysSo(t *test
 	assert.Equal(t, "haiku", set.model(judgeClaude))
 	assert.Equal(t, "jev-2", set.model(judgeJev))
 	assert.Empty(t, set.model(judgeCodex))
+}
+
+func TestSettings_ChatsGoToAnAgentAndNeverFurtherThanPrivateRepos(t *testing.T) {
+	for _, tc := range []struct{ own, private, public, want string }{
+		{"", "", "", judgeClaude}, {judgeSame, judgeSame, judgeCodex, judgeCodex}, {judgeSame, judgeAgy, judgeCodex, judgeAgy},
+		{judgeSame, judgeJev, judgeCodex, judgeClaude}, {judgeSame, judgeRules, judgeCodex, judgeClaude}, {judgeSame, judgeSame, judgeJev, judgeClaude},
+		{judgeCodex, judgeAgy, judgeClaude, judgeCodex},
+	} {
+		asker := &mocks.AskerMock{}
+		set := Settings{JudgePrivate: tc.private, Judge: tc.public, Models: []string{tc.want + "=small"}, Agents: map[string]Asker{tc.want: asker}}
+		got := set.Agent(tc.own)
+		assert.Same(t, asker, got.Asker, "%+v", tc)
+		assert.Equal(t, "small", got.Model, "%+v", tc)
+		assert.Equal(t, set.called(tc.want), got.Name, "%+v", tc)
+	}
 }
 
 func TestBench_EachJudgeGetsItsTexts(t *testing.T) {

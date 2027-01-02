@@ -23,6 +23,7 @@ Settings and texts are plain files in `~/.config/agterm-hub`, tasks are in `~/Li
 - [Settings](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/settings.md): every setting with its default
 - [Texts](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/texts.md): every text the hub tells the agents, and how to replace one
 - [GitHub and GitLab](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/forges.md): what the lists show and who judges it
+- [Messages](https://raw.githubusercontent.com/umputun/agterm-hub/master/docs/messages.md): a list of what people want from the user in chat. Has all that an agent needs to write the program that connects a messaging app, and `agterm-hub messages PROGRAM` checks it
 
 ## More
 

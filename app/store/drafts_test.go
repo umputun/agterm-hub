@@ -43,16 +43,16 @@ func TestStore_EachViewKeepsItsOwnDraft(t *testing.T) {
 
 func TestStore_TheBoxOfAnItemHasNothingToDoWithTheChatOfItsNumber(t *testing.T) {
 	e := newEnv(t)
-	e.save(Draft{Window: "W1", View: ViewAttention, Text: "look at it", Chat: 1})
+	e.save(Draft{Window: "W1", View: ViewAttention, Text: "look at it", Item: "forge/1"})
 	e.save(Draft{Window: "W1", View: ViewAttention, Text: "a new one"})
 	_, err := e.SettleEntry(e.ctx(), "W1", e.typedIn(ViewChat, "what runs?"))
 	require.NoError(t, err)
 	e.do(e.ClearChat(e.ctx(), "W1", 1))
-	assert.Equal(t, "look at it", e.draft(Box{View: ViewAttention, Chat: 1}).Text)
+	assert.Equal(t, "look at it", e.draft(Box{View: ViewAttention, Item: "forge/1"}).Text)
 
 	_, err = e.Add(e.ctx(), Entry{Window: "W1", View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: "a new one", State: StateOpen},
 		&Box{Window: "W1", View: ViewAttention})
 	require.NoError(t, err)
 	assert.Empty(t, e.draft(Box{View: ViewAttention}).Text)
-	assert.Equal(t, "look at it", e.draft(Box{View: ViewAttention, Chat: 1}).Text)
+	assert.Equal(t, "look at it", e.draft(Box{View: ViewAttention, Item: "forge/1"}).Text)
 }
