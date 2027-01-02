@@ -1,9 +1,9 @@
 // Package parallel runs a number of calls side by side, a few at a time, and cancels the others at the first failure.
 //
-// A forge is asked for many repos and threads at once, and one after the other would take minutes. Do runs them with a
-// limit, and Safely turns a panic in one into an error, so that odd data from a forge does not end the server.
+// A list asks for many repos, threads or chats at once, and one after the other would take minutes. Do runs them with a
+// limit, and Safely turns a panic in one into an error, so that odd data from outside does not end the server.
 //
-// It is for forge and activity alone.
+// It is for the packages of the lists alone.
 package parallel
 
 import (

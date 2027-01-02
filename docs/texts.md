@@ -126,7 +126,7 @@ the address from nowhere else.
 | `message-news.md` | tells a session at work on a message that others wrote more on it |
 
 The first two and `parts/message.md` have `{{.Link}}`, the address of the message, which is empty when the chat gives
-none, and `{{.About}}`, its short name, such as “Message 17”. What `work-message.md` says stands at the start of the task
+none, and `{{.About}}`, its short name, such as “message 17”. What `work-message.md` says stands at the start of the task
 as your words. [Messages](messages.md) has more about the list.
 
 ## The card of a review and of a long command

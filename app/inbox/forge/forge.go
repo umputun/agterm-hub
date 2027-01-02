@@ -20,7 +20,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge/activity"
-	"github.com/umputun/agterm-hub/app/inbox/forge/internal/parallel"
+	"github.com/umputun/agterm-hub/app/inbox/internal/parallel"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -176,7 +176,7 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 	}
 	opened, err := db.opened(ctx)
 	if err != nil {
-		return nil, errors.Join(err, db.close())
+		return nil, errors.Join(err, db.Close())
 	}
 	for _, forge := range opened {
 		if own := m.clocks[forge]; own != nil {
@@ -203,7 +203,7 @@ func (m *Manager) Close() error {
 	m.cancel()
 	m.mu.Unlock()
 	m.wg.Wait()
-	return m.items.close()
+	return m.items.Close()
 }
 
 // Set takes changed settings, and has both forges read again.
@@ -703,7 +703,7 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 		return res
 	}
 	for _, forge := range m.readable(own) {
-		rev := m.items.rev.Load()
+		rev := m.items.Rev()
 		last, ok := own.boards[forge]
 		if !ok || last.rev != rev || !slices.Equal(last.drafted, drafted) {
 			list, err := m.items.board(ctx, forge, name, drafted)

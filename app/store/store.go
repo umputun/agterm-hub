@@ -5,14 +5,14 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sync/atomic"
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"modernc.org/sqlite"
+
+	"github.com/umputun/agterm-hub/app/sqlite"
 )
 
 //go:embed schema.sql
@@ -49,9 +49,6 @@ var versions = []string{schema,
 	ALTER TABLE places DROP COLUMN github_sorted;
 	ALTER TABLE places DROP COLUMN gitlab_sorted`}
 
-// lockWait is how long a statement waits for another process, which can only be a reader or a backup.
-const lockWait = 5 * time.Second
-
 // ErrNewer is a record that a later version of the program wrote.
 var ErrNewer = errors.New("the record was written by a newer version of agterm-hub")
 
@@ -73,30 +70,19 @@ type Store struct {
 
 // Open opens the record, makes it when there is none and brings an older one up to date.
 func Open(ctx context.Context, path, machine string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("make the folder of the record: %w", err)
+	err := sqlite.Create(path)
+	if err != nil {
+		return nil, fmt.Errorf("make the record: %w", err)
 	}
-	// sqlite would create the file with the mode of the umask, and its -wal and -shm copy the mode of this one.
-	// one that is there is left alone: closing a descriptor of it drops the locks this process holds on it
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600) //nolint:gosec // the path is the program's own
-	switch {
-	case err == nil:
-		if err = f.Close(); err != nil {
-			return nil, fmt.Errorf("create the record: %w", err)
-		}
-	case !errors.Is(err, os.ErrExist):
-		return nil, fmt.Errorf("create the record: %w", err)
-	}
-
 	res := &Store{machine: machine, now: Now, claims: newClaims()}
-	if res.write, err = connect(path, "_txlock=immediate"); err != nil {
+	if res.write, err = sqlite.Connect(path, "_txlock=immediate"); err != nil {
 		return nil, err
 	}
 	res.write.SetMaxOpenConns(1)
 	if err = res.upgrade(ctx, path, versions); err != nil {
 		return nil, errors.Join(err, res.write.Close())
 	}
-	if res.read, err = connect(path, "_pragma=query_only(1)"); err != nil {
+	if res.read, err = sqlite.Connect(path, "_pragma=query_only(1)"); err != nil {
 		return nil, errors.Join(err, res.write.Close())
 	}
 	return res, nil
@@ -105,7 +91,7 @@ func Open(ctx context.Context, path, machine string) (*Store, error) {
 // OpenReadOnly opens a record that is there without ever changing it, for a command that runs beside the server. An
 // older one, which the server has not opened since an update, is read from a copy in memory and gets no later writes.
 func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
-	db, err := connect(path, "mode=ro")
+	db, err := sqlite.Connect(path, "mode=ro")
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +109,7 @@ func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
 	if err = db.Close(); err != nil {
 		return nil, fmt.Errorf("close the record: %w", err)
 	}
-	if res.read, err = inMemory(ctx, path); err != nil {
+	if res.read, err = sqlite.Copy(ctx, path); err != nil {
 		return nil, err
 	}
 	res.write = res.read
@@ -132,45 +118,6 @@ func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
 	}
 	res.write = nil
 	return res, nil
-}
-
-func inMemory(ctx context.Context, path string) (*sqlx.DB, error) {
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		return nil, fmt.Errorf("make a copy of the record: %w", err)
-	}
-	// each connection would have a database of its own
-	db.SetMaxOpenConns(1)
-	if err = restore(ctx, db, dsn(path, "mode=ro")); err != nil {
-		return nil, errors.Join(fmt.Errorf("copy the record: %w", err), db.Close())
-	}
-	return db, nil
-}
-
-func restore(ctx context.Context, db *sqlx.DB, from string) error {
-	c, err := db.Conn(ctx)
-	if err != nil {
-		return fmt.Errorf("connect to the copy: %w", err)
-	}
-	defer c.Close()
-	err = c.Raw(func(driver any) error {
-		to, ok := driver.(interface {
-			NewRestore(from string) (*sqlite.Backup, error)
-		})
-		if !ok {
-			return errors.New("the driver cannot copy")
-		}
-		pages, begun := to.NewRestore(from)
-		if begun != nil {
-			return fmt.Errorf("begin: %w", begun)
-		}
-		_, copied := pages.Step(-1)
-		return errors.Join(copied, pages.Finish())
-	})
-	if err != nil {
-		return fmt.Errorf("read its pages: %w", err)
-	}
-	return nil
 }
 
 // Close closes the record.
@@ -322,16 +269,4 @@ func (s *Store) keepOld(ctx context.Context, path string, newest int) error {
 		return fmt.Errorf("copy the record before its upgrade: %w", err)
 	}
 	return nil
-}
-
-func connect(path, params string) (*sqlx.DB, error) {
-	db, err := sqlx.Open("sqlite", dsn(path, params))
-	if err != nil {
-		return nil, fmt.Errorf("open the record: %w", err)
-	}
-	return db, nil
-}
-
-func dsn(path, params string) string {
-	return fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&%s", (&url.URL{Path: path}).EscapedPath(), lockWait.Milliseconds(), params)
 }

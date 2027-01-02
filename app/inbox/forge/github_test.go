@@ -261,7 +261,7 @@ func testItems(t *testing.T) *items {
 	t.Helper()
 	res, err := openItems(t.Context(), filepath.Join(t.TempDir(), "items.db"))
 	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, res.close()) })
+	t.Cleanup(func() { assert.NoError(t, res.Close()) })
 	return res
 }
 
@@ -393,7 +393,7 @@ func TestGitHub_ARepoIsReadAgainAfterADay(t *testing.T) {
 	g.hub.repo("owner/app").add(kindPR, 5)
 	require.NoError(t, g.check("owner/app"))
 	g.hub.read()
-	_, err := g.items.exec(t.Context(), "age it", "UPDATE reports SET read_at = read_at - ?", readAgain.Seconds()+1)
+	_, err := g.items.Exec(t.Context(), "age it", "UPDATE reports SET read_at = read_at - ?", readAgain.Seconds()+1)
 	require.NoError(t, err)
 	require.NoError(t, g.check("owner/app"))
 	assert.Equal(t, []string{"owner/app"}, g.hub.read())

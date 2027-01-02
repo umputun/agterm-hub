@@ -1,7 +1,6 @@
 package forge
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -9,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/sqlite"
 )
 
 func issueAt(number int, changed string) entry {
@@ -22,33 +22,16 @@ func boardOf(t *testing.T, s *items, window string, drafted ...int64) inbox.List
 	return res
 }
 
-func TestItems_TheFileIsForTheUserAloneAndANewerOneIsLeftAlone(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "a folder?", "items.db")
-	s, err := openItems(t.Context(), path)
-	require.NoError(t, err)
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	require.NoError(t, s.close())
-	s, err = openItems(t.Context(), path)
-	require.NoError(t, err)
-	_, err = s.write.ExecContext(t.Context(), "PRAGMA user_version=99")
-	require.NoError(t, err)
-	require.NoError(t, s.close())
-	_, err = openItems(t.Context(), path)
-	require.ErrorIs(t, err, errNewer)
-}
-
 func TestItems_AListThatWasCheckedBeforeCountsAsOpened(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "items.db")
-	old, err := connect(path, "_txlock=immediate")
+	old, err := sqlite.Connect(path, "_txlock=immediate")
 	require.NoError(t, err)
 	_, err = old.ExecContext(t.Context(), schema+"\nPRAGMA user_version=1; INSERT INTO checks (forge, checked) VALUES ('github', 5);")
 	require.NoError(t, err)
 	require.NoError(t, old.Close())
 	s, err := openItems(t.Context(), path)
 	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, s.close()) })
+	t.Cleanup(func() { assert.NoError(t, s.Close()) })
 	opened, err := s.opened(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []string{GitHub}, opened)
@@ -100,7 +83,7 @@ func TestItems_AnItemThatIsGoneIsDeletedOnceNoTextWaitsInItsBox(t *testing.T) {
 	assert.Len(t, boardOf(t, s, "w1", five, 99).Rows, 1)
 	require.NoError(t, s.prune(t.Context(), GitHub, []int64{five}))
 	assert.Len(t, boardOf(t, s, "w1", five, six).Rows, 2)
-	_, err := s.exec(t.Context(), "age them", "UPDATE items SET left_at = left_at - ?", keptGone.Seconds()+1)
+	_, err := s.Exec(t.Context(), "age them", "UPDATE items SET left_at = left_at - ?", keptGone.Seconds()+1)
 	require.NoError(t, err)
 	require.NoError(t, s.prune(t.Context(), GitHub, []int64{five}))
 	assert.Len(t, boardOf(t, s, "w1", five, six).Rows, 1)
@@ -116,17 +99,4 @@ func TestItems_ACheckThatFailedKeepsWhenTheLastGoodOneBegan(t *testing.T) {
 	got := boardOf(t, s, "w1")
 	assert.InEpsilon(t, 100.0, got.Checked, 0)
 	assert.Equal(t, "The check failed", got.Error)
-}
-
-func TestItems_AWriteThatFailsChangesNothing(t *testing.T) {
-	s := testItems(t)
-	_, err := s.tx(t.Context(), "write", func(w *writer) {
-		w.exec("INSERT INTO reports (forge, repo) VALUES ('github', 'owner/app')")
-		w.exec("INSERT INTO nowhere VALUES (1)")
-		w.exec("INSERT INTO reports (forge, repo) VALUES ('github', 'owner/site')")
-	})
-	require.Error(t, err)
-	found, err := s.reports(t.Context(), GitHub)
-	require.NoError(t, err)
-	assert.Empty(t, found)
 }

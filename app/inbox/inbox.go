@@ -1,10 +1,10 @@
 // Package inbox has the types of a list of what needs the user in another place, such as the PRs and issues of a forge.
 //
-// It has no code that reads such a place. It is what the page is given: a List of Items, the thread of an open one, and
-// the numbers of a month and a year.
+// It has no code that reads such a place. It is what the page is given: a List of Items, the thread or the chat of an
+// open one, and the numbers of a month and a year.
 //
 // It exists so that a list looks the same to the page, whatever place it is from. Each place has a package under this
-// one that fills these types, and forge is the one there is.
+// one that fills these types: forge and messages.
 //
 // Each package numbers its items by itself, so beyond it an item goes by its ID, which has the name of the package too.
 package inbox
@@ -68,7 +68,7 @@ type List struct {
 	Judge    string   `json:"judge"`  // for the user, with that of private repos where it is another one
 }
 
-// Unread is a repo that could not be read, and why.
+// Unread is a repo or a chat that could not be read, and why.
 type Unread struct {
 	Repo  string `json:"repo" db:"repo"`
 	Error string `json:"error" db:"error"`
@@ -109,6 +109,7 @@ type Details struct {
 	URL      string   `json:"url"`
 	More     string   `json:"more"`
 	Thread   *Thread  `json:"thread"`
+	Talk     *Talk    `json:"talk"`     // in place of Thread for what came from a chat
 	Pictures []string `json:"pictures"` // the addresses in the thread that Picture has a copy of
 }
 
@@ -146,6 +147,28 @@ type Reference struct {
 	Author   string `json:"author"`
 	Body     string `json:"body"`
 	IsViewer bool   `json:"isViewer"`
+}
+
+// Talk is the part of a chat around a request.
+type Talk struct {
+	Chat      string  `json:"chat"`
+	Kind      string  `json:"kind"`      // direct, group or channel
+	Checked   float64 `json:"checked"`   // when the last check that worked began
+	Posts     []Said  `json:"posts"`     // the oldest first
+	Truncated bool    `json:"truncated"` // some between the request and the newest ones are missing
+}
+
+// Said is one message of a chat.
+type Said struct {
+	ID     string   `json:"id"`
+	Thread string   `json:"thread"` // the message it answers, which can be missing here
+	Author string   `json:"author"`
+	Text   string   `json:"text"`
+	URL    string   `json:"url"`
+	Files  []string `json:"files"` // their names
+	At     float64  `json:"at"`
+	Mine   bool     `json:"mine"` // the user wrote it
+	Own    bool     `json:"own"`  // it belongs to the request
 }
 
 // Month is what happened at a forge in the last 30 days, and the merges of a year. It has numbers, dates and the names

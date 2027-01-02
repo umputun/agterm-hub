@@ -217,7 +217,7 @@ func TestManager_AForgeIsCheckedWhenItIsDue(t *testing.T) {
 
 func TestManager_NothingIsReadBeforeTheListWasOpened(t *testing.T) {
 	m := newManagerTest(t)
-	_, err := m.items.exec(t.Context(), "forget it", "DELETE FROM checks")
+	_, err := m.items.Exec(t.Context(), "forget it", "DELETE FROM checks")
 	require.NoError(t, err)
 	view := View{Sessions: []string{m.checkout("app", "github.com/owner/app"), m.checkout("lab", labHost+"/group/app")}}
 	again := func() {
@@ -460,7 +460,7 @@ func TestManager_TheMonthIsCountedOnceTheReposAreKnown(t *testing.T) {
 
 	m.repos.trouble = "RESOURCE_LIMITS_EXCEEDED"
 	kept := m.state()[0].Month
-	_, err := m.items.exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
+	_, err := m.items.Exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
 	require.NoError(t, err)
 	require.ErrorIs(t, m.month(t.Context(), GitHub), errGitHub)
 	assert.Equal(t, kept, m.state()[0].Month)
@@ -473,7 +473,7 @@ func TestManager_ADayBeginsWhereTheMacIsNow(t *testing.T) {
 	m.checked(GitLab)
 	for _, name := range []string{"America/Chicago", "Asia/Tokyo"} {
 		m.at = m.at.In(zone(t, name))
-		_, err := m.items.exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
+		_, err := m.items.Exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
 		require.NoError(t, err)
 		require.NoError(t, m.month(t.Context(), GitLab))
 		month := m.state()[0].Month
@@ -509,7 +509,7 @@ func TestManager_TheMonthOfGitLab(t *testing.T) {
 	assert.Nil(t, month.GitHubMonth)
 
 	m.lab.broken = []string{"state=opened"}
-	_, err := m.items.exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
+	_, err := m.items.Exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
 	require.NoError(t, err)
 	require.ErrorIs(t, m.month(t.Context(), GitLab), errGitLab)
 	assert.Equal(t, month, m.state()[0].Month)
@@ -575,7 +575,7 @@ func TestManager_TheTaskOfAnItemIsSaidByTheCaller(t *testing.T) {
 	second := m.state()
 	assert.Equal(t, int64(7), first[0].Rows[0].Task)
 	assert.Zero(t, second[0].Rows[0].Task)
-	require.NoError(t, m.items.read.Close())
+	require.NoError(t, m.items.Read.Close())
 	require.NoError(t, m.Look(t.Context(), "w1", 1, day1))
 	assert.Equal(t, inbox.List{Labels: labels[GitHub], Error: "The list could not be read", Unread: []inbox.Unread{}, Rows: []inbox.Item{}}, m.state()[0])
 }

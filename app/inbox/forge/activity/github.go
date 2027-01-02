@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/umputun/agterm-hub/app/inbox"
-	"github.com/umputun/agterm-hub/app/inbox/forge/internal/parallel"
+	"github.com/umputun/agterm-hub/app/inbox/internal/parallel"
 )
 
 const (

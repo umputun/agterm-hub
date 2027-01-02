@@ -56,7 +56,7 @@ func Try(ctx context.Context, opts Options, link string) (Trial, error) {
 	if err != nil {
 		return Trial{}, err
 	}
-	defer func() { _ = db.close() }()
+	defer func() { _ = db.Close() }()
 	seats := bench{
 		items:  db,
 		client: opts.Client,

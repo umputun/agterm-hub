@@ -171,7 +171,7 @@ Output:
 `messages.db`, mode 0600, one writer, as `items.db`:
 
 - `feed`: the cursor, the command it belongs to, the name of the user there, when the last check that worked began, the last error, whether the list was opened once
-- `chats`: id, name, kind, how often its judging gave no usable answer, the error of the last one, when it was last tried
+- `chats`: id, name, kind, how often its judging gave no usable answer, when it was last tried
 - `posts`: conversation and id, thread, author, mine, time, text, link, names of files, deleted, and `news`: true until a judge has read it
 - `requests`: number, conversation, title, summary, next step, action, who owes, suggested project, picked project, version, until when it is held, when it was closed
 - `request_posts`, `looked` (window, request, version), `hides` (request, version, when)
@@ -383,22 +383,22 @@ Standalone helpers planned (justification why NOT a method):
 Exports (justification per item: who outside the package calls this?):
 - `Try`: `app/hub`, for the command, as `hub.Judge`. The others: as said at each
 
-- [ ] the database with its versions, one writer, and posts and cursor in one transaction
-- [ ] a run of the adapter: cursor in, output checked, edits and deletions taken, the cursor emptied when the command changes
-- [ ] the judge: who is asked about and with what, and the rules under “The judge”, for four conversations at a time
-- [ ] a request that is not complete is held, and the next check comes at the end of its wait
-- [ ] the clock, `Check`, no second run beside one that runs, nothing read before the list was opened once, as with the forges, and the daily delete
-- [ ] the list for a window with new, hidden and drafted rows, as an unchanging copy; hide, look and pick
-- [ ] `Try` as under “A check for who writes an adapter”
-- [ ] `docs/messages.md`: what that part lists, and what is kept, for how long and where the words go; the package in `layout.md`, also under “Shared and local”, since it starts the adapter only through `Runner`
-- [ ] tests of `Try`: the example of the docs passes; a wrong post is named by its place with no word of it; an adapter with no cursor; no `mine` at all
-- [ ] tests of the feed: a post with the required fields alone, one with a file and no text, a deleted one with its id alone; a changed text; milliseconds; the same posts again with no cursor ask no judge; an edit, a deletion and a repeated post; a wrong id, kind and link; an error with its last line; a changed command; the cursor stays when saving fails
-- [ ] try `judge-messages.md` by hand with a real judge on made-up chats: a channel of three with no name in the text, a request to somebody else in it, two topics at once, a first line with nothing to act on yet
-- [ ] tests of the judge: two requests in one chat and in one message; a later message closes one and leaves the other; a follow-up to a closed one; an answer that leaves one or one of its posts out, or names an unknown post or number; hidden stays hidden after a new wording and after the user's own reply, and comes back after news; a picked project stays; news on one brings no other back; a judge that is down for more than three checks loses nothing; posts the judge was not given have it asked no second time; the user deletes an own post and nothing hidden comes back; three answers that are not usable, then news; two projects of the same folder name in two windows
-- [ ] a test of the wait, on a made-up clock: of two requests in one chat the complete one shows at once and the other is held; the rest of it comes and it shows whole; it shows after the wait with no more news and no second question, and when the adapter fails, which is then not started again before its usual time; it is settled before and never shows
-- [ ] a test of the delete: a closed request goes after 30 days with its posts, also when a task was started from its box; one with a text in its box and an open one stay
-- [ ] a test that a second check with nothing new starts the adapter once, asks no judge and leaves the rows alone
-- [ ] `make test` and `make lint` pass before task 5
+- [x] the database with its versions, one writer, and posts and cursor in one transaction
+- [x] a run of the adapter: cursor in, output checked, edits and deletions taken, the cursor emptied when the command changes
+- [x] the judge: who is asked about and with what, and the rules under “The judge”, for four conversations at a time
+- [x] a request that is not complete is held, and the next check comes at the end of its wait
+- [x] the clock, `Check`, no second run beside one that runs, nothing read before the list was opened once, as with the forges, and the daily delete
+- [x] the list for a window with new, hidden and drafted rows, as an unchanging copy; hide, look and pick
+- [x] `Try` as under “A check for who writes an adapter”
+- [x] `docs/messages.md`: what that part lists, and what is kept, for how long and where the words go; the package in `layout.md`, also under “Shared and local”, since it starts the adapter only through `Runner`
+- [x] tests of `Try`: the example of the docs passes; a wrong post is named by its place with no word of it; an adapter with no cursor; no `mine` at all
+- [x] tests of the feed: a post with the required fields alone, one with a file and no text, a deleted one with its id alone; a changed text; milliseconds; the same posts again with no cursor ask no judge; an edit, a deletion and a repeated post; a wrong id, kind and link; an error with its last line; a changed command; the cursor stays when saving fails
+- [x] try `judge-messages.md` by hand with a real judge on made-up chats: a channel of three with no name in the text, a request to somebody else in it, two topics at once, a first line with nothing to act on yet
+- [x] tests of the judge: two requests in one chat and in one message; a later message closes one and leaves the other; a follow-up to a closed one; an answer that leaves one or one of its posts out, or names an unknown post or number; hidden stays hidden after a new wording and after the user's own reply, and comes back after news; a picked project stays; news on one brings no other back; a judge that is down for more than three checks loses nothing; posts the judge was not given have it asked no second time; the user deletes an own post and nothing hidden comes back; three answers that are not usable, then news; two projects of the same folder name in two windows
+- [x] a test of the wait, on a made-up clock: of two requests in one chat the complete one shows at once and the other is held; the rest of it comes and it shows whole; it shows after the wait with no more news and no second question, and when the adapter fails, which is then not started again before its usual time; it is settled before and never shows
+- [x] a test of the delete: a closed request goes after 30 days with its posts, also when a task was started from its box; one with a text in its box and an open one stay
+- [x] a test that a second check with nothing new starts the adapter once, asks no judge and leaves the rows alone
+- [x] `make test` and `make lint` pass before task 5
 
 ### Task 5: Requests on the board, and a task from one
 

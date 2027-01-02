@@ -89,6 +89,15 @@ linters:
           deny:
             - pkg: github.com/umputun/agterm-hub/app/agents/agy
               desc: go through agents.Agent, only app/hub knows which agents there are
+        messages:
+          files: ["**/app/inbox/messages/**", "!$test"]
+          deny:
+            - pkg: os/exec
+              desc: it starts the adapter only through its Runner
+            - pkg: github.com/umputun/agterm-hub/app/inbox/forge
+              desc: a list knows no other one
+            - pkg: github.com/umputun/agterm-hub/app/board
+              desc: it knows no task
         shared:
           files:
             - "!$test"
@@ -186,6 +195,7 @@ linters:
     wrapcheck:
       ignore-package-globs:
         - github.com/umputun/agterm-hub/app/board/* # the parts of the board say themselves what they did
+        - github.com/umputun/agterm-hub/app/sqlite # it is told what each call is for, and says so
       extra-ignore-sigs:
         - store.RefusedError # words for the user, which nothing may stand before
         - app/store.Refuse(

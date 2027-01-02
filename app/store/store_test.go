@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/sqlite"
 )
 
 // env is a record with one window, W1, whose session S1 works in the pane P1 as the conversation C1.
@@ -389,7 +391,7 @@ func TestUpgrade_KeepsACopyThatTheProgramBeforeCanRead(t *testing.T) {
 func third(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hub.db")
-	db, err := connect(path, "")
+	db, err := sqlite.Connect(path, "")
 	require.NoError(t, err)
 	defer db.Close()
 	for _, script := range append(slices.Clone(versions[:3]), "PRAGMA user_version=3",
@@ -434,7 +436,7 @@ func TestUpgrade_GivesTheOldRecordsTheirAgent(t *testing.T) {
 
 func TestUpgrade_KeepsTheUnsentTextsOfTheItemsAndHowTheListsWereSorted(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
-	db, err := connect(path, "")
+	db, err := sqlite.Connect(path, "")
 	require.NoError(t, err)
 	for _, script := range append(slices.Clone(versions[:5]), "PRAGMA user_version=5",
 		`INSERT INTO drafts (window, view, chat, task, text) VALUES ('W1', 'attention', 12, 0, 'of 12'), ('W1', 'attention', 13, 0, 'of 13'),
@@ -466,7 +468,7 @@ func TestUpgrade_KeepsTheUnsentTextsOfTheItemsAndHowTheListsWereSorted(t *testin
 
 func TestUpgrade_FindsTheTasksOfASessionByAnIndex(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
-	db, err := connect(path, "")
+	db, err := sqlite.Connect(path, "")
 	require.NoError(t, err)
 	for _, script := range append(slices.Clone(versions[:4]), "PRAGMA user_version=4") {
 		_, err = db.Exec(script)
@@ -514,7 +516,7 @@ func TestOpenReadOnly_NeverWrites(t *testing.T) {
 
 func TestOpenReadOnly_ReadsTheRecordBeforeTheServerUpgradesIt(t *testing.T) {
 	path := third(t)
-	old, err := connect(path, "")
+	old, err := sqlite.Connect(path, "")
 	require.NoError(t, err)
 	defer old.Close()
 	_, err = old.Exec("PRAGMA journal_mode=WAL; UPDATE tasks SET title = 'fix the login'")
