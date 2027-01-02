@@ -17,6 +17,8 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -57,8 +59,8 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 	if err != nil {
 		return err
 	}
-	own := l.sessions[w.Hub.Session]
-	away := own != nil && own.LedElsewhere(left)
+	own := l.Sessions[w.Hub.Session]
+	away := own != nil && own.LedElsewhere(agterm.Left)
 	if _, open := w.panelOf(s); open {
 		// agterm leaves what lies over a session out of a panel that shows it
 		if away {
@@ -70,7 +72,7 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 		return w.jump(ctx, task, s)
 	}
 	// the panel opens with the focus of the session, and without the pane that a hidden split leaves out
-	if err = w.focus(ctx, s, cmp.Or(w.dialogOf(task), left)); err != nil {
+	if err = w.focus(ctx, s, cmp.Or(w.dialogOf(task), agterm.Left)); err != nil {
 		return err
 	}
 	err = w.Center.OpenView(ctx, agterm.Overlay{Shown: s.ID, TitleBar: true})
@@ -97,7 +99,7 @@ func (w *Window) OpenFiles(ctx context.Context, task int64) error {
 	if err != nil {
 		return err
 	}
-	s := l.sessions[t.Session]
+	s := l.Sessions[t.Session]
 	if s == nil {
 		return errSessionClosed
 	}
@@ -117,12 +119,12 @@ func (w *Window) Jump(ctx context.Context, task int64) error {
 }
 
 // sessionOf is the open session of a task, and the look it was found in.
-func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *look, error) {
+func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *live.Look, error) {
 	t, l, err := w.taskNow(ctx, task)
 	if err != nil {
 		return nil, nil, err
 	}
-	s := l.sessions[t.Session]
+	s := l.Sessions[t.Session]
 	if s == nil {
 		return nil, nil, errSessionClosed
 	}
@@ -132,7 +134,7 @@ func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *l
 // panelOf is the place of the page under which a pane of a session is blocked, else of a program in sight there.
 func (w *Window) panelOf(s *agterm.Session) (place string, ok bool) {
 	for _, r := range w.rows {
-		if r.Session != s.ID || !r.page {
+		if r.Session != s.ID || !r.Turn.UnderPage {
 			continue
 		}
 		if place, ok = s.PageOver(r.Dialog); ok {
@@ -156,8 +158,8 @@ func (w *Window) jump(ctx context.Context, task int64, s *agterm.Session) error 
 	if err := w.selectSession(ctx, s.ID); err != nil {
 		return err
 	}
-	open, dialog := w.firstReview(ctx, s), w.dialogOf(task)
-	at := cmp.Or(dialog, left)
+	open, dialog := w.maker.FirstReview(ctx, s), w.dialogOf(task)
+	at := cmp.Or(dialog, agterm.Left)
 	place, panel := s.OpenProgram()
 	if open != nil {
 		if dialog == "" {
@@ -232,21 +234,21 @@ func (w *Window) BringUp(ctx context.Context, task int64, front bool) error {
 	if !last.lists(task) {
 		return MissingError(fmt.Sprintf("There is no task %d in this window", task))
 	}
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return err
 	}
-	own := l.sessions[w.Hub.Session]
+	own := l.Sessions[w.Hub.Session]
 	switch {
 	case own == nil:
 		return errNoHub
-	case l.tree.PageCovered(*own):
+	case l.Tree.PageCovered(*own):
 		return errCovered
 	case front:
 		if err := w.showPage(ctx, *own); err != nil {
 			return err
 		}
-	case !l.tree.PageInFront(*own):
+	case !l.Tree.PageInFront(*own):
 		return errNotInFront
 	}
 	// the page does it only for a task that was not open, and up to a second from here
@@ -267,8 +269,8 @@ func (w *Window) BringUp(ctx context.Context, task int64, front bool) error {
 
 // lists tells whether the page has a task on one of its lists.
 func (s *snapshot) lists(task int64) bool {
-	return slices.ContainsFunc(s.rows, func(r *Row) bool { return r.ID == task && !r.Quiet }) ||
-		slices.ContainsFunc(s.done, func(r *Row) bool { return r.ID == task }) ||
+	return slices.ContainsFunc(s.rows, func(r *rows.Row) bool { return r.ID == task && !r.Quiet }) ||
+		slices.ContainsFunc(s.done, func(r *rows.Row) bool { return r.ID == task }) ||
 		slices.ContainsFunc(s.older, func(t store.Task) bool { return t.ID == task })
 }
 
@@ -277,12 +279,12 @@ func (w *Window) showPage(ctx context.Context, own agterm.Session) error {
 		return err
 	}
 	if own.HasSplit {
-		if err := w.Agterm.FocusPane(ctx, w.id, own.ID, left); err != nil {
+		if err := w.Agterm.FocusPane(ctx, w.id, own.ID, agterm.Left); err != nil {
 			return fmt.Errorf("go to the pane of the page: %w", err)
 		}
 	}
-	if slices.Contains(own.HiddenOverlays, left) {
-		if err := w.Agterm.ShowOverlay(ctx, w.id, own.ID, left); err != nil {
+	if slices.Contains(own.HiddenOverlays, agterm.Left) {
+		if err := w.Agterm.ShowOverlay(ctx, w.id, own.ID, agterm.Left); err != nil {
 			return fmt.Errorf("show the page: %w", err)
 		}
 	}
@@ -291,12 +293,12 @@ func (w *Window) showPage(ctx context.Context, own agterm.Session) error {
 
 // inFront tells whether the user can type into the page now.
 func (w *Window) inFront(ctx context.Context) (bool, error) {
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return false, err
 	}
-	own := l.sessions[w.Hub.Session]
-	return own != nil && l.tree.PageInFront(*own), nil
+	own := l.Sessions[w.Hub.Session]
+	return own != nil && l.Tree.PageInFront(*own), nil
 }
 
 // BroughtUp takes the page's word that the box of the task it was asked for can take a text.
@@ -314,11 +316,11 @@ func (w *Window) BroughtUp(_ context.Context, id int64) error {
 func (w *Window) OpenProject(ctx context.Context, project string) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return err
 	}
-	for _, s := range w.topLevel(l) {
+	for _, s := range w.live.TopLevel(l) {
 		if !slices.Contains(w.Settings().SkipWorkspaces, s.Workspace) && projectOf(s.Cwd) == project {
 			return w.selectSession(ctx, s.ID)
 		}

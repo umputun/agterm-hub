@@ -8,8 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/history"
 	"github.com/umputun/agterm-hub/app/store"
 )
+
+func (b *bench) records(session string) history.Records {
+	return history.Records{Window: b.id, Session: session, Store: b.Store, Live: b.live, Rows: b.maker, Words: b.Words, Now: b.Now}
+}
 
 func TestRecords_FindsTasks(t *testing.T) {
 	inWindow(t, func(b *bench) {
@@ -17,7 +22,7 @@ func TestRecords_FindsTasks(t *testing.T) {
 		b.says(lexer, "stage", "planning", "the numbers of commit 1234 first")
 		b.says(parser, "finish", "Approved, see https://github.com/owner/app/pull/5#comment and MR notes")
 		require.NoError(t, b.Store.KeepSaid(b.ctx(), b.taskAt(lexer.ID), "a remark nobody finds", b.now()))
-		r := Records{Window: b.Window, Session: lexer.Session}
+		r := b.records(lexer.Session)
 
 		tests := []struct {
 			name, asked string
@@ -53,11 +58,11 @@ func TestRecords_ShowsOneTask(t *testing.T) {
 		task := b.task("fix the lexer")
 		b.says(task, "stage", "planning", "reads it")
 		b.says(task, "finish", "fixed")
-		r := Records{Window: b.Window}
+		r := b.records("")
 		said, err := r.Task(b.ctx(), task.ID)
 		require.NoError(t, err)
 		assert.True(t, strings.HasPrefix(said, b.wordsFor("claude").Past()+"\n\ntask 1: fix the lexer\n"+b.project+", begun "), said)
-		assert.Contains(t, said, "Result, "+b.stamp(b.now())+":\n> fixed")
+		assert.Contains(t, said, "Result, "+history.Stamp(b.now(), b.Now().Location())+":\n> fixed")
 		assert.Contains(t, said, "read one whole:\n/logs/"+task.Conversation+".jsonl")
 
 		for range 200 {
@@ -82,7 +87,7 @@ func TestRecords_TheTextOfAFlowIsSearchedAndNeverShown(t *testing.T) {
 		b.runs(id, "flow")
 		_, _, err := b.Add(b.ctx(), Adding{Title: "PR #5", Source: "flow", Session: id})
 		require.NoError(t, err)
-		r := Records{Window: b.Window}
+		r := b.records("")
 		said, err := r.Tasks(b.ctx(), "ignore")
 		require.NoError(t, err)
 		assert.Contains(t, said, "task 1: PR #5")

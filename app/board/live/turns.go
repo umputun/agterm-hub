@@ -1,4 +1,4 @@
-package board
+package live
 
 import (
 	"context"
@@ -21,5 +21,5 @@ func (t Turns) Turn(_ context.Context, p screen.Pane) (screen.Turn, error) {
 	if err != nil {
 		return screen.Turn{}, err //nolint:wrapcheck // the driver says what it read
 	}
-	return screenTurn(conversation, turn), nil
+	return ScreenTurn(conversation, turn), nil
 }

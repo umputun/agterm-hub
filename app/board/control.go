@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -150,7 +152,7 @@ func (w *Window) Control(ctx context.Context, c Control) []Refusal {
 // fits refuses what the page has no button for. The methods behind the buttons take it for a click that came too late and
 // would give a wrong reason.
 func (w *Window) fits(ctx context.Context, name string, id int64) error {
-	t, err := w.task(ctx, id)
+	t, err := w.Store.Listed(ctx, w.id, id)
 	switch {
 	case err != nil:
 		return err
@@ -159,7 +161,7 @@ func (w *Window) fits(ctx context.Context, name string, id int64) error {
 	case name == CtlShow:
 		return nil
 	case t.Archived > 0 && t.Result == 0:
-		return errNotListed
+		return store.ErrNotListed
 	case t.Archived > 0:
 		return errFiled
 	case name == CtlUnsnooze:
@@ -170,7 +172,7 @@ func (w *Window) fits(ctx context.Context, name string, id int64) error {
 
 // offers refuses what the row of a listed task has no button for.
 func (w *Window) offers(ctx context.Context, name string, t store.Task) error {
-	briefed, err := w.briefed(ctx)
+	briefed, err := w.maker.Briefed(ctx)
 	if err != nil {
 		return err
 	}
@@ -178,7 +180,7 @@ func (w *Window) offers(ctx context.Context, name string, t store.Task) error {
 	if r == nil {
 		return errNotBegun
 	}
-	if r.State == rowUnknown {
+	if r.State == rows.Unknown {
 		return errUnread
 	}
 	// the row of one that goes on after a pause has its conversation from before
@@ -197,12 +199,12 @@ func (w *Window) offers(ctx context.Context, name string, t store.Task) error {
 	return nil
 }
 
-func (w *Window) continuable(r *Row) error {
+func (w *Window) continuable(r *rows.Row) error {
 	switch {
 	case r.Result > 0:
 		return errFinished
-	case r.Why == whyUnheard:
-		return errUnheard
+	case r.Why == rows.WhyUnheard:
+		return live.ErrUnheard
 	case !r.Again:
 		return errWorksAlready
 	}
@@ -210,11 +212,11 @@ func (w *Window) continuable(r *Row) error {
 }
 
 // endable refuses to close the session of a task that has none at work, or one that is not the hub's to close.
-func (w *Window) endable(r *Row, name string) error {
+func (w *Window) endable(r *rows.Row, name string) error {
 	switch {
-	case r.Stops == stopsClose:
+	case r.Stops == rows.StopsClose:
 		return nil
-	case r.Stops == stopsRemove:
+	case r.Stops == rows.StopsRemove:
 		return errNotToClose
 	case r.Result > 0:
 		return errFinished
@@ -222,8 +224,8 @@ func (w *Window) endable(r *Row, name string) error {
 		return errPaused
 	case r.State == store.StagePaused:
 		return errPausedStop
-	case r.Why == whyUnheard:
-		return errUnheard
+	case r.Why == rows.WhyUnheard:
+		return live.ErrUnheard
 	case r.State == store.StageStopped && r.Why == "":
 		return errStopped
 	case r.Again && r.Added:
@@ -234,21 +236,21 @@ func (w *Window) endable(r *Row, name string) error {
 	return nil
 }
 
-func (w *Window) removable(r *Row) error {
+func (w *Window) removable(r *rows.Row) error {
 	switch {
-	case r.Stops == stopsClose:
+	case r.Stops == rows.StopsClose:
 		return errStopFirst
-	case r.Why == whyUnheard:
-		return errUnheard
+	case r.Why == rows.WhyUnheard:
+		return live.ErrUnheard
 	}
 	return nil
 }
 
 // listed is the row of a task in Tasks as the last round made it, nil for none.
-func (w *Window) listed(id int64) *Row {
-	rows := w.last.Load().rows
-	if at := slices.IndexFunc(rows, func(r *Row) bool { return r.ID == id }); at >= 0 {
-		return rows[at]
+func (w *Window) listed(id int64) *rows.Row {
+	all := w.last.Load().rows
+	if at := slices.IndexFunc(all, func(r *rows.Row) bool { return r.ID == id }); at >= 0 {
+		return all[at]
 	}
 	return nil
 }
@@ -275,7 +277,7 @@ func (w *Window) removeNow(ctx context.Context, ids []int64) []Refusal {
 		switch {
 		case r != nil && r.Result > 0:
 			done = append(done, Done{Task: id, Result: r.Result})
-		case r != nil && r.Stops == stopsRemove:
+		case r != nil && r.Stops == rows.StopsRemove:
 			letGo = append(letGo, id)
 		default:
 			gone = append(gone, id)
@@ -303,8 +305,8 @@ func (w *Window) TaskInfos() []TaskInfo {
 	return res
 }
 
-func (w *Window) infoOf(r *Row) TaskInfo {
-	res := TaskInfo{Task: r.ID, Title: r.Title, Project: r.Project, Window: w.id, State: r.publicState(), Line: r.Report, Link: r.Link,
+func (w *Window) infoOf(r *rows.Row) TaskInfo {
+	res := TaskInfo{Task: r.ID, Title: r.Title, Project: r.Project, Window: w.id, State: r.Public(), Line: r.Report, Link: r.Link,
 		Created: r.Created, Reported: r.Reported, Snoozed: r.Snoozed}
 	if store.IsStage(r.Stage) {
 		res.Stage = r.Stage
@@ -322,14 +324,14 @@ func (w *Window) TaskDetails(ctx context.Context, id int64) (TaskDetails, error)
 	if err != nil {
 		return TaskDetails{}, fmt.Errorf("read the lines of task %d: %w", id, err)
 	}
-	r, last := (*Row)(nil), w.last.Load()
+	r, last := (*rows.Row)(nil), w.last.Load()
 	for _, at := range slices.Concat(last.rows, last.done) {
 		if at.ID == id {
 			r = at
 		}
 	}
 	if r == nil {
-		r = w.rowOf(ctx, t, lines, true)
+		r = w.maker.RowOf(ctx, t, lines, true)
 	}
 	var steps store.Steps
 	if t.Steps != "" {
@@ -347,7 +349,7 @@ func (w *Window) TaskDetails(ctx context.Context, id int64) (TaskDetails, error)
 		switch {
 		case e.ID == t.Result:
 			res.Result = e.Text
-		case !dropped && e.ID == t.Need && r.asks(e):
+		case !dropped && e.ID == t.Need && r.Asks(e):
 			res.Question = &QuestionInfo{ID: e.ID, Text: e.Text, Answers: append([]string{}, e.Choices()...)}
 		}
 	}
@@ -441,7 +443,7 @@ func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
 		if err := w.waitsWith(ctx, t, r, a.Question); err != nil {
 			return err
 		}
-		if r.end != nil {
+		if r.Turn.End != nil {
 			// a round waits for what still runs there before it does this
 			if err := w.recordTurn(ctx, r); err != nil {
 				return err
@@ -451,7 +453,7 @@ func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
 		if err := w.uncovered(ctx, t, l); err != nil {
 			return err
 		}
-		if err := w.accept(ctx, t, l, false); err != nil {
+		if err := w.live.Accept(ctx, t, l, false); err != nil {
 			return err
 		}
 		if err := w.keepSaid(ctx, t, r); err != nil {
@@ -465,16 +467,16 @@ func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
 }
 
 // waitsWith refuses an answer to a question that is not the one a task waits with.
-func (w *Window) waitsWith(ctx context.Context, t store.Task, r *Row, question int64) error {
+func (w *Window) waitsWith(ctx context.Context, t store.Task, r *rows.Row, question int64) error {
 	if err := w.reads(t, r); err != nil {
 		return err
 	}
 	switch {
 	case t.Need == 0 || t.Need != question:
 		return errOtherAsk
-	case r.State == rowAssigning:
+	case r.State == rows.Assigning:
 		return errNotBegun
-	case r.State != rowNeeds:
+	case r.State != rows.Needs:
 		// the user answered it in the session, which the look at the row just found
 		return errOtherAsk
 	case r.Need != question:
@@ -490,18 +492,13 @@ func (w *Window) waitsWith(ctx context.Context, t store.Task, r *Row, question i
 	return nil
 }
 
-// asks tells whether a program may answer this question of the task right now.
-func (r *Row) asks(e store.Entry) bool {
-	return r.State == rowNeeds && r.Need == e.ID && !r.Answered && !r.cut && e.Author == store.AuthorSession
-}
-
 // reads refuses a text for a task that has no session to read it.
-func (w *Window) reads(t store.Task, r *Row) error {
+func (w *Window) reads(t store.Task, r *rows.Row) error {
 	switch {
 	case t.Quiet:
 		return errHidden
 	case t.Archived > 0 && t.Result == 0:
-		return errNotListed
+		return store.ErrNotListed
 	case t.Archived > 0:
 		return errFiled
 	case t.Result > 0:
@@ -510,10 +507,10 @@ func (w *Window) reads(t store.Task, r *Row) error {
 		return errPausedText
 	case t.Stage == store.StageHalted:
 		return errStoppedText
-	case r.cut:
+	case r.Turn.Cut:
 		return errCutOffText
-	case r.Why == whyUnheard:
-		return errUnheard
+	case r.Why == rows.WhyUnheard:
+		return live.ErrUnheard
 	case r.Again && r.Added:
 		return errAddedGone
 	case r.Again:
@@ -527,30 +524,7 @@ func (w *Window) Startable() []ProjectInfo {
 	all := w.Sessions.Projects(w.last.Load().projects)
 	res := make([]ProjectInfo, len(all))
 	for i, folder := range all {
-		res[i] = ProjectInfo{Folder: folder, Name: w.nameOf(folder)}
+		res[i] = ProjectInfo{Folder: folder, Name: w.maker.NameOf(folder)}
 	}
 	return res
-}
-
-// publicState is the state of a task in words of their own, since those of the page change with it.
-func (r *Row) publicState() string {
-	switch {
-	case r.State == rowNeeds && r.Aside:
-		return "waiting"
-	case r.State == rowNeeds && r.Need > 0 && r.Answered:
-		return "working"
-	case r.State == rowNeeds, r.State == rowUnknown, r.State == store.StagePaused:
-		return r.State
-	case r.Moved:
-		return "moved"
-	case r.Result > 0:
-		return "done"
-	case r.State == store.StageStopped, r.State == store.StageHalted:
-		return "stopped"
-	case r.State == rowAssigning, r.State == store.StageOpening:
-		return "starting"
-	case r.State == store.StageWaiting:
-		return "waiting"
-	}
-	return "working"
 }

@@ -11,7 +11,10 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -22,8 +25,8 @@ func cPrompt(b *bench, t store.Task, slot, key string) {
 	time.Sleep(time.Second)
 	at := t.Pane
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) {
-		s.Status, s.StatusPane, s.ActivePanes = statusBlocked, slot, nil
-		if slot == right {
+		s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, slot, nil
+		if slot == agterm.Right {
 			s.Right = &agtermtest.Pane{ID: "PEER", Foreground: []string{"codex"}}
 			at = "PEER"
 		}
@@ -60,9 +63,9 @@ func TestWindow_AnswerGoesToTheDialogOfTheTasksOwnConversation(t *testing.T) {
 
 		b.runs(task.Session, "else")
 		_, err = b.Answer(b.ctx(), Answer{Task: task.ID, Key: "dialog1"})
-		require.ErrorIs(t, err, errEnded)
+		require.ErrorIs(t, err, live.ErrEnded)
 		_, err = b.Answer(b.ctx(), Answer{Task: 999, Key: "dialog1"})
-		require.ErrorIs(t, err, errNotListed)
+		require.ErrorIs(t, err, store.ErrNotListed)
 		assert.Len(t, b.dialogs.AnswerCalls(), 2)
 	})
 }
@@ -70,7 +73,7 @@ func TestWindow_AnswerGoesToTheDialogOfTheTasksOwnConversation(t *testing.T) {
 func TestWindow_TaskTakesOneAnswerAtATime(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		cPrompt(b, task, left, "trust1")
+		cPrompt(b, task, agterm.Left, "trust1")
 		b.dialogs.PressFunc = func(ctx context.Context, _ screen.Look, _ string, _ int) (screen.Result, error) {
 			_, err := b.Press(ctx, task.ID, "trust1", 0)
 			require.ErrorIs(t, err, errAnswering)
@@ -103,13 +106,13 @@ func TestWindow_KeyGoesOnlyToThePromptThatWasSeen(t *testing.T) {
 		{"its work goes on", func(b *bench, t store.Task) { b.works(t) }, errNoKey},
 		{"another conversation", func(b *bench, t store.Task) { b.runs(t.Session, "else") }, errNoKey},
 		{"a closed session", func(b *bench, t store.Task) { b.app.Close(t.Session) }, errNoKey},
-		{"a removed task", func(b *bench, t store.Task) { require.NoError(b.t, b.Store.Halt(b.ctx(), cTask(b, t.ID), true)) }, errNotListed},
+		{"a removed task", func(b *bench, t store.Task) { require.NoError(b.t, b.Store.Halt(b.ctx(), cTask(b, t.ID), true)) }, store.ErrNotListed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
-				cPrompt(b, task, left, "trust1")
+				cPrompt(b, task, agterm.Left, "trust1")
 				tt.change(b, task)
 				_, err := b.Press(b.ctx(), task.ID, "trust1", 0)
 				require.ErrorIs(t, err, tt.want)
@@ -127,7 +130,7 @@ func TestWindow_KeyGoesOnlyToThePromptThatWasSeen(t *testing.T) {
 func TestWindow_PromptOfTheOtherAgentIsAnsweredInItsPane(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		cPrompt(b, task, right, "run1")
+		cPrompt(b, task, agterm.Right, "run1")
 		_, err := b.Press(b.ctx(), task.ID, "run1", 2)
 		require.NoError(t, err)
 		require.Len(t, b.dialogs.PressCalls(), 1)
@@ -144,7 +147,7 @@ func TestWindow_FolderIsTrustedFromThePage(t *testing.T) {
 		task := cGiven(b, "fix the lexer")
 		b.prompts[task.Pane] = screen.Prompt{Keys: &screen.Keys{Key: "trust1"}}
 		b.round()
-		assert.Equal(t, rowNeeds, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Needs, b.rowAt(task.ID).State)
 		_, err := b.Press(b.ctx(), task.ID, "trust1", 0)
 		require.NoError(t, err)
 		require.Len(t, b.dialogs.PressCalls(), 1)
@@ -161,7 +164,7 @@ func TestWindow_ClosedQuestionStaysAsALineToAnswerInTheBox(t *testing.T) {
 		require.Equal(t, "running", cClock(b, task.ID))
 		require.NoError(t, b.CloseCard(b.ctx(), Close{Task: task.ID, Need: need}))
 		row := b.rowAt(task.ID)
-		assert.Equal(t, []any{rowNeeds, need, true}, []any{row.State, row.Need, row.Free})
+		assert.Equal(t, []any{rows.Needs, need, true}, []any{row.State, row.Need, row.Free})
 		assert.Equal(t, -1, cTask(b, task.ID).Pilot, "or autopilot would answer what the user closed")
 		cPass(b, 15)
 		assert.Empty(t, cAnswers(b, task.ID))
@@ -194,7 +197,9 @@ func TestWindow_ClosedPromptBecomesAQuestionOnlyWhenItEndedTheTurn(t *testing.T)
 				if tt.unanswered == nil {
 					turn.Calls = []agents.Call{{ID: "c1", Command: "make *all*\nnow"}}
 				}
-				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
+				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+					s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, agterm.Left, nil
+				})
 				if tt.unanswered != nil {
 					cDialog(b, task, question)
 				}
@@ -205,7 +210,7 @@ func TestWindow_ClosedPromptBecomesAQuestionOnlyWhenItEndedTheTurn(t *testing.T)
 					if tt.ended {
 						turn.State, turn.Ended = agents.Stopped, b.now()
 					}
-					b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status = statusIdle })
+					b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status = agterm.StatusIdle })
 					return tt.ended, nil
 				}
 				require.NoError(t, b.CloseCard(b.ctx(), Close{Task: task.ID, Key: "p1"}))
@@ -249,16 +254,16 @@ func TestWindow_RowIsAnewOnceAnAnswerReturns(t *testing.T) {
 		}
 		_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: "dialog1", Picks: []Pick{{Choices: []int{1}}}})
 		require.NoError(t, err)
-		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Working, b.rowAt(task.ID).State)
 
-		cPrompt(b, task, left, "trust1")
+		cPrompt(b, task, agterm.Left, "trust1")
 		b.dialogs.PressFunc = func(context.Context, screen.Look, string, int) (screen.Result, error) {
 			goesOn(b, task)
 			return screen.Resolved, nil
 		}
 		_, err = b.Press(b.ctx(), task.ID, "trust1", 0)
 		require.NoError(t, err)
-		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Working, b.rowAt(task.ID).State)
 	})
 }
 

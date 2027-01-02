@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 )
@@ -35,6 +36,19 @@ func (s *Store) Task(ctx context.Context, window string, id int64) (Task, error)
 		err = ErrNotFound
 	}
 	return res.clone(), err
+}
+
+// Listed is one task of the window, ErrNotListed when it is not there. One the user removed at work keeps its session, which
+// nothing may reach from here.
+func (s *Store) Listed(ctx context.Context, window string, id int64) (Task, error) {
+	res, err := s.Task(ctx, window, id)
+	if errors.Is(err, ErrNotFound) || res.Archived > 0 && res.Stage == StageHalted {
+		return Task{}, ErrNotListed
+	}
+	if err != nil {
+		return Task{}, fmt.Errorf("read task %d: %w", id, err)
+	}
+	return res, nil
 }
 
 // WindowOf is the window a task belongs to. The numbers are of all windows together.
@@ -423,4 +437,15 @@ func (c *conn) introduce(t Task, with Companions) {
 func (c *conn) note(to, about Task, joins bool, with Companions) {
 	text, brief := with.Note(to, about, joins)
 	c.mailTask(to, Message{Kind: MailNotice, Text: text, Brief: brief, Routes: &about.ID})
+}
+
+// IDs are the numbers of these tasks, each once.
+func IDs(tasks []Task) []int64 {
+	res := make([]int64, 0, len(tasks))
+	for _, t := range tasks {
+		if !slices.Contains(res, t.ID) {
+			res = append(res, t.ID)
+		}
+	}
+	return res
 }

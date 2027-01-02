@@ -11,6 +11,8 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -56,7 +58,7 @@ func (w *Window) openAssigned(ctx context.Context) error {
 	w.small.Lock()
 	free := true
 	for _, began := range w.opening {
-		free = free && w.now() > began+startSeconds
+		free = free && w.now() > began+rows.StartSeconds
 	}
 	w.small.Unlock()
 	tasks, err := w.Store.Tasks(ctx, w.id)
@@ -69,7 +71,7 @@ func (w *Window) openAssigned(ctx context.Context) error {
 		}
 		if t.Stage == store.StageOpening {
 			// it can have been opened since the list was read
-			if t, err = w.task(ctx, t.ID); err != nil {
+			if t, err = w.Store.Listed(ctx, w.id, t.ID); err != nil {
 				return err
 			}
 			if t.Session == "" && t.Stage == store.StageOpening && !w.isOpening(t.ID) {
@@ -120,13 +122,13 @@ func (w *Window) openIt(ctx context.Context, t store.Task) error {
 	}
 	o := sessions.Opening{Place: w.place(), Hub: w.Hub.Session, Agent: t.Agent, Project: t.Project, Title: t.Title}
 	if how, again := store.ReopenOf(lines); again {
-		l, e := w.read(ctx)
+		l, e := w.live.Read(ctx)
 		if e != nil {
 			return e
 		}
-		for _, s := range l.sessions {
+		for _, s := range l.Sessions {
 			// two of them would write one log
-			if w.has(s, t.Agent) && w.workerIn(s).Conversation(s.PaneID(left)) == how.Conversation {
+			if w.live.Has(s, t.Agent) && w.live.WorkerIn(s).Conversation(s.PaneID(agterm.Left)) == how.Conversation {
 				return store.RefusedError(fmt.Sprintf("its conversation is still open in the session %s, close that one first", s.Name))
 			}
 		}
@@ -156,7 +158,7 @@ func (w *Window) lost(ctx context.Context, id int64) (t store.Task, line int64, 
 		return t, 0, err
 	}
 	if t.Archived > 0 {
-		return t, 0, errNotListed
+		return t, 0, store.ErrNotListed
 	}
 	r, err := w.rowNow(ctx, t, l, false)
 	if err != nil {
@@ -195,7 +197,7 @@ func (w *Window) StartAgain(ctx context.Context, task int64) error {
 		if t.HadLast(lines) != "" {
 			before = startedBefore
 			if t.Reply != "" {
-				before += " Its last word: " + lastRunes(t.Reply, replyMax)
+				before += " Its last word: " + words.LastRunes(t.Reply, replyMax)
 			}
 		}
 		return w.Store.Restart(ctx, store.Again{Task: t.ID, Lost: line, Brief: w.wordsFor(t.Agent).Continues(), Words: func(l store.Later, brief string) string {
@@ -214,7 +216,7 @@ func (w *Window) StartAgain(ctx context.Context, task int64) error {
 // GoOn has paused tasks go on, and gives those that do not with the reason.
 func (w *Window) GoOn(ctx context.Context, tasks []int64) []Refusal {
 	return w.each(ctx, tasks, func(id int64) error {
-		t, err := w.task(ctx, id)
+		t, err := w.Store.Listed(ctx, w.id, id)
 		if err != nil {
 			return err
 		}
@@ -255,7 +257,7 @@ func (w *Window) dropLost(ctx context.Context, task int64) error {
 // ShowTask puts the task of a flow on the page before it needs the user.
 func (w *Window) ShowTask(ctx context.Context, task int64) error {
 	return w.write(ctx, func() error {
-		t, err := w.task(ctx, task)
+		t, err := w.Store.Listed(ctx, w.id, task)
 		if err != nil {
 			return err
 		}
@@ -289,7 +291,7 @@ func (w *Window) end(ctx context.Context, seen Stop, pick string) error {
 	if w.isAnswered(t.ID) {
 		return errAnswerOnWay
 	}
-	briefed, err := w.briefed(ctx)
+	briefed, err := w.maker.Briefed(ctx)
 	if err != nil {
 		return err
 	}
@@ -299,8 +301,8 @@ func (w *Window) end(ctx context.Context, seen Stop, pick string) error {
 	if err = w.Store.CanEnd(ctx, t, remove); err != nil {
 		return w.replied(err)
 	}
-	stops, s := w.stops(t, l, briefed), l.sessions[t.Session]
-	if stops == "" || pick != pickRemove && stops != stopsClose || t.Session != seen.Session || t.Conversation != seen.Conversation || s.Parent != seen.Parent {
+	stops, s := w.maker.Stops(t, l, briefed), l.Sessions[t.Session]
+	if stops == "" || pick != pickRemove && stops != rows.StopsClose || t.Session != seen.Session || t.Conversation != seen.Conversation || s.Parent != seen.Parent {
 		return errSessionMoved
 	}
 	if slices.ContainsFunc(s.Reviews, func(r agterm.OpenReview) bool { return r.ShownOver == w.Hub.Session }) {
@@ -339,7 +341,7 @@ func (w *Window) closeNow(ctx context.Context, session string) error {
 		return nil
 	}
 	// a call that timed out can have closed it all the same
-	if l, look := w.read(ctx); look == nil && l.sessions[session] == nil {
+	if l, look := w.live.Read(ctx); look == nil && l.Sessions[session] == nil {
 		return nil
 	}
 	return store.RefusedError("Its session was not closed: " + strings.TrimSpace(err.Error()))
@@ -350,7 +352,7 @@ func (w *Window) closeNow(ctx context.Context, session string) error {
 func (w *Window) Leave(ctx context.Context, task, result int64) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
-	t, err := w.task(ctx, task)
+	t, err := w.Store.Listed(ctx, w.id, task)
 	if err != nil {
 		return err
 	}
@@ -418,7 +420,7 @@ func (w *Window) TakeOff(ctx context.Context, done []Done, gone []int64) []Refus
 }
 
 func (w *Window) readAndLeave(ctx context.Context, d Done) error {
-	t, err := w.task(ctx, d.Task)
+	t, err := w.Store.Listed(ctx, w.id, d.Task)
 	if err != nil {
 		return err
 	}
@@ -434,19 +436,19 @@ func (w *Window) readAndLeave(ctx context.Context, d Done) error {
 
 // Snooze hides tasks at work for one of the times, "" brings them back, and gives the refused ones with the reason.
 func (w *Window) Snooze(ctx context.Context, tasks []int64, length string) []Refusal {
-	var l *look
+	var l *live.Look
 	return w.each(ctx, tasks, func(id int64) error {
-		t, err := w.task(ctx, id)
+		t, err := w.Store.Listed(ctx, w.id, id)
 		if err != nil {
 			return err
 		}
 		if l == nil {
-			if l, err = w.read(ctx); err != nil {
+			if l, err = w.live.Read(ctx); err != nil {
 				return err
 			}
 		}
 		if length == "" {
-			if w.snoozed(t, l) == 0 {
+			if w.maker.Snoozed(t, l) == 0 {
 				return nil
 			}
 			return w.Agterm.Unsnooze(ctx, w.id, t.Session)
@@ -455,11 +457,11 @@ func (w *Window) Snooze(ctx context.Context, tasks []int64, length string) []Ref
 		if !ok {
 			return fmt.Errorf("%w: %s", ErrValue, length)
 		}
-		briefed, err := w.briefed(ctx)
+		briefed, err := w.maker.Briefed(ctx)
 		if err != nil {
 			return err
 		}
-		if w.stops(t, l, briefed) == "" {
+		if w.maker.Stops(t, l, briefed) == "" {
 			return errNoSnooze
 		}
 		return w.Agterm.Snooze(ctx, w.id, t.Session, w.Now().Add(long))
@@ -476,8 +478,8 @@ func (w *Window) Flag(ctx context.Context, task int64, on bool) error {
 		return err
 	}
 	// the session can work on another task by now, whose flag this would be
-	offered := slices.ContainsFunc(w.rows, func(r *Row) bool { return r.ID == t.ID && r.Flagged != nil })
-	if !offered || w.left(t, l) {
+	offered := slices.ContainsFunc(w.rows, func(r *rows.Row) bool { return r.ID == t.ID && r.Flagged != nil })
+	if !offered || w.live.Left(t, l) {
 		return errNoFlag
 	}
 	if err := w.Agterm.FlagSession(ctx, w.id, t.Session, on); err != nil {

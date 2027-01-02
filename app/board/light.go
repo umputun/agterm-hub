@@ -10,10 +10,11 @@ import (
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/autopilot"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-const lightIdle = statusIdle
+const lightIdle = agterm.StatusIdle
 
 // work is a task or an open text of the user that something works on.
 type work struct {
@@ -34,7 +35,7 @@ func newLight() light { return light{lit: lightIdle, open: map[work]bool{}, ende
 
 // showLight shows it when it changed. A write that fails is made again by the next round.
 func (w *Window) showLight(ctx context.Context) error {
-	if w.lit.lit == statusCompleted && w.lit.shown == statusIdle {
+	if w.lit.lit == agterm.StatusCompleted && w.lit.shown == agterm.StatusIdle {
 		// the user cleared it in agterm
 		w.lit.finished = false
 	}
@@ -43,7 +44,7 @@ func (w *Window) showLight(ctx context.Context) error {
 		return err
 	}
 	if want != w.lit.shown {
-		s := agterm.Status{Window: w.id, Session: w.Hub.Session, Status: want, Blink: want == statusActive}
+		s := agterm.Status{Window: w.id, Session: w.Hub.Session, Status: want, Blink: want == agterm.StatusActive}
 		if err := w.Agterm.SetStatus(ctx, s); err != nil {
 			log.Printf("[DEBUG] the row of the hub in the sidebar keeps its state: %v", err)
 			return nil
@@ -85,20 +86,20 @@ func (w *Window) wantedLight(ctx context.Context) (string, error) {
 	switch {
 	case err != nil:
 		return "", err
-	case on.needs || own == statusBlocked:
-		return statusBlocked, nil
-	case len(on.now) > 0 || own == statusActive:
-		return statusActive, nil
+	case on.needs || own == agterm.StatusBlocked:
+		return agterm.StatusBlocked, nil
+	case len(on.now) > 0 || own == agterm.StatusActive:
+		return agterm.StatusActive, nil
 	case w.lit.finished:
-		return statusCompleted, nil
+		return agterm.StatusCompleted, nil
 	}
-	return statusIdle, nil
+	return agterm.StatusIdle, nil
 }
 
 // onBoard is what the light goes by.
 type onBoard struct {
-	rows       []*Row // without what is out of sight
-	needs      bool   // one waits for the user
+	rows       []*rows.Row // without what is out of sight
+	needs      bool        // one waits for the user
 	now, still map[work]bool
 	put        bool // a task at work was paused or snoozed
 }
@@ -121,25 +122,18 @@ func (w *Window) board() onBoard {
 			continue
 		}
 		res.rows = append(res.rows, r)
-		res.needs = res.needs || r.Answer || r.State == rowNeeds && !r.Aside && (r.Need == 0 || !r.Answered) && !r.goesOn()
-		if r.Sending && !r.Again || r.works() {
+		res.needs = res.needs || r.Answer || r.State == rows.Needs && !r.Aside && (r.Need == 0 || !r.Answered) && !w.goesOn(r)
+		if r.Sending && !r.Again || r.Works() {
 			res.now[at] = true
 		}
 	}
 	return res
 }
 
-// works tells whether a row counts as work of its session. An opening one does.
-func (r *Row) works() bool {
-	switch r.State {
-	case rowCompleted, store.StageMoved, store.StageWaiting, store.StagePaused, store.StageStopped, rowUnknown:
-		return false
-	}
-	return !r.Aside
-}
-
 // goesOn tells whether the question of a row is about to be answered without the user.
-func (r *Row) goesOn() bool { return r.Clock != nil && r.Clock.State != string(autopilot.Failed) }
+func (w *Window) goesOn(r *rows.Row) bool {
+	return r.Clock != nil && r.Clock.State != string(autopilot.Failed)
+}
 
 // settleWork finds what ended since the last round, and whether all of it ended well.
 func (w *Window) settleWork(ctx context.Context, on onBoard) error {
@@ -184,7 +178,7 @@ func (w *Window) settleWork(ctx context.Context, on onBoard) error {
 		w.lit.ended = map[work]bool{}
 	}
 	// the one the user stopped has no why, and needs nothing
-	if slices.ContainsFunc(on.rows, func(r *Row) bool { return r.Why != "" || len(r.Unsent) > 0 || r.Answer }) {
+	if slices.ContainsFunc(on.rows, func(r *rows.Row) bool { return r.Why != "" || len(r.Unsent) > 0 || r.Answer }) {
 		w.lit.finished = false
 	}
 	return nil
@@ -238,31 +232,31 @@ func (w *Window) cleared(ctx context.Context, entry int64) (bool, error) {
 
 // supervisorState is blocked while the supervisor waits for the user in its terminal, active while it works, else "".
 func (w *Window) supervisorState(ctx context.Context) (string, error) {
-	boss, l := w.supervisor(), w.last.Load().look
+	boss, l := w.live.Supervisor(), w.last.Load().look
 	if boss.Conversation == "" {
 		asks, err := w.Sessions.Trust(ctx, w.place(), boss.Agent, boss.Session)
 		if err != nil {
 			return "", fmt.Errorf("look at the supervisor: %w", err)
 		}
 		if asks {
-			return statusBlocked, nil
+			return agterm.StatusBlocked, nil
 		}
 		return "", nil
 	}
-	s, ok := w.live(boss, l)
+	s, ok := w.live.Find(boss, l)
 	if !ok {
 		return "", nil
 	}
-	turn, err := w.turn(s.agent, s.conversation, false)
+	turn, err := w.live.Turn(s.Agent, s.Conversation, false)
 	if err != nil {
 		return "", err
 	}
-	turn = w.drawn(ctx, boss, s, turn)
-	if w.asks(ctx, boss, s, turn) {
-		return statusBlocked, nil
+	turn = w.live.Drawn(ctx, boss, s, turn)
+	if w.live.Asks(ctx, boss, s, turn) {
+		return agterm.StatusBlocked, nil
 	}
-	if status, _ := w.stands(s.Session, turn); status == statusActive {
-		return statusActive, nil
+	if status, _ := w.live.Stands(s.Session, turn); status == agterm.StatusActive {
+		return agterm.StatusActive, nil
 	}
 	return "", nil
 }
@@ -293,8 +287,8 @@ func (w *Window) succeeded(ctx context.Context, at work) (bool, error) {
 }
 
 // looseEnds tells whether something still waits for the user although nothing works.
-func (w *Window) looseEnds(ctx context.Context, rows []*Row) (bool, error) {
-	if slices.ContainsFunc(rows, func(r *Row) bool { return r.State == rowUnknown || r.Aside }) {
+func (w *Window) looseEnds(ctx context.Context, shown []*rows.Row) (bool, error) {
+	if slices.ContainsFunc(shown, func(r *rows.Row) bool { return r.State == rows.Unknown || r.Aside }) {
 		return true, nil
 	}
 	chats, err := w.chats(ctx)

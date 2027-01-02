@@ -22,7 +22,7 @@ func (b *bench) bNotes(about int64, text string, stays bool) {
 }
 
 func ignoreRefused(err error) error {
-	if isRefused(err) {
+	if store.IsRefused(err) {
 		return nil
 	}
 	return err

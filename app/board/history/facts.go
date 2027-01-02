@@ -1,4 +1,4 @@
-package board
+package history
 
 import (
 	"context"
@@ -13,6 +13,8 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -47,40 +49,53 @@ type logged struct {
 	Yours    int      `json:"yours"` // answers of the user
 }
 
-// TellFacts finds how the work went on the newest finished tasks that nobody looked at yet, and tells whether there were
+// Facts keeps how the work on each finished task went. It is for one caller at a time.
+type Facts struct {
+	window string // its id
+	store  Store
+	live   *live.Reader
+	untold map[int64]bool // the results whose facts could not be read
+}
+
+// NewFacts makes the Facts of the window with this id.
+func NewFacts(window string, st Store, l *live.Reader) *Facts {
+	return &Facts{window: window, store: st, live: l, untold: map[int64]bool{}}
+}
+
+// Tell finds how the work went on the newest finished tasks that nobody looked at yet, and tells whether there were
 // any. It reads their logs, which can take a while, and none of a task twice.
-func (w *Window) TellFacts(ctx context.Context) (bool, error) {
-	tasks, err := w.Store.WithoutFacts(ctx, w.id)
+func (f *Facts) Tell(ctx context.Context) (bool, error) {
+	tasks, err := f.store.WithoutFacts(ctx, f.window)
 	if err != nil {
 		return false, fmt.Errorf("read the finished tasks: %w", err)
 	}
-	tasks = slices.DeleteFunc(tasks, func(t store.Task) bool { return w.untold[t.Result] })
+	tasks = slices.DeleteFunc(tasks, func(t store.Task) bool { return f.untold[t.Result] })
 	tasks = tasks[:min(len(tasks), factsAtOnce)]
 	for _, t := range tasks {
-		err = w.tellFacts(ctx, t)
+		err = f.tell(ctx, t)
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
 		if err != nil {
 			// it would hold up all others if it were tried again
-			w.untold[t.Result] = true
+			f.untold[t.Result] = true
 			log.Printf("[WARN] no facts of task %d: %v", t.ID, err)
 		}
 	}
 	return len(tasks) > 0, nil
 }
 
-func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
+func (f *Facts) tell(ctx context.Context, t store.Task) (err error) {
 	defer func() {
 		if what := recover(); what != nil {
-			err = broken(what)
+			err = fmt.Errorf("it broke: %v", what)
 		}
 	}()
-	lines, err := w.Store.Lines(ctx, w.id, t.ID)
+	lines, err := f.store.Lines(ctx, f.window, t.ID)
 	if err != nil {
 		return fmt.Errorf("read its lines: %w", err)
 	}
-	pauses, err := w.Store.Pauses(ctx, t.ID)
+	pauses, err := f.store.Pauses(ctx, t.ID)
 	if err != nil {
 		return fmt.Errorf("read its pauses: %w", err)
 	}
@@ -88,17 +103,17 @@ func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
 	if at < 0 {
 		return errors.New("its result is gone")
 	}
-	conversations := conversationsIn(lines)
+	conversations := Conversations(lines)
 	if t.Conversation != "" && !slices.Contains(conversations, t.Conversation) {
 		conversations = append(conversations, t.Conversation)
 	}
-	found, there, err := w.worker(t).Facts(ctx, conversations, spansOf(t, lines[at], lines))
+	found, there, err := f.live.Worker(t).Facts(ctx, conversations, spansOf(t, lines[at], lines))
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it did
 	}
 	res := factsOf(t, lines[at], lines, pauses[t.ID])
 	if there {
-		res.logged = w.loggedIn(found, lines[:at+1], pauses[t.ID])
+		res.logged = loggedIn(found, lines[:at+1], pauses[t.ID])
 		for _, pr := range found.PRs {
 			if link := mergeLink.FindString(pr); link != "" {
 				res.PRs = append(res.PRs, link)
@@ -109,7 +124,7 @@ func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
 	if err != nil {
 		return fmt.Errorf("write them: %w", err)
 	}
-	return w.Store.KeepFacts(ctx, store.Facts{Result: t.Result, Task: t.ID, Data: string(data)}) //nolint:wrapcheck // it says what it did
+	return f.store.KeepFacts(ctx, store.Facts{Result: t.Result, Task: t.ID, Data: string(data)}) //nolint:wrapcheck // it says what it did
 }
 
 // spansOf is when a task was worked on up to a result: after an earlier one its session can have had other work until the
@@ -146,7 +161,7 @@ func reports(e store.Entry) bool {
 // factsOf is what the record alone says of the work up to a result.
 func factsOf(t store.Task, result store.Entry, lines []store.Entry, pauses []store.Pause) facts {
 	res := facts{Added: t.Origin != "", Began: t.Created, Flew: t.Flew, Work: -1, PRs: []string{}}
-	if t.Origin != sourceHere {
+	if t.Origin != rows.SourceSession {
 		res.Origin = t.Origin
 	}
 	if len(lines) > 0 && lines[0].Author == store.AuthorProgram {
@@ -207,7 +222,7 @@ func lastBefore(lines []store.Entry, at float64) string {
 	return kind
 }
 
-func (w *Window) loggedIn(found agents.Facts, lines []store.Entry, pauses []store.Pause) *logged {
+func loggedIn(found agents.Facts, lines []store.Entry, pauses []store.Pause) *logged {
 	res := &logged{Rounds: found.Rounds, Models: append([]string{}, found.Models...), Efforts: append([]string{}, found.Efforts...),
 		Accounts: append([]string{}, found.Accounts...), Tokens: found.Tokens, Yours: repliesIn(lines, pauses)}
 	itself := map[string]bool{}

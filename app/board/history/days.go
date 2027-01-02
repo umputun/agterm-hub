@@ -1,4 +1,4 @@
-package board
+package history
 
 import (
 	"cmp"
@@ -6,37 +6,30 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"time"
-	"unicode"
 
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/inbox/forge/activity"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
 const (
 	// a day in any time zone, also when the clock changes
-	daySeconds    = 25 * 3600.0
-	eventsSeconds = 24 * 3600.0
-	eventMax      = 1000
+	daySeconds = 25 * 3600.0
 	// how long the page about the day waits for the first count of the changes, which would move all of it later
 	dayWaitSeconds = 3.0
 )
 
-// Event is one line of what happened in the last day.
-type Event struct {
-	ID   int64   `json:"id"`
-	Task int64   `json:"task"`
-	Kind string  `json:"kind"`
-	At   float64 `json:"at"`
-	Text string  `json:"text"`
-	New  bool    `json:"new"`
+// Forges count what changed in the projects on a day. due is false once that was counted.
+type Forges interface {
+	Code(window string, day activity.Day) (rows []activity.Code, due bool)
 }
 
 // Day is what an empty list of tasks shows about the newest day with a result.
 type Day struct {
 	Runs []Run           `json:"runs"`
-	Rows []*Row          `json:"rows"`
+	Rows []*rows.Row     `json:"rows"`
 	Code []activity.Code `json:"code"`
 	Year DaysOf          `json:"year"`
 }
@@ -56,82 +49,75 @@ type DaysOf struct {
 	Done  []int  `json:"done"`
 }
 
-// newestEvents is what the overview tells of the last day, oldest first: the start, the questions and the results of each
-// task, without a result that was corrected.
-func newestEvents(tasks []store.Task, lines map[int64][]store.Entry, now float64) []Event {
-	res := []Event{}
-	for _, t := range tasks {
-		for i, e := range lines[t.ID] {
-			if e.Created < now-eventsSeconds || i > 0 && e.Kind != store.KindNeed && e.Kind != store.KindResult {
-				continue
-			}
-			if e.Kind == store.KindResult && corrected(lines[t.ID][i+1:]) {
-				continue
-			}
-			event := Event{ID: e.ID, Task: t.ID, Kind: e.Kind, At: e.Created, Text: cutAtSpace(e.Text, eventMax), New: i > 0 && e.ID > t.Seen}
-			switch {
-			case i == 0:
-				event.Kind, event.Text = "start", ""
-			case e.Context == store.StageMoved:
-				event.Kind = store.StageMoved
-			}
-			res = append(res, event)
-		}
-	}
-	slices.SortFunc(res, func(a, b Event) int { return cmp.Or(cmp.Compare(a.At, b.At), cmp.Compare(a.ID, b.ID)) })
-	return res
+// Ended are the tasks that a page about the day is made from.
+type Ended struct {
+	All   []store.Task // that ended with a result
+	Ran   []store.Task // those of the day, as LastDay gives them
+	Lines map[int64][]store.Entry
 }
 
-// corrected tells by the lines after a result whether the session finished again with no new work in between. Other lines
-// can stand there, such as the one that the task is done.
-func corrected(later []store.Entry) bool {
-	i := slices.IndexFunc(later, func(e store.Entry) bool { return e.Kind == store.KindText || reports(e) || answeredItself(e) })
-	return i >= 0 && later[i].Kind == store.KindResult
+// DaysParams is what Days need.
+type DaysParams struct {
+	Window string // its id
+	Store  Store
+	Rows   *rows.Maker
+	Forges Forges
+	Now    func() time.Time
 }
 
-// cutAtSpace shortens a text at the last space before its limit.
-func cutAtSpace(s string, size int) string {
-	all := []rune(s)
-	if len(all) <= size {
-		return s
-	}
-	head := strings.TrimRightFunc(string(all[:size]), unicode.IsSpace)
-	if i := strings.LastIndexFunc(head, unicode.IsSpace); i > 0 {
-		head = strings.TrimRightFunc(head[:i], unicode.IsSpace)
-	}
-	return head + " …"
+// Days make the page about the newest day with a result. They are for one round at a time.
+type Days struct {
+	p     DaysParams
+	since float64 // since when the page waits for its first count, 0 for not
 }
 
-// dayOf is what an empty list shows. It is nil until the changes in the code were counted for the first time.
-func (w *Window) dayOf(ctx context.Context, ls lists, lines map[int64][]store.Entry, l *look) (*Day, error) {
-	pauses, err := w.Store.Pauses(ctx, ids(ls.ran)...)
+// NewDays makes Days that wait for nothing yet.
+func NewDays(p DaysParams) *Days { return &Days{p: p} }
+
+// LastDay picks the tasks that ended within a day before the newest result.
+func LastDay(finished []store.Task) []store.Task {
+	newest := 0.0
+	for _, t := range finished {
+		newest = math.Max(newest, t.Reported)
+	}
+	return slices.DeleteFunc(slices.Clone(finished), func(t store.Task) bool { return t.Reported <= newest-daySeconds })
+}
+
+// Of is the page about the day. It is nil until the changes in the code were counted for the first time. beside are the
+// tasks the page has a row of already, and there is whether the last round had such a page.
+func (d *Days) Of(ctx context.Context, e Ended, beside []store.Task, l *live.Look, there bool) (*Day, error) {
+	pauses, err := d.p.Store.Pauses(ctx, store.IDs(e.Ran)...)
 	if err != nil {
 		return nil, fmt.Errorf("read when the tasks stood still: %w", err)
 	}
-	filed := slices.DeleteFunc(slices.Clone(ls.ran), func(t store.Task) bool {
-		return slices.ContainsFunc(ls.done, func(d store.Task) bool { return d.ID == t.ID })
+	filed := slices.DeleteFunc(slices.Clone(e.Ran), func(t store.Task) bool {
+		return slices.ContainsFunc(beside, func(b store.Task) bool { return b.ID == t.ID })
 	})
-	res := &Day{Runs: []Run{}, Rows: w.filedRows(ctx, filed, lines, l, true), Code: []activity.Code{}, Year: daysOf(ls.finished, w.Now())}
-	for _, t := range ls.ran {
-		res.Runs = append(res.Runs, runOf(t, lines[t.ID], pauses[t.ID]))
+	res := &Day{Runs: []Run{}, Rows: d.p.Rows.FiledRows(ctx, filed, e.Lines, l, true), Code: []activity.Code{}, Year: daysOf(e.All, d.p.Now())}
+	for _, t := range e.Ran {
+		res.Runs = append(res.Runs, runOf(t, e.Lines[t.ID], pauses[t.ID]))
 	}
-	code, due := w.codeOf(ls.ran)
+	code, due := d.codeOf(e.Ran)
 	if len(code) > 0 {
 		res.Code = code
 	}
-	if len(ls.ran) == 0 || !due || w.last.Load().day != nil {
-		w.daySince = 0
+	if len(e.Ran) == 0 || !due || there {
+		d.since = 0
 		return res, nil
 	}
-	w.daySince = cmp.Or(w.daySince, w.now())
-	if w.now()-w.daySince < dayWaitSeconds {
+	now := seconds(d.p.Now())
+	d.since = cmp.Or(d.since, now)
+	if now-d.since < dayWaitSeconds {
 		return nil, nil //nolint:nilnil // there is no page about the day yet, and nothing failed
 	}
 	return res, nil
 }
 
+// Skip is for a round that shows no day, since there is a task. The next page waits for its count anew.
+func (d *Days) Skip() { d.since = 0 }
+
 // codeOf is what changed on the newest day with a result, in the projects of the tasks that ended then.
-func (w *Window) codeOf(ran []store.Task) (rows []activity.Code, due bool) {
+func (d *Days) codeOf(ran []store.Task) (code []activity.Code, due bool) {
 	if len(ran) == 0 {
 		return nil, false
 	}
@@ -139,23 +125,19 @@ func (w *Window) codeOf(ran []store.Task) (rows []activity.Code, due bool) {
 	for _, t := range ran {
 		newest = math.Max(newest, t.Reported)
 	}
-	y, m, d := w.at(newest).Date()
-	day := activity.Day{Start: seconds(time.Date(y, m, d, 0, 0, 0, 0, w.Now().Location())),
-		End: seconds(time.Date(y, m, d+1, 0, 0, 0, 0, w.Now().Location())), Newest: newest}
+	y, m, n := time.Unix(0, int64(newest*1e9)).In(d.p.Now().Location()).Date()
+	day := activity.Day{Start: seconds(time.Date(y, m, n, 0, 0, 0, 0, d.p.Now().Location())),
+		End: seconds(time.Date(y, m, n+1, 0, 0, 0, 0, d.p.Now().Location())), Newest: newest}
 	for _, t := range ran {
 		if t.Reported >= day.Start && !slices.Contains(day.Projects, t.Project) {
 			day.Projects = append(day.Projects, t.Project)
 		}
 	}
 	slices.Sort(day.Projects)
-	return w.Forges.Code(w.id, day)
+	return d.p.Forges.Code(d.p.Window, day)
 }
 
 func seconds(t time.Time) float64 { return float64(t.UnixNano()) / 1e9 }
-
-func (w *Window) at(epoch float64) time.Time {
-	return time.Unix(0, int64(epoch*1e9)).In(w.Now().Location())
-}
 
 func daysOf(finished []store.Task, now time.Time) DaysOf {
 	first := activity.YearStart(now)

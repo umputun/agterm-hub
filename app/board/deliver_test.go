@@ -11,7 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -144,7 +147,7 @@ func TestWindow_NoteStaysWhenItsCompanionsCannotBeReadAndHoldsUpNoOtherMail(t *t
 		}
 		set("broken")
 		b.bForward(third.ID, "and the footer")
-		l, err := b.read(b.ctx())
+		l, err := b.live.Read(b.ctx())
 		require.NoError(t, err)
 		b.busy.Lock()
 		err = b.deliver(b.ctx(), l)
@@ -179,7 +182,7 @@ func TestWindow_ForwardedTextAnswersNothingAndIsRungUntilItIsRead(t *testing.T) 
 		b.takes(task)
 		b.round()
 		row := b.rowAt(task.ID)
-		assert.Equal(t, rowNeeds, row.State)
+		assert.Equal(t, rows.Needs, row.State)
 		assert.Equal(t, "Merge it?", row.Line)
 		assert.False(t, row.Answered)
 		assert.False(t, row.Sending)
@@ -198,7 +201,7 @@ func TestWindow_TextForASessionNoHookToldOfComesBackWithTheReason(t *testing.T) 
 		b.after(2 * time.Second)
 		row := b.rowAt(task.ID)
 		require.Len(t, row.Unsent, 1)
-		assert.Equal(t, errUnheard.Error(), row.Unsent[0].Reason)
+		assert.Equal(t, live.ErrUnheard.Error(), row.Unsent[0].Reason)
 	})
 }
 
@@ -215,7 +218,7 @@ func TestWindow_TextNobodyListensForComesBackWithTheReason(t *testing.T) {
 		assert.False(t, row.Sending)
 		require.Len(t, row.Unsent, 1)
 		assert.Equal(t, "make the title shorter", row.Unsent[0].Text)
-		assert.Equal(t, errNotListening.Error(), row.Unsent[0].Reason)
+		assert.Equal(t, live.ErrNotListening.Error(), row.Unsent[0].Reason)
 		assert.Empty(t, b.bMail(task.Session))
 	})
 }
@@ -227,20 +230,20 @@ func TestWindow_TextWaitsUntilTheHooksFoundTheNewServer(t *testing.T) {
 		b.ends(task, "ok")
 		b.bForward(task.ID, "make the title shorter")
 		time.Sleep(40 * time.Second)
-		b.deaf[task.Pane], b.Since = true, b.now()
-		b.round()
+		b.deaf[task.Pane] = true
+		b.restarts()
 		assert.True(t, b.rowAt(task.ID).Sending)
 		b.deaf[task.Pane] = false
 		assert.Len(t, b.takes(task), 1)
 
 		b.ends(task, "ok")
-		b.Since = b.now()
-		back := b.Since + 5
+		b.restarts()
+		back := b.now() + 5
 		b.coder.TakesFunc = func(string, agents.Turn) bool { return b.now() > back }
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "and the text too")))
 		b.after(20 * time.Second)
 		back = b.now() + 60
-		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "and more")), errNotListening)
+		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "and more")), live.ErrNotListening)
 	})
 }
 
@@ -325,7 +328,7 @@ func TestWindow_QuestionSaidWhileTheOtherAgentWorksIsKeptBeforeATextGoes(t *test
 			time.Sleep(time.Second)
 			b.ends(task, "Shorter. Delete the branch too?")
 			b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
-				s.Status, s.StatusPane, s.ActivePanes = statusActive, right, []string{right}
+				s.Status, s.StatusPane, s.ActivePanes = agterm.StatusActive, agterm.Right, []string{agterm.Right}
 			})
 			b.round()
 			turns := store.Filter{Tasks: []int64{task.ID}, Kinds: []string{store.KindTurn}, States: []string{store.StateOpen}}
@@ -389,11 +392,11 @@ func TestWindow_QuestionASessionAskedBeforeANoteIsKeptOnlyWhenTheUserCanAnswerIt
 			time.Sleep(time.Second)
 			b.ends(task, "Delete the branch?")
 			b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
-				s.Status, s.StatusPane, s.ActivePanes = statusActive, right, []string{right}
+				s.Status, s.StatusPane, s.ActivePanes = agterm.StatusActive, agterm.Right, []string{agterm.Right}
 			})
 			_, err := b.Store.Post(b.ctx(), store.Message{Kind: store.MailNotice, Task: &task.ID, Routes: &task.ID, Text: "note", Session: task.Session, Pane: task.Pane, Conversation: task.Conversation})
 			require.NoError(t, err)
-			l, err := b.read(b.ctx())
+			l, err := b.live.Read(b.ctx())
 			require.NoError(t, err)
 			b.busy.Lock()
 			err = b.deliver(b.ctx(), l)

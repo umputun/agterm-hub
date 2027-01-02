@@ -13,6 +13,9 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -23,9 +26,9 @@ const chatLines = 80
 // state is all the page shows but the details of the open task. The page draws anew when anything in it differs, so no
 // list may change its order and no value may depend on when it was asked for.
 type state struct {
-	Tasks     []*Row                 `json:"tasks"`
-	Events    []Event                `json:"events"`
-	Day       *Day                   `json:"day"`
+	Tasks     []*rows.Row            `json:"tasks"`
+	Events    []history.Event        `json:"events"`
+	Day       *history.Day           `json:"day"`
 	Light     string                 `json:"light"`
 	Window    string                 `json:"window"`
 	Images    string                 `json:"images"`
@@ -38,7 +41,7 @@ type state struct {
 	Found     int                    `json:"found"`
 	Autopilot bool                   `json:"autopilot"`
 	Known     bool                   `json:"autopilot_known"` // the user confirmed what it does
-	Completed []*Row                 `json:"completed"`
+	Completed []*rows.Row            `json:"completed"`
 	Forges    []forgeList            `json:"forges"`
 	Older     int                    `json:"older"`
 	Chats     []chatRow              `json:"chats"`
@@ -56,7 +59,7 @@ type wished struct {
 // forgeList is the list of a forge with the rows of the tasks in it that the page does not get otherwise.
 type forgeList struct {
 	inbox.List
-	Quiet []*Row `json:"quiet"`
+	Quiet []*rows.Row `json:"quiet"`
 }
 
 type chatRow struct {
@@ -88,9 +91,9 @@ type foundLine struct {
 }
 
 type talkOf struct {
-	Chat  int64      `json:"chat"`
-	Older []*Row     `json:"older"`
-	Lines []talkLine `json:"lines"`
+	Chat  int64       `json:"chat"`
+	Older []*rows.Row `json:"older"`
+	Lines []talkLine  `json:"lines"`
 }
 
 type talkLine struct {
@@ -156,7 +159,7 @@ func (w *Window) State(ctx context.Context, q StateQuery) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read whether autopilot was confirmed: %w", err)
 	}
-	res := &state{Tasks: []*Row{}, Events: append([]Event{}, last.events...), Day: last.day, Light: last.light, Window: last.name, Images: w.Images.Dir(),
+	res := &state{Tasks: []*rows.Row{}, Events: append([]history.Event{}, last.events...), Day: last.day, Light: last.light, Window: last.name, Images: w.Images.Dir(),
 		Ready: last.ready, OldRules: last.oldRules, Style: last.style, Projects: append([]string{}, last.projects...), Repos: append([]string{}, last.repos...), Found: last.found, Autopilot: on, Known: known,
 		Given: []givenText{}, Said: []saidText{}, Drafts: map[string]store.Draft{}}
 	kept := map[int64]bool{q.Task: true}
@@ -168,20 +171,20 @@ func (w *Window) State(ctx context.Context, q StateQuery) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows := make([]*Row, len(last.rows))
+	shown := make([]*rows.Row, len(last.rows))
 	for i, r := range last.rows {
 		// what the user chose since the round shows at once
-		if rows[i], err = w.pilot.fresh(ctx, r); err != nil {
+		if shown[i], err = w.pilot.fresh(ctx, r); err != nil {
 			return nil, err
 		}
 		if !r.Quiet {
-			res.Tasks = append(res.Tasks, rows[i])
+			res.Tasks = append(res.Tasks, shown[i])
 		}
 	}
 	if err = w.completed(ctx, res, last, q.Every, kept); err != nil {
 		return nil, err
 	}
-	res.Forges = w.forges(ctx, last, rows, drafted)
+	res.Forges = w.forges(ctx, last, shown, drafted)
 	if err = w.chatRows(ctx, res, last, chats, q.Find); err != nil {
 		return nil, err
 	}
@@ -205,14 +208,14 @@ func (w *Window) spoken(res *state, given, said []store.Entry) {
 }
 
 // forges are the lists of GitHub and GitLab.
-func (w *Window) forges(ctx context.Context, last *snapshot, rows []*Row, drafted []int64) []forgeList {
+func (w *Window) forges(ctx context.Context, last *snapshot, shown []*rows.Row, drafted []int64) []forgeList {
 	lists := w.Lists.State(ctx, w.id, drafted, last.worksOn)
 	res := make([]forgeList, 0, len(lists))
 	for _, list := range lists {
-		quiet := slices.DeleteFunc(slices.Clone(rows), func(r *Row) bool {
+		quiet := slices.DeleteFunc(slices.Clone(shown), func(r *rows.Row) bool {
 			return !r.Quiet || !slices.ContainsFunc(list.Rows, func(item inbox.Item) bool { return item.Task == r.ID })
 		})
-		res = append(res, forgeList{List: list, Quiet: append([]*Row{}, quiet...)})
+		res = append(res, forgeList{List: list, Quiet: append([]*rows.Row{}, quiet...)})
 	}
 	return res
 }
@@ -260,19 +263,19 @@ func (w *Window) completed(ctx context.Context, res *state, last *snapshot, ever
 	if err != nil {
 		return err
 	}
-	res.Completed = append(append([]*Row{}, last.done...), older...)
+	res.Completed = append(append([]*rows.Row{}, last.done...), older...)
 	return nil
 }
 
-func (w *Window) olderRows(ctx context.Context, last *snapshot, tasks []store.Task) ([]*Row, error) {
+func (w *Window) olderRows(ctx context.Context, last *snapshot, tasks []store.Task) ([]*rows.Row, error) {
 	if len(tasks) == 0 {
-		return []*Row{}, nil
+		return []*rows.Row{}, nil
 	}
-	lines, err := w.linesOf(ctx, store.Filter{Tasks: ids(tasks)})
+	lines, err := w.Store.LinesOf(ctx, w.id, store.Filter{Tasks: store.IDs(tasks)})
 	if err != nil {
 		return nil, err
 	}
-	return w.filedRows(ctx, tasks, lines, last.look, true), nil
+	return w.maker.FiledRows(ctx, tasks, lines, last.look, true), nil
 }
 
 // chatRows puts the list of chats into the state, with the newest line of each that has the words to find.
@@ -359,19 +362,19 @@ func (w *Window) answerIn(c chat) *chatAnswer {
 
 // askedOf names the project of the session a question of the supervisor went to.
 func (w *Window) askedOf(last *snapshot, ask store.Entry) string {
-	s := last.look.sessions[ask.Asked().Session]
+	s := last.look.Sessions[ask.Asked().Session]
 	switch {
 	case s == nil:
 		return "a session"
 	case s.Cwd == "":
 		return firstOf(s.Name, "a session")
 	}
-	return w.placeOf(projectOf(s.Cwd))
+	return w.maker.PlaceOf(projectOf(s.Cwd))
 }
 
 // talkOf is the last lines of the open chat, or all of them, and the tasks they started.
 func (w *Window) talkOf(ctx context.Context, last *snapshot, chats []chat, q StateQuery) (talkOf, error) {
-	res := talkOf{Chat: q.Chat, Older: []*Row{}, Lines: []talkLine{}}
+	res := talkOf{Chat: q.Chat, Older: []*rows.Row{}, Lines: []talkLine{}}
 	at := slices.IndexFunc(chats, func(c chat) bool { return c.ID == q.Chat })
 	if at < 0 {
 		return res, nil
@@ -434,7 +437,7 @@ type line struct {
 
 // Details is what the page shows of the open task, oldest first.
 func (w *Window) Details(ctx context.Context, task int64) (any, error) {
-	t, err := w.task(ctx, task)
+	t, err := w.Store.Listed(ctx, w.id, task)
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +456,7 @@ func (w *Window) Details(ctx context.Context, task int64) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := details{ID: t.ID, Steps: object(t.Steps), Seen: t.Seen, Result: t.Result, Lines: make([]line, len(lines))}
+	res := details{ID: t.ID, Steps: store.Object(t.Steps), Seen: t.Seen, Result: t.Result, Lines: make([]line, len(lines))}
 	for i, e := range lines {
 		res.Lines[i] = w.lineOf(e)
 		res.Lines[i].Facts = told[e.ID]
@@ -467,7 +470,7 @@ func (w *Window) Details(ctx context.Context, task int64) (any, error) {
 	if slot == "" {
 		return res, nil
 	}
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -527,8 +530,8 @@ func (w *Window) factsOf(ctx context.Context, t store.Task, lines []store.Entry)
 		}
 	}
 	// the log can note a PR that a session makes, but not one it only reviews or merges
-	own := w.mergesOf(ctx, t, typedIn(lines))
-	hosts := w.hosts()
+	own := w.mergesOf(ctx, t, store.Typed(lines))
+	hosts := w.maker.Hosts()
 	for result, data := range facts {
 		at, ok := under[result]
 		if !ok {
@@ -558,12 +561,12 @@ func (w *Window) factsOf(ctx context.Context, t store.Task, lines []store.Entry)
 
 // mergesOf are the links of the pull and merge requests a task is named by.
 func (w *Window) mergesOf(ctx context.Context, t store.Task, typed string) []string {
-	hosts, res := w.hosts(), []string{}
+	hosts, res := w.maker.Hosts(), []string{}
 	for _, item := range hosts.Named(t.Title, typed, t.Project, true) {
 		if !item.Merges() {
 			continue
 		}
-		if link := hosts.Link(w.addressOf(ctx, item), item.Kind, item.Number); link != "" && !slices.Contains(res, link) {
+		if link := hosts.Link(w.maker.AddressOf(ctx, item), item.Kind, item.Number); link != "" && !slices.Contains(res, link) {
 			res = append(res, link)
 		}
 	}
@@ -574,7 +577,7 @@ func (w *Window) mergesOf(ctx context.Context, t store.Task, typed string) []str
 // both are the same agent, with no list there. A supervisor has no list before its first turn, and until then that of the
 // newest one before it counts.
 func (w *Window) Skills(ctx context.Context, task int64) ([]Skill, error) {
-	boss := w.boss()
+	boss := w.live.Boss()
 	own := boss.Conversation(w.Hub.Pane)
 	var t store.Task
 	if task != 0 {
@@ -587,7 +590,7 @@ func (w *Window) Skills(ctx context.Context, task int64) ([]Skill, error) {
 		found, err := boss.Skills(own)
 		return skillsOf(found), err
 	}
-	a := w.worker(t)
+	a := w.live.Worker(t)
 	of := []string{a.Conversation(t.Pane)}
 	if a.Name() == boss.Name() {
 		// another agent has other skills, or calls them in another way
@@ -649,5 +652,13 @@ func styleIn(file string) Style {
 		}
 		return res
 	}
-	return Style{Active: of(statusActive, "#DBD9E6"), Blocked: of(statusBlocked, "#FF9F0A"), Completed: of(statusCompleted, "#32D74B")}
+	return Style{Active: of(agterm.StatusActive, "#DBD9E6"), Blocked: of(agterm.StatusBlocked, "#FF9F0A"), Completed: of(agterm.StatusCompleted, "#32D74B")}
+}
+
+// worksOn is the task that works on an item, 0 for none. checked is when its list was read last.
+func (s *snapshot) worksOn(ref string, checked float64) int64 {
+	if h, ok := s.working[ref]; ok && h.Until > checked {
+		return h.Task
+	}
+	return 0
 }

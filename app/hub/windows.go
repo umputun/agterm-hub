@@ -12,6 +12,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/images"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
@@ -92,7 +93,7 @@ func (s *Server) start(ctx context.Context, h store.Hub) (*window, error) {
 	life, end := context.WithCancel(s.life)
 	w := &window{server: s, hub: h, token: key, life: life, end: end, ended: make(chan struct{})}
 	w.Window = board.New(board.Params{Hub: h, Store: s.store, Agterm: client, Agents: s.agents,
-		Dialogs:  screen.New(panes{sessions.Terminal(client), client}, board.Turns{Agents: s.agents}, s.path("claims")),
+		Dialogs:  screen.New(panes{sessions.Terminal(client), client}, live.Turns{Agents: s.agents}, s.path("claims")),
 		Sessions: s.sessions, Center: s.sessions.Center(h, h.URL, stale), Lists: s.forges, Forges: s.forges, Summaries: s.summaries,
 		Images: images.New(filepath.Join(s.path("images"), h.Window), s.Home), Words: s.words, Settings: s.Config.Settings, Now: now, Since: s.began,
 		Others: func() []*board.Window { return s.beside(h) }, Finder: reveal, AgtermSettings: filepath.Join(s.Home, agtermSettings)})

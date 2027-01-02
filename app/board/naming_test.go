@@ -10,6 +10,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -39,7 +40,7 @@ func TestWindow_ATaskNamedByANumberGetsTheItemsTitleOnThePageAlone(t *testing.T)
 		}
 		b.reports(task, store.Report{Kind: store.KindResult, Text: "read it"})
 		b.ends(task, "read it")
-		for _, mail := range b.takes(b.supervisor()) {
+		for _, mail := range b.takes(b.live.Supervisor()) {
 			assert.NotContains(t, mail, aStrange)
 		}
 	})
@@ -63,7 +64,7 @@ func TestWindow_HeadingOfATask(t *testing.T) {
 			{"one of another number", "PR #5", added("pr #55: A crash"), "PR #5: title of 5"},
 			{"words the user typed", "PR #5", []store.Entry{{Author: store.AuthorUser, Text: "pr #5: read it"}}, "PR #5: title of 5"},
 		} {
-			assert.Equal(t, tt.want, b.headingOf(store.Task{Title: tt.title, Project: b.project}, tt.lines, "", false), tt.name)
+			assert.Equal(t, tt.want, b.maker.RowOf(b.ctx(), store.Task{Title: tt.title, Project: b.project}, tt.lines, false).Heading, tt.name)
 		}
 	})
 }
@@ -108,7 +109,7 @@ func TestWindow_LinkOfATask(t *testing.T) {
 			{"a link alone names nothing", "/p/app", "Fix the hook", other, "", ""},
 			{"no repo", "/p/none", "PR 5", "", "", ""},
 		} {
-			assert.Equal(t, tt.want, b.linkOf(b.ctx(), store.Task{Project: tt.project, Title: tt.title, PRs: tt.prs}, tt.typed), tt.name)
+			assert.Equal(t, tt.want, b.maker.LinkOf(b.ctx(), store.Task{Project: tt.project, Title: tt.title, PRs: tt.prs}, tt.typed), tt.name)
 		}
 	})
 }
@@ -128,7 +129,7 @@ func TestWindow_ItemsOfATask(t *testing.T) {
 			{"Review MR 5", "https://gitlab.com/owner/one/-/merge_requests/5 https://gitlab.com/owner/two/-/issues/5", "", []string{"gitlab.com/owner/one!5"}},
 			{"Work on issue 5", "https://gitlab.com/owner/one/-/merge_requests/5 https://gitlab.com/owner/two/-/issues/5", "", []string{"gitlab.com/owner/two#5"}},
 		} {
-			assert.Equal(t, tt.want, b.refsOf(b.ctx(), store.Task{Project: b.project, Title: tt.title, PRs: tt.prs}, tt.typed), tt.title)
+			assert.Equal(t, tt.want, b.maker.RefsOf(b.ctx(), store.Task{Project: b.project, Title: tt.title, PRs: tt.prs}, tt.typed), tt.title)
 		}
 	})
 }
@@ -146,11 +147,11 @@ func TestWindow_ItemsATaskWorksOn(t *testing.T) {
 			{"wrote to another one", "Like PR 5", "do it like PR 5", "https://github.com/owner/app/pull/8", "", []string{"github.com/owner/app#8"}},
 			{"a link to another number", "PR 5 is not shown", "is it that of https://github.com/owner/app/pull/8?", "", "", []string{}},
 			{"added by a flow", "PR #5, Issue #6", "", "", "nightly", []string{"github.com/owner/app#5", "github.com/owner/app#6"}},
-			{"a session that added itself", "PR 5 is not shown", "", "", SourceSession, []string{}},
+			{"a session that added itself", "PR 5 is not shown", "", "", rows.SourceSession, []string{}},
 			{"a merge request beside an issue of its number", "Issue 5", "https://gitlab.com/owner/one/-/merge_requests/5", "", "", []string{}},
 		} {
 			task := store.Task{Project: b.project, Title: tt.title, PRs: tt.prs, Origin: tt.origin}
-			assert.Equal(t, tt.want, b.worksFor(b.ctx(), task, tt.typed), tt.name)
+			assert.Equal(t, tt.want, b.maker.WorksFor(b.ctx(), task, tt.typed), tt.name)
 		}
 	})
 }
@@ -234,7 +235,7 @@ func TestWindow_TheItemOfAForgottenTaskIsHeldAsLongAsAnyOther(t *testing.T) {
 		b.after(time.Minute)
 		assert.Equal(t, []int64{flow.ID, 0}, []int64{b.aWorksOn("5", before), b.aWorksOn("5", b.now())})
 		b.after(25 * time.Hour)
-		assert.Empty(t, b.forgotten)
+		assert.Zero(t, b.aWorksOn("5", before))
 	})
 }
 

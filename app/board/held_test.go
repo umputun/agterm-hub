@@ -9,6 +9,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -66,7 +67,7 @@ func TestWindow_HeldQuestionIsAnsweredThroughItsHook(t *testing.T) {
 		assert.Equal(t, []agents.Answer{{Choices: []int{1}}, {Choices: []int{0, 1}, Text: "a changelog"}, {Text: "the first line\nand the second one"}},
 			b.coder.AnswerCalls()[0].Answers)
 		assert.Empty(t, b.dialogs.AnswerCalls())
-		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Working, b.rowAt(task.ID).State)
 	})
 }
 

@@ -8,7 +8,10 @@ One program. It is the server, and with other arguments the command that session
 | `app/config` | settings, and the built-in texts the user can replace |
 | `app/words` | fills the texts for the supervisor and the sessions, and says how a text is shown to one |
 | `app/store` | the record in SQLite. The server is its only writer |
-| `app/board` | the tasks of each window: the round, the rows, what the user, the sessions and programs do to a task |
+| `app/board` | the tasks of each window: the round, and what the user, the sessions and programs do to a task |
+| `app/board/live` | what the sessions of a window do right now, by agterm's tree, their logs and their screens |
+| `app/board/rows` | where each task stands, as the page shows it: its state, its names and links, the review that is open there |
+| `app/board/history` | what was done, told from the record: the lookup of tasks, how the work on each went, the events and the page about the day |
 | `app/autopilot` | the clock that gives the recommended answer |
 | `app/review` | what an agterm review says, and which of its questions a card can take |
 | `app/inbox` | the types of a list of what needs the user elsewhere. Each place with such a list has a package under it |
@@ -49,6 +52,9 @@ One program. It is the server, and with other arguments the command that session
 - **A question an agent answers once** is its `Headless`, with its tools off as far as it lets them be. Only its package
   knows how it is asked. `forge` and `summary` ask through an interface of their own, and `app/hub` decides which agent is
   behind it.
+- **The parts of the board** know the parts before them and never the board: `live`, `rows`, `history`. A part says with
+  interfaces of its own what it needs of the record, of agterm and of the forges, and takes an earlier part as it is.
+  `board` alone has the lock of a window and the round, and hands a part what only it can do as a function.
 - **The types of the record** (`store.Task`, `store.Entry` and so on) are used everywhere. No package has a copy of them.
 - **No call to agterm, a program or the network inside a write transaction.**
 - **agterm's tree is read once a round.** One read holds the thread that draws its windows for about 50 ms.

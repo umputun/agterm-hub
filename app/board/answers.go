@@ -8,6 +8,9 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -37,20 +40,20 @@ func (w *Window) endAnswer(task int64) {
 }
 
 // promptOf is what a row asks, as the page answers it. A long command and the commands that wait come along.
-func (w *Window) promptOf(ctx context.Context, t store.Task, l *look, slot string) (screen.Prompt, screen.Look, error) {
-	s := l.sessions[t.Session]
+func (w *Window) promptOf(ctx context.Context, t store.Task, l *live.Look, slot string) (screen.Prompt, screen.Look, error) {
+	s := l.Sessions[t.Session]
 	if s == nil || slot == "" {
 		return screen.Prompt{}, screen.Look{}, nil
 	}
-	in, conversation := w.connected(s, slot)
-	if slot == left && t.Conversation != "" && conversation != t.Conversation {
+	in, conversation := w.live.Connected(s, slot)
+	if slot == agterm.Left && t.Conversation != "" && conversation != t.Conversation {
 		return screen.Prompt{}, screen.Look{}, nil
 	}
 	if t.Conversation == "" {
 		conversation = ""
 	}
-	at := w.lookAt(t, s, slot, conversation)
-	at.Commands = w.commandsOf(in, conversation)
+	at := w.live.LookAt(t, s, slot, conversation)
+	at.Commands = w.maker.CommandsOf(in, conversation)
 	res, err := w.readPrompt(ctx, at)
 	if err != nil {
 		return screen.Prompt{}, at, fmt.Errorf("read what it asks: %w", err)
@@ -65,7 +68,7 @@ func (w *Window) asksNow(ctx context.Context, task int64) (t store.Task, at scre
 	if err = w.refresh(ctx); err != nil {
 		return t, at, "", err
 	}
-	if t, err = w.task(ctx, task); err != nil {
+	if t, err = w.Store.Listed(ctx, w.id, task); err != nil {
 		return t, at, "", err
 	}
 	slot := ""
@@ -100,20 +103,20 @@ func (w *Window) answerDialog(ctx context.Context, req Answer) (screen.Result, e
 		return "", err
 	}
 	defer w.endAnswer(req.Task)
-	t, err := w.task(ctx, req.Task)
+	t, err := w.Store.Listed(ctx, w.id, req.Task)
 	if err != nil {
 		return "", err
 	}
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return "", err
 	}
-	s, ok := w.live(t, l)
+	s, ok := w.live.Find(t, l)
 	if !ok {
-		return "", errEnded
+		return "", live.ErrEnded
 	}
-	at := w.lookAt(t, s.Session, left, s.conversation)
-	at.Commands = w.commandsOf(s.agent, t.Conversation)
+	at := w.live.LookAt(t, s.Session, agterm.Left, s.Conversation)
+	at.Commands = w.maker.CommandsOf(s.Agent, t.Conversation)
 	// typing an answer and seeing it taken lasts seconds, and holds up no round
 	if req.Choice != nil {
 		return w.Dialogs.Permit(ctx, at, req.Key, *req.Choice) //nolint:wrapcheck // words for the user
@@ -159,7 +162,7 @@ func (w *Window) CloseCard(ctx context.Context, req Close) error {
 	}
 	if req.Need > 0 {
 		return w.write(ctx, func() error {
-			t, err := w.task(ctx, req.Task)
+			t, err := w.Store.Listed(ctx, w.id, req.Task)
 			if err != nil {
 				return err
 			}
@@ -213,7 +216,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 		if err != nil {
 			return err
 		}
-		if err := w.keepSaid(ctx, t, &Row{Now: wordsNow(t, turn)}); err != nil {
+		if err := w.keepSaid(ctx, t, &rows.Row{Now: rows.WordsNow(t, turn)}); err != nil {
 			return err
 		}
 		return w.Store.AskAgain(ctx, t, closedPrompt(turn, line), turn.Ended)
@@ -223,7 +226,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 // closedPrompt is what a closed prompt asked. What a screen says can be a stranger's words, which are no markdown.
 func closedPrompt(turn agents.Turn, line string) string {
 	if len(turn.Unanswered) > 0 {
-		return closedText(turn.Unanswered)
+		return rows.ClosedText(turn.Unanswered)
 	}
 	return "**Closed without an answer:**\n\n    " + strings.ReplaceAll(line, "\n", "\n    ")
 }

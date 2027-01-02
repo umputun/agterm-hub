@@ -120,13 +120,13 @@ func (w *Window) taskOf(ctx context.Context, ref string) (int64, error) {
 		return 0, fmt.Errorf("read the tasks: %w", err)
 	}
 	tasks = slices.DeleteFunc(tasks, func(t store.Task) bool { return t.Result > 0 || t.Stage == store.StageHalted })
-	lines, err := w.linesOf(ctx, store.Filter{Tasks: ids(tasks)})
+	lines, err := w.Store.LinesOf(ctx, w.id, store.Filter{Tasks: store.IDs(tasks)})
 	if err != nil {
 		return 0, err
 	}
 	var res int64
 	for _, t := range tasks {
-		if slices.Contains(w.worksFor(ctx, t, typedIn(lines[t.ID])), ref) {
+		if slices.Contains(w.maker.WorksFor(ctx, t, store.Typed(lines[t.ID])), ref) {
 			res = max(res, t.ID)
 		}
 	}

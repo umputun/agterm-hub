@@ -18,7 +18,9 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
@@ -191,7 +193,7 @@ func TestWindow_DetailsBringWhatTheSessionAsks(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		b.bTurn(task.Pane).Ask = &agents.Ask{ID: "q", Questions: []agents.Question{{Text: "Which blue?"}}}
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = agterm.StatusBlocked, agterm.Left })
 		b.prompts[task.Pane] = screen.Prompt{Ask: &screen.Ask{Kind: "ask", Key: "q", Questions: []screen.Question{{Text: "Which blue?"}}}}
 		b.round()
 		require.NotEmpty(t, b.rowAt(task.ID).Prompt)
@@ -430,7 +432,7 @@ func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 		assert.Equal(t, "fix the lexer", shown.Tasks[0].Title)
 		require.Len(t, shown.Forges[0].Quiet, 1)
 		assert.Equal(t, quiet.ID, shown.Forges[0].Quiet[0].ID)
-		assert.Equal(t, []*Row{}, shown.Forges[1].Quiet)
+		assert.Equal(t, []*rows.Row{}, shown.Forges[1].Quiet)
 	})
 }
 

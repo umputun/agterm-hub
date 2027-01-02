@@ -12,6 +12,8 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -36,7 +38,7 @@ type held struct {
 // heldIn is the question a hook holds for the agent of a pane, nil for none. One that its log knows to be over is let
 // go: no hook tells of an answer that was given in the terminal.
 func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
-	if at.Pane.Slot != left || at.Conversation == "" {
+	if at.Pane.Slot != agterm.Left || at.Conversation == "" {
 		return nil
 	}
 	// before the log, which then knows at least as much of it
@@ -45,22 +47,22 @@ func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
 	if !ok {
 		return nil
 	}
-	turn, err := w.turn(a, at.Conversation, false)
+	turn, err := w.live.Turn(a, at.Conversation, false)
 	if err != nil {
 		return nil
 	}
-	if isOver(h, turn) {
+	if live.IsOver(h, turn) {
 		a.Drop(h.ID)
 		return nil
 	}
-	if !openIn(h, turn) || w.Dialogs.Fronted(ctx, at.Pane) {
+	if !live.OpenIn(h, turn) || w.Dialogs.Fronted(ctx, at.Pane) {
 		return nil
 	}
 	res := &held{agent: a, id: h.ID, call: turn.Ask.ID, ask: screen.Ask{Kind: "ask", Context: turn.Ask.Context}}
 	if long := []rune(res.ask.Context); len(long) > contextShown {
 		res.ask.Context = string(long[len(long)-contextShown:])
 	}
-	res.ask.Questions = screenTurn("", agents.Turn{Ask: &agents.Ask{Questions: h.Questions}}).Questions
+	res.ask.Questions = live.ScreenTurn("", agents.Turn{Ask: &agents.Ask{Questions: h.Questions}}).Questions
 	for i := range res.ask.Questions {
 		if q := &res.ask.Questions[i]; q.Options == nil {
 			q.Options, q.Notes = []string{}, []string{}
@@ -70,16 +72,6 @@ func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
 	sum := sha256.Sum256(fmt.Appendf(nil, "held\n%q\n%q\n%q\n%q", at.Pane.ID, at.Conversation, h.ID, fmt.Sprintf("%#v", h.Questions)))
 	res.ask.Key = hex.EncodeToString(sum[:16])
 	return res
-}
-
-// isOver tells whether a turn knows that a held question was answered, or closed with the turn it was asked in.
-func isOver(h agents.Pending, turn agents.Turn) bool {
-	return turn.Answered(h.Call) || max(turn.Started, turn.Ended) > h.At
-}
-
-// openIn tells whether a dialog that a hook holds is the one the turn waits with.
-func openIn(h agents.Pending, turn agents.Turn) bool {
-	return turn.Ask != nil && (turn.Ask.ID == h.Call || sameWords(turn.Ask.Questions, h.Questions))
 }
 
 // keyOnScreen is the key of a held question as its dialog has it, which is closed there. One that the pane does not show
@@ -98,10 +90,6 @@ func (w *Window) keyOnScreen(ctx context.Context, at screen.Look, h *held) (stri
 		return now.Keys.Key, nil
 	}
 	return "", errNotClosed
-}
-
-func sameWords(a, b []agents.Question) bool {
-	return slices.EqualFunc(a, b, func(x, y agents.Question) bool { return x.Text == y.Text })
 }
 
 // readPrompt is what a pane asks: a question its hook holds, else what its screen shows.
@@ -140,7 +128,7 @@ func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, pick
 	w.small.Unlock()
 	// its log has the answer a moment later, and until then the question would show again
 	for end := w.Now().Add(takenWait); w.Now().Before(end); time.Sleep(closedLook) {
-		if turn, err := w.turn(h.agent, at.Conversation, false); err == nil && (turn.Ask == nil || turn.Ask.ID != h.call) {
+		if turn, err := w.live.Turn(h.agent, at.Conversation, false); err == nil && (turn.Ask == nil || turn.Ask.ID != h.call) {
 			return screen.Resolved, nil
 		}
 	}
@@ -149,7 +137,7 @@ func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, pick
 
 // turnAt is the last turn of the conversation that a pane had when it was looked at.
 func (w *Window) turnAt(at screen.Look) (agents.Turn, error) {
-	return w.turn(w.Agents.Of(at.Pane.Agent), at.Conversation, false)
+	return w.live.Turn(w.Agents.Of(at.Pane.Agent), at.Conversation, false)
 }
 
 // notGiven refuses keys for a question that has its answer through its hook, while its dialog can still be on screen.

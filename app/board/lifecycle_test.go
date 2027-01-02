@@ -15,6 +15,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -105,7 +106,7 @@ func cReopens(b *bench, other string) {
 	}
 }
 
-func cUnsent(r *Row) []string {
+func cUnsent(r *rows.Row) []string {
 	res := make([]string, 0, len(r.Unsent))
 	for _, u := range r.Unsent {
 		res = append(res, u.Text)
@@ -136,11 +137,11 @@ func TestWindow_SessionsOpenOneAfterAnother(t *testing.T) {
 		}
 		cPass(b, 5)
 		assert.Equal(t, []string{"one"}, begun)
-		assert.Equal(t, rowAssigning, b.rowAt(ids[1]).State)
+		assert.Equal(t, rows.Assigning, b.rowAt(ids[1]).State)
 		require.ErrorIs(t, b.StartAgain(b.ctx(), ids[0]), errHasSession)
 		require.ErrorIs(t, b.Drop(b.ctx(), ids[0]), errHasSession)
 
-		b.after((startSeconds + 1) * time.Second)
+		b.after((rows.StartSeconds + 1) * time.Second)
 		assert.Equal(t, []string{"one", "two"}, begun, "one that hangs holds up no other")
 		b.round()
 		b.round()
@@ -164,7 +165,7 @@ func TestWindow_TaskWithoutASessionSaysWhyAndStartsAgain(t *testing.T) {
 		id := cAssigned(b, "fix the lexer")
 		cPass(b, 5)
 		row := b.rowAt(id)
-		assert.Equal(t, []any{store.StageStopped, "No session was opened: no room", whyUnstarted, true}, []any{row.State, row.Line, row.Why, row.Again})
+		assert.Equal(t, []any{store.StageStopped, "No session was opened: no room", rows.WhyUnstarted, true}, []any{row.State, row.Line, row.Why, row.Again})
 		assert.Len(t, b.sessions.OpenCalls(), 1, "nothing tries again by itself")
 
 		b.sessions.OpenFunc = b.open
@@ -206,7 +207,7 @@ func TestWindow_TextForASessionThatNeverStartedComesBack(t *testing.T) {
 		b.app.Close(task.Session)
 		cPass(b, 2)
 		row := b.rowAt(task.ID)
-		assert.Equal(t, []any{store.StageStopped, whyUnstarted, true}, []any{row.State, row.Why, row.Again})
+		assert.Equal(t, []any{store.StageStopped, rows.WhyUnstarted, true}, []any{row.State, row.Why, row.Again})
 		require.Equal(t, []string{"and the footer"}, cUnsent(row))
 		require.Error(t, b.Drop(b.ctx(), task.ID), "nothing would show the text any more")
 		_, err := b.TakeBack(b.ctx(), row.Unsent[0].ID, false)
@@ -215,8 +216,8 @@ func TestWindow_TextForASessionThatNeverStartedComesBack(t *testing.T) {
 		require.NoError(t, b.SaveDraft(b.ctx(), store.Draft{Window: b.id, View: store.ViewTasks, Task: task.ID}))
 		require.NoError(t, b.Drop(b.ctx(), task.ID))
 		assert.Nil(t, b.rowAt(task.ID))
-		require.ErrorIs(t, b.Drop(b.ctx(), task.ID), errNotListed)
-		require.ErrorIs(t, b.StartAgain(b.ctx(), task.ID), errNotListed)
+		require.ErrorIs(t, b.Drop(b.ctx(), task.ID), store.ErrNotListed)
+		require.ErrorIs(t, b.StartAgain(b.ctx(), task.ID), store.ErrNotListed)
 	})
 }
 
@@ -235,7 +236,7 @@ func TestWindow_StartAgainTellsTheNewSessionOfTheLostOne(t *testing.T) {
 		b.app.Close(task.Session)
 		b.round()
 		row := b.rowAt(task.ID)
-		assert.Equal(t, []any{store.StageStopped, whyClosed, true}, []any{row.State, row.Why, row.Again})
+		assert.Equal(t, []any{store.StageStopped, rows.WhyClosed, true}, []any{row.State, row.Why, row.Again})
 
 		require.NoError(t, b.StartAgain(b.ctx(), task.ID))
 		b.round()
@@ -266,14 +267,14 @@ func TestWindow_TaskOfAFlowIsNotStartedFromThePage(t *testing.T) {
 func TestWindow_StoppedTaskKeepsItsRow(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		assert.Equal(t, stopsClose, b.rowAt(task.ID).Stops)
+		assert.Equal(t, rows.StopsClose, b.rowAt(task.ID).Stops)
 		cSends(b, task.ID, "and the footer")
 		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickStop))
 		assert.False(t, cOpen(b, task.Session))
 		row := b.rowAt(task.ID)
 		assert.Equal(t, []any{store.StageStopped, "You stopped it", "", true, ""}, []any{row.State, row.Line, row.Why, row.Again, row.Stops})
 		assert.Equal(t, []string{"and the footer"}, cUnsent(row), "its session never read it")
-		assert.Equal(t, statusIdle, b.shows(StateQuery{}).Light)
+		assert.Equal(t, agterm.StatusIdle, b.shows(StateQuery{}).Light)
 	})
 }
 
@@ -341,7 +342,7 @@ func TestWindow_SessionTheHubDidNotOpenIsNeverClosed(t *testing.T) {
 		no := false
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), task.ID, store.Change{Opened: &no}))
 		b.round()
-		assert.Equal(t, stopsRemove, b.rowAt(task.ID).Stops)
+		assert.Equal(t, rows.StopsRemove, b.rowAt(task.ID).Stops)
 		for _, pick := range []string{pickPause, pickStop, pickStopRemove} {
 			require.ErrorIs(t, b.StopOne(b.ctx(), cStop(b, task.ID), pick), errSessionMoved)
 		}
@@ -391,7 +392,7 @@ func TestWindow_SessionThatDidNotCloseIsStillAtWork(t *testing.T) {
 						return
 					}
 					require.ErrorContains(t, err, "Its session was not closed")
-					assert.Equal(t, []string{rowWorking, stopsClose}, []string{b.rowAt(task.ID).State, b.rowAt(task.ID).Stops})
+					assert.Equal(t, []string{rows.Working, rows.StopsClose}, []string{b.rowAt(task.ID).State, b.rowAt(task.ID).Stops})
 				})
 			})
 		}
@@ -420,7 +421,7 @@ func TestWindow_TaskWithAnUnreadNoteAboutAnotherOneCanBeStoppedAndSnoozed(t *tes
 		task := b.opened("fix the lexer")
 		b.opened("write the docs")
 		require.Len(t, cMail(b, store.MailNotice), 1)
-		assert.Equal(t, stopsClose, b.rowAt(task.ID).Stops)
+		assert.Equal(t, rows.StopsClose, b.rowAt(task.ID).Stops)
 		cSnooze(b, task.ID)
 		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickStop))
 		assert.False(t, cOpen(b, task.Session))
@@ -445,7 +446,7 @@ func TestWindow_PickedResultThatCannotBeFiledSaysWhy(t *testing.T) {
 		assert.ElementsMatch(t, []Refusal{
 			{Task: done[1].Task, Error: errWentOnNow.Error()},
 			{Task: done[2].Task, Error: "It stays, since its session still has something open"},
-			{Task: 999, Error: errNotListed.Error()},
+			{Task: 999, Error: store.ErrNotListed.Error()},
 		}, b.TakeOff(b.ctx(), []Done{done[0], older, done[2]}, []int64{999}))
 		assert.NotZero(t, cTask(b, done[0].Task).Archived)
 		b.round()
@@ -469,7 +470,7 @@ func TestWindow_LeftTaskWithoutAResultStaysUntilItsSessionIsClosed(t *testing.T)
 		require.NotNil(t, b.rowAt(task.ID))
 		require.NoError(t, b.Leave(b.ctx(), task.ID, 0))
 		assert.Nil(t, b.rowAt(task.ID))
-		require.ErrorIs(t, b.Leave(b.ctx(), 999, 0), errNotListed)
+		require.ErrorIs(t, b.Leave(b.ctx(), 999, 0), store.ErrNotListed)
 	})
 }
 
@@ -479,7 +480,7 @@ func TestWindow_PausedTaskGoesOnInItsConversation(t *testing.T) {
 		row := b.rowAt(task.ID)
 		assert.Equal(t, []any{store.StagePaused, "the lexer", true, ""}, []any{row.State, row.Line, row.Again, row.Stops})
 		assert.Empty(t, b.sessions.OpenCalls())
-		assert.Equal(t, statusIdle, b.shows(StateQuery{}).Light)
+		assert.Equal(t, agterm.StatusIdle, b.shows(StateQuery{}).Light)
 		b.after(time.Hour)
 		assert.NotNil(t, b.rowAt(task.ID), "it never leaves by itself")
 
@@ -550,7 +551,9 @@ func TestWindow_EachRoleKeepsItsAgentOverAnAnswerAndARestart(t *testing.T) {
 		turn := b.turns[task.Conversation]
 		turn.Ask = &agents.Ask{ID: "ask1", Questions: questions}
 		b.prompts[task.Pane] = screen.Prompt{Error: "something lies over it"}
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+			s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, agterm.Left, nil
+		})
 		b.round()
 		restart()
 		res, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []Pick{{Choices: []int{1}}}})
@@ -618,11 +621,11 @@ func TestWindow_APausedTaskThatCannotStartHoldsUpNoOther(t *testing.T) {
 				require.NoError(t, b.StartAgain(b.ctx(), paused.ID))
 				b.round()
 				other := b.opened("fix the parser")
-				cPass(b, startSeconds+3)
+				cPass(b, rows.StartSeconds+3)
 				row := b.rowAt(paused.ID)
 				assert.Equal(t, []any{store.StagePaused, true, paused.Conversation}, []any{row.State, row.Again, row.Conversation}, "it can be tried again")
 				assert.Contains(t, row.Line, tt.why)
-				assert.Equal(t, rowWorking, b.rowAt(other.ID).State)
+				assert.Equal(t, rows.Working, b.rowAt(other.ID).State)
 				assert.NotContains(t, b.boss("look"), "refused")
 			})
 		})
@@ -632,7 +635,7 @@ func TestWindow_APausedTaskThatCannotStartHoldsUpNoOther(t *testing.T) {
 func TestWindow_WhatATextIsAboutWaitsWithItUnderAPausedTask(t *testing.T) {
 	t.Parallel()
 	const about = "“this” is owner/app#7"
-	paused := func(b *bench) (store.Task, Unsent) {
+	paused := func(b *bench) (store.Task, rows.Unsent) {
 		task := cPaused(b, "write the docs")
 		e := b.types(store.ViewTasks, "deal with this too")
 		require.Equal(b.t, "ok", b.boss("forward", num(e.ID), num(task.ID), "--brief", about))
@@ -719,7 +722,7 @@ func TestWindow_TaskThatCannotGoOnIsPausedAgainWithItsText(t *testing.T) {
 				there := len(b.app.Sessions()) - before
 				cSends(b, task.ID, "and the footer")
 				b.round()
-				cPass(b, startSeconds+3)
+				cPass(b, rows.StartSeconds+3)
 				row := b.rowAt(task.ID)
 				assert.Equal(t, []any{store.StagePaused, true, "talk of fix the lexer"}, []any{row.State, row.Again, row.Conversation})
 				assert.Contains(t, row.Line, tt.why)
@@ -760,7 +763,7 @@ func TestWindow_TaskWithNoConversationToOpenAgainIsNotPaused(t *testing.T) {
 		}
 		require.EqualError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause), "Its conversation cannot be found")
 		assert.True(t, cOpen(b, task.Session))
-		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Working, b.rowAt(task.ID).State)
 	})
 }
 
@@ -769,7 +772,7 @@ func TestWindow_SnoozedTaskComesBackWhenItIsAnswered(t *testing.T) {
 		task, done := b.task("fix the lexer"), b.task("write the docs")
 		require.NoError(t, b.StopOne(b.ctx(), cStop(b, done.ID), pickStop))
 		refused := b.Snooze(b.ctx(), []int64{done.ID, 999}, "1h")
-		assert.Equal(t, []Refusal{{Task: done.ID, Error: errNoSnooze.Error()}, {Task: 999, Error: errNotListed.Error()}}, refused)
+		assert.Equal(t, []Refusal{{Task: done.ID, Error: errNoSnooze.Error()}, {Task: 999, Error: store.ErrNotListed.Error()}}, refused)
 		require.Len(t, b.Snooze(b.ctx(), []int64{task.ID}, "2h"), 1)
 		assert.Empty(t, b.app.Requests("session.snooze"))
 
@@ -805,7 +808,7 @@ func TestWindow_FlagOfATaskIsThatOfItsSession(t *testing.T) {
 		require.NoError(t, b.StopOne(b.ctx(), cStop(b, done.ID), pickStop))
 		assert.Nil(t, b.rowAt(done.ID).Flagged)
 		require.ErrorIs(t, b.Flag(b.ctx(), done.ID, true), errNoFlag)
-		require.ErrorIs(t, b.Flag(b.ctx(), 999, true), errNotListed)
+		require.ErrorIs(t, b.Flag(b.ctx(), 999, true), store.ErrNotListed)
 		b.talks[task.Pane] = "another"
 		assert.Nil(t, b.aRow(task).Flagged, "its session is on another conversation")
 	})

@@ -2,9 +2,6 @@ package board
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -12,12 +9,13 @@ import (
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/images"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
-	"github.com/umputun/agterm-hub/app/inbox/forge/activity"
-	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -33,7 +31,8 @@ import (
 
 // Agterm is what a window asks of its agterm.
 type Agterm interface {
-	Tree(ctx context.Context, window string) (agterm.Tree, error)
+	live.Agterm
+	rows.Agterm
 	WindowName(ctx context.Context, window string) (string, error)
 	SetStatus(ctx context.Context, s agterm.Status) error
 	CloseSession(ctx context.Context, window, session string) error
@@ -47,7 +46,6 @@ type Agterm interface {
 	FocusPane(ctx context.Context, window, session, pane string) error
 	ShowOverlay(ctx context.Context, window, session, pane string) error
 	HideOverlay(ctx context.Context, window, session, pane string) error
-	Review(ctx context.Context, id string, content bool) (agterm.Review, error)
 	MoveReview(ctx context.Context, id, session string) (agterm.Review, error)
 	PutReviewAside(ctx context.Context, id string) (agterm.Review, error)
 	AnswerReview(ctx context.Context, id string, answers agterm.Answers) (agterm.Review, error)
@@ -56,14 +54,8 @@ type Agterm interface {
 
 // Dialogs reads the prompts on the screens of the sessions and answers them.
 type Dialogs interface {
-	Drawn(ctx context.Context, st screen.Status) bool
-	// Fronted tells whether another prompt stands before the question of a pane.
-	Fronted(ctx context.Context, p screen.Pane) bool
-	Unsaid(ctx context.Context, st screen.Status) bool
-	LeftOver(ctx context.Context, st screen.Status) bool
-	Midway(ctx context.Context, panes []screen.Pane) (screen.Pane, bool)
-	LookClear(ctx context.Context, panes []screen.Pane, newest float64)
-	Keys(ctx context.Context, look screen.Look) *screen.Keys
+	live.Dialogs
+	rows.Dialogs
 	Typing(ctx context.Context, p screen.Pane, agent screen.Agent) (bool, error)
 	Begun(ctx context.Context, st screen.Status) (bool, error)
 	Read(ctx context.Context, look screen.Look) (screen.Prompt, error)
@@ -117,19 +109,16 @@ type Lists interface {
 
 // Forges know the projects, and the PRs, issues and discussions that tasks are named by. A window is named by its id.
 type Forges interface {
+	rows.Forges
+	history.Forges
 	Settle(ctx context.Context, window string, view forge.View)
-	// Address is host/owner/repo of a project, "" for one without.
-	Address(ctx context.Context, project string) string
-	// Title is that of an item at its forge, "" until it was read.
-	Title(item forge.Named, older bool) string
-	Code(window string, day activity.Day) (rows []activity.Code, due bool)
 	// Picture is one in the thread of an item of their lists.
 	Picture(ctx context.Context, id int64, address string) (data []byte, kind string, err error)
 }
 
 // Summaries are short texts for a card. Each is nil until it is there.
 type Summaries interface {
-	Review(id, title, text string, pinned []string, whole bool) *string
+	rows.Summaries
 	Command(text, folder string) *string
 }
 
@@ -161,9 +150,12 @@ type Params struct {
 type Window struct {
 	Params
 	id    string
+	live  *live.Reader
+	maker *rows.Maker
+	facts *history.Facts
+	days  *history.Days
 	pilot *pilot
 	last  atomic.Pointer[snapshot]
-	known atomic.Pointer[known]
 	wish  atomic.Pointer[wish] // what a request from outside waits for
 	wake  chan struct{}        // has the next round begin at once
 	jobs  sync.WaitGroup
@@ -172,29 +164,21 @@ type Window struct {
 
 	wishes atomic.Int64
 
-	untold map[int64]bool // the results whose facts could not be read, for TellFacts alone
-
 	// busy is held for a round, and by every request that changes what a round goes by, but for a task that another window
 	// gives this one. What stands below it is only used with it.
-	busy sync.Mutex
-	rows []*Row
-	// when the reviews of a session's left pane, and those of both panes of a finished one, were first seen gone. It is
-	// infinite while one is open
-	reviewClosed, reviewGone map[string]float64
-	panelSince               map[string]float64 // when a program was first seen over a session the user does not look at
-	began                    map[int64]float64  // when the agent of a session was first seen
-	leftOpen                 map[int64]string   // why the last look at a finished task's input box left its session open
-	leaving                  map[int64]int64    // the results of the tasks the user read and left
-	filing                   map[filing]float64
-	his                      map[filing]bool         // finished tasks whose session the user went on with
-	atWork                   map[conversation]bool   // what works on an unfinished task
-	working                  map[string]holder       // the task of each item that has one
-	forgotten                map[string]holder       // the same of tasks that are deleted already
-	texts                    map[string]*review.Text // what the open reviews say
-	visits                   map[string]string       // the reviews that were over the hub in the last round, with their sessions
-	lit                      light
-	deafSince                float64
-	daySince                 float64 // since when the page about the day waits for its first count, 0 for not
+	busy       sync.Mutex
+	rows       []*rows.Row
+	reviewGone map[string]float64 // when the reviews of a finished task's session were first seen gone, infinite while one is open
+	began      map[int64]float64  // when the agent of a session was first seen
+	leftOpen   map[int64]string   // why the last look at a finished task's input box left its session open
+	leaving    map[int64]int64    // the results of the tasks the user read and left
+	filing     map[filing]float64
+	his        map[filing]bool        // finished tasks whose session the user went on with
+	atWork     map[conversation]bool  // what works on an unfinished task
+	working    map[string]rows.Holder // the task of each item that has one
+	visits     map[string]string      // the reviews that were over the hub in the last round, with their sessions
+	lit        light
+	deafSince  float64
 
 	picturing sync.Mutex
 	pictured  int64 // the last line whose pictures were looked for
@@ -215,32 +199,14 @@ type filing struct{ task, result int64 }
 // conversation is one conversation of a session.
 type conversation struct{ session, id string }
 
-// holder is the task that works on an item, and when it finished.
-type holder struct {
-	task  int64
-	until float64 // infinite for one at work
-}
-
-// known is what a round found out about more than one task. It is never changed.
-type known struct {
-	homes map[string]home // of each project with an open session
-	told  map[int64]bool  // the results that have facts
-}
-
-// home is where a project stands in agterm.
-type home struct {
-	workspace string
-	name      string // "" with no session of the user there
-}
-
 // snapshot is what the page gets of a round.
 type snapshot struct {
-	look       *look
-	rows, done []*Row
+	look       *live.Look
+	rows, done []*rows.Row
 	older      []store.Task // completed ones filed before those of done
-	events     []Event
-	day        *Day // only while there is no task
-	working    map[string]holder
+	events     []history.Event
+	day        *history.Day // only while there is no task
+	working    map[string]rows.Holder
 	projects   []string // those with an open session
 	repos      []string // of the user, as host/owner/repo
 	found      int      // projects that work can start in
@@ -252,28 +218,13 @@ type snapshot struct {
 }
 
 const (
-	startSeconds       = 30.0 // how long an agent, a waiter or an answer gets to show
-	waiterStartSeconds = 3.0  // from the end of a turn until its Stop hook waits
-	waiterBackSeconds  = 10.0 // from a start of the server until the waiting hooks found it
-	askSeconds         = 3.0  // between a question that was delivered and the turn it began
-	runsSeconds        = 600.0
-	panelSeconds       = 5.0 // how long a panel is open before it counts as one that waits for the user
-	resultMax          = 12000
-	textMax            = 64 << 10 // bytes of one text of the user
-	closedMax          = 60       // how many filed tasks are looked at for a session to close
+	textMax   = 64 << 10 // bytes of one text of the user
+	closedMax = 60       // how many filed tasks are looked at for a session to close
 )
 
 // why a session cannot take a text now, in words for the user
 const (
-	errEnded         = store.RefusedError("That conversation ended")
-	errNotListening  = store.RefusedError("This session cannot get messages from here until you type one prompt in it")
-	errUnheard       = store.RefusedError("Its session is open but not connected to agterm-hub yet. Restart the agent in it, with the same conversation")
-	errReturning     = store.RefusedError("agterm-hub has just started. Try again in a moment")
-	errStarting      = store.RefusedError("Its agent is still starting")
-	errWaitsThere    = store.RefusedError("It is waiting for your answer there")
-	errUnreadable    = store.RefusedError("Its session is open and cannot be read right now. Try again in a moment. If its agent has ended, close that session, and the task goes on in a new one")
 	errGone          = store.RefusedError("Its session is gone or on other work")
-	errNotListed     = store.RefusedError("That task is not in the list any more")
 	supervisorDown   = "agterm-hub's supervisor cannot take it now"
 	supervisorSilent = "agterm-hub's supervisor did nothing with it"
 	partly           = "agterm-hub's supervisor did not say that all of this is dealt with"
@@ -283,14 +234,19 @@ const (
 // New makes a window that nobody has looked at yet.
 func New(p Params) *Window {
 	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1),
-		reviewClosed: map[string]float64{}, reviewGone: map[string]float64{}, panelSince: map[string]float64{}, began: map[int64]float64{}, leftOpen: map[int64]string{},
+		reviewGone: map[string]float64{}, began: map[int64]float64{}, leftOpen: map[int64]string{},
 		leaving: map[int64]int64{}, filing: map[filing]float64{}, his: map[filing]bool{}, atWork: map[conversation]bool{},
-		working: map[string]holder{}, forgotten: map[string]holder{}, texts: map[string]*review.Text{}, visits: map[string]string{},
-		opening: map[int64]float64{}, answered: map[int64]int{}, given: map[string]string{}, saving: make(chan struct{}, 1), lit: newLight(), untold: map[int64]bool{}}
+		working: map[string]rows.Holder{}, visits: map[string]string{},
+		opening: map[int64]float64{}, answered: map[int64]int{}, given: map[string]string{}, saving: make(chan struct{}, 1), lit: newLight()}
 	w.first = time.Now()
+	w.live = live.New(live.Params{Hub: p.Hub, Agterm: p.Agterm, Agents: p.Agents, Dialogs: p.Dialogs, Settings: p.Settings, Now: p.Now,
+		Since: p.Since, Shown: w.shownPrompt})
+	w.maker = rows.New(rows.Params{Window: w.id, Store: p.Store, Live: w.live, Agterm: p.Agterm, Dialogs: p.Dialogs, Forges: p.Forges,
+		Summaries: p.Summaries, Settings: p.Settings, AdvanceStart: w.starting, Answered: w.isAnswered})
+	w.facts = history.NewFacts(w.id, p.Store, w.live)
+	w.days = history.NewDays(history.DaysParams{Window: w.id, Store: p.Store, Rows: w.maker, Forges: p.Forges, Now: p.Now})
 	w.pilot = newPilot(w)
-	w.last.Store(&snapshot{look: &look{sessions: map[string]*agterm.Session{}}, light: lightIdle, style: styleIn(p.AgtermSettings)})
-	w.known.Store(&known{})
+	w.last.Store(&snapshot{look: &live.Look{Sessions: map[string]*agterm.Session{}}, light: lightIdle, style: styleIn(p.AgtermSettings)})
 	return w
 }
 
@@ -302,6 +258,12 @@ func (w *Window) Wake() {
 	}
 }
 
+// TellFacts keeps how the work went on finished tasks that nobody looked at yet, and tells whether there were any. It runs
+// beside the rounds.
+func (w *Window) TellFacts(ctx context.Context) (bool, error) {
+	return w.facts.Tell(ctx) //nolint:wrapcheck // it says what it did
+}
+
 // place is where the sessions of this window are.
 func (w *Window) place() sessions.Place { return sessions.Place{Window: w.id, Socket: w.Hub.Socket} }
 
@@ -311,38 +273,17 @@ func (w *Window) now() float64 { return float64(w.Now().UnixNano()) / 1e9 }
 // from time.Now has the clock that stops then.
 func (w *Window) awake() float64 { return 1 + time.Since(w.first).Seconds() }
 
-// task is one of this window. One the user removed at work keeps its session, which nothing may reach from here.
-func (w *Window) task(ctx context.Context, id int64) (store.Task, error) {
-	task, err := w.Store.Task(ctx, w.id, id)
-	if errors.Is(err, store.ErrNotFound) || task.Archived > 0 && task.Stage == store.StageHalted {
-		return store.Task{}, errNotListed
-	}
-	if err != nil {
-		return store.Task{}, fmt.Errorf("read task %d: %w", id, err)
-	}
-	return task, nil
-}
-
-// supervisor is the hub's own agent in the shape of a task.
-func (w *Window) supervisor() store.Task {
-	return store.Task{Window: w.id, Session: w.Hub.Session, Pane: w.Hub.Pane, Conversation: w.boss().Conversation(w.Hub.Pane), Agent: w.Hub.Agent, Title: "agterm-hub"}
-}
-
 // wordsFor are the texts as the agent of this name reads them.
 func (w *Window) wordsFor(name string) *words.Words { return w.Words.For(w.Agents.Of(name)) }
 
-// boss is the agent that supervises this window.
-func (w *Window) boss() agents.Agent { return w.Agents.Of(w.Hub.Agent) }
-
-// worker is the agent of a task. Without a name in it, as for the receiver of a message, it is the one in that pane now.
-func (w *Window) worker(t store.Task) agents.Agent {
-	if t.Agent != "" {
-		return w.Agents.Of(t.Agent)
+// shownPrompt is the prompt in the left pane of a session as the last round showed it, false when it showed none there.
+func (w *Window) shownPrompt(session string) (prompt string, waits bool) {
+	for _, r := range w.last.Load().rows {
+		if r.Session == session && r.Dialog == agterm.Left {
+			prompt, waits = r.Prompt, true
+		}
 	}
-	if a, _ := w.Agents.In(t.Pane); a != nil {
-		return a
-	}
-	return w.Agents.Of("")
+	return prompt, waits
 }
 
 // isOpening tells whether the session of a task is being opened right now.
@@ -359,5 +300,3 @@ func (w *Window) isAnswered(task int64) bool {
 	defer w.small.Unlock()
 	return w.answered[task] > 0
 }
-
-var forever = math.Inf(1)

@@ -15,7 +15,10 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/autopilot"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -99,14 +102,14 @@ func (p *pilot) wasRefused(id string) bool {
 }
 
 // clock is how the question of a row goes on without the user, nil for a row that asks nothing or waits.
-func (p *pilot) clock(ctx context.Context, t store.Task, r *Row, l *look, lines []store.Entry) (*Clock, error) {
-	if r.State != rowNeeds {
+func (p *pilot) clock(ctx context.Context, t store.Task, r *rows.Row, l *live.Look, lines []store.Entry) (*rows.Clock, error) {
+	if r.State != rows.Needs {
 		p.clocks.Drop(t.ID)
 		return nil, nil //nolint:nilnil // no clock is no error
 	}
 	if now, ok := p.isGoing(t.ID); ok && p.handing(t.ID) {
 		// too late to stop it, so the row does not ask meanwhile
-		return &Clock{State: string(autopilot.Sending), Choice: now.choice}, nil
+		return &rows.Clock{State: string(autopilot.Sending), Choice: now.choice}, nil
 	}
 	q, err := p.open(ctx, t, r, l, lines)
 	if err != nil {
@@ -124,7 +127,7 @@ func (p *pilot) clock(ctx context.Context, t store.Task, r *Row, l *look, lines 
 	if c.State == autopilot.Running && now >= c.Until {
 		p.start(ctx, t.ID, key, *q)
 	}
-	res := &Clock{State: string(c.State), Choice: q.choice}
+	res := &rows.Clock{State: string(c.State), Choice: q.choice}
 	switch {
 	case c.State == autopilot.Waits && !failed:
 		return nil, nil //nolint:nilnil // no clock is no error
@@ -162,24 +165,24 @@ func givenTo(id string, lines []store.Entry) (given, failed bool) {
 }
 
 // key names a question together with the newest words of the user, which give it its full time again.
-func (p *pilot) key(t store.Task, r *Row, q question, lines []store.Entry) string {
+func (p *pilot) key(t store.Task, r *rows.Row, q question, lines []store.Entry) string {
 	own := int64(0)
 	for _, e := range lines {
 		if e.Author == store.AuthorUser {
 			own = e.ID
 		}
 	}
-	return fmt.Sprintf("%s %s %d %f", t.Conversation, q.id, own, r.typed)
+	return fmt.Sprintf("%s %s %d %f", t.Conversation, q.id, own, r.Turn.Typed)
 }
 
 // open is the question of a row that is autopilot's to answer, nil for none and for one the user is at: its session is
 // on screen, or a text or an answer on its way is there.
-func (p *pilot) open(ctx context.Context, t store.Task, r *Row, l *look, lines []store.Entry) (*question, error) {
+func (p *pilot) open(ctx context.Context, t store.Task, r *rows.Row, l *live.Look, lines []store.Entry) (*question, error) {
 	on, err := p.on(ctx, t.ID)
 	if err != nil || !on {
 		return nil, err
 	}
-	if s := l.sessions[t.Session]; s != nil && p.w.onScreen(s, l) || len(r.Unsent) > 0 || p.w.isAnswered(t.ID) {
+	if s := l.Sessions[t.Session]; s != nil && p.w.live.OnScreen(s, l) || len(r.Unsent) > 0 || p.w.isAnswered(t.ID) {
 		return nil, nil //nolint:nilnil // none is no error
 	}
 	d, err := p.w.Store.Draft(ctx, store.Box{Window: p.w.id, View: store.ViewTasks, Task: t.ID})
@@ -198,12 +201,12 @@ func (p *pilot) open(ctx context.Context, t store.Task, r *Row, l *look, lines [
 	return p.ofNeed(r, lines), nil
 }
 
-func (p *pilot) ofReview(ctx context.Context, t store.Task, r *Row, l *look) *question {
+func (p *pilot) ofReview(ctx context.Context, t store.Task, r *rows.Row, l *live.Look) *question {
 	found, ok := p.w.waiting(t, r.Review, l)
 	if !ok {
 		return nil
 	}
-	read, ok := p.w.readReview(ctx, found)
+	read, ok := p.w.maker.ReadReview(ctx, found)
 	if !ok {
 		return nil
 	}
@@ -214,12 +217,12 @@ func (p *pilot) ofReview(ctx context.Context, t store.Task, r *Row, l *look) *qu
 	return &question{kind: askedReview, id: read.ID, title: read.Title, choice: take.Choice, take: take}
 }
 
-func (p *pilot) ofDialog(ctx context.Context, t store.Task, r *Row, l *look, lines []store.Entry) (*question, error) {
-	s, ok := p.w.live(t, l)
-	if !ok || r.Dialog != left {
+func (p *pilot) ofDialog(ctx context.Context, t store.Task, r *rows.Row, l *live.Look, lines []store.Entry) (*question, error) {
+	s, ok := p.w.live.Find(t, l)
+	if !ok || r.Dialog != agterm.Left {
 		return nil, nil //nolint:nilnil // none is no error
 	}
-	turn, err := p.w.turn(s.agent, s.conversation, false)
+	turn, err := p.w.live.Turn(s.Agent, s.Conversation, false)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +231,7 @@ func (p *pilot) ofDialog(ctx context.Context, t store.Task, r *Row, l *look, lin
 	}
 	// an answer of its own changes the dialog too
 	if given, _ := givenTo(turn.Ask.ID, lines); !given && !p.wasRefused(turn.Ask.ID) {
-		begun, err := p.w.Dialogs.Begun(ctx, p.w.dialog(t, s, turn))
+		begun, err := p.w.Dialogs.Begun(ctx, p.w.live.Dialog(t, s, turn))
 		if err != nil || begun {
 			// an answer would undo what the user began in the session, and a pane that cannot be read tells nothing
 			return nil, nil //nolint:nilnil,nilerr // none is no error
@@ -253,9 +256,9 @@ func (p *pilot) ofDialog(ctx context.Context, t store.Task, r *Row, l *look, lin
 	return res, nil
 }
 
-func (p *pilot) ofNeed(r *Row, lines []store.Entry) *question {
+func (p *pilot) ofNeed(r *rows.Row, lines []store.Entry) *question {
 	// the supervisor is still to say what a turn that ended without a report was
-	unsettled := r.end != nil
+	unsettled := r.Turn.End != nil
 	var need store.Entry
 	for _, e := range lines {
 		if e.ID == r.Need {
@@ -338,7 +341,7 @@ func (p *pilot) answer(ctx context.Context, task int64, key string, q question) 
 
 // ready is a fresh look in which the question still stands as it was, with nothing of the user there. It is called with
 // busy held.
-func (p *pilot) ready(ctx context.Context, task int64, key string, q question) (store.Task, *look, error) {
+func (p *pilot) ready(ctx context.Context, task int64, key string, q question) (store.Task, *live.Look, error) {
 	t, l, err := p.w.taskNow(ctx, task)
 	if err != nil {
 		return t, nil, err
@@ -347,11 +350,11 @@ func (p *pilot) ready(ctx context.Context, task int64, key string, q question) (
 	if err != nil {
 		return t, nil, fmt.Errorf("read the lines of task %d: %w", t.ID, err)
 	}
-	r, err := p.w.row(ctx, t, l, lines, false)
+	r, err := p.w.maker.Row(ctx, t, l, lines, false)
 	if err != nil {
 		return t, nil, err
 	}
-	if r.State != rowNeeds {
+	if r.State != rows.Needs {
 		return t, nil, errLate
 	}
 	now, err := p.open(ctx, t, r, l, lines)
@@ -379,16 +382,16 @@ func (p *pilot) send(ctx context.Context, task int64, key string) error {
 }
 
 // begin records the answer to a dialog or a review right before it goes out.
-func (p *pilot) begin(ctx context.Context, t store.Task, l *look, key string, q question) (int64, error) {
+func (p *pilot) begin(ctx context.Context, t store.Task, l *live.Look, key string, q question) (int64, error) {
 	if err := p.send(ctx, t.ID, key); err != nil {
 		return 0, err
 	}
-	if s, ok := p.w.live(t, l); ok {
-		turn, err := p.w.turn(s.agent, s.conversation, false)
+	if s, ok := p.w.live.Find(t, l); ok {
+		turn, err := p.w.live.Turn(s.Agent, s.Conversation, false)
 		if err != nil {
 			return 0, err
 		}
-		if err := p.w.keepSaid(ctx, t, &Row{Now: wordsNow(t, turn)}); err != nil {
+		if err := p.w.keepSaid(ctx, t, &rows.Row{Now: rows.WordsNow(t, turn)}); err != nil {
 			return 0, err
 		}
 	}
@@ -408,7 +411,7 @@ func (p *pilot) submit(ctx context.Context, task int64, key string, q question) 
 	if !ok {
 		return 0, errLate
 	}
-	read, ok := p.w.readReview(ctx, found)
+	read, ok := p.w.maker.ReadReview(ctx, found)
 	if !ok {
 		return 0, errLate
 	}
@@ -449,11 +452,11 @@ func (p *pilot) beginTyping(ctx context.Context, task int64, key string, q quest
 	if err != nil {
 		return 0, at, "", err
 	}
-	s, ok := p.w.live(t, l)
+	s, ok := p.w.live.Find(t, l)
 	if !ok {
 		return 0, at, "", errLate
 	}
-	at = p.w.lookAt(t, s.Session, left, s.conversation)
+	at = p.w.live.LookAt(t, s.Session, agterm.Left, s.Conversation)
 	// before the last look at the question: the next one can open after it, and the picks are not for that one
 	now, err := p.w.readPrompt(ctx, at)
 	if err != nil {
@@ -463,7 +466,7 @@ func (p *pilot) beginTyping(ctx context.Context, task int64, key string, q quest
 		return 0, at, "", err
 	}
 	if now.Ask == nil {
-		return 0, at, "", store.RefusedError(firstOf(now.Error, errEnded.Error()))
+		return 0, at, "", store.RefusedError(firstOf(now.Error, live.ErrEnded.Error()))
 	}
 	if err = p.w.beginAnswer(task); err != nil {
 		return 0, at, "", err
@@ -500,7 +503,7 @@ func (p *pilot) reply(ctx context.Context, task int64, key string, q question) e
 	if err = p.w.uncovered(ctx, t, l); err != nil {
 		return err
 	}
-	if err = p.w.accept(ctx, t, l, false); err != nil {
+	if err = p.w.live.Accept(ctx, t, l, false); err != nil {
 		return err
 	}
 	if err = p.w.keepWords(ctx, t, l); err != nil {
@@ -531,7 +534,7 @@ func (p *pilot) letGo(task int64) error {
 
 // choose sets one task on autopilot or has it ask the user, and tells whether that came too late for the question it has.
 func (p *pilot) choose(ctx context.Context, task int64, on bool) (late bool, err error) {
-	t, err := p.w.task(ctx, task)
+	t, err := p.w.Store.Listed(ctx, p.w.id, task)
 	if err != nil {
 		return false, err
 	}
@@ -557,7 +560,7 @@ func (p *pilot) choose(ctx context.Context, task int64, on bool) (late bool, err
 }
 
 // fresh is a row with what the user chose since it was made. The row itself is never changed.
-func (p *pilot) fresh(ctx context.Context, r *Row) (*Row, error) {
+func (p *pilot) fresh(ctx context.Context, r *rows.Row) (*rows.Row, error) {
 	t, err := p.w.Store.Task(ctx, p.w.id, r.ID)
 	if err != nil {
 		return r, ignoreMissing(err)
@@ -572,7 +575,7 @@ func (p *pilot) fresh(ctx context.Context, r *Row) (*Row, error) {
 		case !on:
 			clock = nil
 		case ok && now.State == autopilot.Running && now.Until != clock.Until:
-			clock = &Clock{State: clock.State, Until: now.Until, Choice: clock.Choice}
+			clock = &rows.Clock{State: clock.State, Until: now.Until, Choice: clock.Choice}
 		}
 	}
 	if t.Pilot == r.Pilot && clock == r.Clock {

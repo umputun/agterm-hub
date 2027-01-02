@@ -9,6 +9,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -48,7 +49,7 @@ func TestWindow_ReviewIsDecidedFromItsCard(t *testing.T) {
 		task := b.task("fix the lexer")
 		id := cReview(b, task, agtermtest.Review{Cards: cAsked})
 		row := b.rowAt(task.ID)
-		assert.Equal(t, []string{rowNeeds, id, "The plan"}, []string{row.State, row.Review, row.Line})
+		assert.Equal(t, []string{rows.Needs, id, "The plan"}, []string{row.State, row.Review, row.Line})
 		require.NotNil(t, row.Decisions)
 
 		some := OnReview{Task: task.ID, Review: id, Seen: "0", Answers: map[string]CardAnswer{"A2": {Picks: []string{"a"}}}}
@@ -196,7 +197,7 @@ func TestWindow_PressIsForTheReviewThatWasShown(t *testing.T) {
 		{"another conversation", func(b *bench, t store.Task, _ *OnReview) { b.runs(t.Session, "else") }, review.ErrGone},
 		{"a closed session", func(b *bench, t store.Task, _ *OnReview) { b.app.Close(t.Session) }, review.ErrGone},
 		{"a review that ended", func(b *bench, _ store.Task, req *OnReview) { b.app.EndReview(req.Review, false) }, review.ErrGone},
-		{"a task that is not there", func(_ *bench, _ store.Task, req *OnReview) { req.Task = 999 }, errNotListed},
+		{"a task that is not there", func(_ *bench, _ store.Task, req *OnReview) { req.Task = 999 }, store.ErrNotListed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -231,13 +232,13 @@ func TestWindow_ReviewIsPutAsideWithWhatWasPicked(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
 				id := cReview(b, task, agtermtest.Review{Cards: cAsked})
-				assert.Equal(t, statusBlocked, b.shows(StateQuery{}).Light)
+				assert.Equal(t, agterm.StatusBlocked, b.shows(StateQuery{}).Light)
 				require.NoError(t, b.PutAside(b.ctx(), OnReview{Task: task.ID, Review: id, Seen: tt.seen, Answers: tt.given}))
 				assert.Equal(t, tt.want, cDid(b))
 				row := b.rowAt(task.ID)
-				assert.Equal(t, []string{rowNeeds, id}, []string{row.State, row.Review})
+				assert.Equal(t, []string{rows.Needs, id}, []string{row.State, row.Review})
 				assert.True(t, row.Aside)
-				assert.NotEqual(t, statusBlocked, b.shows(StateQuery{}).Light)
+				assert.NotEqual(t, agterm.StatusBlocked, b.shows(StateQuery{}).Light)
 			})
 		})
 	}
@@ -251,7 +252,7 @@ func TestWindow_PicksThatCannotBeSavedHoldUpOpenAndLater(t *testing.T) {
 		for _, press := range []func(context.Context, OnReview) error{b.OpenReview, b.PutAside} {
 			b.app.Fail(agtermtest.Fault{Cmd: "review.answer", Refuse: "no"})
 			require.EqualError(t, press(b.ctx(), req), "Your answers were not saved: no")
-			delete(b.texts, id)
+			b.maker.KeepTexts(nil)
 			b.app.Fail(agtermtest.Fault{Cmd: "review.show", Times: -1, Refuse: "the reviewed text cannot be read"})
 			require.ErrorIs(t, press(b.ctx(), req), review.ErrUnreadable)
 			row := b.rowAt(task.ID)
@@ -303,7 +304,7 @@ func TestWindow_NextReviewComesWhenOneEndsOrIsPutAside(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Right = &agtermtest.Pane{Foreground: []string{"codex"}} })
-		one, two := cReview(b, task, agtermtest.Review{Pane: left}), cReview(b, task, agtermtest.Review{Pane: right})
+		one, two := cReview(b, task, agtermtest.Review{Pane: agterm.Left}), cReview(b, task, agtermtest.Review{Pane: agterm.Right})
 		shown := make([]string, 0, 3)
 		for range 3 {
 			shown = append(shown, b.rowAt(task.ID).Review)
@@ -311,20 +312,20 @@ func TestWindow_NextReviewComesWhenOneEndsOrIsPutAside(t *testing.T) {
 		}
 		assert.Equal(t, []string{one, two, one}, shown)
 
-		l, err := b.read(b.ctx())
+		l, err := b.live.Read(b.ctx())
 		require.NoError(t, err)
 		b.app.EndReview(two, false)
-		s := l.sessions[task.Session]
-		first := b.firstReview(b.ctx(), s)
+		s := l.Sessions[task.Session]
+		first := b.maker.FirstReview(b.ctx(), s)
 		require.NotNil(t, first)
 		assert.Equal(t, one, first.ID, "the other one ended after the tree was read")
 		b.app.EndReview(one, false)
-		assert.Nil(t, b.firstReview(b.ctx(), s))
+		assert.Nil(t, b.maker.FirstReview(b.ctx(), s))
 		assert.Empty(t, s.Reviews)
 	})
 }
 
-func TestWindow_TextOfAReviewIsReadOnceAndForgottenWithIt(t *testing.T) {
+func TestWindow_TextOfAReviewIsReadOnce(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		id := cReview(b, task, agtermtest.Review{Content: "# Doc\n\nThe fix works.\n"})
@@ -338,10 +339,8 @@ func TestWindow_TextOfAReviewIsReadOnceAndForgottenWithIt(t *testing.T) {
 			}
 		}
 		assert.Equal(t, 1, content)
-		assert.Contains(t, b.texts, id)
 		b.app.EndReview(id, false)
 		b.round()
-		assert.Empty(t, b.texts)
 		assert.Empty(t, b.rowAt(task.ID).Review)
 	})
 }

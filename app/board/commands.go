@@ -13,6 +13,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -23,7 +25,6 @@ const (
 	sayMax     = 8000 // what a session says is one argument of a command
 	choicesMax = 4
 	stepsMax   = 40
-	shownMax   = 28000 // an agent can show only the start of a longer output
 )
 
 const (
@@ -103,9 +104,9 @@ func (w *Window) Command(ctx context.Context, c Call) (string, error) {
 	cmd, ok := commandOf(c.Name)
 	switch {
 	case !ok:
-		return "", refuse("Commands: %s", strings.Join(commandNames, ", "))
+		return "", store.Refuse("Commands: %s", strings.Join(commandNames, ", "))
 	case cmd.boss && !w.isBoss(c):
-		return "", refuse("%s is for the supervisor of agterm-hub", c.Name)
+		return "", store.Refuse("%s is for the supervisor of agterm-hub", c.Name)
 	}
 	if err := w.speaksFor(ctx, c.Agent, c.Caller); err != nil {
 		return "", w.replied(err)
@@ -116,9 +117,9 @@ func (w *Window) Command(ctx context.Context, c Call) (string, error) {
 	}
 	switch {
 	case errors.Is(err, errUsage):
-		return "", refuse("Usage: %s %s", c.Name, cmd.usage)
+		return "", store.Refuse("Usage: %s %s", c.Name, cmd.usage)
 	case errors.Is(err, store.ErrLetGo):
-		return "", refuse("%s. Go on in this session, and ask them here what you need from them", store.ErrLetGo)
+		return "", store.Refuse("%s. Go on in this session, and ask them here what you need from them", store.ErrLetGo)
 	case err != nil:
 		return "", w.replied(err)
 	case said == "":
@@ -139,7 +140,7 @@ func (w *Window) runs(ctx context.Context, c Call, cmd verb) (string, error) {
 // has replaced that is for speaksFor.
 func (w *Window) isBoss(c Call) bool {
 	return c.Caller.Session == w.Hub.Session && c.Caller.Pane == w.Hub.Pane && c.Agent == w.Hub.Agent &&
-		c.Caller.Conversation != "" && w.boss().Interactive(c.Entrypoint)
+		c.Caller.Conversation != "" && w.live.Boss().Interactive(c.Entrypoint)
 }
 
 // replaced tells whether another conversation is known to have taken the place of the caller's. While none is known, as
@@ -159,7 +160,7 @@ const errReplaced = store.RefusedError("The hub knows another conversation in th
 func (w *Window) speaksFor(ctx context.Context, name string, by store.Caller) error {
 	own, err := w.Agents.Get(name)
 	if err != nil {
-		return refuse("%v", err)
+		return store.Refuse("%v", err)
 	}
 	if by.Session != "" && by.Session == w.Hub.Session && by.Pane == w.Hub.Pane && name != w.Hub.Agent {
 		return errWrongCaller
@@ -183,13 +184,9 @@ func (w *Window) speaksFor(ctx context.Context, name string, by store.Caller) er
 	return nil
 }
 
-func refuse(format string, args ...any) error {
-	return store.RefusedError(fmt.Sprintf(format, args...))
-}
-
 func textOf(value string, limit int) (string, error) {
 	if strings.TrimSpace(value) == "" || utf8.RuneCountInString(value) > limit {
-		return "", refuse("A text of 1 to %d characters is needed", limit)
+		return "", store.Refuse("A text of 1 to %d characters is needed", limit)
 	}
 	return strings.TrimSpace(value), nil
 }
@@ -203,7 +200,7 @@ var digits = regexp.MustCompile(`^\d{1,18}$`)
 
 func numberOf(value string) (int64, error) {
 	if !digits.MatchString(value) {
-		return 0, refuse("%q is not a number", value)
+		return 0, store.Refuse("%q is not a number", value)
 	}
 	return strconv.ParseInt(value, 10, 64) //nolint:wrapcheck // 18 digits always fit
 }
@@ -240,7 +237,7 @@ func minutesIn(args []string) (rest []string, minutes int, err error) {
 	}
 	// a second one, or --left=25, would else become a step of the plan
 	if slices.ContainsFunc(rest, leftFlag.MatchString) {
-		return nil, 0, refuse("--left is the whole minutes of work left, 1 or more, given once as --left 25")
+		return nil, 0, store.Refuse("--left is the whole minutes of work left, 1 or more, given once as --left 25")
 	}
 	return rest, minutes, nil
 }
@@ -255,7 +252,7 @@ func briefIn(args []string) (rest []string, brief string, err error) {
 	}
 	// a second one, or --brief=x, would else be taken for the words of the user
 	if slices.ContainsFunc(rest, isFlag) {
-		return nil, "", refuse("--brief is what their words are about, given once as --brief 'text'")
+		return nil, "", store.Refuse("--brief is what their words are about, given once as --brief 'text'")
 	}
 	return rest, brief, nil
 }
@@ -297,7 +294,7 @@ func (w *Window) answersReport(t store.Task, minutes int) string {
 func (w *Window) stage(ctx context.Context, c Call) (string, error) {
 	name := c.Args[0]
 	if !store.IsStage(name) && name != store.StageWaiting {
-		return "", refuse("A stage is one of %s, %s", strings.Join(store.Stages, ", "), store.StageWaiting)
+		return "", store.Refuse("A stage is one of %s, %s", strings.Join(store.Stages, ", "), store.StageWaiting)
 	}
 	line, minutes, err := minutesIn(c.Args[1:])
 	if err != nil {
@@ -359,22 +356,22 @@ func (w *Window) plan(ctx context.Context, c Call) (string, error) {
 
 // shows is what the calling agent has open to ask the user already, "" with nothing or when that cannot be read.
 func (w *Window) shows(ctx context.Context, by store.Caller) string {
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return ""
 	}
-	s := l.sessions[by.Session]
+	s := l.Sessions[by.Session]
 	if s == nil {
 		return ""
 	}
-	if slices.ContainsFunc(listed(s), func(r review.Listed) bool { return r.Pane == "" || s.PaneID(r.Pane) == by.Pane }) {
+	if slices.ContainsFunc(rows.Listed(s), func(r review.Listed) bool { return r.Pane == "" || s.PaneID(r.Pane) == by.Pane }) {
 		return "review"
 	}
-	there, ok := w.live(store.Task{Window: by.Window, Session: by.Session, Pane: by.Pane, Conversation: by.Conversation}, l)
+	there, ok := w.live.Find(store.Task{Window: by.Window, Session: by.Session, Pane: by.Pane, Conversation: by.Conversation}, l)
 	if !ok {
 		return ""
 	}
-	if turn, err := w.turn(there.agent, there.conversation, false); err == nil && turn.Ask != nil {
+	if turn, err := w.live.Turn(there.Agent, there.Conversation, false); err == nil && turn.Ask != nil {
 		return "dialog"
 	}
 	return ""
@@ -394,7 +391,7 @@ func (w *Window) need(ctx context.Context, c Call) (string, error) {
 		if _, err = w.Store.AtWork(ctx, c.Caller); err != nil {
 			return "", err //nolint:wrapcheck // Command says it
 		}
-		return "", refuse("The %s is already on the user's page. If a separate question remains, ask it after the %s.", shown, shown)
+		return "", store.Refuse("The %s is already on the user's page. If a separate question remains, ask it after the %s.", shown, shown)
 	}
 	t, err := w.Store.Report(ctx, c.Caller, store.Report{Kind: store.KindNeed, Text: text, Context: choices})
 	if err != nil {
@@ -470,22 +467,22 @@ func (w *Window) replyAsk(ctx context.Context, c Call) (string, error) {
 func (w *Window) history(ctx context.Context, c Call) (string, error) {
 	a, err := w.Agents.Get(c.Agent)
 	if err != nil {
-		return "", refuse("%v", err)
+		return "", store.Refuse("%v", err)
 	}
 	lines, err := w.Store.Told(ctx, c.Caller)
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
-	logs := w.logsOf(a, conversationsIn(lines))
+	logs := history.Logs(a, history.Conversations(lines))
 	if logs == "" {
 		logs = "No log of an earlier conversation is left."
 	}
-	return w.wholly(strings.Join(append(w.toldIn(lines, true), logs), "\n\n")), nil
+	return w.wholly(strings.Join(append(history.Told(lines, true, w.Now().Location()), logs), "\n\n")), nil
 }
 
 // wholly has a long record read to its end, since an agent may see only its start.
 func (w *Window) wholly(record string) string {
-	if utf8.RuneCountInString(record) <= shownMax {
+	if utf8.RuneCountInString(record) <= history.ShownMax {
 		return record
 	}
 	return w.Words.ReadAll() + "\n\n" + record
@@ -510,7 +507,7 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 		return w.openIn(ctx, to, task, text)
 	}
 	if _, err = w.startsIn(task.Project); err != nil {
-		return "", refuse("%v\nor the full folder of a project that is open in another window with agterm-hub", err)
+		return "", store.Refuse("%v\nor the full folder of a project that is open in another window with agterm-hub", err)
 	}
 	task.Window = w.id
 	t, err := w.Store.Hand(ctx, task, text, w.wordsFor(task.Agent).Handed(words.From{Task: from.ID, Title: from.Title}))
@@ -522,7 +519,7 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 
 // windowOf is the other window that has a project open, nil when this one has it too or none does.
 func (w *Window) windowOf(ctx context.Context, project string) *Window {
-	if w.opened(project) {
+	if _, opened := w.maker.HomeOf(project); opened {
 		return nil
 	}
 	to := PickWindow(ctx, project, w.Others())
@@ -537,13 +534,16 @@ func (w *Window) windowOf(ctx context.Context, project string) *Window {
 // PickWindow is the one of these windows that has a project open, nil when none does. One where the user opened it comes
 // before one where the hub did.
 func PickWindow(ctx context.Context, project string, of []*Window) *Window {
-	having := slices.DeleteFunc(slices.Clone(of), func(w *Window) bool { return !w.opened(project) || !w.IsThere(ctx) })
+	having := slices.DeleteFunc(slices.Clone(of), func(w *Window) bool {
+		_, opened := w.maker.HomeOf(project)
+		return !opened || !w.IsThere(ctx)
+	})
 	if len(having) == 0 {
 		return nil
 	}
 	return slices.MinFunc(having, func(a, b *Window) int {
 		byHub := func(o *Window) int {
-			if o.known.Load().homes[project].workspace == o.Settings().NewProjects {
+			if home, _ := o.maker.HomeOf(project); home.Workspace == o.Settings().NewProjects {
 				return 1
 			}
 			return 0
@@ -552,16 +552,10 @@ func PickWindow(ctx context.Context, project string, of []*Window) *Window {
 	})
 }
 
-// opened tells whether a project has a session in this window that a new one can go under.
-func (w *Window) opened(project string) bool {
-	_, ok := w.known.Load().homes[project]
-	return ok
-}
-
 // IsThere tells whether the window still has its hub. What the last round saw outlives a window that was closed.
 func (w *Window) IsThere(ctx context.Context) bool {
-	l, err := w.read(ctx)
-	return err == nil && l.sessions[w.Hub.Session] != nil
+	l, err := w.live.Read(ctx)
+	return err == nil && l.Sessions[w.Hub.Session] != nil
 }
 
 // openIn starts a task in another window. Its session is not told which task it comes from, since the record of one
@@ -594,7 +588,7 @@ func (w *Window) carried(text string, to *Window) (string, error) {
 	for _, name := range names {
 		data, _, ok := w.Images.Read(name)
 		if !ok {
-			return "", refuse("A picture of that text is gone")
+			return "", store.Refuse("A picture of that text is gone")
 		}
 		path, err := to.Images.Save(data)
 		if err != nil {
@@ -632,7 +626,7 @@ func (w *Window) typedTo(ctx context.Context, c Call, copied string) (string, er
 			}
 		}
 	}
-	return "", refuse("WORDS is one part, copied exactly, of a text the user typed for this task after its first one. " +
+	return "", store.Refuse("WORDS is one part, copied exactly, of a text the user typed for this task after its first one. " +
 		"The history command prints them")
 }
 
@@ -646,7 +640,7 @@ func (w *Window) startsIn(folder string) (string, error) {
 				listed[i] += " (called " + name + ")"
 			}
 		}
-		return "", refuse("PROJECT is one of these folders:\n%s", strings.Join(listed, "\n"))
+		return "", store.Refuse("PROJECT is one of these folders:\n%s", strings.Join(listed, "\n"))
 	}
 	return folder, nil
 }
@@ -666,14 +660,14 @@ func (w *Window) tellTask(ctx context.Context, c Call) (string, error) {
 		return "", err
 	}
 	if id == from.ID {
-		return "", refuse("Task %d is your own", id)
+		return "", store.Refuse("Task %d is your own", id)
 	}
 	to, l, err := w.taskNow(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	if _, ok := w.live(to, l); !ok {
-		return "", refuse("The session of task %d is not at work, so nothing was sent", id)
+	if _, ok := w.live.Find(to, l); !ok {
+		return "", store.Refuse("The session of task %d is not at work, so nothing was sent", id)
 	}
 	m := store.Message{Task: &to.ID, Kind: store.MailTell, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation,
 		Text: w.wordsFor(to.Agent).Tell(words.From{Task: from.ID, Title: from.Title, Text: text})}
@@ -687,7 +681,7 @@ var plainTitle = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{N}_ .,:#/()+-]{0,79}
 
 func checkTitle(value string) error {
 	if !plainTitle.MatchString(value) {
-		return refuse("TITLE is up to 80 plain characters")
+		return store.Refuse("TITLE is up to 80 plain characters")
 	}
 	return nil
 }

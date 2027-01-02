@@ -10,7 +10,10 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -22,7 +25,7 @@ func (b *bench) aLight() string {
 	s, ok := b.app.Session(b.hub)
 	require.True(b.t, ok)
 	if s.Status == "" {
-		return statusIdle
+		return agterm.StatusIdle
 	}
 	assert.Equal(b.t, s.Status, b.shows(StateQuery{}).Light)
 	return s.Status
@@ -33,7 +36,7 @@ func (b *bench) aTypes(view string) int64 {
 	b.t.Helper()
 	_, err := b.Send(b.ctx(), Send{View: view, Text: "what runs?"})
 	require.NoError(b.t, err)
-	b.takes(b.supervisor())
+	b.takes(b.live.Supervisor())
 	lines, err := b.Store.Newest(b.ctx(), b.id, 1, store.Filter{NoTask: true, Authors: []string{store.AuthorUser}})
 	require.NoError(b.t, err)
 	require.Len(b.t, lines, 1)
@@ -55,30 +58,30 @@ func (b *bench) aDeals(entry int64) {
 
 func TestWindow_TheLightSaysHowTheTasksStand(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 		one, two := b.task("fix the lexer"), b.task("fix the parser")
-		assert.Equal(t, statusActive, b.aLight())
+		assert.Equal(t, agterm.StatusActive, b.aLight())
 		s, _ := b.app.Session(b.hub)
 		assert.True(t, s.StatusBlink)
 
 		asked := b.aNeeds(one, "Which one?")
-		assert.Equal(t, statusBlocked, b.aLight())
+		assert.Equal(t, agterm.StatusBlocked, b.aLight())
 		b.aFinishes(two, store.Report{Text: "fixed"})
-		assert.Equal(t, statusBlocked, b.aLight())
+		assert.Equal(t, agterm.StatusBlocked, b.aLight())
 		_, err := b.Send(b.ctx(), Send{View: store.ViewTasks, Task: one.ID, Conversation: one.Conversation, Need: asked, Text: "the first"})
 		require.NoError(t, err)
-		assert.Equal(t, statusActive, b.aLight())
+		assert.Equal(t, agterm.StatusActive, b.aLight())
 		b.takes(one)
 		b.aFinishes(one, store.Report{Text: "fixed"})
 		b.round()
-		assert.Equal(t, statusCompleted, b.aLight())
+		assert.Equal(t, agterm.StatusCompleted, b.aLight())
 
 		b.app.ForgetRequests()
-		assert.Equal(t, statusCompleted, b.aLight())
+		assert.Equal(t, agterm.StatusCompleted, b.aLight())
 		assert.Empty(t, b.app.Requests("session.status"), "nothing is written while nothing changes")
 		require.NoError(t, b.Touched(b.ctx()))
-		assert.Equal(t, statusIdle, b.shows(StateQuery{}).Light)
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.shows(StateQuery{}).Light)
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 	})
 }
 
@@ -87,13 +90,13 @@ func TestWindow_TheLightFollowsWhatAgtermShows(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.aAdded("PR #7", false)
 		lost := func() { b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Status = "" }) }
-		require.Equal(t, statusActive, b.aLight())
+		require.Equal(t, agterm.StatusActive, b.aLight())
 		lost()
-		assert.Equal(t, statusActive, b.aLight(), "an agterm that started again")
+		assert.Equal(t, agterm.StatusActive, b.aLight(), "an agterm that started again")
 		b.aFinishes(task, store.Report{Text: "read"})
-		require.Equal(t, statusCompleted, b.aLight())
+		require.Equal(t, agterm.StatusCompleted, b.aLight())
 		lost()
-		assert.Equal(t, []string{statusIdle, statusIdle}, []string{b.aLight(), b.aLight()}, "a green one that the user cleared")
+		assert.Equal(t, []string{agterm.StatusIdle, agterm.StatusIdle}, []string{b.aLight(), b.aLight()}, "a green one that the user cleared")
 	})
 }
 
@@ -104,8 +107,8 @@ func TestWindow_ALightThatCouldNotBeWrittenIsWrittenByTheNextRound(t *testing.T)
 		b.app.Fail(agtermtest.Fault{Cmd: "session.status", Refuse: "busy"})
 		b.round()
 		s, _ := b.app.Session(b.hub)
-		assert.Equal(t, statusActive, s.Status)
-		assert.Equal(t, statusBlocked, b.aLight())
+		assert.Equal(t, agterm.StatusActive, s.Status)
+		assert.Equal(t, agterm.StatusBlocked, b.aLight())
 	})
 }
 
@@ -113,9 +116,9 @@ func TestWindow_AStartShowsNoOldResultAsGreen(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.aAdded("PR #7", false)
 		b.aFinishes(task, store.Report{Text: "read"})
-		require.Equal(t, statusCompleted, b.aLight())
+		require.Equal(t, agterm.StatusCompleted, b.aLight())
 		b.Window = New(b.Params)
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 	})
 }
 
@@ -124,16 +127,16 @@ func TestWindow_WorkThatEndedUnfinishedLightsNothingGreen(t *testing.T) {
 		one, two := b.task("fix the lexer"), b.task("fix the parser")
 		b.aFinishes(one, store.Report{Text: "fixed"})
 		b.round()
-		require.Equal(t, statusActive, b.aLight())
+		require.Equal(t, agterm.StatusActive, b.aLight())
 		b.aCloses(two)
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 		require.NoError(t, b.Drop(b.ctx(), two.ID))
-		assert.Equal(t, statusIdle, b.aLight(), "no earlier result comes up once it is gone")
+		assert.Equal(t, agterm.StatusIdle, b.aLight(), "no earlier result comes up once it is gone")
 
 		moved := b.aAdded("PR #7", false)
-		require.Equal(t, statusActive, b.aLight())
+		require.Equal(t, agterm.StatusActive, b.aLight())
 		b.aFinishes(moved, store.Report{Text: "another one has it", Context: store.StageMoved})
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 	})
 }
 
@@ -141,10 +144,10 @@ func TestWindow_ATaskTheUserStoppedKeepsNoLightFromGreen(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		one, two := b.task("fix the lexer"), b.task("fix the parser")
 		require.NoError(t, b.StopOne(b.ctx(), Stop{Task: one.ID, Session: one.Session, Conversation: one.Conversation, Parent: b.home}, "stop"))
-		require.Equal(t, statusActive, b.aLight())
+		require.Equal(t, agterm.StatusActive, b.aLight())
 		b.aFinishes(two, store.Report{Text: "fixed"})
 		b.round()
-		assert.Equal(t, statusCompleted, b.aLight())
+		assert.Equal(t, agterm.StatusCompleted, b.aLight())
 	})
 }
 
@@ -152,9 +155,9 @@ func TestWindow_AnAnswerThatWasNotReadIsNeverGreen(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.aAdded("PR #7", false)
 		b.aFinishes(task, store.Report{Text: "It is the cache.", Context: store.KindAnswer})
-		assert.Equal(t, statusBlocked, b.aLight())
+		assert.Equal(t, agterm.StatusBlocked, b.aLight())
 		require.NoError(t, b.See(b.ctx(), task.ID, b.rowAt(task.ID).Last))
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 	})
 }
 
@@ -162,27 +165,27 @@ func TestWindow_WhatIsPutAsideAsksForNothingAndIsNotGreen(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		id := b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft", Content: "text"})
-		require.Equal(t, statusBlocked, b.aLight())
+		require.Equal(t, agterm.StatusBlocked, b.aLight())
 		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.Later = b.now() })
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 		other := b.aAdded("PR #7", false)
 		b.aFinishes(other, store.Report{Text: "read"})
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 	})
 }
 
 func TestWindow_AQuietTaskLightsNothingUntilItStops(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		quiet := b.aAdded("PR #7", true)
-		require.Equal(t, statusIdle, b.aLight())
+		require.Equal(t, agterm.StatusIdle, b.aLight())
 		task := b.aAdded("PR #8", false)
 		b.aFinishes(task, store.Report{Text: "read"})
-		require.Equal(t, statusCompleted, b.aLight())
+		require.Equal(t, agterm.StatusCompleted, b.aLight())
 		turn := b.aTurn(quiet)
 		turn.State, turn.Cut, turn.Ended = agents.Stopped, agents.APIError, b.now()
 		b.aRests(quiet)
 		b.round()
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 		assert.False(t, b.rowAt(quiet.ID).Quiet)
 	})
 }
@@ -192,12 +195,12 @@ func TestWindow_ATextThatWasNotSentKeepsTheLightFromGreen(t *testing.T) {
 		task := b.aAdded("PR #7", false)
 		b.aLine(store.Entry{Author: store.AuthorUser, Kind: store.KindText, Text: "and the docs", Task: task.ID, State: store.StateFailed})
 		b.aFinishes(task, store.Report{Text: "read"})
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 
 		lost := b.aAdded("PR #8", false)
 		b.aLine(store.Entry{Author: store.AuthorUser, Kind: store.KindText, Text: "and the docs", Task: lost.ID, State: store.StateOpen})
 		b.aCloses(lost)
-		assert.Equal(t, statusIdle, b.aLight(), "one that never reached a closed session is no work")
+		assert.Equal(t, agterm.StatusIdle, b.aLight(), "one that never reached a closed session is no work")
 		assert.True(t, b.rowAt(lost.ID).Sending)
 	})
 }
@@ -211,19 +214,19 @@ func TestWindow_TheLightAfterTextsToTheSupervisor(t *testing.T) {
 		texts []said
 		want  string
 	}{
-		{"answered in Tasks", []said{{store.ViewTasks, answer, "Nothing."}}, statusCompleted},
-		{"answered in Chat", []said{{store.ViewChat, answer, "Nothing."}}, statusCompleted},
-		{"asked back", []said{{store.ViewTasks, open, "Which project?"}}, statusIdle},
-		{"asked back in Chat", []said{{store.ViewChat, open, "Which one?"}}, statusIdle},
-		{"asked back, then a chat", []said{{store.ViewTasks, open, "Which project?"}, {store.ViewChat, answer, "Nothing."}}, statusIdle},
-		{"a chat asked back, then an answer in Tasks", []said{{store.ViewChat, open, "Which one?"}, {store.ViewTasks, answer, "Nothing."}}, statusIdle},
-		{"the user went on", []said{{store.ViewTasks, open, "Which project?"}, {store.ViewTasks, answer, "Nothing."}}, statusCompleted},
+		{"answered in Tasks", []said{{store.ViewTasks, answer, "Nothing."}}, agterm.StatusCompleted},
+		{"answered in Chat", []said{{store.ViewChat, answer, "Nothing."}}, agterm.StatusCompleted},
+		{"asked back", []said{{store.ViewTasks, open, "Which project?"}}, agterm.StatusIdle},
+		{"asked back in Chat", []said{{store.ViewChat, open, "Which one?"}}, agterm.StatusIdle},
+		{"asked back, then a chat", []said{{store.ViewTasks, open, "Which project?"}, {store.ViewChat, answer, "Nothing."}}, agterm.StatusIdle},
+		{"a chat asked back, then an answer in Tasks", []said{{store.ViewChat, open, "Which one?"}, {store.ViewTasks, answer, "Nothing."}}, agterm.StatusIdle},
+		{"the user went on", []said{{store.ViewTasks, open, "Which project?"}, {store.ViewTasks, answer, "Nothing."}}, agterm.StatusCompleted},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				for _, s := range tt.texts {
 					id := b.aTypes(s.view)
-					assert.Equal(t, statusActive, b.aLight())
+					assert.Equal(t, agterm.StatusActive, b.aLight())
 					b.aSaysBack(id, s.kind, s.text)
 					b.aDeals(id)
 				}
@@ -237,7 +240,7 @@ func TestWindow_TheLightAfterTextsToTheSupervisor(t *testing.T) {
 					id := b.aTypes(s.view)
 					b.aSaysBack(id, s.kind, s.text)
 					b.aDeals(id)
-					assert.Equal(t, statusActive, b.aLight())
+					assert.Equal(t, agterm.StatusActive, b.aLight())
 				}
 				b.aFinishes(task, store.Report{Text: "read"})
 				assert.Equal(t, tt.want, b.aLight())
@@ -253,46 +256,46 @@ func TestWindow_AnUndeliveredTextKeepsALaterAnswerFromGreen(t *testing.T) {
 		b.round()
 		b.aSaysBack(id, store.KindAnswer, "Nothing.")
 		b.aDeals(id)
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 	})
 }
 
 func TestWindow_AChatThatWasClearedIsNoWorkThatEnded(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		id := b.aTypes(store.ViewChat)
-		require.Equal(t, statusActive, b.aLight())
+		require.Equal(t, agterm.StatusActive, b.aLight())
 		e, err := b.entry(b.ctx(), id)
 		require.NoError(t, err)
 		require.NoError(t, b.ClearChat(b.ctx(), e.Chat))
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 		b.aSaysBack(id, store.KindAnswer, "Nothing.")
 		b.aDeals(id)
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 	})
 }
 
 func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		boss, status := b.supervisor(), statusActive
+		boss, status := b.live.Supervisor(), agterm.StatusActive
 		b.coder.StatusFunc = func(string) string { return status }
 		b.turns[b.talks[boss.Pane]] = &agents.Turn{State: agents.Running, Started: b.now()}
-		assert.Equal(t, statusActive, b.aLight())
-		status = statusBlocked
-		assert.Equal(t, statusBlocked, b.aLight())
-		assert.Equal(t, errWaitsThere, b.obstacle(b.ctx(), boss, b.aLook()))
-		status = statusActive
+		assert.Equal(t, agterm.StatusActive, b.aLight())
+		status = agterm.StatusBlocked
+		assert.Equal(t, agterm.StatusBlocked, b.aLight())
+		assert.Equal(t, live.ErrWaitsThere, b.live.Obstacle(b.ctx(), boss, b.aLook()))
+		status = agterm.StatusActive
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return true }
-		assert.Equal(t, statusBlocked, b.aLight(), "a prompt under the page that no hook tells of")
+		assert.Equal(t, agterm.StatusBlocked, b.aLight(), "a prompt under the page that no hook tells of")
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return false }
-		status = statusIdle
+		status = agterm.StatusIdle
 		b.aTurn(boss).State, b.aTurn(boss).Ended = agents.Ended, b.now()
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 
 		b.talks[boss.Pane] = ""
 		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, _, session string) (bool, error) {
 			return session == b.hub, nil
 		}
-		assert.Equal(t, statusBlocked, b.aLight(), "whether to trust its folder")
+		assert.Equal(t, agterm.StatusBlocked, b.aLight(), "whether to trust its folder")
 	})
 }
 
@@ -302,19 +305,19 @@ func TestWindow_AWaitForSomethingOutsideLightsNothing(t *testing.T) {
 		b.reports(waits, store.Report{Kind: store.KindStage, Text: "the nightly run", Context: store.StageWaiting})
 		b.ends(waits, "")
 		b.aRuns(waits)
-		assert.Equal(t, statusIdle, b.aLight())
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
 		task := b.aAdded("PR #7", false)
-		assert.Equal(t, statusActive, b.aLight())
+		assert.Equal(t, agterm.StatusActive, b.aLight())
 		b.aFinishes(task, store.Report{Text: "read"})
-		assert.Equal(t, statusCompleted, b.aLight())
+		assert.Equal(t, agterm.StatusCompleted, b.aLight())
 
 		for _, tt := range []struct {
 			touched bool
 			want    string
-		}{{false, statusCompleted}, {true, statusIdle}} {
+		}{{false, agterm.StatusCompleted}, {true, agterm.StatusIdle}} {
 			time.Sleep(time.Minute)
 			b.works(waits)
-			assert.Equal(t, statusActive, b.aLight())
+			assert.Equal(t, agterm.StatusActive, b.aLight())
 			if tt.touched {
 				require.NoError(t, b.Touched(b.ctx()))
 			}
@@ -340,9 +343,9 @@ func TestWindow_SnoozingOrPausingTheLastWorkLightsNoEarlierResultGreen(t *testin
 			inWindow(t, func(b *bench) {
 				done, last := b.aAdded("PR #7", false), b.task("fix the lexer")
 				b.aFinishes(done, store.Report{Text: "read"})
-				require.Equal(t, statusActive, b.aLight())
+				require.Equal(t, agterm.StatusActive, b.aLight())
 				act(b, last)
-				assert.Equal(t, statusIdle, b.aLight())
+				assert.Equal(t, agterm.StatusIdle, b.aLight())
 			})
 		})
 	}
@@ -353,9 +356,9 @@ func TestWindow_ASnoozedTaskAsksForNothing(t *testing.T) {
 		task := b.task("fix the lexer")
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
 		b.aNeeds(task, "Red?")
-		assert.Equal(t, statusIdle, b.aLight())
-		assert.Equal(t, rowNeeds, b.rowAt(task.ID).State)
+		assert.Equal(t, agterm.StatusIdle, b.aLight())
+		assert.Equal(t, rows.Needs, b.rowAt(task.ID).State)
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = 0 })
-		assert.Equal(t, statusBlocked, b.aLight())
+		assert.Equal(t, agterm.StatusBlocked, b.aLight())
 	})
 }

@@ -9,6 +9,8 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -30,7 +32,7 @@ func (a Adding) Check() error {
 		return err
 	}
 	if a.Source != "" && !sourceName.MatchString(a.Source) {
-		return refuse("--from is a short name of lowercase letters, digits and dashes")
+		return store.Refuse("--from is a short name of lowercase letters, digits and dashes")
 	}
 	return nil
 }
@@ -40,7 +42,7 @@ func (w *Window) Add(ctx context.Context, a Adding) (said string, here bool, err
 	w.busy.Lock()
 	defer w.busy.Unlock()
 	defer w.Wake()
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return "", false, err
 	}
@@ -48,8 +50,8 @@ func (w *Window) Add(ctx context.Context, a Adding) (said string, here bool, err
 	if id == "" {
 		id = a.Caller.Session
 	}
-	s := l.sessions[id]
-	if s == nil || l.sessions[w.Hub.Session] == nil || s.ID == w.Hub.Session {
+	s := l.Sessions[id]
+	if s == nil || l.Sessions[w.Hub.Session] == nil || s.ID == w.Hub.Session {
 		return "", false, nil
 	}
 	j, err := w.joining(ctx, a, s, l)
@@ -70,17 +72,17 @@ func (w *Window) Add(ctx context.Context, a Adding) (said string, here bool, err
 	return said, true, nil
 }
 
-func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *look) (store.Joining, error) {
+func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *live.Look) (store.Joining, error) {
 	if s.RemoteHost != "" || s.Content == "page" {
-		return store.Joining{}, refuse("Only a session of this Mac with a terminal can be added")
+		return store.Joining{}, store.Refuse("Only a session of this Mac with a terminal can be added")
 	}
 	// a session made a moment ago, or while the display sleeps, has no pane yet
-	pane := s.PaneID(left)
+	pane := s.PaneID(agterm.Left)
 	with, conversation := w.joins(s)
 	own := s.ID == a.Caller.Session
 	if own {
 		if conversation = a.Caller.Conversation; conversation == "" || a.Caller.Pane != pane {
-			return store.Joining{}, refuse("Only Claude Code in the left pane can add its own session")
+			return store.Joining{}, store.Refuse("Only Claude Code in the left pane can add its own session")
 		}
 		if err := w.speaksFor(ctx, a.Agent, a.Caller); err != nil {
 			return store.Joining{}, err
@@ -98,7 +100,7 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 	t := store.Task{Window: w.id, Session: s.ID, Pane: pane, Conversation: conversation, Agent: name, Project: projectOf(s.Cwd), Title: a.Title,
 		Source: a.Source, Quiet: a.Source != "" && !early}
 	if a.Source == "" {
-		t.Source = sourceHere
+		t.Source = rows.SourceSession
 	}
 	if a.Handoff && !own && s.Parent != "" {
 		t.Opened, t.Parent = true, s.Parent
@@ -128,8 +130,8 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 // of agterm a pane has its conversation before its program, and a suspended agent leaves the pane to something else. Without
 // the conversation the session would get a second task.
 func (w *Window) joins(s *agterm.Session) (agents.Agent, string) {
-	pane := s.PaneID(left)
-	if a, conversation := w.connected(s, left); a != nil || pane == "" {
+	pane := s.PaneID(agterm.Left)
+	if a, conversation := w.live.Connected(s, agterm.Left); a != nil || pane == "" {
 		return a, conversation
 	}
 	return w.Agents.In(pane)
@@ -138,7 +140,7 @@ func (w *Window) joins(s *agterm.Session) (agents.Agent, string) {
 // rebrief asks another agent for the same as the brief that waits. A program can have the name that stands for a person,
 // so the source alone does not tell what that was.
 func (w *Window) rebrief(t store.Task, name, waiting string) string {
-	if t.Source != sourceHere || waiting == w.wordsFor(t.Agent).Joined() {
+	if t.Source != rows.SourceSession || waiting == w.wordsFor(t.Agent).Joined() {
 		return w.wordsFor(name).Joined()
 	}
 	return w.wordsFor(name).Followed()

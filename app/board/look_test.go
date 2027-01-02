@@ -12,6 +12,8 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -31,7 +33,7 @@ func (b *bench) aRests(t store.Task) {
 // aRuns has something at work in a session after its turn.
 func (b *bench) aRuns(t store.Task) {
 	b.aSession(t, func(s *agtermtest.Session) {
-		s.Status, s.StatusPane, s.ActivePanes = statusActive, left, []string{left}
+		s.Status, s.StatusPane, s.ActivePanes = agterm.StatusActive, agterm.Left, []string{agterm.Left}
 	})
 }
 
@@ -151,9 +153,9 @@ func (b *bench) aGone(t store.Task) bool {
 	return !there
 }
 
-func (b *bench) aLook() *look {
+func (b *bench) aLook() *live.Look {
 	b.t.Helper()
-	l, err := b.read(b.ctx())
+	l, err := b.live.Read(b.ctx())
 	require.NoError(b.t, err)
 	return l
 }
@@ -185,7 +187,7 @@ func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 			{"and with a version", []string{"/usr/bin/python3.13", "/opt/tools/codex-session.py"}, screen.Codex},
 			{"agy", []string{"agy"}, screen.Agy},
 		} {
-			assert.Equal(t, tt.want, b.agent(&agterm.Session{Foreground: tt.args}, left), tt.name)
+			assert.Equal(t, tt.want, b.live.Agent(&agterm.Session{Foreground: tt.args}, agterm.Left), tt.name)
 		}
 	})
 }
@@ -204,10 +206,10 @@ func TestWindow_TheSideOfThePaneTellsTheAgentsOfOneCommandApart(t *testing.T) {
 				want = screen.Agy
 			}
 			for _, args := range [][]string{{"work"}, {"sh", "/opt/work", "claude"}, {"work", "codex"}} {
-				s := agterm.Session{Foreground: args, SplitForeground: args, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: left}}}
-				assert.Equal(t, screen.Claude, b.agent(&s, left), "%v %v", tt, args)
-				assert.Equal(t, want, b.agent(&s, right), "%v %v", tt, args)
-				assert.True(t, b.has(&s, ""), "%v %v", tt, args)
+				s := agterm.Session{Foreground: args, SplitForeground: args, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: agterm.Left}}}
+				assert.Equal(t, screen.Claude, b.live.Agent(&s, agterm.Left), "%v %v", tt, args)
+				assert.Equal(t, want, b.live.Agent(&s, agterm.Right), "%v %v", tt, args)
+				assert.True(t, b.live.Has(&s, ""), "%v %v", tt, args)
 			}
 		}
 	})
@@ -222,9 +224,9 @@ func TestWindow_AnAgentWithACommandOfItsOwnIsKnownInEitherPane(t *testing.T) {
 			screen.Agy:    {{"agy"}},
 		} {
 			for _, args := range all {
-				s := agterm.Session{Foreground: args, SplitForeground: args, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: left}}}
-				assert.Equal(t, []screen.Agent{want, want}, []screen.Agent{b.agent(&s, left), b.agent(&s, right)}, "%v", args)
-				assert.Equal(t, want == screen.Claude, b.has(&s, ""), "%v", args)
+				s := agterm.Session{Foreground: args, SplitForeground: args, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: agterm.Left}}}
+				assert.Equal(t, []screen.Agent{want, want}, []screen.Agent{b.live.Agent(&s, agterm.Left), b.live.Agent(&s, agterm.Right)}, "%v", args)
+				assert.Equal(t, want == screen.Claude, b.live.Has(&s, ""), "%v", args)
 			}
 		}
 	})
@@ -232,12 +234,12 @@ func TestWindow_AnAgentWithACommandOfItsOwnIsKnownInEitherPane(t *testing.T) {
 
 func TestWindow_AClaudeUnderAnUnknownNameIsKnownByItsHooks(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		pane := func(id string) []agterm.Surface { return []agterm.Surface{{PaneID: id, Kind: left}} }
+		pane := func(id string) []agterm.Surface { return []agterm.Surface{{PaneID: id, Kind: agterm.Left}} }
 		s := agterm.Session{Foreground: []string{"/bin/sh", "/usr/local/bin/mine"}, Surfaces: pane("P9")}
-		assert.Empty(t, b.agent(&s, left))
+		assert.Empty(t, b.live.Agent(&s, agterm.Left))
 		b.talks["P9"] = "C9"
-		assert.Equal(t, screen.Claude, b.agent(&s, left))
-		assert.Empty(t, b.agent(&agterm.Session{LeftShell: "zsh", Surfaces: pane("P9")}, left))
+		assert.Equal(t, screen.Claude, b.live.Agent(&s, agterm.Left))
+		assert.Empty(t, b.live.Agent(&agterm.Session{LeftShell: "zsh", Surfaces: pane("P9")}, agterm.Left))
 	})
 }
 
@@ -247,15 +249,15 @@ func TestWindow_AnAgentLeavesNothingToTheNextOneInItsPane(t *testing.T) {
 		task := b.task("fix the lexer")
 		b.aSession(task, func(s *agtermtest.Session) { s.Left.Foreground = []string{"robot"} })
 		l := b.aLook()
-		_, ok := b.live(task, l)
+		_, ok := b.live.Find(task, l)
 		assert.False(t, ok, "its hooks still name the conversation")
-		assert.False(t, b.unheard(task, l))
+		assert.False(t, b.live.Unheard(task, l))
 		b.robots[task.Pane] = task.Conversation
-		_, ok = b.live(task, b.aLook())
+		_, ok = b.live.Find(task, b.aLook())
 		assert.False(t, ok, "the same id in another agent is another conversation")
-		assert.True(t, b.left(task, b.aLook()))
-		at := b.promptIn(task, l.sessions[task.Session], left)
-		assert.Equal(t, []string{"robot", task.Conversation}, []string{at.Pane.Agent, at.Conversation})
+		assert.True(t, b.live.Left(task, b.aLook()))
+		there, conversation := b.live.Connected(l.Sessions[task.Session], agterm.Left)
+		assert.Equal(t, []string{"robot", task.Conversation}, []string{there.Name(), conversation})
 	})
 }
 
@@ -281,51 +283,51 @@ func TestWindow_WhyASessionTakesNoText(t *testing.T) {
 		task := b.task("fix the lexer")
 		done := b.task("fix the parser")
 		b.aFinishes(done, store.Report{Text: "fixed"})
-		obstacle := func(t store.Task) error { return b.obstacle(b.ctx(), t, b.aLook()) }
+		obstacle := func(t store.Task) error { return b.live.Obstacle(b.ctx(), t, b.aLook()) }
 		require.NoError(t, obstacle(task))
 
 		b.deaf[task.Pane] = true
-		assert.Equal(t, errNotListening, obstacle(task))
+		assert.Equal(t, live.ErrNotListening, obstacle(task))
 		b.deaf[task.Pane] = false
 
 		starting := task
 		starting.Conversation = ""
-		assert.Equal(t, errStarting, obstacle(starting))
+		assert.Equal(t, live.ErrStarting, obstacle(starting))
 
-		id := b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: right, Title: "a draft", Content: "text"})
+		id := b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Right, Title: "a draft", Content: "text"})
 		require.NoError(t, obstacle(task), "a review of the other pane")
 		b.app.EndReview(id, false)
 		id = b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft", Content: "text"})
-		assert.Equal(t, errWaitsThere, obstacle(task))
+		assert.Equal(t, live.ErrWaitsThere, obstacle(task))
 		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.Later = b.now() })
 		require.NoError(t, obstacle(task), "one put aside")
 		b.app.EndReview(id, false)
 
 		b.aAsks(task, "Which size?")
-		assert.Equal(t, errWaitsThere, obstacle(task))
+		assert.Equal(t, live.ErrWaitsThere, obstacle(task))
 		b.aTurn(task).Ask = nil
 		b.dialogs.UnsaidFunc = func(_ context.Context, st screen.Status) bool { return st.Task == task.ID }
-		assert.Equal(t, errWaitsThere, obstacle(task), "a prompt no hook tells of")
+		assert.Equal(t, live.ErrWaitsThere, obstacle(task), "a prompt no hook tells of")
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return false }
 
 		log := b.talks[task.Pane]
 		b.talks[task.Pane] = ""
-		assert.Equal(t, errUnheard, obstacle(task), "no hook told of it yet")
+		assert.Equal(t, live.ErrUnheard, obstacle(task), "no hook told of it yet")
 		for _, conversation := range []string{"", store.NeverStarted} {
 			other := task
 			other.Conversation = conversation
-			assert.False(t, b.unheard(other, b.aLook()), "a Claude that starts, or never did")
+			assert.False(t, b.live.Unheard(other, b.aLook()), "a Claude that starts, or never did")
 		}
 		b.talks[task.Pane] = log
 
 		log = b.talks[done.Pane]
 		b.talks[done.Pane] = ""
-		assert.Equal(t, errUnreadable, obstacle(b.aTask(done.ID)), "its status line rewrites the file that names the conversation")
+		assert.Equal(t, live.ErrUnreadable, obstacle(b.aTask(done.ID)), "its status line rewrites the file that names the conversation")
 		b.talks[done.Pane] = "another"
-		assert.Equal(t, errEnded, obstacle(b.aTask(done.ID)))
+		assert.Equal(t, live.ErrEnded, obstacle(b.aTask(done.ID)))
 		b.talks[done.Pane] = log
 		b.aCloses(task)
-		assert.Equal(t, errEnded, obstacle(task))
+		assert.Equal(t, live.ErrEnded, obstacle(task))
 	})
 }
 
@@ -335,19 +337,13 @@ func TestWindow_ASessionTheHubOpenedForAProjectComesAfterTheUsersOwn(t *testing.
 		b.app.AddSession(agtermtest.Session{Name: "elsewhere", Workspace: "work", Cwd: b.project, RemoteHost: "other-mac"})
 		b.task("fix the lexer")
 		last := b.app.AddSession(agtermtest.Session{Name: "notes", Cwd: b.dir})
-		top := b.topLevel(b.aLook())
+		top := b.live.TopLevel(b.aLook())
 		got := make([]string, 0, len(top))
 		for _, s := range top {
 			got = append(got, s.ID)
 		}
 		assert.Equal(t, []string{b.home, last, shell}, got)
 	})
-}
-
-func TestScreenTurn_KnowsWhichCallsHaveTheirResult(t *testing.T) {
-	got := screenTurn("C1", agents.Turn{State: agents.Running, Results: map[string]bool{"q1": true}})
-	assert.True(t, got.Answered("q1"))
-	assert.False(t, got.Answered("q2"))
 }
 
 func TestWindow_AQuestionThatIsHeldWaitsAlsoWhenItsScreenCannotBeRead(t *testing.T) {
@@ -357,7 +353,7 @@ func TestWindow_AQuestionThatIsHeldWaitsAlsoWhenItsScreenCannotBeRead(t *testing
 		b.drawn = false
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 		r := b.aRow(task)
-		assert.Equal(t, []any{rowNeeds, left, "Which?"}, []any{r.State, r.Dialog, r.Line})
+		assert.Equal(t, []any{rows.Needs, agterm.Left, "Which?"}, []any{r.State, r.Dialog, r.Line})
 		h.Questions = []agents.Question{{Text: "Another?"}}
 		h.ID, h.Call = "ask2", "ask2"
 		assert.Equal(t, screen.PermissionLine, b.aRow(task).Line, "a check can still refuse this one")
@@ -408,9 +404,9 @@ func TestWindow_SessionOverThePageIsOnScreenWithIt(t *testing.T) {
 					s.Overlays = []agtermtest.Overlay{{Kind: "session", Source: task.Session, Hidden: tt.hidden, Remote: tt.other}}
 				})
 				b.app.Select(tt.front(b))
-				l, err := b.read(b.ctx())
+				l, err := b.live.Read(b.ctx())
 				require.NoError(t, err)
-				assert.Equal(t, tt.want, b.onScreen(l.sessions[task.Session], l))
+				assert.Equal(t, tt.want, b.live.OnScreen(l.Sessions[task.Session], l))
 			})
 		})
 	}

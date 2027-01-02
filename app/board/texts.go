@@ -8,6 +8,9 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -99,11 +102,11 @@ func (w *Window) reply(ctx context.Context, req Send) (int64, error) {
 	}
 	d := req.Draft
 	switch {
-	case moved(t):
+	case t.Moved():
 		return w.replyMoved(ctx, t, req)
 	case req.After > 0:
 		return 0, errNotMoved
-	case w.closed(t, l):
+	case w.live.Closed(t, l):
 		return w.replyClosed(ctx, t, d)
 	}
 	waits, err := w.begins(t, l)
@@ -124,11 +127,11 @@ func (w *Window) reply(ctx context.Context, req Send) (int64, error) {
 
 // goes sends a text of the user to a session that can take it now. The record decides at the end, since a task can move on
 // meanwhile.
-func (w *Window) goes(ctx context.Context, t store.Task, l *look, write func() (string, error)) error {
+func (w *Window) goes(ctx context.Context, t store.Task, l *live.Look, write func() (string, error)) error {
 	if err := w.uncovered(ctx, t, l); err != nil {
 		return err
 	}
-	if err := w.accept(ctx, t, l, true); err != nil {
+	if err := w.live.Accept(ctx, t, l, true); err != nil {
 		return err
 	}
 	if err := w.keepWords(ctx, t, l); err != nil {
@@ -141,7 +144,7 @@ func (w *Window) goes(ctx context.Context, t store.Task, l *look, write func() (
 
 // replied passes on what the record refused in words for the user.
 func (w *Window) replied(err error) error {
-	if err == nil || isRefused(err) {
+	if err == nil || store.IsRefused(err) {
 		return err
 	}
 	return fmt.Errorf("record the text: %w", err)
@@ -173,40 +176,22 @@ func (w *Window) replyClosed(ctx context.Context, t store.Task, d store.Draft) (
 	case d.Picked:
 		return 0, errWentAway
 	case !t.Fits(d.Conversation, lines):
-		return 0, errEnded
+		return 0, live.ErrEnded
 	case d.Need != t.Asked:
 		return 0, errNewAsk
 	}
 	about := fmt.Sprintf("It was typed with task %d, %s in %s, open, which is finished and whose session has closed. Its result:\n%s\n\nThe words:",
-		t.ID, t.Title, t.Project, words.Quoted(shorten(t.Line, reportShown)))
+		t.ID, t.Title, t.Project, words.Quoted(words.Shorten(t.Line, reportShown)))
 	return w.toSupervisor(ctx, store.Entry{View: store.ViewTasks, Text: d.Text, Context: about}, d)
-}
-
-// shorten puts a text on one line and cuts it between two words.
-func shorten(s string, size int) string {
-	all := strings.Fields(s)
-	res := ""
-	for i, word := range all {
-		next := strings.TrimSpace(res + " " + word)
-		room := size
-		if i < len(all)-1 {
-			room -= len(" ...")
-		}
-		if len([]rune(next)) > room {
-			return strings.TrimSpace(res + " ...")
-		}
-		res = next
-	}
-	return res
 }
 
 // begins tells whether the session of a task is still to come or its agent to start, so that a text waits for it in the
 // record. For a paused task the text brings one.
-func (w *Window) begins(t store.Task, l *look) (bool, error) {
+func (w *Window) begins(t store.Task, l *live.Look) (bool, error) {
 	if t.Stage == store.StagePaused {
 		return true, nil
 	}
-	gone := t.Conversation == "" && (t.Stage == store.StageStopped || t.Session != "" && l.sessions[t.Session] == nil)
+	gone := t.Conversation == "" && (t.Stage == store.StageStopped || t.Session != "" && l.Sessions[t.Session] == nil)
 	if t.Conversation == store.NeverStarted || gone {
 		return false, store.RefusedError(store.ReasonUnstarted)
 	}
@@ -214,7 +199,7 @@ func (w *Window) begins(t store.Task, l *look) (bool, error) {
 }
 
 // unseen refuses a text while its session has said something at the end of a turn that the page does not show yet.
-func (w *Window) unseen(ctx context.Context, t store.Task, l *look) error {
+func (w *Window) unseen(ctx context.Context, t store.Task, l *live.Look) error {
 	some, err := w.recordEnded(ctx, t, l, true)
 	if err == nil && some {
 		return errUnseen
@@ -223,19 +208,19 @@ func (w *Window) unseen(ctx context.Context, t store.Task, l *look) error {
 }
 
 // uncovered refuses a text while the page shows something else to answer there than the task's question.
-func (w *Window) uncovered(ctx context.Context, t store.Task, l *look) error {
-	w.hold(ctx, t.Session, l)
-	s := l.sessions[t.Session]
+func (w *Window) uncovered(ctx context.Context, t store.Task, l *live.Look) error {
+	w.live.Hold(ctx, t.Session, l)
+	s := l.Sessions[t.Session]
 	panel := false
 	if s != nil {
 		// the row is from the last round, and the panel can have closed since
 		_, open := s.OpenProgram()
-		panel = open && slices.ContainsFunc(w.rows, func(r *Row) bool { return r.ID == t.ID && r.Panel })
+		panel = open && slices.ContainsFunc(w.rows, func(r *rows.Row) bool { return r.ID == t.ID && r.Panel })
 	}
-	if first := w.firstReview(ctx, s); first != nil && (t.Need == 0 && !panel || !first.Aside()) {
+	if first := w.maker.FirstReview(ctx, s); first != nil && (t.Need == 0 && !panel || !first.Aside()) {
 		return errReviewOpen
 	}
-	if s != nil && t.Need > 0 && s.Status == statusBlocked && s.StatusPane == right {
+	if s != nil && t.Need > 0 && s.Status == agterm.StatusBlocked && s.StatusPane == agterm.Right {
 		return errOtherAgent
 	}
 	if t.Need > 0 && panel {
@@ -246,7 +231,7 @@ func (w *Window) uncovered(ctx context.Context, t store.Task, l *look) error {
 
 // keepWords keeps what the session said since the last round, which has no place in the conversation once a later text is
 // there.
-func (w *Window) keepWords(ctx context.Context, t store.Task, l *look) error {
+func (w *Window) keepWords(ctx context.Context, t store.Task, l *live.Look) error {
 	r, err := w.rowNow(ctx, t, l, false)
 	if err != nil {
 		return err
@@ -256,8 +241,8 @@ func (w *Window) keepWords(ctx context.Context, t store.Task, l *look) error {
 
 // keepSaid keeps what a row says of the session's words, the older first, since a line that a later one passed is left
 // out.
-func (w *Window) keepSaid(ctx context.Context, t store.Task, r *Row) error {
-	for _, said := range []*Said{r.Now, r.unanswered} {
+func (w *Window) keepSaid(ctx context.Context, t store.Task, r *rows.Row) error {
+	for _, said := range []*rows.Said{r.Now, r.Turn.Unanswered} {
 		if said == nil {
 			continue
 		}
@@ -347,9 +332,9 @@ func (w *Window) SendOffered(ctx context.Context, entry int64, conversation stri
 	}
 	o := store.Offered{Window: w.id, Entry: entry, Conversation: conversation, Need: need}
 	switch {
-	case moved(t):
+	case t.Moved():
 		return errTakenOffer
-	case w.closed(t, l):
+	case w.live.Closed(t, l):
 		o.Brief = w.wordsFor(t.Agent).Continues()
 		_, err = w.Store.SendOffered(ctx, o)
 		return w.replied(err)
@@ -380,7 +365,7 @@ func (w *Window) wentOn(t store.Task) (bool, error) {
 	if t.Result == 0 {
 		return false, nil
 	}
-	turn, err := w.turnNow(t, true)
+	turn, err := w.live.TurnNow(t, true)
 	if err != nil {
 		return false, err
 	}
@@ -435,7 +420,7 @@ func (w *Window) ClearChat(ctx context.Context, chat int64) error {
 
 // See keeps how far the user has read a task.
 func (w *Window) See(ctx context.Context, task, line int64) error {
-	t, err := w.task(ctx, task)
+	t, err := w.Store.Listed(ctx, w.id, task)
 	if err != nil {
 		return err
 	}

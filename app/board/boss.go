@@ -13,6 +13,9 @@ import (
 	"strings"
 
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -20,7 +23,6 @@ import (
 const (
 	titleMax   = 200
 	recentMax  = 20 // how many finished tasks, chats and lines of the talk the supervisor sees at once
-	sourceHere = "session"
 	answerWith = "Answer with this command, on one line, then go on with what you were doing:"
 )
 
@@ -103,8 +105,8 @@ func (w *Window) lookAround(ctx context.Context, _ Call) (string, error) {
 func (w *Window) called(projects []string) map[string]string {
 	res := map[string]string{}
 	for _, project := range projects {
-		if w.nameOf(project) != filepath.Base(project) {
-			res[project] = w.placeOf(project)
+		if w.maker.NameOf(project) != filepath.Base(project) {
+			res[project] = w.maker.PlaceOf(project)
 		}
 	}
 	return res
@@ -138,26 +140,26 @@ func (w *Window) seeTasks(ctx context.Context, res *overview) error {
 	}
 	l, taken := w.last.Load().look, map[string]bool{}
 	for _, t := range tasks {
-		if _, ok := w.live(t, l); ok {
+		if _, ok := w.live.Find(t, l); ok {
 			taken[t.Session] = true
 		}
 	}
 	res.Sessions = []sessionSeen{}
-	for _, listed := range l.tree.Sessions() {
-		s := l.sessions[listed.ID]
+	for _, listed := range l.Tree.Sessions() {
+		s := l.Sessions[listed.ID]
 		other, ok := w.other(s)
 		if !ok {
 			continue
 		}
-		seen := sessionSeen{Session: s.ID, Name: s.Name, About: other.Title, Project: other.Project, Status: cmp.Or(s.Status, statusIdle),
-			HasTask: taken[s.ID], LastReply: lastRunes(other.Reply, replyMax)}
+		seen := sessionSeen{Session: s.ID, Name: s.Name, About: other.Title, Project: other.Project, Status: cmp.Or(s.Status, agterm.StatusIdle),
+			HasTask: taken[s.ID], LastReply: words.LastRunes(other.Reply, replyMax)}
 		if named, ok := f.named[s.ID]; ok {
 			seen.About = named
 		}
 		if f.silent[s.ID] {
 			seen.About = ""
 		}
-		if why := w.obstacle(ctx, other, l); why != nil {
+		if why := w.live.Obstacle(ctx, other, l); why != nil {
 			seen.Obstacle = why.Error()
 		}
 		res.Sessions = append(res.Sessions, seen)
@@ -182,13 +184,13 @@ func (w *Window) flows(ctx context.Context, tasks, filed []store.Task) (flows, e
 	}
 	all := slices.DeleteFunc(slices.Concat(filed, tasks), func(t store.Task) bool {
 		// one the user continued has no source any more, and its session can put the title of an item there too
-		return t.Source == sourceHere || t.Source == "" && t.Origin == ""
+		return t.Source == rows.SourceSession || t.Source == "" && t.Origin == ""
 	})
 	slices.SortFunc(all, func(a, b store.Task) int { return cmp.Compare(a.ID, b.ID) })
 	if len(all) == 0 {
 		return res, nil
 	}
-	lines, err := w.linesOf(ctx, store.Filter{Tasks: ids(all), Authors: []string{store.AuthorServer}, Kinds: []string{store.KindText, store.KindRenewed}})
+	lines, err := w.Store.LinesOf(ctx, w.id, store.Filter{Tasks: store.IDs(all), Authors: []string{store.AuthorServer}, Kinds: []string{store.KindText, store.KindRenewed}})
 	if err != nil {
 		return res, err
 	}
@@ -213,17 +215,17 @@ func (w *Window) other(s *agterm.Session) (store.Task, bool) {
 	if s == nil || s.ID == w.Hub.Session || s.RemoteHost != "" {
 		return store.Task{}, false
 	}
-	a, conversation := w.connected(s, left)
+	a, conversation := w.live.Connected(s, agterm.Left)
 	if conversation == "" {
 		return store.Task{}, false
 	}
-	res := store.Task{Window: w.id, Session: s.ID, Pane: s.PaneID(left), Conversation: conversation, Agent: a.Name(), Project: projectOf(s.Cwd), Title: s.Context}
+	res := store.Task{Window: w.id, Session: s.ID, Pane: s.PaneID(agterm.Left), Conversation: conversation, Agent: a.Name(), Project: projectOf(s.Cwd), Title: s.Context}
 	// a conversation that cannot be read leaves out what stands in it
-	turn, err := w.turn(a, conversation, res.Title == "")
+	turn, err := w.live.Turn(a, conversation, res.Title == "")
 	if err == nil {
 		res.Reply = turn.Reply
 		first, _, _ := strings.Cut(strings.TrimSpace(turn.LastTyped().Text), "\n")
-		res.Title = cmp.Or(res.Title, cutAtSpace(first, titleMax))
+		res.Title = cmp.Or(res.Title, words.CutAtSpace(first, titleMax))
 	}
 	res.Title = cmp.Or(res.Title, s.Name)
 	return res, true
@@ -288,7 +290,7 @@ func (w *Window) chat(ctx context.Context, c Call) (string, error) {
 		return "", fmt.Errorf("read chat %d: %w", n[0], err)
 	}
 	if n[0] == 0 || len(there) == 0 {
-		return "", refuse("There is no chat %d", n[0])
+		return "", store.Refuse("There is no chat %d", n[0])
 	}
 	lines, err := w.Store.Entries(ctx, w.id, store.Filter{Chats: []int64{n[0]}, After: n[1]})
 	if err != nil {
@@ -300,7 +302,7 @@ func (w *Window) chat(ctx context.Context, c Call) (string, error) {
 	}
 	who, said := speakers(lines), make([]string, len(lines))
 	for i, e := range lines {
-		said[i] = fmt.Sprintf("entry %d, %s, %s:\n%s", e.ID, w.stamp(e.Created), who[i], words.Quoted(e.Text))
+		said[i] = fmt.Sprintf("entry %d, %s, %s:\n%s", e.ID, history.Stamp(e.Created, w.Now().Location()), who[i], words.Quoted(e.Text))
 	}
 	return w.wholly(strings.Join(said, "\n\n")), nil
 }
@@ -313,7 +315,7 @@ func (w *Window) keepAgent(ctx context.Context, c Call) (string, error) {
 		return "", err
 	}
 	if !agentID.MatchString(c.Args[1]) {
-		return "", refuse("The id is the agentId that the start of the subagent gave")
+		return "", store.Refuse("The id is the agentId that the start of the subagent gave")
 	}
 	return "", w.Store.KeepAgent(ctx, store.ChatAgent{Window: w.id, Chat: n, Conversation: c.Caller.Conversation, ID: c.Args[1]}, w.Settings().ChatAgents) //nolint:wrapcheck // Command says it
 }
@@ -329,7 +331,7 @@ func (w *Window) typedHere(ctx context.Context, value string) (store.Entry, erro
 		return store.Entry{}, fmt.Errorf("read entry %d: %w", id, err)
 	}
 	if err != nil || e.Author != store.AuthorUser || e.Task != 0 || !slices.Contains([]string{store.ViewTasks, store.ViewChat, store.ViewAsked}, e.View) {
-		return store.Entry{}, refuse("%d is not an entry the user typed to you", id)
+		return store.Entry{}, store.Refuse("%d is not an entry the user typed to you", id)
 	}
 	return e, nil
 }
@@ -402,13 +404,13 @@ func (w *Window) forward(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	t, err := w.task(ctx, id)
+	t, err := w.Store.Listed(ctx, w.id, id)
 	if err != nil {
 		return "", err
 	}
 	// said first: a text that went before must not be started as new work
 	if e.State != store.StateOpen {
-		return "", refuse("Entry %d is not open", e.ID)
+		return "", store.Refuse("Entry %d is not open", e.ID)
 	}
 	if err = w.Store.CanForward(ctx, w.id, e.ID, t.ID); err != nil {
 		return "", err //nolint:wrapcheck // Command says it
@@ -429,42 +431,42 @@ func (w *Window) forward(ctx context.Context, c Call) (string, error) {
 
 // takes tells whether a task can get a text at all, with the instructions for a new session when it needs one.
 func (w *Window) takes(ctx context.Context, t store.Task) (brief string, err error) {
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return "", err
 	}
-	_, there := w.live(t, l)
-	closed := w.closed(t, l)
-	gone := t.Stage == store.StageStopped || moved(t) || t.Conversation != "" && !there && t.Result == 0
+	_, there := w.live.Find(t, l)
+	closed := w.live.Closed(t, l)
+	gone := t.Stage == store.StageStopped || t.Moved() || t.Conversation != "" && !there && t.Result == 0
 	if t.Result > 0 && there && !gone {
 		if gone, err = w.wentOn(t); err != nil {
 			return "", err
 		}
 	}
 	switch {
-	case t.Result == 0 && w.unheard(t, l):
-		return "", errUnheard
+	case t.Result == 0 && w.live.Unheard(t, l):
+		return "", live.ErrUnheard
 	case gone:
 		return "", errGone
 	case closed:
 		return w.wordsFor(t.Agent).PassedOn(), nil
 	case t.Result > 0 && !there:
-		return "", errUnreadable
+		return "", live.ErrUnreadable
 	}
 	return "", w.keepWords(ctx, t, l)
 }
 
 // asked is the session a command names, when it can take a question or work now.
 func (w *Window) asked(ctx context.Context, id string) (store.Task, error) {
-	l, err := w.read(ctx)
+	l, err := w.live.Read(ctx)
 	if err != nil {
 		return store.Task{}, err
 	}
-	res, ok := w.other(l.sessions[id])
+	res, ok := w.other(l.Sessions[id])
 	if !ok {
-		return store.Task{}, refuse("SESSION is the id of one of the sessions `look` lists")
+		return store.Task{}, store.Refuse("SESSION is the id of one of the sessions `look` lists")
 	}
-	return res, w.obstacle(ctx, res, l)
+	return res, w.live.Obstacle(ctx, res, l)
 }
 
 func (w *Window) ask(ctx context.Context, c Call) (string, error) {
@@ -521,7 +523,7 @@ func (w *Window) assign(ctx context.Context, c Call, t store.Task) (string, erro
 	t.Title = c.Args[3]
 	e, err := w.Store.Entry(ctx, w.id, n[0])
 	if errors.Is(err, store.ErrNotFound) {
-		return "", refuse("There is no entry %d", n[0])
+		return "", store.Refuse("There is no entry %d", n[0])
 	}
 	if err != nil {
 		return "", fmt.Errorf("read entry %d: %w", n[0], err)
@@ -550,14 +552,14 @@ func (w *Window) share(e store.Entry, part string) (string, error) {
 	// a session copies the paths of the pictures along
 	part, copied := w.Images.Split(part)
 	if slices.ContainsFunc(copied, func(name string) bool { return !slices.Contains(names, name) }) {
-		return "", refuse("A picture in WORDS is not one of that text")
+		return "", store.Refuse("A picture in WORDS is not one of that text")
 	}
 	if part != "" {
 		// an apostrophe of the user cannot stand in the quotes of a command, so either form finds the text
 		plain := func(s string) string { return strings.ReplaceAll(s, "’", "'") }
 		at := strings.Index(plain(typed), plain(part))
 		if at < 0 {
-			return "", refuse("WORDS is copied from what the user typed exactly")
+			return "", store.Refuse("WORDS is copied from what the user typed exactly")
 		}
 		from := len([]rune(plain(typed)[:at]))
 		typed = string([]rune(typed)[from : from+len([]rune(part))])
@@ -593,10 +595,10 @@ func (w *Window) settle(ctx context.Context, c Call) (string, error) {
 	case store.KindAnswer, store.StageMoved:
 		r.Kind, r.Context = store.KindResult, kind
 	default:
-		return "", refuse("KIND is stage, finalizing, waiting, need, finish, answer or moved")
+		return "", store.Refuse("KIND is stage, finalizing, waiting, need, finish, answer or moved")
 	}
 	if len(choices) > 0 {
-		return "", refuse("Likely answers go only with need")
+		return "", store.Refuse("Likely answers go only with need")
 	}
 	if r.Text, err = prose(c.Args[2], sayMax); err != nil {
 		return "", err

@@ -10,7 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -72,13 +75,13 @@ func TestWindow_TheSupervisorSeesTheSessions(t *testing.T) {
 			of[s.Session] = s
 		}
 		assert.True(t, of[task.Session].HasTask)
-		assert.Equal(t, sessionSeen{Session: other, Name: "side", About: "looks at the parser", Project: b.project, Status: statusIdle, LastReply: "All read."}, of[other])
+		assert.Equal(t, sessionSeen{Session: other, Name: "side", About: "looks at the parser", Project: b.project, Status: agterm.StatusIdle, LastReply: "All read."}, of[other])
 		assert.Equal(t, []string{b.project}, seen.Projects)
-		assert.Equal(t, rowWorking, seen.Tasks[0].State)
+		assert.Equal(t, rows.Working, seen.Tasks[0].State)
 
 		e := b.types(store.ViewTasks, "take that one")
 		assert.Contains(t, b.boss("use", num(e.ID), "1", "nowhere", "parser", ""), "refused: SESSION is the id of one of the sessions")
-		assert.Equal(t, "refused: "+errWaitsThere.Error(), func() string {
+		assert.Equal(t, "refused: "+live.ErrWaitsThere.Error(), func() string {
 			b.app.AddReview(agtermtest.Review{Session: other, Title: "a draft"})
 			return b.boss("use", num(e.ID), "1", other, "parser", "")
 		}())
@@ -154,14 +157,14 @@ func TestWindow_TheSupervisorForwards(t *testing.T) {
 		assert.Equal(t, "ok", b.boss("forward", num(e.ID), num(task.ID), "and the tests."))
 		assert.Contains(t, b.boss("forward", num(e.ID), num(task.ID), "and the tests."), "refused: ")
 		assert.Equal(t, []string{"and the tests."}, b.takes(task))
-		assert.Equal(t, "refused: "+errNotListed.Error(), b.boss("forward", num(e.ID), "99"))
+		assert.Equal(t, "refused: "+store.ErrNotListed.Error(), b.boss("forward", num(e.ID), "99"))
 		b.boss("done", num(e.ID))
 		assert.Contains(t, b.boss("forward", num(e.ID), num(task.ID)), "is not open")
 
 		gone := b.types(store.ViewTasks, "one more thing")
 		log := b.talks[task.Pane]
 		b.talks[task.Pane] = ""
-		assert.Equal(t, "refused: "+errUnheard.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
+		assert.Equal(t, "refused: "+live.ErrUnheard.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
 		b.talks[task.Pane] = log
 		b.app.Close(task.Session)
 		assert.Equal(t, "refused: "+errGone.Error(), b.boss("forward", num(gone.ID), num(task.ID)))

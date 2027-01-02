@@ -136,6 +136,20 @@ func leftSince(lines []Entry, entry int64) (string, bool) {
 	return "", false
 }
 
+// MadeFrom is the text of the user a task was made from and which part of it, 0 for a task with none.
+func (t Task) MadeFrom() (entry int64, part int) {
+	if t.Assignment == nil {
+		return 0, 0
+	}
+	id, n, _ := strings.Cut(*t.Assignment, ":")
+	entry, _ = strconv.ParseInt(id, 10, 64)
+	part, _ = strconv.Atoi(n)
+	return entry, part
+}
+
+// Moved tells whether another session took the task over, so that a text for it is new work.
+func (t Task) Moved() bool { return t.Result > 0 && t.Stage == StageMoved }
+
 // HadLast is the task's conversation, or the one that is opened again for it, "" for a task that had none.
 func (t Task) HadLast(lines []Entry) string {
 	if t.Conversation != "" {
@@ -238,4 +252,24 @@ func textLines(text string) []string {
 func jsonOf(v any) string {
 	data, _ := json.Marshal(v) // of the plain types here it never fails
 	return string(data)
+}
+
+// Typed is all that the user wrote in a task, without what is only offered to it, and the text it began with also when
+// that is of a program. What a program sends later must not change what the task is about.
+func Typed(lines []Entry) string {
+	var res []string
+	for i, e := range lines {
+		if e.Author == AuthorUser && e.Reason != ReasonOffered || i == 0 && e.Author == AuthorProgram {
+			res = append(res, e.Text)
+		}
+	}
+	return strings.Join(res, " ")
+}
+
+// Object is JSON from the record, or an empty object.
+func Object(s string) json.RawMessage {
+	if s == "" {
+		s = "{}"
+	}
+	return json.RawMessage(s)
 }

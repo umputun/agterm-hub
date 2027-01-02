@@ -13,8 +13,11 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/autopilot"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -84,7 +87,7 @@ func TestWindow_ControlSaysWhyATaskDoesNotFit(t *testing.T) {
 			task := cPaused(b, "fix the lexer")
 			require.Empty(b.t, eDoes(b, CtlRemove, task.ID))
 			return task.ID
-		}, map[string]error{CtlStop: errNotListed, CtlRemove: errNotListed, CtlContinue: errNotListed, CtlUnsnooze: errNotListed}, "", false},
+		}, map[string]error{CtlStop: store.ErrNotListed, CtlRemove: store.ErrNotListed, CtlContinue: store.ErrNotListed, CtlUnsnooze: store.ErrNotListed}, "", false},
 		{"a log that cannot be read", func(b *bench) int64 {
 			task := b.task("fix the lexer")
 			b.aReads(func(string, bool) (agents.Turn, error) { return agents.Turn{}, errors.New("no log") })
@@ -103,7 +106,7 @@ func TestWindow_ControlSaysWhyATaskDoesNotFit(t *testing.T) {
 			b.talks[task.Pane] = ""
 			b.round()
 			return task.ID
-		}, map[string]error{CtlPause: errUnheard, CtlStop: errUnheard, CtlRemove: errUnheard, CtlContinue: errUnheard}, "", true},
+		}, map[string]error{CtlPause: live.ErrUnheard, CtlStop: live.ErrUnheard, CtlRemove: live.ErrUnheard, CtlContinue: live.ErrUnheard}, "", true},
 		{"a session that was added", func(b *bench) int64 { return b.aAdded("PR 5", false).ID }, map[string]error{CtlPause: errNotToClose,
 			CtlStop: errNotToClose, CtlContinue: errWorksAlready}, CtlRemove, true},
 		{"an added session that closed", func(b *bench) int64 {
@@ -142,7 +145,7 @@ func TestWindow_ControlGoesOnBesideARefusedTaskWithOneRound(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		one, added, two := b.task("one"), b.aAdded("PR 5", false), b.task("two")
 		rounds := len(b.forges.SettleCalls())
-		assert.Equal(t, map[int64]string{added.ID: errNotToClose.Error(), 99: errNotListed.Error()}, eDoes(b, CtlStop, one.ID, added.ID, 99, two.ID))
+		assert.Equal(t, map[int64]string{added.ID: errNotToClose.Error(), 99: store.ErrNotListed.Error()}, eDoes(b, CtlStop, one.ID, added.ID, 99, two.ID))
 		assert.Equal(t, []bool{false, true, false}, []bool{cOpen(b, one.Session), cOpen(b, added.Session), cOpen(b, two.Session)})
 		assert.Len(t, b.forges.SettleCalls(), rounds+1)
 
@@ -172,7 +175,7 @@ func TestWindow_ControlShowsATaskOnThePage(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
-			s.Selected, s.Overlays = false, []agtermtest.Overlay{{ID: "PAGE", Pane: left, Kind: "url"}}
+			s.Selected, s.Overlays = false, []agtermtest.Overlay{{ID: "PAGE", Pane: agterm.Left, Kind: "url"}}
 		})
 		b.app.Select(b.home)
 		res := b.Control(b.ctx(), Control{Name: CtlShow, Tasks: []int64{task.ID}})
@@ -236,34 +239,6 @@ func TestWindow_TaskDetailsHaveTheQuestionThePlanAndTheResult(t *testing.T) {
 	})
 }
 
-func TestRow_PublicState(t *testing.T) {
-	tests := []struct {
-		row  Row
-		want string
-	}{
-		{Row{State: rowAssigning}, "starting"},
-		{Row{State: store.StageOpening}, "starting"},
-		{Row{State: rowWorking}, "working"},
-		{Row{State: store.StageReviewing}, "working"},
-		{Row{State: store.StageWaiting}, "waiting"},
-		{Row{State: rowNeeds}, "needs"},
-		{Row{State: rowNeeds, Need: 5, Answered: true}, "working"},
-		{Row{State: rowNeeds, Answered: true}, "needs"},
-		{Row{State: rowNeeds, Aside: true}, "waiting"},
-		{Row{State: rowNeeds, Aside: true, Answered: true}, "waiting"},
-		{Row{State: store.StagePaused}, "paused"},
-		{Row{State: store.StageStopped}, "stopped"},
-		{Row{State: store.StageHalted}, "stopped"},
-		{Row{State: rowCompleted, Result: 5}, "done"},
-		{Row{State: store.StageFinalizing, Result: 5}, "done"},
-		{Row{State: store.StageMoved, Result: 5, Moved: true}, "moved"},
-		{Row{State: rowUnknown}, "unknown"},
-	}
-	for _, tt := range tests {
-		assert.Equal(t, tt.want, tt.row.publicState(), tt.row.State)
-	}
-}
-
 // eSends has a program send a text to a task and gives the reason of a refusal.
 func eSends(b *bench, task int64, text string) string {
 	b.t.Helper()
@@ -297,12 +272,12 @@ func TestWindow_AProgramOpensATask(t *testing.T) {
 		b.round()
 		task := cTask(b, id)
 		row := b.rowAt(id)
-		assert.Equal(t, []any{-1, rowAssigning, []Unsent{}}, []any{task.Pilot, row.State, row.Unsent})
+		assert.Equal(t, []any{-1, rows.Assigning, []rows.Unsent{}}, []any{task.Pilot, row.State, row.Unsent})
 		assert.Contains(t, row.Link, "owner/app/pull/5")
 		assert.Equal(t, []string{"/release it, see https://github.com/owner/app/pull/5"}, b.takes(task))
 		b.works(task)
 		b.round()
-		assert.Equal(t, rowWorking, b.rowAt(id).State)
+		assert.Equal(t, rows.Working, b.rowAt(id).State)
 		assert.Contains(t, b.says(task, "history"), "A program, not the user, ")
 		assert.NotContains(t, b.says(task, "history"), "The user, ")
 
@@ -313,9 +288,17 @@ func TestWindow_AProgramOpensATask(t *testing.T) {
 		assert.Equal(t, []int64{id, 0}, []int64{b.aWorksOn("5", 0), b.aWorksOn("6", 0)})
 		b.takes(task)
 		b.says(task, "finish", "fixed")
+		b.ends(task, "fixed")
+		b.after(5 * time.Second)
 		b.round()
-		b.round()
-		assert.Equal(t, "a program", factsOf(cTask(b, id), store.Entry{}, b.bLines(id), nil).Origin)
+		b.coder.FactsFunc = func(context.Context, []string, []agents.Span) (agents.Facts, bool, error) {
+			return agents.Facts{}, false, nil
+		}
+		_, err := b.TellFacts(b.ctx())
+		require.NoError(t, err)
+		facts, err := b.Store.Facts(b.ctx(), id)
+		require.NoError(t, err)
+		assert.Contains(t, facts[cTask(b, id).Result], `"origin":"a program"`)
 	})
 }
 
@@ -368,7 +351,7 @@ func TestWindow_ATextOfAProgramGoesOnlyWhereASessionReadsIt(t *testing.T) {
 			b.aCloses(task)
 			return task.ID
 		}, errNoSession},
-		"of no list": {func(*bench) int64 { return 99 }, errNotListed},
+		"of no list": {func(*bench) int64 { return 99 }, store.ErrNotListed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
@@ -423,7 +406,7 @@ func TestWindow_ATextOfAProgramThatNobodyReadIsKeptAsThat(t *testing.T) {
 				line := b.bNewest(store.Filter{Authors: []string{store.AuthorProgram}})
 				assert.Equal(t, store.StateFailed, line.State)
 				row := b.rowAt(task.ID)
-				assert.Equal(t, []any{false, []Unsent{}}, []any{row.Program, row.Unsent})
+				assert.Equal(t, []any{false, []rows.Unsent{}}, []any{row.Program, row.Unsent})
 				_, err := b.TakeBack(b.ctx(), line.ID, false)
 				require.Error(t, err)
 			})
@@ -439,7 +422,7 @@ func TestWindow_ATaskOfAProgramThatNeverStartedKeepsItsFirstText(t *testing.T) {
 		require.Empty(t, eSends(b, id, "and the docs"))
 		b.after(time.Minute)
 		b.round()
-		assert.Equal(t, whyUnstarted, b.rowAt(id).Why)
+		assert.Equal(t, rows.WhyUnstarted, b.rowAt(id).Why)
 		failed := b.bNewest(store.Filter{Tasks: []int64{id}, States: []string{store.StateFailed}})
 		assert.Equal(t, []string{"and the docs", store.ReasonUnstarted}, []string{failed.Text, failed.Reason})
 		assert.Equal(t, errNoSession.Error(), eSends(b, id, "once more"))
@@ -486,7 +469,7 @@ func TestWindow_ATurnBeforeTheTextOfAProgramIsKept(t *testing.T) {
 		b.ends(task, "Which docs?")
 		b.round()
 		assert.Equal(t, []string{"Delete the branch?", "Delete the branch?\n\nWhich docs?"}, b.aLines(task.ID, store.KindTurn))
-		told := b.takes(b.supervisor())
+		told := b.takes(b.live.Supervisor())
 		require.NotEmpty(t, told)
 		assert.Contains(t, told[len(told)-1], "What a program, not the user, sent there last:\n\n> and the docs")
 	})
@@ -518,7 +501,7 @@ func TestWindow_AProgramAnswersTheQuestionThatWaits(t *testing.T) {
 		assert.Equal(t, []string{"not yet"}, b.takes(task))
 		b.works(task)
 		b.round()
-		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Working, b.rowAt(task.ID).State)
 		assert.Equal(t, errOtherAsk.Error(), eAnswers(b, task.ID, asked, "yes"))
 
 		cAsks(b, task, "And now?", "Yes (Recommended)", "No")
@@ -547,7 +530,7 @@ func TestWindow_AProgramAnswersNothingElse(t *testing.T) {
 			require.Empty(b.t, eDoes(b, CtlPause, task.ID)[task.ID])
 			cMute(b)
 			require.Empty(b.t, eDoes(b, CtlContinue, task.ID)[task.ID])
-			require.Equal(b.t, rowAssigning, b.rowAt(task.ID).State)
+			require.Equal(b.t, rows.Assigning, b.rowAt(task.ID).State)
 		}, errNotBegun},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -599,7 +582,7 @@ func TestWindow_AProgramDoesNotAnswerOnceTheSessionSaidMore(t *testing.T) {
 		b.round()
 		time.Sleep(time.Second)
 		b.ends(task, "Which docs?")
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.ActivePanes = []string{left} })
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.ActivePanes = []string{agterm.Left} })
 		assert.Equal(t, errSaidMore.Error(), eAnswers(b, task.ID, asked, "yes"))
 		turn := b.bNewest(store.Filter{Kinds: []string{store.KindTurn}})
 		assert.Equal(t, []any{"Which docs?", store.StateOpen}, []any{turn.Text, turn.State}, "it is on the page at the first try")

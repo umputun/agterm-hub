@@ -50,7 +50,7 @@ func TestWindow_JumpShowsTheReviewAtItsSession(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
 				cSplit(b, task)
-				id := cReview(b, task, agtermtest.Review{Pane: right, Cards: cAsked})
+				id := cReview(b, task, agtermtest.Review{Pane: agterm.Right, Cards: cAsked})
 				if tt.over {
 					require.NoError(t, b.OpenReview(b.ctx(), OnReview{Task: task.ID, Review: id}))
 				}
@@ -74,8 +74,8 @@ func TestWindow_JumpShowsWhatWaitsAndNotTheReviewPutAside(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		cSplit(b, task)
-		cReview(b, task, agtermtest.Review{Pane: left, Later: 5})
-		two := cReview(b, task, agtermtest.Review{Pane: right})
+		cReview(b, task, agtermtest.Review{Pane: agterm.Left, Later: 5})
+		two := cReview(b, task, agtermtest.Review{Pane: agterm.Right})
 		b.app.ForgetRequests()
 		require.NoError(t, b.Jump(b.ctx(), task.ID))
 		moved := b.app.Requests("review.move")
@@ -90,7 +90,7 @@ func TestWindow_JumpShowsTheDialogBesideAReviewPutAside(t *testing.T) {
 		cSplit(b, task)
 		cReview(b, task, agtermtest.Review{Later: 5})
 		cDialog(b, task, cQuestion("Which?", "a", "b"))
-		require.Equal(t, left, b.rowAt(task.ID).Dialog)
+		require.Equal(t, agterm.Left, b.rowAt(task.ID).Dialog)
 		b.app.ForgetRequests()
 		require.NoError(t, b.Jump(b.ctx(), task.ID))
 		s, _ := b.app.Session(task.Session)
@@ -110,7 +110,7 @@ func TestWindow_JumpNeedsASessionThatIsOpen(t *testing.T) {
 		assert.Empty(t, b.app.Requests("session.focus"), "it has one pane")
 		b.app.Close(task.Session)
 		require.EqualError(t, b.Jump(b.ctx(), task.ID), "Its session was closed")
-		require.ErrorIs(t, b.Jump(b.ctx(), 999), errNotListed)
+		require.ErrorIs(t, b.Jump(b.ctx(), 999), store.ErrNotListed)
 	})
 }
 
@@ -125,29 +125,29 @@ func TestWindow_OpenSessionStaysOnThePage(t *testing.T) {
 		assert.Equal(t, b.hub, cSelected(b))
 		b.app.Close(task.Session)
 		require.EqualError(t, b.OpenSession(b.ctx(), task.ID), "Its session was closed")
-		require.ErrorIs(t, b.OpenSession(b.ctx(), 999), errNotListed)
+		require.ErrorIs(t, b.OpenSession(b.ctx(), 999), store.ErrNotListed)
 		assert.Len(t, b.center.OpenViewCalls(), 1)
 	})
 }
 
 func TestWindow_OpenSessionStartsInThePaneThatAsks(t *testing.T) {
 	t.Parallel()
-	for _, asks := range []string{left, right} {
+	for _, asks := range []string{agterm.Left, agterm.Right} {
 		t.Run(asks, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
 				cSplit(b, task)
-				if asks == left {
+				if asks == agterm.Left {
 					cDialog(b, task, cQuestion("Which?", "a", "b"))
 				}
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
-					s.Status, s.StatusPane, s.SplitFocused = statusBlocked, asks, asks == left
+					s.Status, s.StatusPane, s.SplitFocused = agterm.StatusBlocked, asks, asks == agterm.Left
 				})
 				b.round()
 				require.Equal(t, asks, b.dialogOf(task.ID))
 				b.center.OpenViewFunc = func(context.Context, agterm.Overlay) error {
 					s, _ := b.app.Session(task.Session)
-					assert.Equal(t, asks == right, s.SplitFocused)
+					assert.Equal(t, asks == agterm.Right, s.SplitFocused)
 					return nil
 				}
 				require.NoError(t, b.OpenSession(b.ctx(), task.ID))
@@ -186,20 +186,20 @@ func TestWindow_OpenSessionGoesToOneThatAgtermCannotShow(t *testing.T) {
 
 func TestWindow_OpenSessionGoesToThePanelThatIsOpenThere(t *testing.T) {
 	t.Parallel()
-	for _, pane := range []string{"", left, right} {
+	for _, pane := range []string{"", agterm.Left, agterm.Right} {
 		t.Run(pane, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
 				cSplit(b, task)
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
-					s.SplitFocused, s.Overlays = pane == left, []agtermtest.Overlay{{ID: "O1", Pane: pane}}
+					s.SplitFocused, s.Overlays = pane == agterm.Left, []agtermtest.Overlay{{ID: "O1", Pane: pane}}
 				})
 				b.app.Select(b.hub)
 				require.NoError(t, b.OpenSession(b.ctx(), task.ID))
 				assert.Equal(t, task.Session, cSelected(b))
 				assert.Empty(t, b.center.OpenViewCalls(), "agterm would show the session without it")
 				s, _ := b.app.Session(task.Session)
-				assert.Equal(t, pane == right, s.SplitFocused)
+				assert.Equal(t, pane == agterm.Right, s.SplitFocused)
 				if pane == "" {
 					assert.Empty(t, b.app.Requests("session.focus"))
 				}
@@ -225,7 +225,7 @@ func TestWindow_OpenSessionGoesToThePageThatWaitsThere(t *testing.T) {
 		assert.Len(t, b.center.OpenViewCalls(), 1, "a page to read keeps nobody from looking at the terminal")
 		assert.Equal(t, b.hub, cSelected(b))
 
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = agterm.StatusBlocked, agterm.Left })
 		b.round()
 		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
 		assert.Len(t, b.center.OpenViewCalls(), 1, "agterm would show the session without it")
@@ -243,8 +243,8 @@ func TestWindow_OpenSessionGoesToThePageInItsPane(t *testing.T) {
 		task := b.task("fix the lexer")
 		cSplit(b, task)
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
-			s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: left}, {ID: "O2", Pane: right, Kind: "url", Source: "file:///tmp/plan/page.html"}}
-			s.Status, s.StatusPane = statusBlocked, right
+			s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: agterm.Left}, {ID: "O2", Pane: agterm.Right, Kind: "url", Source: "file:///tmp/plan/page.html"}}
+			s.Status, s.StatusPane = agterm.StatusBlocked, agterm.Right
 		})
 		b.app.Select(b.hub)
 		b.round()
@@ -256,11 +256,11 @@ func TestWindow_OpenSessionGoesToThePageInItsPane(t *testing.T) {
 
 func TestWindow_OpenSessionKeepsAReviewPutAsideOffThePanel(t *testing.T) {
 	t.Parallel()
-	page := agtermtest.Overlay{ID: "O1", Pane: left, Kind: "url", Source: "file:///tmp/plan/page.html"}
+	page := agtermtest.Overlay{ID: "O1", Pane: agterm.Left, Kind: "url", Source: "file:///tmp/plan/page.html"}
 	for _, tt := range []struct {
 		review string
 		over   agtermtest.Overlay
-	}{{left, agtermtest.Overlay{ID: "O1"}}, {"", agtermtest.Overlay{ID: "O1", Pane: left}}, {"", page}} {
+	}{{agterm.Left, agtermtest.Overlay{ID: "O1"}}, {"", agtermtest.Overlay{ID: "O1", Pane: agterm.Left}}, {"", page}} {
 		t.Run(tt.review+" under "+tt.over.Kind+tt.over.Pane, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
@@ -268,7 +268,7 @@ func TestWindow_OpenSessionKeepsAReviewPutAsideOffThePanel(t *testing.T) {
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
 					s.Overlays = append(s.Overlays, tt.over)
 					if tt.over.Kind != "" {
-						s.Status, s.StatusPane = statusBlocked, left
+						s.Status, s.StatusPane = agterm.StatusBlocked, agterm.Left
 					}
 				})
 				b.round()
@@ -326,7 +326,7 @@ func TestWindow_OpenFilesShowsTheFolderOfTheTask(t *testing.T) {
 		require.EqualError(t, b.OpenFiles(b.ctx(), task.ID), "The files cannot open here: no such folder")
 		b.app.Close(task.Session)
 		require.ErrorIs(t, b.OpenFiles(b.ctx(), task.ID), errSessionClosed)
-		require.ErrorIs(t, b.OpenFiles(b.ctx(), 999), errNotListed)
+		require.ErrorIs(t, b.OpenFiles(b.ctx(), 999), store.ErrNotListed)
 		assert.Len(t, b.center.OpenViewCalls(), 3)
 	})
 }
@@ -352,7 +352,7 @@ func TestWindow_TaskIsBroughtUpFromOutside(t *testing.T) {
 		task := cFlown(b)
 		cSplit(b, store.Task{Session: b.hub})
 		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
-			s.SplitFocused, s.Overlays = true, []agtermtest.Overlay{{ID: "PAGE", Pane: left, Kind: "url", Hidden: true}}
+			s.SplitFocused, s.Overlays = true, []agtermtest.Overlay{{ID: "PAGE", Pane: agterm.Left, Kind: "url", Hidden: true}}
 		})
 		cAsks(b, task, "Now?", "Yes (Recommended)")
 		cPass(b, 6)

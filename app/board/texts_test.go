@@ -13,7 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -162,10 +165,10 @@ func TestWindow_TaskOfAnotherWindowIsOutOfReach(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		other, _, err := b.Store.Join(b.ctx(), store.Joining{Task: store.Task{Window: "other", Agent: "claude", Session: "S9", Pane: "P9", Conversation: "C9", Project: b.project, Title: "theirs"}, About: "theirs"})
 		require.NoError(t, err)
-		require.ErrorIs(t, b.bSend(store.Draft{View: store.ViewTasks, Text: "go", Task: other.ID, Conversation: "C9"}), errNotListed)
+		require.ErrorIs(t, b.bSend(store.Draft{View: store.ViewTasks, Text: "go", Task: other.ID, Conversation: "C9"}), store.ErrNotListed)
 		_, err = b.Details(b.ctx(), other.ID)
-		require.ErrorIs(t, err, errNotListed)
-		require.ErrorIs(t, b.See(b.ctx(), other.ID, 1), errNotListed)
+		require.ErrorIs(t, err, store.ErrNotListed)
+		require.ErrorIs(t, b.See(b.ctx(), other.ID, 1), store.ErrNotListed)
 		mail, err := b.Store.Undelivered(b.ctx(), "other")
 		require.NoError(t, err)
 		assert.Empty(t, mail)
@@ -191,20 +194,20 @@ func TestWindow_TextIsRefusedWhileItsSessionCannotTakeIt(t *testing.T) {
 			name, why string
 			change    func()
 		}{
-			{"a question dialog", errWaitsThere.Error(), func() { b.turns[b.talks[task.Pane]].Ask = &agents.Ask{ID: "q"} }},
-			{"a permission", errWaitsThere.Error(), func() {
-				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
+			{"a question dialog", live.ErrWaitsThere.Error(), func() { b.turns[b.talks[task.Pane]].Ask = &agents.Ask{ID: "q"} }},
+			{"a permission", live.ErrWaitsThere.Error(), func() {
+				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = agterm.StatusBlocked, agterm.Left })
 			}},
 			{"a review", errReviewOpen.Error(), func() {
-				b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: left, Kind: "document", Title: "Plan"})
+				b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Left, Kind: "document", Title: "Plan"})
 			}},
-			{"nobody listens", errNotListening.Error(), func() { b.ends(task, "ok"); b.deaf[task.Pane] = true }},
-			{"no hook told of it yet", errUnheard.Error(), func() { b.talks[task.Pane] = "" }},
-			{"another conversation", errEnded.Error(), func() { b.runs(task.Session, "else") }},
-			{"a shell", errEnded.Error(), func() {
+			{"nobody listens", live.ErrNotListening.Error(), func() { b.ends(task, "ok"); b.deaf[task.Pane] = true }},
+			{"no hook told of it yet", live.ErrUnheard.Error(), func() { b.talks[task.Pane] = "" }},
+			{"another conversation", live.ErrEnded.Error(), func() { b.runs(task.Session, "else") }},
+			{"a shell", live.ErrEnded.Error(), func() {
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Left.Foreground, s.Left.Shell = nil, "zsh" })
 			}},
-			{"no session", errEnded.Error(), func() { b.app.Close(task.Session) }},
+			{"no session", live.ErrEnded.Error(), func() { b.app.Close(task.Session) }},
 		}
 		for _, tc := range cases {
 			task = b.task(tc.name)
@@ -320,7 +323,7 @@ func TestWindow_TextsWaitForASessionThatStarts(t *testing.T) {
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "with no Claude yet")))
 		offered := b.bOffer(task.ID, "and the footer")
 		row := b.rowAt(task.ID)
-		assert.Equal(t, rowAssigning, row.State)
+		assert.Equal(t, rows.Assigning, row.State)
 		require.Len(t, row.Unsent, 1)
 		assert.Equal(t, row.Conversation, row.Unsent[0].Conversation)
 		require.NoError(t, b.SendOffered(b.ctx(), offered, row.Unsent[0].Conversation, 0))
@@ -358,7 +361,7 @@ func TestWindow_TextForASessionThatNeverStartedGoesWithTheNextOne(t *testing.T) 
 				b.after(time.Minute)
 				b.round()
 				row := b.rowAt(task.ID)
-				assert.Equal(t, whyUnstarted, row.Why)
+				assert.Equal(t, rows.WhyUnstarted, row.Why)
 				require.Len(t, row.Unsent, 1)
 				assert.Equal(t, "and the footer", row.Unsent[0].Text)
 				assert.Equal(t, store.ReasonUnstarted, row.Unsent[0].Reason)
@@ -408,9 +411,9 @@ func TestWindow_TextAtACompletedTaskWhoseSessionClosedIsPlacedByTheSupervisor(t 
 		d := b.bDraft(task.ID, "pull both and restart")
 		require.NoError(t, b.SaveDraft(b.ctx(), d))
 		for why, change := range map[error]func(d *store.Draft){
-			errWentAway: func(d *store.Draft) { d.Picked = true },
-			errEnded:    func(d *store.Draft) { d.Conversation = "old" },
-			errNewAsk:   func(d *store.Draft) { d.Need++ },
+			errWentAway:   func(d *store.Draft) { d.Picked = true },
+			live.ErrEnded: func(d *store.Draft) { d.Conversation = "old" },
+			errNewAsk:     func(d *store.Draft) { d.Need++ },
 		} {
 			stale := d
 			change(&stale)
@@ -442,7 +445,7 @@ func TestWindow_CompletedTaskIsClosedOnlyWhenItsSessionIsKnownToBeGone(t *testin
 		b.talks[task.Pane] = ""
 		b.round()
 		assert.False(t, b.rowAt(task.ID).Closed)
-		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "now the docs")), errUnreadable)
+		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "now the docs")), live.ErrUnreadable)
 		b.talks[task.Pane] = log
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "now the docs")))
 		assert.Equal(t, []string{"now the docs"}, b.takes(task))
@@ -460,10 +463,10 @@ func TestWindow_OfferedYesIsHeldByWhatThePageDoesNotShowYet(t *testing.T) {
 		assert.Empty(t, b.bMail(task.Session))
 		assert.Len(t, b.rowAt(task.ID).Unsent, 1)
 
-		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: left, Kind: "document", Title: "Plan"})
+		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Left, Kind: "document", Title: "Plan"})
 		other := b.task("fix the parser")
 		offered = b.bOffer(other.ID, "yes")
-		b.app.AddReview(agtermtest.Review{Session: other.Session, Pane: left, Kind: "document", Title: "Plan"})
+		b.app.AddReview(agtermtest.Review{Session: other.Session, Pane: agterm.Left, Kind: "document", Title: "Plan"})
 		require.ErrorIs(t, b.SendOffered(b.ctx(), offered, other.Conversation, 0), errReviewOpen)
 	})
 }
@@ -656,7 +659,7 @@ func TestWindow_TextThatWentNowhereComesBackIntoItsBox(t *testing.T) {
 		b.round()
 		row := b.rowAt(task.ID)
 		require.Len(t, row.Unsent, 1)
-		assert.Equal(t, errEnded.Error(), row.Unsent[0].Reason)
+		assert.Equal(t, live.ErrEnded.Error(), row.Unsent[0].Reason)
 		assert.False(t, row.Sending)
 
 		back, err := b.TakeBack(b.ctx(), row.Unsent[0].ID, true)
@@ -670,18 +673,11 @@ func TestWindow_TextThatWentNowhereComesBackIntoItsBox(t *testing.T) {
 	})
 }
 
-func TestShorten(t *testing.T) {
-	assert.Equal(t, "one two", shorten(" one\n two ", 7))
-	assert.Equal(t, "one ...", shorten("one two three", 10))
-	assert.Equal(t, "...", shorten("https://example.com/a/long/address and more", 20))
-	assert.Empty(t, shorten("", 5))
-}
-
 func TestWindow_FinishedTaskStaysFinishedWhenItsFollowUpWasNotTaken(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.bFinished("fix the lexer", "done")
 		b.deaf[task.Pane] = true
-		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "now the docs")), errNotListening)
+		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "now the docs")), live.ErrNotListening)
 		b.bForward(task.ID, "and the footer")
 		b.after(time.Minute)
 		assert.Equal(t, task.Result, b.bTask(task.ID).Result)
@@ -699,7 +695,7 @@ func TestWindow_OlderAnswerIsStoppedByAQuestionSaidBesideAReviewThatWasPutAside(
 		b.bForward(task.ID, "make the title shorter")
 		b.takes(task)
 		b.works(task)
-		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: left, Kind: "document", Title: "Plan", Later: b.now()})
+		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Left, Kind: "document", Title: "Plan", Later: b.now()})
 		b.round()
 		time.Sleep(time.Second)
 		b.ends(task, "Shorter. Delete the branch too?")

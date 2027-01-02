@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/umputun/agterm-hub/app/agents"
-	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
@@ -60,9 +62,10 @@ func Look(ctx context.Context, p Params, by store.Caller, name string, args []st
 	if err != nil {
 		return "", err //nolint:wrapcheck // it says what it did
 	}
-	records := board.Records{Session: by.Session, Window: board.New(board.Params{Hub: h, Store: st, Forges: origins{run: p.Run},
-		Words: words.New(p.Config, p.Program), Settings: p.Config.Settings, Now: now,
-		Agents: agents.NewRegistry(p.coder(nil))})}
+	texts, set := words.New(p.Config, p.Program), p.Config.Settings
+	sessions := live.New(live.Params{Hub: h, Agents: agents.NewRegistry(p.coder(nil)), Settings: set, Now: now})
+	records := history.Records{Window: h.Window, Session: by.Session, Store: st, Live: sessions, Words: texts, Now: now,
+		Rows: rows.New(rows.Params{Window: h.Window, Store: st, Live: sessions, Forges: origins{run: p.Run}, Settings: set})}
 	if name == "tasks" {
 		return records.Tasks(ctx, strings.Join(args, " ")) //nolint:wrapcheck // it says what it did
 	}
@@ -105,7 +108,7 @@ func approval(ctx context.Context, st *store.Store, args []string) (string, erro
 
 // origins are the addresses of the projects, which is all of the forges that a lookup needs.
 type origins struct {
-	board.Forges
+	rows.Forges
 	run Runner
 }
 

@@ -13,8 +13,10 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/autopilot"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -57,7 +59,9 @@ func cDialog(b *bench, t store.Task, questions ...agents.Question) {
 	turn := b.turns[b.talks[t.Pane]]
 	turn.State, turn.Ended, turn.Ask = agents.Running, 0, &agents.Ask{ID: "ask1", Questions: questions}
 	b.prompts[t.Pane] = screen.Prompt{Ask: &screen.Ask{Key: "dialog1"}}
-	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
+	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) {
+		s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, agterm.Left, nil
+	})
 	b.round()
 }
 
@@ -111,7 +115,7 @@ func cPass(b *bench, seconds int) {
 }
 
 // cOver has the running clock of a task end and its answer given.
-func cOver(b *bench, id int64) *Row {
+func cOver(b *bench, id int64) *rows.Row {
 	b.t.Helper()
 	require.Equal(b.t, string(autopilot.Running), cClock(b, id))
 	cPass(b, 12)
@@ -175,7 +179,7 @@ func TestPilot_SwitchAndButton(t *testing.T) {
 		assert.Empty(t, b.ChoosePilots(b.ctx(), []int64{own.ID}, true))
 		require.NoError(t, b.SwitchPilot(b.ctx(), false))
 		assert.Equal(t, []string{"", "running"}, clocks())
-		assert.Equal(t, []Refusal{{Task: 999, Error: errNotListed.Error()}}, b.ChoosePilots(b.ctx(), []int64{999}, true))
+		assert.Equal(t, []Refusal{{Task: 999, Error: store.ErrNotListed.Error()}}, b.ChoosePilots(b.ctx(), []int64{999}, true))
 	})
 }
 
@@ -246,7 +250,7 @@ func TestPilot_DialogIsAnsweredInItsSessionOnce(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, late)
 			require.NoError(t, b.Round(ctx))
-			assert.Equal(t, &Clock{State: "sending", Choice: "Apple · S, L · " + decidesItself}, b.rowAt(task.ID).Clock)
+			assert.Equal(t, &rows.Clock{State: "sending", Choice: "Apple · S, L · " + decidesItself}, b.rowAt(task.ID).Clock)
 			_, err = b.Answer(ctx, Answer{Task: task.ID, Key: "dialog1", Picks: []Pick{{Choices: []int{0}}}})
 			require.ErrorIs(t, err, errAnswering)
 			require.ErrorIs(t, b.StopOne(ctx, cStop(b, task.ID), pickStop), errAnswerOnWay)
@@ -359,7 +363,7 @@ func TestPilot_WhatTheUserIsAtHasNoClock(t *testing.T) {
 				tt.at(b, cTask(b, task.ID))
 				cPass(b, 15)
 				assert.Empty(t, cClock(b, task.ID))
-				assert.Equal(t, rowNeeds, b.rowAt(task.ID).State)
+				assert.Equal(t, rows.Needs, b.rowAt(task.ID).State)
 				assert.Empty(t, cAnswers(b, task.ID))
 				assert.Empty(t, b.app.Requests("review.submit"))
 				b.endAnswer(task.ID)
@@ -372,9 +376,11 @@ func TestPilot_PermissionsAndOtherPromptsWait(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
 		b.turns[b.talks[task.Pane]].Calls = []agents.Call{{ID: "c1", Command: "make release"}}
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+			s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, agterm.Left, nil
+		})
 		cPass(b, 15)
-		assert.Equal(t, rowNeeds, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Needs, b.rowAt(task.ID).State)
 		assert.Empty(t, cClock(b, task.ID))
 		assert.Empty(t, b.dialogs.PermitCalls())
 		assert.Empty(t, b.dialogs.PressCalls())
@@ -424,7 +430,7 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 				task := cFlown(b)
 				tt.ask(b, task)
 				require.Equal(t, "running", cClock(b, task.ID))
-				l, err := b.read(b.ctx())
+				l, err := b.live.Read(b.ctx())
 				require.NoError(t, err)
 				lines, err := b.Store.Lines(b.ctx(), b.id, task.ID)
 				require.NoError(t, err)
@@ -540,7 +546,7 @@ func TestPilot_AnswerThatFailsIsNotTriedAgain(t *testing.T) {
 				require.NotNil(t, row.Clock)
 				assert.Equal(t, "failed", row.Clock.State)
 				assert.Equal(t, tt.want, cAnswers(b, task.ID))
-				assert.Equal(t, statusBlocked, b.shows(StateQuery{}).Light)
+				assert.Equal(t, agterm.StatusBlocked, b.shows(StateQuery{}).Light)
 
 				b.app.Select(task.Session)
 				b.round()
@@ -642,7 +648,7 @@ func TestPilot_ShownClockFollowsTheUserAtOnce(t *testing.T) {
 
 		cAsks(b, task, "Now?", "Yes (Recommended)")
 		cPass(b, 5)
-		shown := func() *Clock { return b.shows(StateQuery{}).Tasks[0].Clock }
+		shown := func() *rows.Clock { return b.shows(StateQuery{}).Tasks[0].Clock }
 		before := shown()
 		require.NotNil(t, before)
 		require.NoError(t, b.RestartClock(b.ctx(), task.ID))
@@ -652,7 +658,7 @@ func TestPilot_ShownClockFollowsTheUserAtOnce(t *testing.T) {
 		assert.Equal(t, -1, cTask(b, task.ID).Pilot)
 		cPass(b, 15)
 		assert.Empty(t, cAnswers(b, task.ID))
-		assert.Equal(t, statusBlocked, b.shows(StateQuery{}).Light)
+		assert.Equal(t, agterm.StatusBlocked, b.shows(StateQuery{}).Light)
 	})
 }
 
@@ -736,7 +742,7 @@ func TestPilot_MailNobodyTookLeavesTheQuestionToTheUser(t *testing.T) {
 		require.Len(t, cMail(b, store.MailPilot), 1)
 		assert.True(t, row.Sending)
 		b.deaf[task.Pane] = true
-		cPass(b, startSeconds+5)
+		cPass(b, rows.StartSeconds+5)
 		row = b.rowAt(task.ID)
 		require.NotNil(t, row.Clock)
 		assert.Equal(t, []any{"failed", need, false}, []any{row.Clock.State, row.Need, row.Sending})
@@ -749,8 +755,8 @@ func TestPilot_ReviewPutAsideHoldsUpNoOtherQuestion(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
 		cSplit(b, task)
-		aside := cReview(b, task, agtermtest.Review{Pane: left, Cards: []agtermtest.Card{cYes}, Later: 5})
-		other := cReview(b, task, agtermtest.Review{Pane: right, Cards: []agtermtest.Card{cYes}})
+		aside := cReview(b, task, agtermtest.Review{Pane: agterm.Left, Cards: []agtermtest.Card{cYes}, Later: 5})
+		other := cReview(b, task, agtermtest.Review{Pane: agterm.Right, Cards: []agtermtest.Card{cYes}})
 		cOver(b, task.ID)
 		cPass(b, 15)
 		got, _ := b.app.Review(aside)

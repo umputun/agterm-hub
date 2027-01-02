@@ -2,6 +2,8 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -269,6 +271,18 @@ type Chat struct {
 type RefusedError string
 
 func (r RefusedError) Error() string { return string(r) }
+
+// ErrNotListed is a task that is not in the window or that the user removed.
+const ErrNotListed = RefusedError("That task is not in the list any more")
+
+// Refuse is a RefusedError with its words put together.
+func Refuse(format string, args ...any) error { return RefusedError(fmt.Sprintf(format, args...)) }
+
+// IsRefused tells whether an error says to the user why something cannot be.
+func IsRefused(err error) bool {
+	var refused RefusedError
+	return errors.As(err, &refused)
+}
 
 // IsStage tells whether a word is one of the five stages of work.
 func IsStage(s string) bool { return slices.Contains(Stages, s) }

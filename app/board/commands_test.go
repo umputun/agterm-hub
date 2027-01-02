@@ -12,6 +12,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/history"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -423,11 +424,11 @@ func TestWindow_HistoryIsAllThatWasSaidOnTheTask(t *testing.T) {
 		b.says(task, "stage", "planning", "reads it")
 		b.says(task, "need", "Which one?", "a (Recommended)", "b")
 		said := b.says(task, "history")
-		assert.Contains(t, said, "The user, "+b.stamp(b.now())+":\n> fix the lexer\n\n")
+		assert.Contains(t, said, "The user, "+history.Stamp(b.now(), b.Now().Location())+":\n> fix the lexer\n\n")
 		assert.Contains(t, said, "\n\nProgress, ")
 		assert.Contains(t, said, ":\n> Which one?\n> - a (Recommended)\n> - b")
 		assert.Contains(t, said, "No log of an earlier conversation is left.")
-		long := b.wholly(string(make([]rune, shownMax+1)))
+		long := b.wholly(string(make([]rune, history.ShownMax+1)))
 		assert.Contains(t, long, b.wordsFor("claude").ReadAll()+"\n\n")
 		assert.NotEmpty(t, b.wordsFor("claude").Tell(words.From{Task: 1}))
 	})

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +35,22 @@ type Filter struct {
 // Lines is all of the log of one task, oldest first.
 func (s *Store) Lines(ctx context.Context, window string, task int64) ([]Entry, error) {
 	return s.Entries(ctx, window, Filter{Tasks: []int64{task}})
+}
+
+// LinesOf are the lines that fit the filter, by their task. A filter without tasks fits none.
+func (s *Store) LinesOf(ctx context.Context, window string, f Filter) (map[int64][]Entry, error) {
+	res := map[int64][]Entry{}
+	if len(f.Tasks) == 0 {
+		return res, nil
+	}
+	all, err := s.Entries(ctx, window, f)
+	if err != nil {
+		return nil, fmt.Errorf("read the lines of the tasks: %w", err)
+	}
+	for _, e := range all {
+		res[e.Task] = append(res[e.Task], e)
+	}
+	return res, nil
 }
 
 // Entries is the lines of the window's log that fit any of the filters, all of them without one, oldest first.

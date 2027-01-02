@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -32,7 +33,7 @@ func TestWindow_ASessionAddsItself(t *testing.T) {
 		assert.True(t, here)
 		assert.Equal(t, "task 1\n\n"+b.wordsFor("claude").Report(), said)
 		task := b.taskAt(1)
-		assert.Equal(t, [4]string{"the parser", sourceHere, b.project, "side"}, [4]string{task.Line, task.Source, task.Project, task.Conversation})
+		assert.Equal(t, [4]string{"the parser", rows.SourceSession, b.project, "side"}, [4]string{task.Line, task.Source, task.Project, task.Conversation})
 		assert.False(t, task.Quiet)
 		assert.Empty(t, b.takes(task))
 
@@ -136,9 +137,9 @@ func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
 				a := Adding{Title: "x", Session: id}
 				_, _, err := b.Add(b.ctx(), a)
 				require.NoError(t, err)
-				l, err := b.read(b.ctx())
+				l, err := b.live.Read(b.ctx())
 				require.NoError(t, err)
-				s := l.sessions[id]
+				s := l.Sessions[id]
 				s.Foreground, s.LeftShell = tt.front, tt.shell
 				if !tt.pane {
 					s.Surfaces = nil
@@ -167,7 +168,7 @@ func TestWindow_AnAddedSessionIsBriefedForTheAgentThatComes(t *testing.T) {
 	}{
 		{"a round finds it", "", nil},
 		{"a round finds that of a program", "watch", nil},
-		{"a round finds that of a program with the name for a person", sourceHere, nil},
+		{"a round finds that of a program with the name for a person", rows.SourceSession, nil},
 		{"it is added again by another", "", func(_ *bench, id string) Adding {
 			return Adding{Title: "x", Source: "watch", Session: id}
 		}},

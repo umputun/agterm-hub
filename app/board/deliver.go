@@ -8,7 +8,10 @@ import (
 	"slices"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 // openAsks finds the questions of the supervisor that a session still owes an answer.
@@ -16,7 +19,7 @@ var openAsks = store.Filter{Kinds: []string{store.KindAsk}, States: []string{sto
 
 // deliver sees every waiting message through: it lets it out and has the hooks of its session look for it, or gives it up
 // when nobody can read it. One that fails does not hold up the others.
-func (w *Window) deliver(ctx context.Context, l *look) error {
+func (w *Window) deliver(ctx context.Context, l *live.Look) error {
 	mail, err := w.Store.Undelivered(ctx, w.id)
 	if err != nil {
 		return fmt.Errorf("read the waiting messages: %w", err)
@@ -28,7 +31,7 @@ func (w *Window) deliver(ctx context.Context, l *look) error {
 	return errors.Join(errs...)
 }
 
-func (w *Window) deliverOne(ctx context.Context, m store.Message, l *look) error {
+func (w *Window) deliverOne(ctx context.Context, m store.Message, l *live.Look) error {
 	if ready, err := w.ready(ctx, m, l); err != nil || !ready {
 		return err
 	}
@@ -53,7 +56,7 @@ func (w *Window) deliverOne(ctx context.Context, m store.Message, l *look) error
 			return err
 		}
 	}
-	w.worker(to).Notify(m.Pane, wake)
+	w.live.Worker(to).Notify(m.Pane, wake)
 	return nil
 }
 
@@ -76,7 +79,7 @@ func (w *Window) receiver(ctx context.Context, m store.Message) (store.Task, err
 
 // ready tells whether a message can go to its session, once what the turn before it ended with is recorded, and gives up
 // one that nobody can read.
-func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, error) {
+func (w *Window) ready(ctx context.Context, m store.Message, l *live.Look) (bool, error) {
 	if m.Session == w.Hub.Session && w.Center.Showing() {
 		// the supervisor may be about to be replaced
 		return false, nil
@@ -87,7 +90,7 @@ func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, err
 			return false, err
 		}
 		if !both {
-			return false, w.giveUp(ctx, m, errEnded)
+			return false, w.giveUp(ctx, m, live.ErrEnded)
 		}
 	}
 	if m.Conversation == "" {
@@ -97,21 +100,21 @@ func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, err
 	if err != nil {
 		return false, err
 	}
-	if _, ok := w.live(to, l); !ok {
+	if _, ok := w.live.Find(to, l); !ok {
 		if m.Conversation == store.NeverStarted {
 			return false, w.giveUp(ctx, m, store.RefusedError(store.ReasonUnstarted))
 		}
-		if w.unheard(to, l) {
-			if w.now() <= max(m.Created+startSeconds, w.Since+waiterBackSeconds) {
+		if w.live.Unheard(to, l) {
+			if w.now() <= max(m.Created+rows.StartSeconds, w.Since+live.WaiterBackSeconds) {
 				// an agent that starts again is told of within seconds
 				return false, nil
 			}
-			return false, w.giveUp(ctx, m, errUnheard)
+			return false, w.giveUp(ctx, m, live.ErrUnheard)
 		}
-		return false, w.giveUp(ctx, m, errEnded)
+		return false, w.giveUp(ctx, m, live.ErrEnded)
 	}
-	if m.Kind != store.MailJob && w.now() > m.Created+startSeconds {
-		if why := w.obstacle(ctx, to, l); errors.Is(why, errNotListening) {
+	if m.Kind != store.MailJob && w.now() > m.Created+rows.StartSeconds {
+		if why := w.live.Obstacle(ctx, to, l); errors.Is(why, live.ErrNotListening) {
 			return false, w.giveUp(ctx, m, why)
 		}
 	}
@@ -132,8 +135,8 @@ func (w *Window) cutOff(ctx context.Context, m store.Message, to store.Task) (bo
 	if err != nil {
 		return false, fmt.Errorf("read when a text was typed: %w", err)
 	}
-	a := w.worker(to)
-	turn, err := w.turn(a, a.Conversation(m.Pane), false)
+	a := w.live.Worker(to)
+	turn, err := w.live.Turn(a, a.Conversation(m.Pane), false)
 	if err != nil {
 		return false, err
 	}
@@ -141,7 +144,7 @@ func (w *Window) cutOff(ctx context.Context, m store.Message, to store.Task) (bo
 }
 
 // bothAlive tells whether both companions of a note are still at work.
-func (w *Window) bothAlive(ctx context.Context, m store.Message, l *look) (bool, error) {
+func (w *Window) bothAlive(ctx context.Context, m store.Message, l *live.Look) (bool, error) {
 	for _, id := range []*int64{m.Task, m.Routes} {
 		if id == nil {
 			return false, nil
@@ -162,10 +165,10 @@ func (w *Window) bothAlive(ctx context.Context, m store.Message, l *look) (bool,
 }
 
 // giveUpUnstarted ends a message whose agent will not start. The text a task began with stays for a new start.
-func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *look) error {
+func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *live.Look) error {
 	if m.Task == nil {
 		if m.Kind == store.MailJob {
-			return w.giveUp(ctx, m, errEnded)
+			return w.giveUp(ctx, m, live.ErrEnded)
 		}
 		return nil
 	}
@@ -177,17 +180,17 @@ func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *look) 
 	if first || !slices.Contains([]string{store.MailForward, store.MailJob, store.MailUser, store.MailProgram}, m.Kind) {
 		return nil
 	}
-	t, err := w.task(ctx, *m.Task)
+	t, err := w.Store.Listed(ctx, w.id, *m.Task)
 	if err != nil {
 		return err
 	}
 	if t.Stage != store.StageStopped {
-		if t.Session == "" || l.sessions[t.Session] != nil {
+		if t.Session == "" || l.Sessions[t.Session] != nil {
 			return nil
 		}
 		// a session that was just bound can be newer than the tree of this round
-		now, err := w.read(ctx)
-		if err != nil || now.sessions[t.Session] != nil {
+		now, err := w.live.Read(ctx)
+		if err != nil || now.Sessions[t.Session] != nil {
 			return err
 		}
 	}
@@ -210,8 +213,8 @@ func (w *Window) giveUp(ctx context.Context, m store.Message, why error) error {
 }
 
 // recordBefore keeps the end of the turn before a remark or a note.
-func (w *Window) recordBefore(ctx context.Context, m store.Message, l *look) error {
-	t, err := w.task(ctx, *m.Task)
+func (w *Window) recordBefore(ctx context.Context, m store.Message, l *live.Look) error {
+	t, err := w.Store.Listed(ctx, w.id, *m.Task)
 	if err != nil {
 		return err
 	}
@@ -230,27 +233,27 @@ func (w *Window) recordBefore(ctx context.Context, m store.Message, l *look) err
 
 // recordEnded keeps a turn that can ask what the user has not seen, before a text goes to its session, and tells whether
 // there was one. Without sending, a turn whose session still has work under way in its other pane is left for later.
-func (w *Window) recordEnded(ctx context.Context, t store.Task, l *look, sending bool) (bool, error) {
+func (w *Window) recordEnded(ctx context.Context, t store.Task, l *live.Look, sending bool) (bool, error) {
 	r, err := w.rowNow(ctx, t, l, sending)
 	if err != nil {
 		return false, err
 	}
-	return r.end != nil, w.recordTurn(ctx, r)
+	return r.Turn.End != nil, w.recordTurn(ctx, r)
 }
 
 // rowNow is the row of a task with its lines as they are.
-func (w *Window) rowNow(ctx context.Context, t store.Task, l *look, sending bool) (*Row, error) {
+func (w *Window) rowNow(ctx context.Context, t store.Task, l *live.Look, sending bool) (*rows.Row, error) {
 	lines, err := w.Store.Lines(ctx, w.id, t.ID)
 	if err != nil {
 		return nil, fmt.Errorf("read the lines of task %d: %w", t.ID, err)
 	}
-	return w.row(ctx, t, l, lines, sending)
+	return w.maker.Row(ctx, t, l, lines, sending)
 }
 
 // closeAsks answers for a session that ended its turn, or itself, without the answer it was asked for.
 //
 // The last words of a turn that was asked more than one thing are the answer to none of those still open.
-func (w *Window) closeAsks(ctx context.Context, l *look) error {
+func (w *Window) closeAsks(ctx context.Context, l *live.Look) error {
 	asks, err := w.Store.Entries(ctx, w.id, openAsks)
 	if err != nil {
 		return fmt.Errorf("read the open questions: %w", err)
@@ -303,16 +306,16 @@ type unanswered struct {
 
 // leftUnanswered is the question when its session is through with it, nil while it still works on it. One that nobody
 // can answer any more gets its answer here.
-func (w *Window) leftUnanswered(ctx context.Context, ask store.Entry, l *look) (*unanswered, error) {
+func (w *Window) leftUnanswered(ctx context.Context, ask store.Entry, l *live.Look) (*unanswered, error) {
 	mail, err := w.Store.Mail(ctx, ask.ID)
 	if err != nil {
 		return nil, fmt.Errorf("read the mail of a question: %w", err)
 	}
 	to := ask.Asked()
 	at := store.Task{Window: w.id, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation}
-	s, ok := w.live(at, l)
+	s, ok := w.live.Find(at, l)
 	switch {
-	case !ok && !w.unheard(at, l):
+	case !ok && !w.live.Unheard(at, l):
 		return nil, w.answerFor(ctx, ask, "(that session ended before it answered)")
 	case len(mail) == 0:
 		return nil, w.answerFor(ctx, ask, "(it could not be delivered)")
@@ -320,7 +323,7 @@ func (w *Window) leftUnanswered(ctx context.Context, ask store.Entry, l *look) (
 		return nil, nil //nolint:nilnil // nothing to say about it yet
 	}
 	came := *mail[0].Delivered
-	turn, err := w.turn(s.agent, s.conversation, false)
+	turn, err := w.live.Turn(s.Agent, s.Conversation, false)
 	if err != nil || !workEnded(turn) || turn.Ended < came {
 		return nil, err
 	}
@@ -332,7 +335,7 @@ func (w *Window) leftUnanswered(ctx context.Context, ask store.Entry, l *look) (
 		res.since = math.Min(turn.Started, came)
 	}
 	if turn.SaidAt > came {
-		res.words = lastRunes(turn.Reply, resultMax)
+		res.words = words.LastRunes(turn.Reply, rows.ResultMax)
 	}
 	return res, nil
 }
@@ -341,7 +344,7 @@ func (w *Window) answerFor(ctx context.Context, ask store.Entry, text string) er
 	to := ask.Asked()
 	by := store.Caller{Window: w.id, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation}
 	// one the session answered in this moment is refused
-	if _, err := w.Store.Answer(ctx, by, ask.ID, text); err != nil && !isRefused(err) {
+	if _, err := w.Store.Answer(ctx, by, ask.ID, text); err != nil && !store.IsRefused(err) {
 		return fmt.Errorf("answer for a session: %w", err)
 	}
 	return nil

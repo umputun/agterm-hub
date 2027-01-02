@@ -20,6 +20,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/mocks"
+	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/images"
 	"github.com/umputun/agterm-hub/app/inbox"
@@ -115,6 +116,16 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	return b
 }
 
+// restarts has a new server take over the window, and goes through its first round.
+func (b *bench) restarts() {
+	b.t.Helper()
+	b.jobs.Wait()
+	p := b.Params
+	p.Since = b.now()
+	b.Window = New(p)
+	b.round()
+}
+
 // checkout makes a project beside app and gives its folder.
 func (b *bench) checkout(name string) string {
 	b.t.Helper()
@@ -181,7 +192,7 @@ func (b *bench) anAgent(name string, talks map[string]string) *agentmocks.AgentM
 		DropFunc:         func(string) {},
 		PermissionsFunc:  func(string) []agents.Permission { return nil },
 		PromptedFunc:     func(string) float64 { return 0 },
-		StatusFunc:       func(string) string { return statusIdle },
+		StatusFunc:       func(string) string { return agterm.StatusIdle },
 	}
 }
 
@@ -383,14 +394,14 @@ func (b *bench) takes(t store.Task) []string {
 func (b *bench) works(t store.Task) {
 	b.turns[t.Conversation] = &agents.Turn{State: agents.Running, Started: b.now()}
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) {
-		s.Status, s.StatusPane, s.ActivePanes = statusActive, left, []string{left}
+		s.Status, s.StatusPane, s.ActivePanes = agterm.StatusActive, agterm.Left, []string{agterm.Left}
 	})
 }
 
 func (b *bench) ends(t store.Task, said string) {
 	turn := b.turns[b.talks[t.Pane]]
 	turn.State, turn.Ended, turn.Said, turn.SaidAt, turn.Reply = agents.Ended, b.now(), said, b.now(), said
-	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = statusCompleted, nil })
+	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = agterm.StatusCompleted, nil })
 }
 
 func (b *bench) reports(t store.Task, r store.Report) {
@@ -400,7 +411,7 @@ func (b *bench) reports(t store.Task, r store.Report) {
 }
 
 // row is a task in the list of the page, nil for one that is not there.
-func (b *bench) rowAt(id int64) *Row {
+func (b *bench) rowAt(id int64) *rows.Row {
 	for _, r := range b.last.Load().rows {
 		if r.ID == id {
 			return r
@@ -422,14 +433,14 @@ func (b *bench) shows(q StateQuery) state {
 func TestWindow_TaskRunsFromTheTextToTheCompletedList(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
+		assert.Equal(t, rows.Working, b.rowAt(task.ID).State)
 		assert.Equal(t, "work > app", b.rowAt(task.ID).Place)
 
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "reads the code", Context: store.StageAnalyzing, Minutes: 20})
 		b.round()
 		assert.Equal(t, store.StageAnalyzing, b.rowAt(task.ID).State)
 		assert.Equal(t, "reads the code", b.rowAt(task.ID).Line)
-		assert.Equal(t, statusActive, b.shows(StateQuery{}).Light)
+		assert.Equal(t, agterm.StatusActive, b.shows(StateQuery{}).Light)
 
 		b.reports(task, store.Report{Kind: store.KindResult, Text: "the lexer is fixed", Reason: store.ReasonGood})
 		b.ends(task, "done")
@@ -437,8 +448,8 @@ func TestWindow_TaskRunsFromTheTextToTheCompletedList(t *testing.T) {
 		b.round()
 		_, open := b.app.Session(task.Session)
 		assert.False(t, open, "its session closes after the result")
-		assert.Equal(t, rowCompleted, b.rowAt(task.ID).State)
-		assert.Equal(t, statusCompleted, b.shows(StateQuery{}).Light)
+		assert.Equal(t, rows.Completed, b.rowAt(task.ID).State)
+		assert.Equal(t, agterm.StatusCompleted, b.shows(StateQuery{}).Light)
 
 		b.after(6 * time.Minute)
 		shown := b.shows(StateQuery{})
