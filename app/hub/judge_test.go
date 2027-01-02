@@ -2,6 +2,9 @@ package hub
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -11,6 +14,37 @@ import (
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/proc"
 )
+
+func TestJudge_AnotherAgentAnswersOnlyWhileTheLocalModelIsDown(t *testing.T) {
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{\"summary\":\"\",\"action\":\"waiting\",\"owes\":\"\",\"next\":\"Wait\"}"}}]}`)
+	}))
+	defer srv.Close()
+	cfg, err := config.Load(t.TempDir())
+	require.NoError(t, err)
+	for name, value := range map[string]string{"local-url": srv.URL + "/v1", "judge-models": "claude=haiku, local=small", "judge-gitlab": "local"} {
+		require.NoError(t, cfg.Set(name, &value))
+	}
+	p := Params{Folder: t.TempDir(), Home: t.TempDir(), Config: cfg, Run: tickets{}}
+	const link = "https://gitlab.com/group/app/-/issues/5"
+	for _, tc := range []struct {
+		status         int
+		fallback, want string
+	}{
+		{http.StatusOK, "claude", "It waits for others: Wait"},
+		{http.StatusServiceUnavailable, "claude", "It needs you: Fix it"},
+		{http.StatusServiceUnavailable, "none", ""},
+		{http.StatusUnauthorized, "claude", ""},
+	} {
+		status = tc.status
+		require.NoError(t, cfg.Set("local-fallback", &tc.fallback))
+		said, err := Judge(t.Context(), p, link)
+		assert.Equal(t, tc.want == "", err != nil, "%+v", tc)
+		assert.Contains(t, said, tc.want, "%+v", tc)
+	}
+}
 
 // chats is a program that brings no chat, or at its second run what cannot be read.
 type chats struct{ broken, ran bool }

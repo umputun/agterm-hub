@@ -23,6 +23,7 @@ const (
 	judgeClaude = "claude"
 	judgeCodex  = "codex"
 	judgeAgy    = "agy"
+	judgeLocal  = "local"
 	judgeJev    = "jev"
 	judgeRules  = "rules"
 )

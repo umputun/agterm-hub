@@ -41,6 +41,20 @@ func TestPreferences_JevIsOfferedOnceItHasAKey(t *testing.T) {
 	assert.Empty(t, offers())
 }
 
+func TestPreferences_TheLocalModelIsOfferedOnceItHasAnAddressAndAName(t *testing.T) {
+	cfg, err := config.Load(t.TempDir())
+	require.NoError(t, err)
+	p := preferences{cfg.Origins(t.TempDir()), words.New(cfg, "/bin/agterm-hub"), t.TempDir(), func() {}}
+	offered := func() bool {
+		return slices.ContainsFunc(p.Options(), func(o config.Option) bool { return o.Name == "judge-gitlab" && slices.Contains(o.Choices, "local") })
+	}
+	assert.False(t, offered())
+	require.NoError(t, p.Set("local-url", new("http://127.0.0.1:8000/v1")))
+	assert.False(t, offered())
+	require.NoError(t, p.Set("judge-models", new("claude=haiku, local=small")))
+	assert.True(t, offered())
+}
+
 func TestPreferences_ATextWithAnErrorIsNotTaken(t *testing.T) {
 	cfg, err := config.Load(t.TempDir())
 	require.NoError(t, err)

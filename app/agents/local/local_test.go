@@ -1,0 +1,103 @@
+package local
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/agents"
+)
+
+var asked = agents.Prompt{Text: "the rules", Input: []byte(`{"b":2}`), Schema: `{"type":"object"}`, Model: "small"}
+
+func serves(t *testing.T, status int, body string) Headless {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	return Headless{URL: srv.URL + "/v1"}
+}
+
+func TestHeadless_AsksForJSONWithoutTools(t *testing.T) {
+	home := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(home, "key"), []byte("k1\n"), 0o600))
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/chat/completions", r.URL.Path)
+		assert.Equal(t, "Bearer k1", r.Header.Get("Authorization"))
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&got))
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"a\":1}"}}]}`)
+	}))
+	defer srv.Close()
+	said, err := Headless{URL: srv.URL + "/v1/", KeyFile: "~/key", Home: home}.Ask(t.Context(), asked)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"a":1}`, string(said))
+	assert.Equal(t, "small", got["model"])
+	assert.NotContains(t, got, "tools")
+	assert.Equal(t, []any{map[string]any{"role": "system", "content": "the rules"}, map[string]any{"role": "user", "content": `{"b":2}`}}, got["messages"])
+	assert.Equal(t, map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "answer", "strict": true, "schema": map[string]any{"type": "object"}}}, got["response_format"])
+	assert.Equal(t, map[string]any{"enable_thinking": false}, got["chat_template_kwargs"])
+}
+
+func TestHeadless_TellsAServerThatIsDownFromOneThatRefuses(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		down       bool
+	}{
+		{"no room for the model", "a secret", http.StatusInsufficientStorage, true},
+		{"a wrong key", "a secret", http.StatusUnauthorized, false},
+		{"no JSON", "a secret", http.StatusOK, false},
+		{"no choice", `{"choices":[]}`, http.StatusOK, false},
+		{"an answer that is no JSON", `{"choices":[{"message":{"content":"a secret"}}]}`, http.StatusOK, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := serves(t, tc.status, tc.body).Ask(t.Context(), asked)
+			require.Error(t, err)
+			assert.Equal(t, tc.down, errors.Is(err, ErrDown))
+			assert.NotContains(t, err.Error(), "secret")
+		})
+	}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	_, err := Headless{URL: srv.URL}.Ask(t.Context(), asked)
+	require.ErrorIs(t, err, ErrDown)
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = Headless{URL: srv.URL}.Ask(stopped, asked)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.NotErrorIs(t, err, ErrDown)
+}
+
+func TestHeadless_FollowsNoRedirect(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the question went on to another server") }))
+	defer other.Close()
+	srv := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
+	defer srv.Close()
+	_, err := Headless{URL: srv.URL}.Ask(t.Context(), asked)
+	require.Error(t, err)
+}
+
+func TestHeadless_AsksNothingWhenItIsNotSetUp(t *testing.T) {
+	up := serves(t, http.StatusOK, `{"choices":[{"message":{"content":"{}"}}]}`)
+	noModel := asked
+	noModel.Model = ""
+	_, err := up.Ask(t.Context(), noModel)
+	require.Error(t, err)
+	_, err = Headless{}.Ask(t.Context(), asked)
+	require.Error(t, err)
+	up.KeyFile = filepath.Join(t.TempDir(), "gone")
+	_, err = up.Ask(t.Context(), asked)
+	require.ErrorIs(t, err, os.ErrNotExist)
+}

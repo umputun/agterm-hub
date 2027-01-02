@@ -147,7 +147,7 @@ what they asked for, and tell them the old and the new value.
 - **Ask before `setup`, `setup remove`, `restart` and `stop`**, unless the user asked for that. `setup` without `--yes`
   shows what it would change and waits for an answer. Agent sessions that are open get the plugin only once they
   are started again.
-- Never print or copy a key: `jev-key-file` is the path of a file, and the user puts the key there.
+- Never print or copy a key: `jev-key-file` and `local-key-file` are paths of files, and the user puts the key there.
 
 ## A session another script opened
 

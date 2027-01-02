@@ -89,6 +89,11 @@ linters:
           deny:
             - pkg: github.com/umputun/agterm-hub/app/agents/agy
               desc: go through agents.Agent, only app/hub knows which agents there are
+        local:
+          files: ["**/app/**", "!**/app/hub/**", "!**/app/agents/local/**"]
+          deny:
+            - pkg: github.com/umputun/agterm-hub/app/agents/local
+              desc: go through agents.Agent, only app/hub knows which agents there are
         messages:
           files: ["**/app/inbox/messages/**", "!$test"]
           deny:

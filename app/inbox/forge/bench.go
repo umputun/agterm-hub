@@ -16,7 +16,7 @@ type Settings struct {
 	// CheckoutFolders are looked through for the checkouts of items
 	CheckoutFolders []string
 
-	Judge        string // of public repos at GitHub: claude, codex, agy, jev or rules
+	Judge        string // of public repos at GitHub: claude, codex, agy, local, jev or rules
 	JudgePrivate string // of private ones there, or same
 	JudgeGitLab  string // or same
 	Models       []string
@@ -46,7 +46,7 @@ func (s Settings) model(judge string) string {
 
 // called is a judge as the user reads it, with its model.
 func (s Settings) called(judge string) string {
-	name := map[string]string{judgeClaude: "Claude", judgeCodex: "Codex", judgeAgy: "Antigravity", judgeJev: "jev"}[judge]
+	name := map[string]string{judgeClaude: "Claude", judgeCodex: "Codex", judgeAgy: "Antigravity", judgeLocal: "Local model", judgeJev: "jev"}[judge]
 	if name == "" {
 		return "plain rules"
 	}

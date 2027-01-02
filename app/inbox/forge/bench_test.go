@@ -14,7 +14,7 @@ import (
 func TestSettings_AnItemThatIsNotPublicGoesToJevOnlyWhenItsSettingSaysSo(t *testing.T) {
 	for _, tc := range []struct{ public, own, want string }{
 		{"", "", judgeClaude}, {judgeCodex, judgeSame, judgeCodex}, {judgeJev, judgeSame, judgeClaude}, {judgeJev, "", judgeClaude},
-		{judgeClaude, judgeJev, judgeJev}, {judgeJev, judgeRules, judgeRules}, {judgeAgy, judgeSame, judgeAgy},
+		{judgeClaude, judgeJev, judgeJev}, {judgeJev, judgeRules, judgeRules}, {judgeAgy, judgeSame, judgeAgy}, {judgeLocal, judgeSame, judgeLocal},
 	} {
 		assert.Equal(t, tc.want, Settings{Judge: tc.public}.closed(tc.own), "%+v", tc)
 	}
@@ -28,7 +28,7 @@ func TestSettings_ChatsGoToAnAgentAndNeverFurtherThanPrivateRepos(t *testing.T) 
 	for _, tc := range []struct{ own, private, public, want string }{
 		{"", "", "", judgeClaude}, {judgeSame, judgeSame, judgeCodex, judgeCodex}, {judgeSame, judgeAgy, judgeCodex, judgeAgy},
 		{judgeSame, judgeJev, judgeCodex, judgeClaude}, {judgeSame, judgeRules, judgeCodex, judgeClaude}, {judgeSame, judgeSame, judgeJev, judgeClaude},
-		{judgeCodex, judgeAgy, judgeClaude, judgeCodex},
+		{judgeCodex, judgeAgy, judgeClaude, judgeCodex}, {judgeSame, judgeLocal, judgeCodex, judgeLocal},
 	} {
 		asker := &mocks.AskerMock{}
 		set := Settings{JudgePrivate: tc.private, Judge: tc.public, Models: []string{tc.want + "=small"}, Agents: map[string]Asker{tc.want: asker}}

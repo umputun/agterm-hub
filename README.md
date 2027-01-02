@@ -216,7 +216,7 @@ github-repos = owner/app, owner/site
 | The supervisor: its command, its model and how long it thinks | `supervisor-command`, `supervisor-model`, `supervisor-effort` |
 | Where tasks can start | `project-folders`, `new-projects`, `skip-workspaces` |
 | How long autopilot waits, and when a result moves to Done | `autopilot-seconds`, `file-minutes` |
-| Which repos and servers are looked at, and who judges what needs you: Claude, Codex, Antigravity, an outside service or plain rules | `github-repos`, `gitlab-hosts`, `judge`, `judge-private`, `judge-gitlab`, `judge-models` |
+| Which repos and servers are looked at, and who judges what needs you: Claude, Codex, Antigravity, a local model, an outside service or plain rules | `github-repos`, `gitlab-hosts`, `judge`, `judge-private`, `judge-gitlab`, `judge-models` |
 | The list of what people want from you in chat: the program that brings your messages, and who reads them | `messages-command`, `messages-wait-minutes`, `judge-messages` |
 
 [Settings](docs/settings.md) explains each one. There are none for a single project, on purpose: a repo you cloned could
