@@ -126,19 +126,30 @@ func (s *Setup) inspect(ctx context.Context) (res []Check, plan []Change, taken,
 }
 
 // planOf is what the checks have for setup to do, with the receipt first, so that a removal finds what a setup wrote
-// before it was cut off.
+// before it was cut off. On a hub that is not ready it also notes that setup has begun, which the last change takes back.
 func (s *Setup) planOf(checks []Check, r receipt) []Change {
 	res := []Change{}
 	for _, c := range checks {
 		res = append(res, slices.DeleteFunc(slices.Clone(c.Changes), func(c Change) bool { return c.Kind == Manual })...)
 	}
+	noted := len(r.Configs) > 0 || len(r.Files) > 0
+	if noted && slices.ContainsFunc(res, Change.runs) && !s.Ready() {
+		r.Begun = true
+	}
 	old, _ := os.ReadFile(s.receiptPath())
-	if text := r.text(); string(old) != text && (len(r.Configs) > 0 || len(r.Files) > 0) {
+	if text := r.text(); string(old) != text && noted {
 		res = slices.Insert(res, 0, Change{
 			Kind:  Write,
 			Path:  s.receiptPath(),
 			Text:  text,
 			About: "A list of what setup did, so that all of it can be removed again.",
+		})
+	}
+	if r.Begun {
+		res = append(res, Change{
+			Kind:  Finish,
+			Path:  s.receiptPath(),
+			About: "Notes that setup got through. Without it the hub does not count as set up.",
 		})
 	}
 	return res

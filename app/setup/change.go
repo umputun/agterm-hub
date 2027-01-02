@@ -21,6 +21,7 @@ const (
 	DropLine Kind = "drop-line" // that line goes, all else stays
 	Delete   Kind = "delete"    // a file or folder that setup made. A folder with anything else in it stays
 	Start    Kind = "run"       // a command
+	Finish   Kind = "finish"    // setup.json says no more that setup has begun, unless another change failed
 	Leave    Kind = "leave"     // nothing is done, since it is the user's, and About says why
 	Manual   Kind = "manual"    // nothing is done, About is what the user has to do by hand
 )
@@ -50,6 +51,8 @@ func (c Change) String() string {
 		return "delete " + c.Path
 	case Start:
 		return "run " + c.Command.String()
+	case Finish:
+		return "finish " + c.Path
 	case Manual:
 		return "by hand: " + c.About
 	default:
@@ -66,7 +69,12 @@ func (c Change) runs() bool { return c.Kind != Leave && c.Kind != Manual }
 func (s *Setup) Apply(ctx context.Context, plan []Change) error {
 	var errs []error
 	bound := false
+	var finish []Change
 	for _, c := range plan {
+		if c.Kind == Finish {
+			finish = append(finish, c)
+			continue
+		}
 		if c.Kind == Delete && s.inFolder(c.Path) && len(errs) > 0 {
 			continue
 		}
@@ -81,7 +89,15 @@ func (s *Setup) Apply(ctx context.Context, plan []Change) error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	for _, c := range finish {
+		if err := s.apply(ctx, c); err != nil {
+			return fmt.Errorf("%s: %w", c, err)
+		}
+	}
+	return nil
 }
 
 func (s *Setup) apply(ctx context.Context, c Change) error {
@@ -117,6 +133,10 @@ func (s *Setup) apply(ctx context.Context, c Change) error {
 		if _, err := s.run(ctx, c.Command); err != nil {
 			return fmt.Errorf("the command failed: %w", err)
 		}
+	case Finish:
+		r := s.receipt()
+		r.Begun = false
+		return writeFile(c.Path, r.text(), 0o600, 0o700)
 	case Leave, Manual:
 	}
 	return nil
