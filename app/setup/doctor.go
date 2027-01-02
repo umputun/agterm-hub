@@ -133,7 +133,8 @@ func (s *Setup) planOf(checks []Check, r receipt) []Change {
 		res = append(res, slices.DeleteFunc(slices.Clone(c.Changes), func(c Change) bool { return c.Kind == Manual })...)
 	}
 	noted := len(r.Configs) > 0 || len(r.Files) > 0
-	if noted && slices.ContainsFunc(res, Change.runs) && !s.Ready() {
+	works := slices.ContainsFunc(res, Change.runs)
+	if noted && works && !s.Ready() {
 		r.Begun = true
 	}
 	old, _ := os.ReadFile(s.receiptPath())
@@ -145,10 +146,12 @@ func (s *Setup) planOf(checks []Check, r receipt) []Change {
 			About: "A list of what setup did, so that all of it can be removed again.",
 		})
 	}
-	if r.Begun {
+	if r.Begun && (works || s.startable()) {
+		r.Begun = false
 		res = append(res, Change{
 			Kind:  Finish,
 			Path:  s.receiptPath(),
+			Text:  r.text(),
 			About: "Notes that setup got through. Without it the hub does not count as set up.",
 		})
 	}
@@ -163,6 +166,9 @@ func (s *Setup) Doctor(ctx context.Context) []Check {
 		if taken != nil && c.Name == keyCheck && c.State == Warn && len(c.Steps()) == 0 {
 			res[i] = warn(keyCheck, c.Found+", and "+taken.Error(), "Run `agterm-hub setup --key KEY` with another key.")
 		}
+	}
+	if s.receipt().Begun {
+		res = append(res, fail("Setup", "it did not get through", "Run `agterm-hub setup` again."))
 	}
 	if err != nil {
 		res = append(res, fail("Setup", "it cannot plan its changes: "+err.Error()))

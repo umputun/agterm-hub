@@ -84,9 +84,12 @@ func (s *Setup) all(r *receipt) []Agent {
 }
 
 // Ready tells whether setup got through and each agent of the settings can start.
-func (s *Setup) Ready() bool {
+func (s *Setup) Ready() bool { return !s.receipt().Begun && s.startable() }
+
+// startable tells whether each agent of the settings can start, by what it says itself.
+func (s *Setup) startable() bool {
 	r := s.receipt()
-	return !r.Begun && !slices.ContainsFunc(s.roles(), func(name string) bool {
+	return !slices.ContainsFunc(s.roles(), func(name string) bool {
 		a, ok := s.agent(name, &r)
 		return !ok || !a.Ready()
 	})

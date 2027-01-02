@@ -511,6 +511,12 @@ func TestPlugin_SetupThatDidNotGetThroughIsNotReady(t *testing.T) {
 			require.NoError(t, d.Renew(t.Context()))
 			assert.False(t, d.Ready(), "a renewal does not finish a setup")
 
+			d.programs = []string{"agtermctl"}
+			d.install()
+			d.install()
+			d.programs = []string{"claude", "agtermctl"}
+			assert.False(t, d.Ready(), "nor does a setup that finds no claude")
+
 			d.install()
 			assert.True(t, d.Ready())
 			again, err := d.Plan(t.Context())
