@@ -42,6 +42,9 @@ var (
 	plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
 	// marked is the caret that starts a line, with the spaces before it: an input box, or the picked row of a menu.
 	marked = regexp.MustCompile(`(?m)^[ \t]*❯`)
+	// homeVariable matches the home folder as a variable of a shell, as $HOME in "--config=$HOME/a.json" or as ${HOME}, and
+	// not $HOME_DIR.
+	homeVariable = regexp.MustCompile(`\$\{HOME\}|\$HOME\b`)
 )
 
 // Command is the command of an account, in the permission mode of the settings.
@@ -97,13 +100,13 @@ func (a *Agent) known(args []string) (own config.Account, ok bool) {
 	return own, ok
 }
 
-// same compares two arguments. A shell puts the home folder in place of a ~ before the program gets it.
+// same compares two arguments. A shell puts the home folder in place of ~ and $HOME before the program gets them.
 func (a *Agent) same(one, other string) bool {
 	full := func(word string) string {
 		if word == "~" || strings.HasPrefix(word, "~/") {
 			return a.p.Home + word[1:]
 		}
-		return word
+		return homeVariable.ReplaceAllLiteralString(word, a.p.Home)
 	}
 	return full(one) == full(other)
 }

@@ -185,6 +185,12 @@ func TestAgent_KnowsAnAccountByTheArgumentsOfItsProcess(t *testing.T) {
 	bare := with(config.Settings{Claude: []string{"work one", "work"}, PermissionMode: "own"})
 	assert.Equal(t, "work", bare.Again("", []string{"work", "--resume", "x"}))
 	assert.Equal(t, "work one", bare.Again("", []string{"claude", "--resume", "x"}))
+	variable := with(config.Settings{Claude: []string{`work --config="$HOME/c"`, "work ${HOME}", "work $HOME_DIR", "work"}, PermissionMode: "own"})
+	for want, arg := range map[string]string{
+		`work --config="$HOME/c"`: "--config=/home/user/c", "work ${HOME}": "/home/user", "work": "/home/user_DIR",
+	} {
+		assert.Equal(t, want, variable.Again("", []string{"work", arg, "--resume", "x"}))
+	}
 }
 
 func TestAgent_StartsTheAccountOfThePaneAgain(t *testing.T) {
