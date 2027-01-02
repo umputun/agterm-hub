@@ -322,11 +322,11 @@ func (h hub) reference(ctx context.Context, token string, awaiting map[int]bool)
 	}
 	number, err := strconv.ParseInt(digits, 10, 32)
 	if err != nil {
-		return state{
+		return state{ //nolint:nilerr // GitHub fails for a longer number, which names nothing
 			Kind:   statusUnknown,
 			Repo:   repo,
 			Status: statusUnknown,
-		}, nil //nolint:nilerr // GitHub fails for a longer number, which names nothing
+		}, nil
 	}
 	res := state{Kind: kindIssue, Repo: repo, Number: int(number), Status: statusOpen}
 	var found struct {

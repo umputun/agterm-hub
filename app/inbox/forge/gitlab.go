@@ -202,12 +202,12 @@ func (l *lab) thread(ctx context.Context, issue glIssue) (glThread, error) {
 		return glThread{}, fmt.Errorf("read a thread: %w", ctx.Err())
 	}
 	if err != nil {
-		return glThread{
+		return glThread{ //nolint:nilerr // the item says that it could not be read
 			issue:  issue,
 			events: kept,
 			until:  until,
 			failed: true,
-		}, nil //nolint:nilerr // the item says that it could not be read
+		}, nil
 	}
 	return glThread{
 		issue:  issue,
