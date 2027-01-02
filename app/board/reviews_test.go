@@ -329,19 +329,27 @@ func TestWindow_TextOfAReviewIsReadOnce(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		id := cReview(b, task, agtermtest.Review{Content: "# Doc\n\nThe fix works.\n"})
-		content := 0
+		reads := func() (res int) {
+			for _, r := range b.app.Requests("review.show") {
+				if args, ok := r.Args["review"].(map[string]any); ok && args["content"] == true {
+					res++
+				}
+			}
+			return res
+		}
 		for range 3 {
 			b.round()
 		}
-		for _, r := range b.app.Requests("review.show") {
-			if args, ok := r.Args["review"].(map[string]any); ok && args["content"] == true {
-				content++
-			}
+		assert.Equal(t, 1, reads())
+		in := func(state string) {
+			b.app.ChangeReview(id, func(r *agtermtest.Review) { r.State, r.Revision = state, r.Revision-1 })
+			b.round()
 		}
-		assert.Equal(t, 1, content)
-		b.app.EndReview(id, false)
-		b.round()
+		in("gone")
 		assert.Empty(t, b.rowAt(task.ID).Review)
+		in("open")
+		assert.Equal(t, id, b.rowAt(task.ID).Review)
+		assert.Equal(t, 2, reads(), "nothing is kept of a review that is not open")
 	})
 }
 

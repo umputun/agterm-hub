@@ -116,7 +116,6 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	return b
 }
 
-// restarts has a new server take over the window, and goes through its first round.
 func (b *bench) restarts() {
 	b.t.Helper()
 	b.jobs.Wait()

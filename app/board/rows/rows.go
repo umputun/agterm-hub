@@ -95,8 +95,8 @@ type Params struct {
 	Answered func(task int64) bool
 }
 
-// Maker makes the rows of one window. It is for one round or request at a time, but for what Know gave it and what goes by
-// that alone: RowOf, FiledRows, NameOf, PlaceOf and HomeOf.
+// Maker makes the rows of one window. Full rows, the texts of reviews and the tasks that hold an item are for one caller at
+// a time. What Know gave it is never changed in place, so what goes by that alone can be asked at any moment.
 type Maker struct {
 	p            Params
 	known        atomic.Pointer[known]
