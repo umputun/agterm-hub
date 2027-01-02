@@ -52,6 +52,19 @@ func TestDriver_Unsaid(t *testing.T) {
 	}
 }
 
+func TestDriver_Asks(t *testing.T) {
+	inBubble(t, "", func(t *testing.T, f *fake) {
+		f.shows(screens.Get("composer"), 2)
+		assert.False(t, f.Asks(t.Context(), rightPane))
+		f.shows(screens.Get("size"), 2)
+		assert.True(t, f.Asks(t.Context(), rightPane), "a question counts as much as a permission")
+		f.shows(screens.Rule(60)+"\n Background tasks\n\n ❯ make test (running)\n\n enter to view · esc to close\n", 1)
+		assert.False(t, f.Asks(t.Context(), rightPane), "the user opened this list")
+		f.textErr = errAway
+		assert.True(t, f.Asks(t.Context(), rightPane))
+	})
+}
+
 func TestDriver_LeftOverAfterAReport(t *testing.T) {
 	inBubble(t, "", func(t *testing.T, f *fake) {
 		f.shows("Running", 2)

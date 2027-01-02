@@ -274,6 +274,9 @@ func TestWindow_AChatThatWasClearedIsNoWorkThatEnded(t *testing.T) {
 func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		boss, status := b.supervisor(), statusActive
+		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) {
+			s.Overlays = []agtermtest.Overlay{{ID: "P1", Pane: left, Kind: "url", Source: "http://127.0.0.1:1/"}}
+		})
 		b.hooks.StatusFunc = func(string) string { return status }
 		b.turns[b.logs[boss.Pane]] = &transcript.Turn{State: transcript.Running, Started: b.now()}
 		assert.Equal(t, statusActive, b.aLight())

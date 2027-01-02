@@ -31,6 +31,7 @@ const (
 	errNotInFront    = store.RefusedError("The page is not in front")
 	errNotReady      = store.RefusedError("The page is still starting")
 	errSessionClosed = store.RefusedError("Its session was closed")
+	errPageThere     = store.RefusedError("A page is open in its session, and agterm does not show that over the hub")
 	errPanelThere    = store.RefusedError("A panel is open in its session, and agterm shows that only on the Mac it runs on")
 	errNoRevmux      = store.RefusedError("This revmux page is closed. It stops some minutes after its review ends")
 )
@@ -58,9 +59,12 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 	}
 	own := l.sessions[w.Hub.Session]
 	away := own != nil && own.LedElsewhere(left)
-	if _, open := s.OpenProgram(); open {
+	if _, open := w.panelOf(s); open {
 		// agterm leaves what lies over a session out of a panel that shows it
 		if away {
+			if _, page := w.pageOf(s); page {
+				return errPageThere
+			}
 			return errPanelThere
 		}
 		return w.jump(ctx, task, s)
@@ -130,6 +134,22 @@ func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *l
 	return s, l, nil
 }
 
+// panelOf is the place of the page that waits for the user over a session, else of a program in sight there.
+func (w *Window) panelOf(s *agterm.Session) (place string, ok bool) {
+	if place, ok = w.pageOf(s); ok {
+		return place, true
+	}
+	return s.OpenProgram()
+}
+
+// pageOf is the place of the page that the row of a session says waits for the user.
+func (w *Window) pageOf(s *agterm.Session) (place string, ok bool) {
+	if !slices.ContainsFunc(w.rows, func(r *Row) bool { return r.Session == s.ID && r.page }) {
+		return "", false
+	}
+	return s.PageOver(w.owner(s))
+}
+
 // dialogOf is the pane of a task that asks something, "" for none.
 func (w *Window) dialogOf(task int64) string {
 	for _, r := range w.rows {
@@ -146,7 +166,7 @@ func (w *Window) jump(ctx context.Context, task int64, s *agterm.Session) error 
 	}
 	open, dialog := w.firstReview(ctx, s), w.dialogOf(task)
 	at := cmp.Or(dialog, left)
-	place, panel := s.OpenProgram()
+	place, panel := w.panelOf(s)
 	if open != nil {
 		if dialog == "" {
 			at = open.Pane
@@ -198,7 +218,7 @@ func (w *Window) showHome(ctx context.Context, s *agterm.Session, id string, und
 		}
 	case !own.Hidden && !own.Waiting:
 		err = w.Agterm.HideOverlay(ctx, w.id, s.ID, own.Pane)
-		if place, open := s.OpenProgram(); err == nil && open && own.Pane == agterm.Whole {
+		if place, open := w.panelOf(s); err == nil && open && own.Pane == agterm.Whole {
 			// agterm hides what lies over the panes along with what lies over the session
 			err = w.Agterm.ShowOverlay(ctx, w.id, s.ID, place)
 		}

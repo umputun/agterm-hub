@@ -15,6 +15,17 @@ func (d *Driver) promptOpen(ctx context.Context, p Pane) bool {
 	return err != nil || v.steady().foot() != ""
 }
 
+// Asks is whether an agent asks something on the screen of a pane, also when that cannot be read now. A list the user
+// opened there asks nothing.
+func (d *Driver) Asks(ctx context.Context, p Pane) bool {
+	v, err := d.view(ctx, p)
+	if err != nil {
+		return true
+	}
+	foot := v.steady().foot()
+	return foot != "" && !closesList.MatchString(foot)
+}
+
 // Midway is the pane of a session that got a key while its prompt is still open, false for none. A key takes the
 // status that said so away. panes are those of one session.
 func (d *Driver) Midway(ctx context.Context, panes []Pane) (Pane, bool) {

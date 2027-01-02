@@ -159,6 +159,7 @@ func (b *bench) stub() {
 	b.dialogs = &mocks.DialogsMock{
 		DrawnFunc:     func(context.Context, screen.Status) bool { return b.drawn },
 		FrontedFunc:   func(context.Context, screen.Pane) bool { return false },
+		AsksFunc:      func(context.Context, screen.Pane) bool { return false },
 		UnsaidFunc:    func(context.Context, screen.Status) bool { return false },
 		LeftOverFunc:  func(context.Context, screen.Status) bool { return false },
 		MidwayFunc:    func(context.Context, []screen.Pane) (screen.Pane, bool) { return screen.Pane{}, false },

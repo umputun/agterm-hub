@@ -87,14 +87,17 @@ too, and take the terminal button off the list.
 pictures when there is something to see. Pick one or write your own. Permissions, question dialogs and plans of Claude
 Code show in the same way, and your answer goes into the real dialog of the session. A panel open over a session at work,
 such as a script that asks for a password, turns the row orange too once it is out of your sight for 5 seconds, also when
-you opened it yourself. “Answer in its session” takes you there. “2 need you” in the bar leads from one to the next.
+you opened it yourself. A web page over a session that a script marked as blocked turns the row orange at once. “Answer
+in its session” takes you there. “2 need you” in the bar leads from one to the next.
 
 ![An open task that asks how the sign-in error should look, with a picture of before and after and three answers](docs/images/question.png)
 
 **6. Larger decisions are made in the document.** An agent can open a plan, a diff or a draft in the review of agterm
 and pin its questions to the lines they are about. The hub shows that review over itself, where you answer the
 questions and add notes of your own. For a simple one the card in the hub is enough: it has the same questions, each
-with the text it belongs to.
+with the text it belongs to. The page of agterm's older recipe
+[annotate-document](https://github.com/umputun/agterm/tree/master/cookbook/annotate-document#moving-to-the-built-in-reviews)
+is no such review. You answer it in its session, and the recipe says how to move to the reviews.
 
 ![A review over the hub: the agent looked at a PR and asks two questions, each under the paragraph it is about](docs/images/review.png)
 

@@ -303,6 +303,20 @@ func (s Session) OpenProgram() (place string, ok bool) {
 	return "", false
 }
 
+// PageOver is the place of a page that lies in sight over the session, no review and no program. One that covers this pane
+// comes before one over the other pane.
+func (s Session) PageOver(pane string) (place string, ok bool) {
+	seen := func(p Page) bool { return p.Review == "" && !p.Hidden }
+	i := slices.IndexFunc(s.Pages, func(p Page) bool { return seen(p) && (p.Pane == Whole || p.Pane == pane) })
+	if i < 0 {
+		i = slices.IndexFunc(s.Pages, seen)
+	}
+	if i < 0 {
+		return "", false
+	}
+	return s.Pages[i].Pane, true
+}
+
 // Vacant tells whether a page can open over a pane: nothing is open there or over the session, also out of sight.
 func (s Session) Vacant(place string) bool {
 	return !s.Overlay && s.InPanel() == "" && !slices.Contains(s.PaneOverlays, place) &&

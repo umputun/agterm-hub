@@ -93,6 +93,8 @@ type Dialogs interface {
 	Drawn(ctx context.Context, st screen.Status) bool
 	// Fronted tells whether another prompt stands before the question of a pane.
 	Fronted(ctx context.Context, p screen.Pane) bool
+	// Asks tells whether an agent asks something on the screen of a pane, also when that cannot be read.
+	Asks(ctx context.Context, p screen.Pane) bool
 	Unsaid(ctx context.Context, st screen.Status) bool
 	LeftOver(ctx context.Context, st screen.Status) bool
 	Midway(ctx context.Context, panes []screen.Pane) (screen.Pane, bool)

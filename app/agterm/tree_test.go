@@ -243,6 +243,39 @@ func TestSession_OpenProgram(t *testing.T) {
 	}
 }
 
+func TestSession_PageOver(t *testing.T) {
+	page := func(pane string) agtermtest.Overlay {
+		return agtermtest.Overlay{ID: "P" + pane, Pane: pane, Kind: "url", Source: "http://127.0.0.1:1/"}
+	}
+	hidden := page(Whole)
+	hidden.Hidden = true
+	tbl := []struct {
+		name  string
+		over  []agtermtest.Overlay
+		place string
+		open  bool
+	}{
+		{"nothing", nil, "", false},
+		{"over the session", []agtermtest.Overlay{page(Whole)}, Whole, true},
+		{"over the pane", []agtermtest.Overlay{page(Left), page(Right)}, Right, true},
+		{"over the other pane", []agtermtest.Overlay{page(Left)}, Left, true},
+		{"out of sight", []agtermtest.Overlay{hidden}, "", false},
+		{"a review", []agtermtest.Overlay{{ID: "P1", Kind: "review", Source: "R1"}}, "", false},
+		{"a program", []agtermtest.Overlay{{ID: "O1"}}, "", false},
+	}
+	for _, tt := range tbl {
+		t.Run(tt.name, func(t *testing.T) {
+			app := agtermtest.Start(t)
+			id := app.AddSession(agtermtest.Session{Right: &agtermtest.Pane{}, Overlays: tt.over})
+			tree, err := New(app.Socket()).Tree(t.Context(), app.Window())
+			require.NoError(t, err)
+			s, _ := tree.Session(id)
+			place, open := s.PageOver(Right)
+			assert.Equal(t, []any{tt.place, tt.open}, []any{place, open})
+		})
+	}
+}
+
 func TestTree_ReviewOverAnotherSession(t *testing.T) {
 	app := agtermtest.Start(t)
 	hub, task := app.AddSession(agtermtest.Session{}), app.AddSession(agtermtest.Session{Status: "active"})
