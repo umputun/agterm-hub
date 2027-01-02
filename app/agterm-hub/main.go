@@ -21,8 +21,8 @@ import (
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/forge/program"
 	"github.com/umputun/agterm-hub/app/hub"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -175,7 +175,7 @@ func (p place) params() (hub.Params, error) {
 		return hub.Params{}, err //nolint:wrapcheck // it says what it did
 	}
 	machine, _ := os.Hostname()
-	return hub.Params{Folder: p.state, Home: p.home, Machine: machine, Program: p.program, Version: revision, Config: cfg, Run: program.Exec{},
+	return hub.Params{Folder: p.state, Home: p.home, Machine: machine, Program: p.program, Version: revision, Config: cfg, Run: proc.Exec{},
 		Client: &http.Client{Timeout: 30 * time.Second}, Pick: hub.PickFolder, Installed: p.setupWith(cfg, "", p.socket),
 		Setup: func(key, socket string) hub.Setup { return p.setupWith(cfg, key, socket) }}, nil
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -32,10 +32,10 @@ func TestWindow_AFinishedTaskTellsHowItRan(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		var asked []string
-		var spans []agent.Span
-		b.coder.FactsFunc = func(_ context.Context, conversations []string, in []agent.Span) (agent.Facts, bool, error) {
+		var spans []agents.Span
+		b.coder.FactsFunc = func(_ context.Context, conversations []string, in []agents.Span) (agents.Facts, bool, error) {
 			asked, spans = conversations, in
-			return agent.Facts{Answered: []string{"q1"}, Rounds: 2, PRs: []string{"https://github.com/a/b/pull/9/files", "javascript:alert(1)"},
+			return agents.Facts{Answered: []string{"q1"}, Rounds: 2, PRs: []string{"https://github.com/a/b/pull/9/files", "javascript:alert(1)"},
 				Models: []string{"claude-opus-5-6"}, Efforts: []string{"high"}, Accounts: []string{"claude2"}, Tokens: 7}, true, nil
 		}
 		time.Sleep(15 * time.Minute)
@@ -70,7 +70,7 @@ func TestWindow_AFinishedTaskTellsHowItRan(t *testing.T) {
 
 func TestWindow_LoggedIn_HasNoListWithoutAValue(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		data, err := json.Marshal(b.loggedIn(agent.Facts{}, nil, nil))
+		data, err := json.Marshal(b.loggedIn(agents.Facts{}, nil, nil))
 		require.NoError(t, err)
 		assert.NotContains(t, string(data), "null", "the page goes through each of them")
 	})
@@ -80,12 +80,12 @@ func TestWindow_ATaskWhoseFactsCannotBeReadHoldsUpNoOther(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		one, two := b.task("fix the lexer"), b.task("fix the parser")
 		calls := 0
-		b.coder.FactsFunc = func(_ context.Context, conversations []string, _ []agent.Span) (agent.Facts, bool, error) {
+		b.coder.FactsFunc = func(_ context.Context, conversations []string, _ []agents.Span) (agents.Facts, bool, error) {
 			calls++
 			if conversations[0] == two.Conversation {
-				return agent.Facts{}, false, errors.New("broken")
+				return agents.Facts{}, false, errors.New("broken")
 			}
-			return agent.Facts{}, false, nil
+			return agents.Facts{}, false, nil
 		}
 		for _, task := range []store.Task{one, two} {
 			b.says(task, "finish", "done")
@@ -150,17 +150,17 @@ func TestFactsOf_OnlyAPauseThatWaitedForTheUserCountsAsWaiting(t *testing.T) {
 func TestSpansOf_LeavesOutWhatTheSessionDidForOthers(t *testing.T) {
 	first := []store.Entry{said(1, "user", "text", 0, 0), said(4, "session", "result", 300, 0)}
 	last := said(7, "session", "result", 700, 0)
-	span := func(since, until float64) agent.Span {
-		return agent.Span{Since: factsStart + since, Until: factsStart + until}
+	span := func(since, until float64) agents.Span {
+		return agents.Span{Since: factsStart + since, Until: factsStart + until}
 	}
 	tests := []struct {
 		name    string
 		between []store.Entry
-		want    []agent.Span
+		want    []agents.Span
 	}{
-		{"a stage begins the next part", []store.Entry{said(5, "user", "text", 500, 0), said(6, "session", "stage", 510, 0)}, []agent.Span{span(0, 300), span(510, 700)}},
-		{"a new session does", []store.Entry{said(5, "user", "text", 350, 0), said(6, "server", store.KindRenewed, 505, 0)}, []agent.Span{span(0, 300), span(505, 700)}},
-		{"nothing said before the next result", nil, []agent.Span{span(0, 300), span(300, 700)}},
+		{"a stage begins the next part", []store.Entry{said(5, "user", "text", 500, 0), said(6, "session", "stage", 510, 0)}, []agents.Span{span(0, 300), span(510, 700)}},
+		{"a new session does", []store.Entry{said(5, "user", "text", 350, 0), said(6, "server", store.KindRenewed, 505, 0)}, []agents.Span{span(0, 300), span(505, 700)}},
+		{"nothing said before the next result", nil, []agents.Span{span(0, 300), span(300, 700)}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/screen"
@@ -189,7 +189,7 @@ func TestWindow_DetailsAreOneConversationWithoutItsMarks(t *testing.T) {
 func TestWindow_DetailsBringWhatTheSessionAsks(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.bTurn(task.Pane).Ask = &agent.Ask{ID: "q", Questions: []agent.Question{{Text: "Which blue?"}}}
+		b.bTurn(task.Pane).Ask = &agents.Ask{ID: "q", Questions: []agents.Question{{Text: "Which blue?"}}}
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
 		b.prompts[task.Pane] = screen.Prompt{Ask: &screen.Ask{Kind: "ask", Key: "q", Questions: []screen.Question{{Text: "Which blue?"}}}}
 		b.round()
@@ -474,11 +474,11 @@ func TestWindow_BoxOffersTheSkillsOfTheOpenTask(t *testing.T) {
 			return res
 		}
 		assert.Empty(t, names(task.ID))
-		b.skills = map[string][]agent.Skill{"boss": {{Name: "own"}}}
+		b.skills = map[string][]agents.Skill{"boss": {{Name: "own"}}}
 		assert.Equal(t, []string{"own"}, names(0))
 		assert.Equal(t, []string{"own"}, names(task.ID))
 		assert.Equal(t, []string{"own"}, names(99))
-		b.skills[task.Conversation] = []agent.Skill{{Name: "app"}}
+		b.skills[task.Conversation] = []agents.Skill{{Name: "app"}}
 		assert.Equal(t, []string{"app"}, names(task.ID))
 		b.talks[b.pane(b.hub)] = ""
 		assert.Empty(t, names(0))

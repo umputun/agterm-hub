@@ -1,4 +1,3 @@
-// Package web serves the page and what it asks for, to the user of this Mac alone.
 package web
 
 import (

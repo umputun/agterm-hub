@@ -12,7 +12,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
@@ -28,10 +28,10 @@ func (c *Center) startedWith() string {
 }
 
 // agent is the one that supervises this window.
-func (c *Center) agent() agent.Agent { return c.sessions.p.Agents.Of(c.hub.Agent) }
+func (c *Center) agent() agents.Agent { return c.sessions.p.Agents.Of(c.hub.Agent) }
 
 // setup is what a new supervisor would be started with.
-func (c *Center) setup() (agent.Supervisor, error) {
+func (c *Center) setup() (agents.Supervisor, error) {
 	a := c.agent()
 	return a.Supervisor(c.hub.Launcher, c.sessions.p.Words.Brief(a)) //nolint:wrapcheck // it says what it did
 }
@@ -50,22 +50,22 @@ func (c *Center) outdated(node agterm.Session) bool {
 	return err == nil && (!known || !c.same(had, want))
 }
 
-func (c *Center) same(a, b agent.Supervisor) bool {
+func (c *Center) same(a, b agents.Supervisor) bool {
 	return a.Command == b.Command && maps.Equal(a.Files, b.Files)
 }
 
 // had is what the present supervisor was started with, false when nobody knows.
-func (c *Center) had() (agent.Supervisor, bool) {
-	var res agent.Supervisor
+func (c *Center) had() (agents.Supervisor, bool) {
+	var res agents.Supervisor
 	text, err := os.ReadFile(c.startedWith())
 	if err != nil || json.Unmarshal(text, &res) != nil {
-		return agent.Supervisor{}, false
+		return agents.Supervisor{}, false
 	}
 	return res, true
 }
 
 // runs tells whether the left pane has the agent that supervises, also one whose command the settings no longer have.
-func (c *Center) runs(had agent.Supervisor, node agterm.Session) bool {
+func (c *Center) runs(had agents.Supervisor, node agterm.Session) bool {
 	args := node.Program(agterm.Left)
 	if c.agent().Runs(args) {
 		return true
@@ -117,26 +117,26 @@ func (c *Center) keep(ctx context.Context, why error) error {
 	return nil
 }
 
-func (c *Center) start(ctx context.Context, node agterm.Session) (agent.Supervisor, error) {
+func (c *Center) start(ctx context.Context, node agterm.Session) (agents.Supervisor, error) {
 	// agterm restarts no pane without a lead, and waiting brings none to one that runs an agent already
 	if node.Shell(agterm.Left) == "" && !leads(node) {
-		return agent.Supervisor{}, errors.New("agterm does not show this Mac as the one that leads its pane")
+		return agents.Supervisor{}, errors.New("agterm does not show this Mac as the one that leads its pane")
 	}
 	if err := c.w.attached(ctx, c.hub.Session); err != nil {
-		return agent.Supervisor{}, err
+		return agents.Supervisor{}, err
 	}
 	with, err := c.setup()
 	if err != nil {
-		return agent.Supervisor{}, err
+		return agents.Supervisor{}, err
 	}
 	for name, text := range with.Files {
 		if err := write(filepath.Join(c.sessions.router(c.w.window), filepath.FromSlash(name)), text); err != nil {
-			return agent.Supervisor{}, err
+			return agents.Supervisor{}, err
 		}
 	}
 	if _, err := c.w.Restart(ctx, agterm.Restart{Window: c.w.window, Session: c.hub.Session, Pane: agterm.Left,
 		Command: with.Command}); err != nil {
-		return agent.Supervisor{}, fmt.Errorf("start the supervisor: %w", err)
+		return agents.Supervisor{}, fmt.Errorf("start the supervisor: %w", err)
 	}
 	return with, nil
 }

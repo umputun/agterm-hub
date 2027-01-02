@@ -10,9 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 func TestAgent_StartsWithNoToolsInAnEmptyFolder(t *testing.T) {
@@ -29,8 +28,8 @@ func TestAgent_StartsWithNoToolsInAnEmptyFolder(t *testing.T) {
 			"{\"event\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"the prompt\\n\\nThe input as JSON:\\n{\\\"b\\\":2}\"}}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var ran program.Command
-			run := &mocks.RunnerMock{RunFunc: func(_ context.Context, cmd program.Command) ([]byte, error) {
+			var ran proc.Command
+			run := &mocks.RunnerMock{RunFunc: func(_ context.Context, cmd proc.Command) ([]byte, error) {
 				ran = cmd
 				files, err := os.ReadDir(cmd.Dir)
 				require.NoError(t, err)
@@ -40,11 +39,11 @@ func TestAgent_StartsWithNoToolsInAnEmptyFolder(t *testing.T) {
 				assert.Empty(t, files)
 				return []byte(tc.out), nil
 			}}
-			a := agent{run: run, name: tc.name, command: config.Account{Line: "my-" + tc.name + " --first", Folder: "/srv/own"}, model: "small", prompt: "the prompt", schema: "{}"}
+			a := agent{run: run, name: tc.name, command: proc.Model{Line: "my-" + tc.name + " --first", Env: []string{"OWN=1"}}, model: "small", prompt: "the prompt", schema: "{}"}
 			said, err := a.ask(t.Context(), []byte(`{"b":2}`))
 			require.NoError(t, err)
 			assert.JSONEq(t, `{"a":1}`, string(said))
-			assert.Equal(t, config.Account{Line: "my-" + tc.name + " --first", Folder: "/srv/own"}, ran.Model)
+			assert.Equal(t, proc.Model{Line: "my-" + tc.name + " --first", Env: []string{"OWN=1"}}, ran.Model)
 			for _, one := range tc.has {
 				assert.Contains(t, ran.Args, one)
 			}
@@ -56,8 +55,8 @@ func TestAgent_StartsWithNoToolsInAnEmptyFolder(t *testing.T) {
 
 func TestAgent_WithoutAnAnswerItFailsAndQuotesNothing(t *testing.T) {
 	for _, out := range []string{"", "Execution error", `{"result":"a secret"}`, `{"is_error":true,"structured_output":{"a":1}}`, `{"structured_output":null}`} {
-		run := &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return []byte(out), nil }}
-		_, err := agent{run: run, name: judgeClaude, command: config.Account{Line: "claude"}}.ask(t.Context(), nil)
+		run := &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) { return []byte(out), nil }}
+		_, err := agent{run: run, name: judgeClaude, command: proc.Model{Line: "claude"}}.ask(t.Context(), nil)
 		require.Error(t, err, out)
 		assert.NotContains(t, err.Error(), "secret")
 	}

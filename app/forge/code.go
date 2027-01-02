@@ -11,7 +11,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const codeAgain = 5 * time.Minute
@@ -102,7 +102,7 @@ func (c *changes) read(ctx context.Context, day Day) []Code {
 		}
 		row, err := c.count(ctx, folder, day)
 		if err != nil {
-			log.Printf("[WARN] no changes of %s: %s", project, program.Tail(err))
+			log.Printf("[WARN] no changes of %s: %s", project, proc.Tail(err))
 			continue
 		}
 		seen[folder] = true
@@ -155,7 +155,7 @@ func (c *changes) count(ctx context.Context, folder string, day Day) (Code, erro
 }
 
 func (c *changes) git(ctx context.Context, folder string, args ...string) (string, error) {
-	out, err := c.run.Run(ctx, program.Command{Args: append([]string{"git", "-C", folder}, args...), Limit: gitLimit})
+	out, err := c.run.Run(ctx, proc.Command{Args: append([]string{"git", "-C", folder}, args...), Limit: gitLimit})
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}

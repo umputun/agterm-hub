@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // checkoutAt makes a folder look like a checkout with that origin.
@@ -66,7 +66,7 @@ func TestCheckout(t *testing.T) {
 
 func TestOrigin(t *testing.T) {
 	root := t.TempDir()
-	run := &mocks.RunnerMock{RunFunc: func(_ context.Context, cmd program.Command) ([]byte, error) {
+	run := &mocks.RunnerMock{RunFunc: func(_ context.Context, cmd proc.Command) ([]byte, error) {
 		if filepath.Base(cmd.Args[2]) == "sub" {
 			return []byte("git@c:z.git\n"), nil
 		}

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/screen"
@@ -51,20 +51,20 @@ func cAsks(b *bench, t store.Task, text string, choices ...string) int64 {
 }
 
 // cDialog has the Claude of a task open a question dialog.
-func cDialog(b *bench, t store.Task, questions ...agent.Question) {
+func cDialog(b *bench, t store.Task, questions ...agents.Question) {
 	b.t.Helper()
 	time.Sleep(time.Second)
 	turn := b.turns[b.talks[t.Pane]]
-	turn.State, turn.Ended, turn.Ask = agent.Running, 0, &agent.Ask{ID: "ask1", Questions: questions}
+	turn.State, turn.Ended, turn.Ask = agents.Running, 0, &agents.Ask{ID: "ask1", Questions: questions}
 	b.prompts[t.Pane] = screen.Prompt{Ask: &screen.Ask{Key: "dialog1"}}
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
 	b.round()
 }
 
-func cQuestion(text string, labels ...string) agent.Question {
-	res := agent.Question{Text: text}
+func cQuestion(text string, labels ...string) agents.Question {
+	res := agents.Question{Text: text}
 	for _, l := range labels {
-		res.Options = append(res.Options, agent.Option{Label: l})
+		res.Options = append(res.Options, agents.Option{Label: l})
 	}
 	return res
 }
@@ -371,7 +371,7 @@ func TestPilot_WhatTheUserIsAtHasNoClock(t *testing.T) {
 func TestPilot_PermissionsAndOtherPromptsWait(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		b.turns[b.talks[task.Pane]].Calls = []agent.Call{{ID: "c1", Command: "make release"}}
+		b.turns[b.talks[task.Pane]].Calls = []agents.Call{{ID: "c1", Command: "make release"}}
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
 		cPass(b, 15)
 		assert.Equal(t, rowNeeds, b.rowAt(task.ID).State)
@@ -401,7 +401,7 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 		{"a closed session", need, func(b *bench, t store.Task) { b.app.Close(t.Session) }},
 		{"new words of the user", need, func(b *bench, t store.Task) { cWrote(b, t.ID, "ask me") }},
 		{"words in the session", need, func(b *bench, t store.Task) {
-			b.turns[b.talks[t.Pane]].Typed = []agent.Text{{Text: "no", At: b.now()}}
+			b.turns[b.talks[t.Pane]].Typed = []agents.Text{{Text: "no", At: b.now()}}
 		}},
 		{"the task is opened", need, func(b *bench, t store.Task) { require.NoError(b.t, b.RestartClock(b.ctx(), t.ID)) }},
 		{"the task asks the user again", need, func(b *bench, t store.Task) {
@@ -409,7 +409,7 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 			require.NoError(b.t, b.Store.ChangeTask(b.ctx(), t.ID, store.Change{Pilot: &asks}))
 		}},
 		{"another dialog", dialog, func(b *bench, t store.Task) {
-			b.turns[b.talks[t.Pane]].Ask = &agent.Ask{ID: "ask2", Questions: []agent.Question{cQuestion("Else?", "a (Recommended)")}}
+			b.turns[b.talks[t.Pane]].Ask = &agents.Ask{ID: "ask2", Questions: []agents.Question{cQuestion("Else?", "a (Recommended)")}}
 		}},
 		{"a dialog the user answered", dialog, func(b *bench, t store.Task) { b.works(t) }},
 		{"a review with a new answer", plan, func(b *bench, _ store.Task) { b.app.ChangeReview("R1", func(*agtermtest.Review) {}) }},
@@ -575,8 +575,8 @@ func TestPilot_InterruptedSessionIsNotWoken(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
 		cAsks(b, task, "Now?", "Yes (Recommended)")
-		b.coder.TakesFunc = func(string, agent.Turn) bool { return false }
-		b.coder.CutOffFunc = func(string, agent.Turn, float64) bool { return true }
+		b.coder.TakesFunc = func(string, agents.Turn) bool { return false }
+		b.coder.CutOffFunc = func(string, agents.Turn, float64) bool { return true }
 		cOver(b, task.ID)
 		assert.Empty(t, cAnswers(b, task.ID))
 		assert.Empty(t, cMail(b, store.MailPilot))
@@ -782,7 +782,7 @@ func TestPilot_PicksOfOneQuestionNeverGoToTheNext(t *testing.T) {
 		task := cFlown(b)
 		cDialog(b, task, cQuestion("Which?", "a (Recommended)", "b"))
 		b.dialogs.ReadFunc = func(_ context.Context, look screen.Look) (screen.Prompt, error) {
-			b.turns[look.Conversation].Ask = &agent.Ask{ID: "ask2", Questions: []agent.Question{cQuestion("Delete it?", "Yes", "No (Recommended)")}}
+			b.turns[look.Conversation].Ask = &agents.Ask{ID: "ask2", Questions: []agents.Question{cQuestion("Delete it?", "Yes", "No (Recommended)")}}
 			return screen.Prompt{Ask: &screen.Ask{Key: "dialog2"}}, nil
 		}
 		cPass(b, 12)

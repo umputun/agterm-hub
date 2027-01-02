@@ -7,7 +7,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -324,7 +324,7 @@ func (w *Window) leftUnanswered(ctx context.Context, ask store.Entry, l *look) (
 	if err != nil || !workEnded(turn) || turn.Ended < came {
 		return nil, err
 	}
-	if turn.State == agent.Stopped {
+	if turn.State == agents.Stopped {
 		return nil, w.answerFor(ctx, ask, "(its turn was cut off before it answered)")
 	}
 	res := &unanswered{ask: ask, since: came}

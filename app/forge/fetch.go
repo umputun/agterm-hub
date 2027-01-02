@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const (
@@ -315,7 +315,7 @@ func (h hub) discussions(ctx context.Context) ([]item, error) {
 
 // read runs gh and puts what it printed into to. A list that came in pages is one list after another.
 func (h hub) read(ctx context.Context, to any, args ...string) error {
-	out, err := h.run.Run(ctx, program.Command{Args: append([]string{"gh"}, args...), Limit: ghLimit})
+	out, err := h.run.Run(ctx, proc.Command{Args: append([]string{"gh"}, args...), Limit: ghLimit})
 	if err != nil {
 		return fmt.Errorf("gh %s: %w", strings.Join(args[:min(2, len(args))], " "), err)
 	}

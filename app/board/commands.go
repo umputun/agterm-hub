@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -144,7 +144,7 @@ func (w *Window) isBoss(c Call) bool {
 
 // replaced tells whether another conversation is known to have taken the place of the caller's. While none is known, as
 // before the hooks found a new server, nobody can say so.
-func (w *Window) replaced(a agent.Agent, by store.Caller) bool {
+func (w *Window) replaced(a agents.Agent, by store.Caller) bool {
 	now := a.Conversation(by.Pane)
 	return now != "" && now != by.Conversation
 }

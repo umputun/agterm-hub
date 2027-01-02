@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 func TestCandidate_RefersTo(t *testing.T) {
@@ -115,7 +115,7 @@ func TestHub_AReferenceThatCannotBeReadFailsTheRepo(t *testing.T) {
 	h := hub{run: fake, repo: "owner/app", viewer: "me", issues: true}
 	open, err := h.open(t.Context())
 	require.NoError(t, err)
-	fake.fails["gh api repos/owner/app/issues/1"] = &program.ExitError{Code: 1, Errors: "HTTP 502"}
+	fake.fails["gh api repos/owner/app/issues/1"] = &proc.ExitError{Code: 1, Errors: "HTTP 502"}
 	_, err = h.candidates(t.Context(), classify(open, "owner/app", "me"), open)
 	require.Error(t, err)
 }

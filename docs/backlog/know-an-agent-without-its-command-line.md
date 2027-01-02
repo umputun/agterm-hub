@@ -22,7 +22,7 @@ manages.
   so no process stays between the pane and the agent.
 - **A new launch takes the place of the one before in its pane.** What still comes in with an older launch ID is
   dropped.
-- **The agent behind `agent.Agent` owns the rest**, which is whether it runs, whether it is ready and how a text gets
+- **The agent behind `agents.Agent` owns the rest**, which is whether it runs, whether it is ready and how a text gets
   to it. Hooks can be how one of them does that, but none are required for the hub to know who is in a pane.
 - **No guessing for these launches.** The arguments of the process no longer count for a pane that is registered, and
   the matching in `app/config/program.go` can go once nothing else needs it.

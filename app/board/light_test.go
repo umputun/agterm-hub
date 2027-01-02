@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
@@ -179,7 +179,7 @@ func TestWindow_AQuietTaskLightsNothingUntilItStops(t *testing.T) {
 		b.aFinishes(task, store.Report{Text: "read"})
 		require.Equal(t, statusCompleted, b.aLight())
 		turn := b.aTurn(quiet)
-		turn.State, turn.Cut, turn.Ended = agent.Stopped, agent.APIError, b.now()
+		turn.State, turn.Cut, turn.Ended = agents.Stopped, agents.APIError, b.now()
 		b.aRests(quiet)
 		b.round()
 		assert.Equal(t, statusIdle, b.aLight())
@@ -275,7 +275,7 @@ func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		boss, status := b.supervisor(), statusActive
 		b.coder.StatusFunc = func(string) string { return status }
-		b.turns[b.talks[boss.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
+		b.turns[b.talks[boss.Pane]] = &agents.Turn{State: agents.Running, Started: b.now()}
 		assert.Equal(t, statusActive, b.aLight())
 		status = statusBlocked
 		assert.Equal(t, statusBlocked, b.aLight())
@@ -285,7 +285,7 @@ func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 		assert.Equal(t, statusBlocked, b.aLight(), "a prompt under the page that no hook tells of")
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return false }
 		status = statusIdle
-		b.aTurn(boss).State, b.aTurn(boss).Ended = agent.Ended, b.now()
+		b.aTurn(boss).State, b.aTurn(boss).Ended = agents.Ended, b.now()
 		assert.Equal(t, statusIdle, b.aLight())
 
 		b.talks[boss.Pane] = ""

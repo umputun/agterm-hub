@@ -10,8 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const agentLimit = 3 * time.Minute
@@ -20,7 +19,7 @@ const agentLimit = 3 * time.Minute
 type agent struct {
 	run     Runner
 	name    string
-	command config.Account
+	command proc.Model
 	model   string // "" for its default
 	prompt  string
 	schema  string
@@ -52,7 +51,7 @@ func (a agent) ask(ctx context.Context, payload []byte) (json.RawMessage, error)
 	if err != nil {
 		return nil, err
 	}
-	out, err := a.run.Run(ctx, program.Command{Model: a.command, Args: args, Dir: folder, Input: input, Limit: agentLimit})
+	out, err := a.run.Run(ctx, proc.Command{Model: a.command, Args: args, Dir: folder, Input: input, Limit: agentLimit})
 	if err != nil {
 		return nil, fmt.Errorf("run %s: %w", a.name, err)
 	}

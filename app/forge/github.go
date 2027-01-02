@@ -15,7 +15,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const (
@@ -136,8 +136,8 @@ func (g *gitHub) limited(ctx context.Context, err error) error {
 	if !errors.Is(err, errLimit) {
 		return err
 	}
-	out, asked := g.run.Run(ctx, program.Command{Args: []string{"gh", "api", "graphql", "-i", "-f", "query={ viewer { login } }"}, Limit: ghLimit})
-	if exit, ok := errors.AsType[*program.ExitError](asked); ok {
+	out, asked := g.run.Run(ctx, proc.Command{Args: []string{"gh", "api", "graphql", "-i", "-f", "query={ viewer { login } }"}, Limit: ghLimit})
+	if exit, ok := errors.AsType[*proc.ExitError](asked); ok {
 		out = exit.Output
 	}
 	headers := map[string]string{}
@@ -257,7 +257,7 @@ func (g *gitHub) stocks(ctx context.Context, repos []string) (map[string]stock, 
 	}
 	if err != nil {
 		// a repo that is gone fails the query with the others in its answer
-		log.Printf("[WARN] the change query: %s", program.Tail(err))
+		log.Printf("[WARN] the change query: %s", proc.Tail(err))
 	}
 	var viewer ghWho
 	if json.Unmarshal(found["viewer"], &viewer) != nil || viewer.Login == "" {
@@ -286,8 +286,8 @@ func graphQL(ctx context.Context, run Runner, limit time.Duration, query string,
 	for _, name := range sorted(values) {
 		args = append(args, "-f", name+"="+values[name])
 	}
-	out, err := run.Run(ctx, program.Command{Args: args, Limit: limit})
-	if exit, ok := errors.AsType[*program.ExitError](err); ok {
+	out, err := run.Run(ctx, proc.Command{Args: args, Limit: limit})
+	if exit, ok := errors.AsType[*proc.ExitError](err); ok {
 		out = exit.Output
 	}
 	var answer struct {

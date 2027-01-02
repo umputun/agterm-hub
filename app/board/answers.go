@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -221,7 +221,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 }
 
 // closedPrompt is what a closed prompt asked. What a screen says can be a stranger's words, which are no markdown.
-func closedPrompt(turn agent.Turn, line string) string {
+func closedPrompt(turn agents.Turn, line string) string {
 	if len(turn.Unanswered) > 0 {
 		return closedText(turn.Unanswered)
 	}

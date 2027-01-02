@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
-	"github.com/umputun/agterm-hub/app/agent/mocks"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/mocks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -32,7 +32,7 @@ func made(t *testing.T) (*Words, *config.Config) {
 
 func reader(name string) *mocks.AgentMock {
 	return &mocks.AgentMock{NameFunc: func() string { return name },
-		AddPromptFunc: func(role agent.Role) string { return fmt.Sprintf("only %s, role %d", name, role) },
+		AddPromptFunc: func(role agents.Role) string { return fmt.Sprintf("only %s, role %d", name, role) },
 		SkillUseFunc:  func(text string) (string, bool) { return "as " + name, strings.Contains(text, "!") }}
 }
 
@@ -165,11 +165,11 @@ func TestWords_EachAgentReadsItsOwnCommandsAndInstructions(t *testing.T) {
 	for name, program := range map[string]string{"claude": hub, "robot": hub + " --caller robot"} {
 		to := w.For(reader(name))
 		brief := w.Brief(reader(name))
-		for text, role := range map[string]agent.Role{
-			to.Report(): agent.Working, to.Joined(): agent.Working, to.Followed(): agent.Working, to.Continues(): agent.Working,
-			to.PassedOn(): agent.Working, to.TypedItem(it): agent.Working, to.Handed(from): agent.Working,
-			to.FromProgram(): agent.Working,
-			brief.Rules:      agent.Supervising, brief.Chats: agent.Chatting,
+		for text, role := range map[string]agents.Role{
+			to.Report(): agents.Working, to.Joined(): agents.Working, to.Followed(): agents.Working, to.Continues(): agents.Working,
+			to.PassedOn(): agents.Working, to.TypedItem(it): agents.Working, to.Handed(from): agents.Working,
+			to.FromProgram(): agents.Working,
+			brief.Rules:      agents.Supervising, brief.Chats: agents.Chatting,
 		} {
 			assert.Equal(t, 1, strings.Count(text, "only "+name), text)
 			assert.True(t, strings.HasSuffix(text, fmt.Sprintf("\n\nonly %s, role %d", name, role)), text)

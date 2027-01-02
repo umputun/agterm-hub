@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
@@ -597,7 +597,7 @@ func (w *Window) Skills(ctx context.Context, task int64) ([]Skill, error) {
 	return skillsOf(found), err
 }
 
-func skillsOf(found []agent.Skill) []Skill {
+func skillsOf(found []agents.Skill) []Skill {
 	res := make([]Skill, len(found))
 	for i, s := range found {
 		res[i] = Skill(s)

@@ -13,9 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -57,10 +56,10 @@ func newManagerTest(t *testing.T) *managerTest {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	m := &managerTest{T: t, months: months, hub: months.hub, lab: newFakeLab(t), root: root, at: time.Now(), away: map[string]error{}}
-	run := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd program.Command) ([]byte, error) {
+	run := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd proc.Command) ([]byte, error) {
 		switch {
 		case cmd.Args[0] == "git":
-			return program.Exec{}.Run(ctx, cmd)
+			return proc.Exec{}.Run(ctx, cmd)
 		case len(cmd.Args) > 1 && cmd.Args[1] == "auth":
 			return m.login(cmd.Args[len(cmd.Args)-1])
 		case cmd.Args[0] == "glab", strings.Contains(string(cmd.Input), `"ref":`):
@@ -69,7 +68,7 @@ func newManagerTest(t *testing.T) *managerTest {
 		return m.hub.Run(ctx, cmd)
 	}}
 	made, err := New(t.Context(), Options{Database: filepath.Join(m.root, "items.db"), Pictures: filepath.Join(m.root, "pictures"), Run: run, Client: noNet(), Text: builtIn,
-		Settings: Settings{Claude: config.Account{Line: "claude"}, Hosts: Hosts{GitLab: []string{labHost, "other.example.com"}}, Minutes: 10},
+		Settings: Settings{Claude: proc.Model{Line: "claude"}, Hosts: Hosts{GitLab: []string{labHost, "other.example.com"}}, Minutes: 10},
 		Drafted:  func() ([]int64, error) { return m.drafted, m.noDraft }, Now: func() time.Time { return m.at }})
 	require.NoError(t, err)
 	m.Manager = made
@@ -236,7 +235,7 @@ func TestManager_ACheckThatBrokeShowsUntilAGoodOne(t *testing.T) {
 	m := newManagerTest(t)
 	m.hub.repo("owner/app").add(kindPR, 5)
 	m.Settle(t.Context(), "w1", View{Sessions: []string{m.checkout("app", "github.com/owner/app")}})
-	m.hub.fails["gh api graphql"] = &program.ExitError{Code: 4}
+	m.hub.fails["gh api graphql"] = &proc.ExitError{Code: 4}
 	m.tick()
 	assert.Equal(t, "gh is not signed in. Run gh auth login", m.state()[0].Error)
 	assert.Zero(t, m.state()[0].Checked)
@@ -568,7 +567,7 @@ func TestManager_GitIsAskedOnceAMinuteForACheckoutWithoutAnOrigin(t *testing.T) 
 	m := newManagerTest(t)
 	folder, asked, out := filepath.Join(m.root, "sub"), 0, ""
 	writeFile(t, filepath.Join(folder, ".git"), "gitdir: ../.git/modules/sub\n")
-	m.opts.Run = &mocks.RunnerMock{RunFunc: func(ctx context.Context, _ program.Command) ([]byte, error) {
+	m.opts.Run = &mocks.RunnerMock{RunFunc: func(ctx context.Context, _ proc.Command) ([]byte, error) {
 		asked++
 		return []byte(out), ctx.Err()
 	}}

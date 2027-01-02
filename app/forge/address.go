@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const gitLimit = 20 * time.Second
@@ -71,7 +71,7 @@ func origin(ctx context.Context, run Runner, checkout string) string {
 	data, err := os.ReadFile(filepath.Join(checkout, ".git", "config")) //nolint:gosec // a checkout of the user
 	if err != nil {
 		// .git is a file in a worktree and in a submodule
-		out, runErr := run.Run(ctx, program.Command{Args: []string{"git", "-C", checkout, "config", "--get", "remote.origin.url"}, Limit: gitLimit})
+		out, runErr := run.Run(ctx, proc.Command{Args: []string{"git", "-C", checkout, "config", "--get", "remote.origin.url"}, Limit: gitLimit})
 		if runErr != nil {
 			return ""
 		}

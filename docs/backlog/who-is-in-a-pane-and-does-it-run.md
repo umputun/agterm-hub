@@ -14,7 +14,7 @@ itself.
 for that one place. `ready` in `app/board/deliver.go` still has the gap, see
 [a waiting text is given up](waiting-text-given-up-while-program-is-unknown.md).
 
-**The way to go** is three answers in place of one, the same for every agent behind `agent.Agent`.
+**The way to go** is three answers in place of one, the same for every agent behind `agents.Agent`.
 
 - **Identity** is the agent and its conversation, from the program or from what the agent itself told of the pane.
 - **Liveness** is whether the agent runs in front, a shell has the pane, or nobody knows yet.

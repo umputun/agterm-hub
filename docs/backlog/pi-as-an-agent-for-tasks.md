@@ -5,7 +5,7 @@ added: 2027-01-01
 # pi cannot work on a task
 
 With pi, or its distribution oh-my-pi (`omp`), a task could run on a local model or on that of any other provider. It comes
-after Codex and Antigravity are agents for tasks, as the next one behind `agent.Agent`.
+after Codex and Antigravity are agents for tasks, as the next one behind `agents.Agent`.
 
 **One agent for both.** pi and omp are one agent for the hub, and the user puts `pi` or `omp` as its command. A single
 extension file in TypeScript takes the place of the hooks, and setup installs it, as it does the plugin of Claude Code.

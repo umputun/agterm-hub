@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // document is the text of a review that has no other one. Its lines 5 and 11 are what a question can be about.
@@ -60,7 +60,7 @@ func (h *hub) submitted(id string) map[string]agtermtest.Reply {
 
 // sums has claude -p answer with this text for each review and each long command.
 func (p *programs) sums(text string) {
-	p.answer("claude ", func(program.Command) ([]byte, error) { return json.Marshal(row{"result": text}) })
+	p.answer("claude ", func(proc.Command) ([]byte, error) { return json.Marshal(row{"result": text}) })
 }
 
 // approves has a session wait for the approval of a draft, with its summary on the card.

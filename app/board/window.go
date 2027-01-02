@@ -1,8 +1,3 @@
-// Package board has the tasks of each agterm window: what the page shows of them, what is delivered to their sessions,
-// and what the user, the supervisor and the sessions do to them.
-//
-// A Window is looked over in rounds. A round reads agterm's tree once, and makes rows from the record, the logs of the
-// sessions and what the hooks said. The page gets a snapshot of the last round, which is never changed.
 package board
 
 import (
@@ -14,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
@@ -136,7 +131,7 @@ type Params struct {
 	Hub       store.Hub
 	Store     *store.Store
 	Agterm    Agterm
-	Agents    *agent.Registry
+	Agents    *agents.Registry
 	Dialogs   Dialogs
 	Sessions  Sessions
 	Center    Center
@@ -329,10 +324,10 @@ func (w *Window) supervisor() store.Task {
 func (w *Window) wordsFor(name string) *words.Words { return w.Words.For(w.Agents.Of(name)) }
 
 // boss is the agent that supervises this window.
-func (w *Window) boss() agent.Agent { return w.Agents.Of(w.Hub.Agent) }
+func (w *Window) boss() agents.Agent { return w.Agents.Of(w.Hub.Agent) }
 
 // worker is the agent of a task. Without a name in it, as for the receiver of a message, it is the one in that pane now.
-func (w *Window) worker(t store.Task) agent.Agent {
+func (w *Window) worker(t store.Task) agents.Agent {
 	if t.Agent != "" {
 		return w.Agents.Of(t.Agent)
 	}

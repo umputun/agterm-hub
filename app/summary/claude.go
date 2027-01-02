@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const callTime = 20 * time.Second
@@ -22,9 +22,9 @@ var errOff = errors.New("turned off")
 //go:generate moq -out mocks/runner.go -pkg mocks -skip-ensure -fmt goimports . Runner
 //go:generate moq -out mocks/texts.go -pkg mocks -skip-ensure -fmt goimports . Texts
 
-// Runner runs a headless Claude to its end and gives what it wrote to stdout. A program.Exec is one.
+// Runner runs a headless Claude to its end and gives what it wrote to stdout. A proc.Exec is one.
 type Runner interface {
-	Run(ctx context.Context, cmd program.Command) ([]byte, error)
+	Run(ctx context.Context, cmd proc.Command) ([]byte, error)
 }
 
 // claude is a headless Claude that answers one prompt about a payload.
@@ -54,7 +54,7 @@ func (c claude) ask(ctx context.Context, s Settings, name string, input any, siz
 	if err = enc.Encode(input); err != nil {
 		return "", fmt.Errorf("encode the input: %w", err)
 	}
-	out, err := c.runner.Run(ctx, program.Command{Model: s.Claude, Args: headless(prompt, s.Model), Input: data.Bytes(), Limit: callTime})
+	out, err := c.runner.Run(ctx, proc.Command{Model: s.Claude, Args: headless(prompt, s.Model), Input: data.Bytes(), Limit: callTime})
 	if err != nil {
 		return "", fmt.Errorf("run claude: %w", err)
 	}

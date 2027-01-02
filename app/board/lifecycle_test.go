@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
@@ -536,19 +536,19 @@ func TestWindow_EachRoleKeepsItsAgentOverAnAnswerAndARestart(t *testing.T) {
 		task := b.task("fix the lexer")
 		require.Equal(t, []string{"claude", "robot"}, []string{b.Hub.Agent, task.Agent})
 
-		questions := []agent.Question{cQuestion("Which?", "a", "b")}
-		held, answered := agent.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.now()}, []agent.Answer(nil)
-		b.robot.PendingFunc = func(conversation string) (agent.Pending, bool) {
+		questions := []agents.Question{cQuestion("Which?", "a", "b")}
+		held, answered := agents.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.now()}, []agents.Answer(nil)
+		b.robot.PendingFunc = func(conversation string) (agents.Pending, bool) {
 			return held, conversation == task.Conversation && held.ID != ""
 		}
-		b.robot.AnswerFunc = func(id string, answers []agent.Answer) error {
+		b.robot.AnswerFunc = func(id string, answers []agents.Answer) error {
 			assert.Equal(t, "ask1", id)
 			held.ID, answered = "", answers
 			b.works(task)
 			return nil
 		}
 		turn := b.turns[task.Conversation]
-		turn.Ask = &agent.Ask{ID: "ask1", Questions: questions}
+		turn.Ask = &agents.Ask{ID: "ask1", Questions: questions}
 		b.prompts[task.Pane] = screen.Prompt{Error: "something lies over it"}
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
 		b.round()
@@ -598,7 +598,7 @@ func TestWindow_APausedTaskThatCannotStartHoldsUpNoOther(t *testing.T) {
 		why  string
 	}{
 		"its agent is not there": {func(*bench, sessions.Opening) (sessions.Opened, error) {
-			return sessions.Opened{}, fmt.Errorf("%w: %q", agent.ErrUnknown, "claude")
+			return sessions.Opened{}, fmt.Errorf("%w: %q", agents.ErrUnknown, "claude")
 		}, "no such agent"},
 		"its saved launcher is gone": {func(b *bench, o sessions.Opening) (sessions.Opened, error) {
 			id := b.app.AddSession(agtermtest.Session{Name: o.Title, Cwd: o.Project, Parent: b.home, Left: agtermtest.Pane{Screen: "claude-two: command not found"}})

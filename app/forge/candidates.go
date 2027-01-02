@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // states of an item another one refers to
@@ -379,7 +379,7 @@ func (h hub) discussion(ctx context.Context, one state, awaiting map[int]bool) (
 
 // isGone is whether GitHub said that something is not there, or not for this user, in place of failing.
 func isGone(err error) bool {
-	exit, ok := errors.AsType[*program.ExitError](err)
+	exit, ok := errors.AsType[*proc.ExitError](err)
 	if !ok {
 		return false
 	}

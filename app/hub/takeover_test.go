@@ -17,8 +17,8 @@ import (
 
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/forge/program"
 	"github.com/umputun/agterm-hub/app/hub/mocks"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/updates"
 )
@@ -38,14 +38,14 @@ type saysVersion struct {
 	while func() // it is asked
 }
 
-func (s *saysVersion) Run(_ context.Context, cmd program.Command) ([]byte, error) {
+func (s *saysVersion) Run(_ context.Context, cmd proc.Command) ([]byte, error) {
 	s.asked++
 	if s.while != nil {
 		s.while()
 	}
 	text, err := os.ReadFile(cmd.Args[0])
 	if err != nil || string(text) == "blocked" {
-		return nil, &program.ExitError{Code: 1}
+		return nil, &proc.ExitError{Code: 1}
 	}
 	return []byte("agterm-hub " + string(text) + "\n"), nil
 }

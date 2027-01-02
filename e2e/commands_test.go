@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const (
@@ -82,7 +82,7 @@ func TestCommand_ALongOneSaysWhatItDoesAndOpensWithAPress(t *testing.T) {
 	}
 	lines = append(lines, strings.Split(strings.Repeat("E\n", 10)+"python3 look.py", "\n")...)
 	told := make(chan struct{})
-	h.programs.answer("claude ", func(program.Command) ([]byte, error) {
+	h.programs.answer("claude ", func(proc.Command) ([]byte, error) {
 		<-told
 		return []byte(asJSON(row{"result": does})), nil
 	})

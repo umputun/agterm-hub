@@ -11,7 +11,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const (
@@ -144,7 +144,7 @@ func (l *lab) viewer(ctx context.Context) (string, error) {
 
 // api calls the API of the host; without --hostname glab would take that of the current folder.
 func (l *lab) api(ctx context.Context, path string) ([]byte, error) {
-	out, err := l.run.Run(ctx, program.Command{Args: []string{"glab", "api", "--hostname", l.host, path}, Limit: glabLimit})
+	out, err := l.run.Run(ctx, proc.Command{Args: []string{"glab", "api", "--hostname", l.host, path}, Limit: glabLimit})
 	if err != nil {
 		return nil, told(l.host+": "+path, err, errGitLab)
 	}

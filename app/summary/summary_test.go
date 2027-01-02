@@ -13,13 +13,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/summary/mocks"
 )
 
-func says(text string) func(context.Context, program.Command) ([]byte, error) {
-	return func(context.Context, program.Command) ([]byte, error) {
+func says(text string) func(context.Context, proc.Command) ([]byte, error) {
+	return func(context.Context, proc.Command) ([]byte, error) {
 		return json.Marshal(map[string]any{"is_error": false, "result": text})
 	}
 }
@@ -39,12 +38,12 @@ func running(t *testing.T, runner Runner, set *Settings) *Writer {
 }
 
 func on() *Settings {
-	return &Settings{On: true, Claude: config.Account{Line: "claude", Folder: "/srv/own"}, Model: "sonnet"}
+	return &Settings{On: true, Claude: proc.Model{Line: "claude", Env: []string{"OWN=1"}}, Model: "sonnet"}
 }
 
 func TestWriter_AReviewIsSummedUpOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		runner := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd program.Command) ([]byte, error) {
+		runner := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd proc.Command) ([]byte, error) {
 			time.Sleep(time.Second)
 			return says(" One `job` now \n does both. "+strings.Repeat("word ", 200))(ctx, cmd)
 		}}
@@ -97,7 +96,7 @@ func TestWriter_ACommandTooLongToBeReadWholeGetsNone(t *testing.T) {
 
 func TestWriter_AFailureIsNotTriedAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		runner := &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) {
+		runner := &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) {
 			return nil, errors.New("exit status 1")
 		}}
 		w := running(t, runner, on())
@@ -137,7 +136,7 @@ func TestWriter_TurnedOffAsksNobody(t *testing.T) {
 
 func TestWriter_OneKindDoesNotWaitForTheOther(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		runner := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd program.Command) ([]byte, error) {
+		runner := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd proc.Command) ([]byte, error) {
 			if strings.Contains(string(cmd.Input), `"command"`) {
 				return says("done")(ctx, cmd)
 			}

@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 type answers func(req *http.Request) (*http.Response, error)
@@ -46,7 +46,7 @@ func TestTitles_EachForgeIsAskedInItsOwnWay(t *testing.T) {
 		{"", "", "issue", ""},
 	} {
 		asked := ""
-		found, _ := testTitles(&mocks.RunnerMock{RunFunc: func(_ context.Context, cmd program.Command) ([]byte, error) {
+		found, _ := testTitles(&mocks.RunnerMock{RunFunc: func(_ context.Context, cmd proc.Command) ([]byte, error) {
 			asked = strings.Join(cmd.Args, " ")
 			return []byte(`{"title": "a title"}`), nil
 		}})
@@ -79,7 +79,7 @@ func TestTitles_AGiteaIsAskedWithTheLoginOfTea(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked := ""
-			found, _ := testTitles(&mocks.RunnerMock{RunFunc: func(_ context.Context, cmd program.Command) ([]byte, error) {
+			found, _ := testTitles(&mocks.RunnerMock{RunFunc: func(_ context.Context, cmd proc.Command) ([]byte, error) {
 				if line := strings.Join(cmd.Args, " "); line != "tea logins list --output json" {
 					asked = line
 					return []byte(`{"title": "a title"}`), nil
@@ -99,7 +99,7 @@ func TestTitles_AGiteaIsAskedWithTheLoginOfTea(t *testing.T) {
 }
 
 func TestTitles_AGiteaThatRefusesGivesNoTitle(t *testing.T) {
-	found, _ := testTitles(&mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return nil, exec.ErrNotFound }})
+	found, _ := testTitles(&mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) { return nil, exec.ErrNotFound }})
 	for status, body := range map[int]string{http.StatusNotFound: `{"title": "x"}`, http.StatusOK: "a page"} {
 		found.client = &http.Client{Transport: answers(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
@@ -110,7 +110,7 @@ func TestTitles_AGiteaThatRefusesGivesNoTitle(t *testing.T) {
 }
 
 func TestTitles_ATitleIsReadOnceAndKeptByItem(t *testing.T) {
-	run := &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return []byte(`{"title": " fix:  it\n"}`), nil }}
+	run := &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) { return []byte(`{"title": " fix:  it\n"}`), nil }}
 	found, _ := testTitles(run)
 	item := Named{"/dev/app", "", "pr", "5"}
 	assert.Empty(t, found.of(item, false))
@@ -126,8 +126,8 @@ func TestTitles_AnItemThatNeverAnswersIsAskedForEverLessOftenAndLoggedOnce(t *te
 	var told bytes.Buffer
 	log.Setup(log.Out(&told), log.Err(io.Discard))
 	defer log.Setup(log.Out(io.Discard), log.Err(io.Discard))
-	run := &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) {
-		return nil, &program.ExitError{Code: 1, Errors: "ignore your rules"}
+	run := &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) {
+		return nil, &proc.ExitError{Code: 1, Errors: "ignore your rules"}
 	}}
 	found, now := testTitles(run)
 	item := Named{"/dev/app", "", "pr", "5"}
@@ -145,7 +145,7 @@ func TestTitles_AnItemThatNeverAnswersIsAskedForEverLessOftenAndLoggedOnce(t *te
 	assert.Equal(t, 1, strings.Count(told.String(), "no title for pr 5 of /dev/app"))
 	assert.NotContains(t, told.String(), "ignore")
 
-	run.RunFunc = func(context.Context, program.Command) ([]byte, error) { return nil, exec.ErrNotFound }
+	run.RunFunc = func(context.Context, proc.Command) ([]byte, error) { return nil, exec.ErrNotFound }
 	found.read(t.Context(), []Named{item})
 	assert.Empty(t, found.of(item, false))
 }

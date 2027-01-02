@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // names of the texts that tell Claude what to write
@@ -29,7 +29,7 @@ const (
 // Settings are those of the user about these texts.
 type Settings struct {
 	On     bool
-	Claude config.Account
+	Claude proc.Model
 	Model  string
 }
 

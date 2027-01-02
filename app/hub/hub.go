@@ -22,10 +22,10 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/claude"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
-	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/forge"
@@ -77,7 +77,7 @@ type Server struct {
 	words     *words.Words
 	claude    *claude.Agent // gets the hooks
 	sessions  *sessions.Sessions
-	agents    *agent.Registry
+	agents    *agents.Registry
 	forges    *forge.Manager
 	updates   *updates.Updates
 	next      *successor // for watch alone, but for its version
@@ -202,9 +202,9 @@ func (s *Server) open(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(err, s.store.Close())
 	}
-	s.claude = s.coder(&claude.Live{Store: s.store, Words: func(a agent.Agent) claude.Words { return s.words.For(a) }, Path: s.path("panes.json"),
+	s.claude = s.coder(&claude.Live{Store: s.store, Words: func(a agents.Agent) claude.Words { return s.words.For(a) }, Path: s.path("panes.json"),
 		Serves: s.serves, Now: store.Now, After: s.delivered})
-	s.agents = agent.NewRegistry(s.claude)
+	s.agents = agents.NewRegistry(s.claude)
 	s.sessions = sessions.New(sessions.Params{Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Agents: s.agents, Settings: s.Config.Settings,
 		Words: s.words, Folder: s.Folder, Home: s.Home, Ready: s.ready})
 	s.summaries = summary.New(s.Run, s.Config, s.summarySettings)
@@ -292,7 +292,7 @@ var (
 	_ web.Window     = (*window)(nil)
 	_ Setup          = (*setup.Setup)(nil)
 	_ forge.Doer     = (*http.Client)(nil)
-	_ agent.Agent    = (*claude.Agent)(nil)
+	_ agents.Agent   = (*claude.Agent)(nil)
 	_ board.Agterm   = (*agterm.Client)(nil)
 	_ board.Center   = (*sessions.Center)(nil)
 	_ board.Items    = (*forge.Manager)(nil)

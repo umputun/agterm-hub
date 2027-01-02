@@ -11,7 +11,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const (
@@ -39,11 +39,11 @@ func lookAt(ctx context.Context, run Runner, host string, limit time.Duration) e
 	if host == githubHost {
 		name, missing, login = "gh", errNoGh, errGhSignedOut
 	}
-	_, err := run.Run(ctx, program.Command{Args: []string{name, "auth", "status", "--hostname", host}, Limit: limit})
+	_, err := run.Run(ctx, proc.Command{Args: []string{name, "auth", "status", "--hostname", host}, Limit: limit})
 	if errors.Is(err, exec.ErrNotFound) {
 		return missing
 	}
-	if exit, ok := errors.AsType[*program.ExitError](err); ok && signedOut.MatchString(string(exit.Output)+exit.Errors) {
+	if exit, ok := errors.AsType[*proc.ExitError](err); ok && signedOut.MatchString(string(exit.Output)+exit.Errors) {
 		return login
 	}
 	return nil

@@ -13,7 +13,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // who judges
@@ -84,7 +84,7 @@ func (j *judge) assess(ctx context.Context, item string, payload any, valid func
 		return answer{}, fmt.Errorf("ask the judge: %w", ctx.Err())
 	}
 	if err != nil {
-		log.Printf("[WARN] %s was not judged: %s", item, program.Tail(err))
+		log.Printf("[WARN] %s was not judged: %s", item, proc.Tail(err))
 		res := answer{Failed: err, Same: last.Text == text}
 		// the text of a judge can be of another version
 		if last.Verdict != "" && valid(json.RawMessage(last.Verdict)) == nil {

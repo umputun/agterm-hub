@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -46,7 +46,7 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 	if err != nil {
 		return Opened{}, err
 	}
-	run, err := s.agents(ctx, with, parent, o)
+	run, err := s.commands(ctx, with, parent, o)
 	if err != nil {
 		return Opened{}, err
 	}
@@ -63,16 +63,16 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 	return Opened{Session: id, PaneID: pane, Parent: parent.ID}, nil
 }
 
-// agents are the commands that a session gets, and the folder they start in.
-type agents struct {
+// commands are those that a session gets, and the folder they start in.
+type commands struct {
 	left, right string // right is "" for none
 	cwd         string
 }
 
-func (s *Sessions) agents(ctx context.Context, with agent.Agent, parent agterm.Session, o Opening) (agents, error) {
+func (s *Sessions) commands(ctx context.Context, with agents.Agent, parent agterm.Session, o Opening) (commands, error) {
 	if o.How != nil {
 		// its log is with its account, so it cannot move to one with more room
-		res := agents{left: with.Command(agent.Launch{Launcher: o.How.Launcher, ConversationID: o.How.Conversation}), right: o.How.Peer, cwd: o.How.Cwd}
+		res := commands{left: with.Command(agents.Launch{Launcher: o.How.Launcher, ConversationID: o.How.Conversation}), right: o.How.Peer, cwd: o.How.Cwd}
 		if !isDir(res.cwd) {
 			// a worktree can be gone by then, and the conversation is found from any folder
 			res.cwd = o.Project
@@ -81,9 +81,9 @@ func (s *Sessions) agents(ctx context.Context, with agent.Agent, parent agterm.S
 	}
 	line, err := with.Launcher(ctx, parent.Program(agterm.Left), s.limits())
 	if err != nil {
-		return agents{}, err //nolint:wrapcheck // words for the user
+		return commands{}, err //nolint:wrapcheck // words for the user
 	}
-	res := agents{left: with.Command(agent.Launch{Launcher: line}), cwd: o.Project}
+	res := commands{left: with.Command(agents.Launch{Launcher: line}), cwd: o.Project}
 	if s.p.Settings().PeerAgent {
 		res.right = s.peer(parent)
 	}
@@ -91,7 +91,7 @@ func (s *Sessions) agents(ctx context.Context, with agent.Agent, parent agterm.S
 }
 
 // start runs the agents in a session that was just opened and gives the id of its left pane.
-func (w site) start(ctx context.Context, id string, run agents) (string, error) {
+func (w site) start(ctx context.Context, id string, run commands) (string, error) {
 	if err := w.attached(ctx, id); err != nil {
 		return "", err
 	}

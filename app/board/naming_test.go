@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/store"
@@ -246,7 +246,7 @@ func TestWindow_APRThatASessionOpenedIsItsItem(t *testing.T) {
 		b.round()
 		b.round()
 		assert.Equal(t, task.ID, b.aWorksOn("5", 0))
-		b.turns[b.talks[task.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
+		b.turns[b.talks[task.Pane]] = &agents.Turn{State: agents.Running, Started: b.now()}
 		b.round()
 		b.round()
 		assert.Equal(t, task.ID, b.aWorksOn("5", 0), "a restarted server reads only the end of a transcript")

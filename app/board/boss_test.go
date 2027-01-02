@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -63,7 +63,7 @@ func TestWindow_TheSupervisorSeesTheSessions(t *testing.T) {
 		other := b.app.AddSession(agtermtest.Session{Name: "side", Workspace: "work", Cwd: b.project, Context: "looks at the parser",
 			Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 		b.runs(other, "talk")
-		b.turns[b.talk(b.pane(other))] = &agent.Turn{State: agent.Ended, Reply: "All read."}
+		b.turns[b.talk(b.pane(other))] = &agents.Turn{State: agents.Ended, Reply: "All read."}
 
 		seen := b.looks()
 		require.Len(t, seen.Sessions, 2)

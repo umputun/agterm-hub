@@ -9,7 +9,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -121,7 +121,7 @@ func (w *Window) notReopened(ctx context.Context, t store.Task) error {
 
 // answerDue tells whether the session's review closed after its turn ended, so that the answer is about to wake it. It
 // shows idle until then.
-func (w *Window) answerDue(session string, turn agent.Turn) bool {
+func (w *Window) answerDue(session string, turn agents.Turn) bool {
 	gone := w.reviewClosed[session]
 	return !math.IsInf(gone, 1) && turn.Ended < gone && w.now() < gone+startSeconds
 }
@@ -140,7 +140,7 @@ func (w *Window) lastWork(ctx context.Context, t store.Task) (users, all float64
 }
 
 // onlyAnswers tells whether a turn began with a question of the supervisor.
-func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn agent.Turn, delivered float64) (bool, error) {
+func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn agents.Turn, delivered float64) (bool, error) {
 	asks, err := w.Store.AsksDelivered(ctx, store.Address{Session: t.Session, Pane: t.Pane, Conversation: t.Conversation})
 	if err != nil {
 		return false, fmt.Errorf("read what the session of task %d was asked: %w", t.ID, err)
@@ -150,7 +150,7 @@ func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn agent.Turn,
 
 // unreported tells whether the task's turn ended without a word that it needs the user or is finished, and nobody was told
 // yet. What the supervisor was told, or said, while something still ran counts only as long as something runs.
-func (w *Window) unreported(ctx context.Context, t store.Task, turn agent.Turn, lines []store.Entry, works bool) (bool, error) {
+func (w *Window) unreported(ctx context.Context, t store.Task, turn agents.Turn, lines []store.Entry, works bool) (bool, error) {
 	told := lastOf(lines, func(e store.Entry) bool {
 		return (e.Kind == store.KindTurn || e.Kind == store.KindContinued || e.Author == store.AuthorSupervisor) && (works || e.Reason != store.ReasonRuns)
 	})
@@ -228,7 +228,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 	if max(turn.LastTyped().At, turn.Since) > t.Reported {
 		w.his[filing{t.ID, t.Result}] = true
 	}
-	if w.his[filing{t.ID, t.Result}] || turn.State == agent.Stopped {
+	if w.his[filing{t.ID, t.Result}] || turn.State == agents.Stopped {
 		return "", false
 	}
 	if why := w.inUse(t, s, turn, l); why != "" {
@@ -246,7 +246,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 }
 
 // inUse is what the session of a finished task still shows or does.
-func (w *Window) inUse(t store.Task, s *agterm.Session, turn agent.Turn, l *look) string {
+func (w *Window) inUse(t store.Task, s *agterm.Session, turn agents.Turn, l *look) string {
 	now := w.now()
 	since(w.reviewGone, s.ID, len(s.Reviews) > 0, now)
 	gone := w.reviewGone[s.ID]
@@ -263,7 +263,7 @@ func (w *Window) inUse(t store.Task, s *agterm.Session, turn agent.Turn, l *look
 	case turn.Ended < gone && now < gone+startSeconds:
 		return keptWork
 	// the report comes before the end of the turn it was made in
-	case runs(s) || s.Status == statusBlocked || turn.State != agent.Ended || turn.Ended < t.Reported:
+	case runs(s) || s.Status == statusBlocked || turn.State != agents.Ended || turn.Ended < t.Reported:
 		return keptWork
 	}
 	return ""
@@ -440,5 +440,5 @@ func (w *Window) alive(t store.Task, lines []store.Entry, l *look) bool {
 		return false
 	}
 	turn, err := w.turnNow(t, false)
-	return err == nil && turn.State != agent.Stopped && store.Handed(lines).State != store.StateFailed
+	return err == nil && turn.State != agents.Stopped && store.Handed(lines).State != store.StateFailed
 }

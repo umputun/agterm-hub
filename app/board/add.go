@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -127,7 +127,7 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 // joins is the agent in the left pane of a session that is added, with its conversation, nil and "" for none. After a start
 // of agterm a pane has its conversation before its program, and a suspended agent leaves the pane to something else. Without
 // the conversation the session would get a second task.
-func (w *Window) joins(s *agterm.Session) (agent.Agent, string) {
+func (w *Window) joins(s *agterm.Session) (agents.Agent, string) {
 	pane := s.PaneID(left)
 	if a, conversation := w.connected(s, left); a != nil || pane == "" {
 		return a, conversation

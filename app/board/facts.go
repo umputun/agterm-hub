@@ -12,7 +12,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -114,8 +114,8 @@ func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
 
 // spansOf is when a task was worked on up to a result: after an earlier one its session can have had other work until the
 // task went on.
-func spansOf(t store.Task, result store.Entry, lines []store.Entry) []agent.Span {
-	res := []agent.Span{{Since: t.Created, Until: result.Created}}
+func spansOf(t store.Task, result store.Entry, lines []store.Entry) []agents.Span {
+	res := []agents.Span{{Since: t.Created, Until: result.Created}}
 	for i, e := range lines {
 		if e.Kind != store.KindResult || e.ID >= result.ID {
 			continue
@@ -133,7 +133,7 @@ func spansOf(t store.Task, result store.Entry, lines []store.Entry) []agent.Span
 			// with nothing said before the next result nobody can tell when that work began
 			since = e.Created
 		}
-		res = append(res, agent.Span{Since: since, Until: result.Created})
+		res = append(res, agents.Span{Since: since, Until: result.Created})
 	}
 	return res
 }
@@ -207,7 +207,7 @@ func lastBefore(lines []store.Entry, at float64) string {
 	return kind
 }
 
-func (w *Window) loggedIn(found agent.Facts, lines []store.Entry, pauses []store.Pause) *logged {
+func (w *Window) loggedIn(found agents.Facts, lines []store.Entry, pauses []store.Pause) *logged {
 	res := &logged{Rounds: found.Rounds, Models: append([]string{}, found.Models...), Efforts: append([]string{}, found.Efforts...),
 		Accounts: append([]string{}, found.Accounts...), Tokens: found.Tokens, Yours: repliesIn(lines, pauses)}
 	itself := map[string]bool{}

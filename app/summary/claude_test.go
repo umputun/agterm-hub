@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/summary/mocks"
 )
 
@@ -51,7 +51,7 @@ func TestClaude_WhatCannotBeReadIsAFailure(t *testing.T) {
 		"an error":  {`{"is_error": true, "result": "limit reached"}`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			runner := &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return []byte(tt.out), tt.err }}
+			runner := &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) { return []byte(tt.out), tt.err }}
 			_, err := claude{runner: runner, texts: prompts()}.ask(t.Context(), *on(), ReviewText, nil, 100)
 			assert.Error(t, err)
 		})

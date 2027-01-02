@@ -22,7 +22,7 @@ It waits until the page is no longer made for two lists: the tabs and their layo
 - The title and the link stay on the page. The link is `https` alone: `OpenWeb` has the saved logins of the user and takes
   `http` and this computer too.
 - The folder goes through `startsIn`. With any other one, or none, the page asks for the project.
-- The output needs a limit: `program.Exec` keeps all that a program prints.
+- The output needs a limit: `proc.Exec` keeps all that a program prints.
 
 What to mind:
 

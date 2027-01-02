@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -55,7 +55,7 @@ func (w *Window) tellSupervisor(ctx context.Context, l *look) error {
 type bossNow struct {
 	store.Task
 	found found
-	turn  agent.Turn
+	turn  agents.Turn
 	why   error // why it can take no mail now
 }
 
@@ -110,7 +110,7 @@ func (w *Window) toldBefore(ctx context.Context, e store.Entry, last store.Messa
 		return true, nil
 	case e.Kind == store.KindText && e.View == store.ViewChat && w.subagentWorks(ctx, e.Chat, *last.Delivered, b):
 		return true, nil
-	case e.Kind == store.KindAnswer && b.turn.State == agent.Ended:
+	case e.Kind == store.KindAnswer && b.turn.State == agents.Ended:
 		_, err := w.Store.SettleEntry(ctx, w.id, e.ID)
 		return true, w.stored(err)
 	}
@@ -127,7 +127,7 @@ func (w *Window) stored(err error) error {
 // subagentWorks tells whether a subagent works on a text of a chat that the supervisor got at since, or asks the user for a
 // permission.
 func (w *Window) subagentWorks(ctx context.Context, chat int64, since float64, b bossNow) bool {
-	if b.turn.State == agent.Ended {
+	if b.turn.State == agents.Ended {
 		return runs(b.found.Session) || b.found.Status == statusBlocked
 	}
 	// after a turn that was cut off the status tells nothing, while a subagent at work goes on by itself

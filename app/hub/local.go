@@ -17,12 +17,13 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/claude"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
-	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
@@ -162,7 +163,7 @@ func (p Params) coder(live *claude.Live) *claude.Agent {
 // CallerOf is what the environment of a command says of the agent of this name that runs it.
 func CallerOf(name string, env func(string) string) (conversation, entrypoint string, err error) {
 	if name != claude.Name {
-		return "", "", store.RefusedError(fmt.Sprintf("%v: %q", agent.ErrUnknown, name))
+		return "", "", store.RefusedError(fmt.Sprintf("%v: %q", agents.ErrUnknown, name))
 	}
 	conversation, entrypoint = claude.Caller(env)
 	return conversation, entrypoint, nil
@@ -194,7 +195,7 @@ func (p Params) forgeSettings() forge.Settings {
 	set := p.Config.Settings()
 	return forge.Settings{Repos: set.GithubRepos, Hosts: forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts}, Minutes: set.ForgeMinutes, CheckoutFolders: set.CheckoutFolders,
 		Judge: set.Judge, JudgePrivate: set.JudgePrivate, JudgeGitLab: set.JudgeGitlab, Models: set.JudgeModels, JevKeyFile: set.JevKeyFile, HiddenFolder: set.HiddenFolder,
-		Claude: p.first(), Codex: set.Codex, Agy: set.Agy}
+		Claude: p.first(), Codex: p.model(set.Codex, ""), Agy: p.model(set.Agy, "")}
 }
 
 func (s *Server) summarySettings() summary.Settings {
@@ -203,11 +204,17 @@ func (s *Server) summarySettings() summary.Settings {
 }
 
 // first is the account of Claude Code that does small work for the hub itself.
-func (p Params) first() config.Account {
+func (p Params) first() proc.Model {
 	if accounts := p.Config.Settings().Accounts(p.Home); len(accounts) > 0 {
-		return accounts[0]
+		return p.model(accounts[0].Line, accounts[0].Folder)
 	}
-	return config.Account{}
+	return proc.Model{}
+}
+
+// model is a command that gets no login of Claude Code from the variables of this program. Folder is that of its account,
+// "" for another agent.
+func (p Params) model(line, folder string) proc.Model {
+	return proc.Model{Line: line, Env: claude.LoginEnv(os.Environ(), folder, p.Home)}
 }
 
 // watched reads the settings again once their file changed.

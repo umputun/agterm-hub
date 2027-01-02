@@ -11,7 +11,7 @@ import (
 )
 
 // Not in mocks: these need the types of this package, whose own tests import that one.
-//go:generate moq -out agent_mock_test.go -fmt goimports . Agent Maintenance
+//go:generate moq -out agent_mock_test.go -fmt goimports . Agent
 
 // Agent is what one coding agent needs of setup. It makes changes and carries out none.
 type Agent interface {
@@ -19,11 +19,6 @@ type Agent interface {
 	Ready() bool
 	// Check looks at all of it and changes nothing. The checks stand also beside an error, which leaves no plan.
 	Check(ctx context.Context) ([]Check, error)
-}
-
-// Maintenance is what an Agent has besides when setup installs files or commands for it, which have to be renewed and
-// taken out again.
-type Maintenance interface {
 	// Renewal is what brings the parts that setup installed up to date. It adds none that is not there.
 	Renewal(ctx context.Context) ([]Change, error)
 	// Outdated tells whether such a part is not the one of this program. An error stands for what could not be asked.

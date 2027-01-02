@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
@@ -203,9 +203,9 @@ func TestWindow_ATaskTheUserLeftStaysWhileItsSessionWaits(t *testing.T) {
 			return func() { b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = 0 }) }
 		},
 		"a row that cannot be read": func(b *bench, t store.Task) func() {
-			b.aReads(func(conversation string, typed bool) (agent.Turn, error) {
+			b.aReads(func(conversation string, typed bool) (agents.Turn, error) {
 				if conversation == b.talks[t.Pane] {
-					return agent.Turn{}, errors.New("no log")
+					return agents.Turn{}, errors.New("no log")
 				}
 				return b.turnOf(conversation, typed)
 			})

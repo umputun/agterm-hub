@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -79,7 +79,7 @@ func conversationsIn(lines []store.Entry) []string {
 }
 
 // logsOf names the records of these conversations of an agent that are still there, "" for none.
-func (w *Window) logsOf(a agent.Agent, conversations []string) string {
+func (w *Window) logsOf(a agents.Agent, conversations []string) string {
 	var paths []string
 	for _, conversation := range conversations {
 		if path := a.Record(conversation); path != "" {

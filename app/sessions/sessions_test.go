@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
-	agentmocks "github.com/umputun/agterm-hub/app/agent/mocks"
+	"github.com/umputun/agterm-hub/app/agents"
+	agentmocks "github.com/umputun/agterm-hub/app/agents/mocks"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/config"
@@ -54,10 +54,10 @@ func newRig(t *testing.T) *rig {
 	coder.LaunchersFunc = func(conversation string) []string { return r.talks[conversation].launchers }
 	coder.FolderFunc = func(conversation string) (string, error) { return r.talks[conversation].folder, nil }
 	r.Sessions = New(Params{
-		Agents:   agent.NewRegistry(coder),
+		Agents:   agents.NewRegistry(coder),
 		Agterm:   func(socket string) Agterm { return agterm.New(socket) },
 		Settings: settings,
-		Words:    &mocks.WordsMock{BriefFunc: func(agent.Agent) agent.Brief { return agent.Brief{Rules: r.rules, Chats: "the chats"} }},
+		Words:    &mocks.WordsMock{BriefFunc: func(agents.Agent) agents.Brief { return agents.Brief{Rules: r.rules, Chats: "the chats"} }},
 		Folder:   filepath.Join(root, "state"), Home: home,
 		Ready: func(context.Context) bool { return !r.bare },
 		Run: func(context.Context, string) ([]byte, error) {
@@ -88,7 +88,7 @@ func anAgent(set func() config.Settings) *agentmocks.AgentMock {
 		}
 		return accounts[0], false, nil
 	}
-	instead := func(l agent.Limits) map[string]string {
+	instead := func(l agents.Limits) map[string]string {
 		res := map[string]string{}
 		for _, own := range set().Accounts("") {
 			for _, other := range set().Accounts("") {
@@ -105,7 +105,7 @@ func anAgent(set func() config.Settings) *agentmocks.AgentMock {
 			_, ok, _ := find(args)
 			return ok || config.Program(args) != "" && config.Program(args) == config.NameOf(set().SupervisorCommand)
 		},
-		LauncherFunc: func(ctx context.Context, args []string, limits func(context.Context) (agent.Limits, error)) (string, error) {
+		LauncherFunc: func(ctx context.Context, args []string, limits func(context.Context) (agents.Limits, error)) (string, error) {
 			own, _, err := find(args)
 			if err != nil || limits == nil {
 				return own.Line, err
@@ -122,39 +122,39 @@ func anAgent(set func() config.Settings) *agentmocks.AgentMock {
 			}
 			return ""
 		},
-		CommandFunc: func(l agent.Launch) string {
+		CommandFunc: func(l agents.Launch) string {
 			if l.ConversationID == "" {
 				return l.Launcher
 			}
 			return l.Launcher + " --resume " + l.ConversationID
 		},
-		SupervisorFunc: func(had string, b agent.Brief) (agent.Supervisor, error) {
+		SupervisorFunc: func(had string, b agents.Brief) (agents.Supervisor, error) {
 			own, _, err := find(config.Command(had))
 			if err != nil {
-				return agent.Supervisor{}, err
+				return agents.Supervisor{}, err
 			}
 			line := cmp.Or(set().SupervisorCommand, own.Line) + " --supervise" + set().SupervisorModel
-			return agent.Supervisor{Command: line, Files: map[string]string{"RULES.md": b.Rules, "agents/chat.md": b.Chats}}, nil
+			return agents.Supervisor{Command: line, Files: map[string]string{"RULES.md": b.Rules, "agents/chat.md": b.Chats}}, nil
 		},
 		AsksTrustFunc: func(text string) bool { return strings.Contains(text, trusts) },
 		ReadinessFunc: readiness,
 	}
 }
 
-func readiness(ctx context.Context, t agent.Terminal) (agent.Readiness, error) {
+func readiness(ctx context.Context, t agents.Terminal) (agents.Readiness, error) {
 	text, err := t.Text(ctx)
 	switch {
 	case err != nil:
-		return agent.Starting, err //nolint:wrapcheck // as the terminal says it
+		return agents.Starting, err //nolint:wrapcheck // as the terminal says it
 	case strings.Contains(text, trusts):
-		return agent.AsksTrust, nil
+		return agents.AsksTrust, nil
 	case !strings.Contains(text, strings.TrimSpace(box)):
-		return agent.Starting, nil
+		return agents.Starting, nil
 	}
 	if column, err := t.Caret(ctx); err != nil || column != 2 {
-		return agent.Starting, err //nolint:wrapcheck // as the terminal says it
+		return agents.Starting, err //nolint:wrapcheck // as the terminal says it
 	}
-	return agent.Ready, nil
+	return agents.Ready, nil
 }
 
 func fixed(commands ...string) func() config.Settings {

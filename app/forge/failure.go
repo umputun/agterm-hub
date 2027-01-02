@@ -7,7 +7,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // shownError is a failure in words the page shows. It never has a word of a forge or a model, since a stranger can have
@@ -42,7 +42,7 @@ func shown(err error, other shownError) string {
 // told logs a failure and gives it words for the page: that of a program which is missing or signed out or of a limit
 // that is used up, else other.
 func told(what string, err error, other shownError) error {
-	log.Printf("[WARN] %s: %s", what, program.Tail(err))
+	log.Printf("[WARN] %s: %s", what, proc.Tail(err))
 	missing, login := errNoGh, errGhSignedOut
 	if other == errGitLab {
 		missing, login = errNoGlab, errGlabLogin
@@ -50,7 +50,7 @@ func told(what string, err error, other shownError) error {
 	if errors.Is(err, exec.ErrNotFound) {
 		return missing
 	}
-	exit, ok := errors.AsType[*program.ExitError](err)
+	exit, ok := errors.AsType[*proc.ExitError](err)
 	if !ok {
 		return other
 	}

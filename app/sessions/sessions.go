@@ -15,7 +15,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
@@ -56,13 +56,13 @@ type Agterm interface {
 
 // Words are what the hub tells a supervisor.
 type Words interface {
-	Brief(a agent.Agent) agent.Brief
+	Brief(a agents.Agent) agents.Brief
 }
 
 // Params are what Sessions works with.
 type Params struct {
 	Agterm   func(socket string) Agterm
-	Agents   *agent.Registry
+	Agents   *agents.Registry
 	Settings func() config.Settings
 	Words    Words
 	Folder   string                         // the state folder, which gets router/<window> for each supervisor

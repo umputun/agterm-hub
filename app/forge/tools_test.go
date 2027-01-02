@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 var (
-	errNoLoginHub = &program.ExitError{Code: 1, Errors: "You are not logged into any GitHub hosts. To log in, run: gh auth login"}
-	errNoLoginLab = &program.ExitError{Code: 1, Errors: labHost + "\n  x " + labHost + " has not been authenticated with glab; run `glab auth login --hostname " + labHost + "` to authenticate"}
+	errNoLoginHub = &proc.ExitError{Code: 1, Errors: "You are not logged into any GitHub hosts. To log in, run: gh auth login"}
+	errNoLoginLab = &proc.ExitError{Code: 1, Errors: labHost + "\n  x " + labHost + " has not been authenticated with glab; run `glab auth login --hostname " + labHost + "` to authenticate"}
 )
 
 func TestLookAt_OnlyAMissingLoginOrProgramCounts(t *testing.T) {
@@ -29,14 +29,14 @@ func TestLookAt_OnlyAMissingLoginOrProgramCounts(t *testing.T) {
 		"no gh":             {githubHost, &exec.Error{Name: "gh", Err: exec.ErrNotFound}, errNoGh},
 		"no glab":           {labHost, &exec.Error{Name: "glab", Err: exec.ErrNotFound}, errNoGlab},
 		"signed out of gh":  {githubHost, errNoLoginHub, errGhSignedOut},
-		"another account":   {githubHost, &program.ExitError{Code: 1, Output: []byte("You are not logged into any accounts on github.com")}, errGhSignedOut},
+		"another account":   {githubHost, &proc.ExitError{Code: 1, Output: []byte("You are not logged into any accounts on github.com")}, errGhSignedOut},
 		"signed out of lab": {labHost, errNoLoginLab, errGlabLogin},
-		"no token":          {labHost, &program.ExitError{Code: 1, Errors: "x gitlab.com: API call failed: 401\n! No token found (checked config file)"}, errGlabLogin},
-		"an old token":      {labHost, &program.ExitError{Code: 1, Errors: "x gitlab.com: API call failed: 401"}, nil},
-		"no network":        {githubHost, &program.ExitError{Code: 1, Errors: "Failed to log in to github.com"}, nil},
+		"no token":          {labHost, &proc.ExitError{Code: 1, Errors: "x gitlab.com: API call failed: 401\n! No token found (checked config file)"}, errGlabLogin},
+		"an old token":      {labHost, &proc.ExitError{Code: 1, Errors: "x gitlab.com: API call failed: 401"}, nil},
+		"no network":        {githubHost, &proc.ExitError{Code: 1, Errors: "Failed to log in to github.com"}, nil},
 		"it took too long":  {githubHost, context.DeadlineExceeded, nil},
 	} {
-		run := &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return nil, tc.err }}
+		run := &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) { return nil, tc.err }}
 		assert.Equal(t, tc.want, lookAt(t.Context(), run, tc.host, time.Second), name)
 	}
 }
@@ -125,7 +125,7 @@ func TestMissing_SaysWhyThereIsNoList(t *testing.T) {
 	root := t.TempDir()
 	app := checkoutAt(t, filepath.Join(root, "app"), "https://github.com/owner/app.git")
 	lab := checkoutAt(t, filepath.Join(root, "lab"), "https://"+labHost+"/group/app.git")
-	run := &mocks.RunnerMock{RunFunc: func(_ context.Context, cmd program.Command) ([]byte, error) {
+	run := &mocks.RunnerMock{RunFunc: func(_ context.Context, cmd proc.Command) ([]byte, error) {
 		if cmd.Args[0] == "gh" {
 			return nil, errNoLoginHub
 		}

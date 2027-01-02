@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 // repo is a git checkout of a test.
@@ -63,7 +63,7 @@ func TestChanges_CountWhatChangedOnTheMainBranch(t *testing.T) {
 	r.commit(noon+7300, map[string]string{"d.py": ""})
 
 	now := time.Unix(end, 0)
-	c := changes{run: program.Exec{}, now: func() time.Time { return now }}
+	c := changes{run: proc.Exec{}, now: func() time.Time { return now }}
 	day := Day{Start: start, End: end, Projects: []string{r.folder, filepath.Join(r.folder, "web"), filepath.Join(root, "plain")}, Newest: noon}
 	count := func() []Code {
 		c.of(day)
@@ -93,7 +93,7 @@ func TestChanges_CountWhatChangedOnTheMainBranch(t *testing.T) {
 }
 
 func TestChanges_ACountThatFailedIsNotToCome(t *testing.T) {
-	c := changes{now: time.Now, run: &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return nil, errors.New("slow") }}}
+	c := changes{now: time.Now, run: &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) { return nil, errors.New("slow") }}}
 	day := Day{Start: 1, End: 2, Projects: []string{checkoutAt(t, t.TempDir(), "")}}
 	rows, due := c.of(day)
 	assert.Equal(t, []Code{}, rows)

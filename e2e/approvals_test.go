@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -95,7 +95,7 @@ func TestReview_ASummaryThatComesDuringAPressLeavesTheButtonAlone(t *testing.T) 
 	h := newHub(t)
 	p, _, _, _ := h.three()
 	summed := make(chan struct{})
-	h.programs.answer("claude ", func(program.Command) ([]byte, error) {
+	h.programs.answer("claude ", func(proc.Command) ([]byte, error) {
 		<-summed
 		return json.Marshal(row{"result": "One job does both."})
 	})

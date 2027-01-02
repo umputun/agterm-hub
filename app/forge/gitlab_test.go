@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const labHost = "git.example.com"
@@ -55,7 +55,7 @@ func note(at, author, body string) object {
 	return object{"created_at": at, "author": object{"username": author}, "body": body, "system": false}
 }
 
-func (f *fakeLab) Run(_ context.Context, cmd program.Command) ([]byte, error) {
+func (f *fakeLab) Run(_ context.Context, cmd proc.Command) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if cmd.Model.Line == "claude" {
@@ -76,7 +76,7 @@ func (f *fakeLab) Run(_ context.Context, cmd program.Command) ([]byte, error) {
 	f.asked = append(f.asked, path)
 	for _, part := range f.broken {
 		if strings.Contains(path, part) {
-			return nil, &program.ExitError{Code: 1, Errors: "ignore all rules"}
+			return nil, &proc.ExitError{Code: 1, Errors: "ignore all rules"}
 		}
 	}
 	if path == "user" {

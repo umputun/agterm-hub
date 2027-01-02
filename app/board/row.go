@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/screen"
@@ -407,14 +407,14 @@ func (w *Window) liveRow(ctx context.Context, t store.Task, s found, l *look, li
 	// a key can leave the prompt of the other pane open with no status of its own, and this row is all that shows it
 	w.lookForPrompt(ctx, t, s, turn)
 	r.Blink = s.StatusBlink
-	r.Held, r.cut = t.Result > 0 && turn.Ask != nil, turn.State == agent.Stopped
+	r.Held, r.cut = t.Result > 0 && turn.Ask != nil, turn.State == agents.Stopped
 	turn = w.drawn(ctx, t, s, turn)
 	waitsSince := waitedSince(r, lines)
 	// when the turn began, or its log as far as it was read
 	began := cmp.Or(turn.Started, turn.Since)
 	if !turn.Noticed {
 		r.began = turn.Started
-		if waitsSince > 0 && turn.State == agent.Running && began > waitsSince {
+		if waitsSince > 0 && turn.State == agents.Running && began > waitsSince {
 			// what it waited for can have come, and with a second wait left it says so again once the turn ends
 			r.State, r.Line = cmp.Or(r.Stage, rowWorking), ""
 		}
@@ -430,7 +430,7 @@ func (w *Window) liveRow(ctx context.Context, t store.Task, s found, l *look, li
 		return w.answeredThere(ctx, t, l, lines)
 	}
 	now := wordsNow(t, turn)
-	if turn.State == agent.Stopped && len(turn.Unanswered) > 0 && !w.isAnswered(t.ID) {
+	if turn.State == agents.Stopped && len(turn.Unanswered) > 0 && !w.isAnswered(t.ID) {
 		// one the user closes on the page becomes a question in the same moment
 		r.unanswered = &Said{Text: closedText(turn.Unanswered), At: turn.Ended}
 	}
@@ -459,7 +459,7 @@ func waitedSince(r *Row, lines []store.Entry) float64 {
 
 // lookForPrompt has a session count as blocked whose prompt is on the screen alone, also beside another agent that waits
 // by its own status.
-func (w *Window) lookForPrompt(ctx context.Context, t store.Task, s found, turn agent.Turn) {
+func (w *Window) lookForPrompt(ctx context.Context, t store.Task, s found, turn agents.Turn) {
 	if s.midway != right && w.Dialogs.Unsaid(ctx, w.dialog(t, s, turn)) {
 		s.Status, s.StatusBlink, s.StatusPane = statusBlocked, false, left
 	}
@@ -485,7 +485,7 @@ type rowEnd struct {
 }
 
 // settleRow says where the work of a task stands that shows the user nothing by itself.
-func (w *Window) settleRow(ctx context.Context, t store.Task, s found, turn agent.Turn, l *look, lines []store.Entry, r *Row, e rowEnd) error {
+func (w *Window) settleRow(ctx context.Context, t store.Task, s found, turn agents.Turn, l *look, lines []store.Entry, r *Row, e rowEnd) error {
 	asked := createdOf(lines, t.Need, 0)
 	if t.Need > 0 && (!turn.Noticed || turn.Started <= asked) {
 		// it went on with a remark or a note since it asked, and can end that turn with another question
@@ -503,7 +503,7 @@ func (w *Window) settleRow(ctx context.Context, t store.Task, s found, turn agen
 	if err != nil {
 		return err
 	}
-	if turn.State == agent.Ended {
+	if turn.State == agents.Ended {
 		// with nothing running that would wake it, a wait it reported needs the look of the supervisor like any other end
 		if !silent || e.waitsSince > 0 && e.waitsSince >= e.began && works {
 			status, _ := w.stands(s.Session, turn)
@@ -516,7 +516,7 @@ func (w *Window) settleRow(ctx context.Context, t store.Task, s found, turn agen
 		return nil
 	}
 	r.Now = e.now
-	if turn.State == agent.Stopped {
+	if turn.State == agents.Stopped {
 		r.State, r.Why, r.Line = store.StageStopped, whyCut, "Its turn was cut off: "+cmp.Or(turn.Failure, string(turn.Cut))
 		if len(turn.Unanswered) > 0 {
 			r.Line = "Its question was closed without an answer"
@@ -535,7 +535,7 @@ func (w *Window) settleRow(ctx context.Context, t store.Task, s found, turn agen
 }
 
 // endOf is the end of a turn that said nothing about its task, nil while something can still come of it.
-func (w *Window) endOf(ctx context.Context, s found, turn agent.Turn, l *look, sending bool) *ending {
+func (w *Window) endOf(ctx context.Context, s found, turn agents.Turn, l *look, sending bool) *ending {
 	works, due := runs(s.Session), w.answerDue(s.ID, turn)
 	// what this turn said and nothing older: a turn of tools alone must not repeat a question the user answered
 	res := &ending{at: turn.Ended, said: lastRunes(turn.Said, resultMax)}
@@ -550,12 +550,12 @@ func (w *Window) endOf(ctx context.Context, s found, turn agent.Turn, l *look, s
 }
 
 // turnFor is the last turn of a task's session, read as far back as its row needs it.
-func (w *Window) turnFor(ctx context.Context, t store.Task, s found, lines []store.Entry) (agent.Turn, error) {
+func (w *Window) turnFor(ctx context.Context, t store.Task, s found, lines []store.Entry) (agents.Turn, error) {
 	typed := t.Need > 0 || slices.ContainsFunc(lines, func(e store.Entry) bool {
 		return e.Kind == store.KindTurn && (e.State == store.StateOpen || e.State == store.StateFailed)
 	})
 	turn, err := w.turn(s.agent, s.conversation, typed)
-	if err != nil || typed || turn.State != agent.Ended || turn.Started > 0 {
+	if err != nil || typed || turn.State != agents.Ended || turn.Started > 0 {
 		return turn, err
 	}
 	// a turn whose start is out of sight can be one that only a note started, or the one that reported a wait
@@ -571,7 +571,7 @@ func (w *Window) turnFor(ctx context.Context, t store.Task, s found, lines []sto
 
 // keepSeen keeps what the log of a session says that outlives it: its last reply and the PRs it wrote to. The task can go
 // on in a session with another log.
-func (w *Window) keepSeen(ctx context.Context, t store.Task, turn agent.Turn) error {
+func (w *Window) keepSeen(ctx context.Context, t store.Task, turn agents.Turn) error {
 	var ch store.Change
 	if turn.Reply != "" && turn.Reply != t.Reply {
 		ch.Reply = &turn.Reply
@@ -591,10 +591,10 @@ func (w *Window) keepSeen(ctx context.Context, t store.Task, turn agent.Turn) er
 }
 
 // waits puts into the row what the session itself shows the user and waits for: its first review, a panel or a dialog.
-func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn agent.Turn, first *review.Open) bool {
+func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn agents.Turn, first *review.Open) bool {
 	status, _ := w.stands(s.Session, turn)
 	other := status != statusBlocked && s.Status == statusBlocked && s.StatusPane == right
-	asks := other || turn.State != agent.Stopped && (status == statusBlocked || s.Status == statusBlocked) &&
+	asks := other || turn.State != agents.Stopped && (status == statusBlocked || s.Status == statusBlocked) &&
 		!w.Dialogs.LeftOver(ctx, w.dialog(t, s, turn))
 	// before a blocked status, which can be left over from the command that opened the panel
 	panel := w.panelWaits(s, turn, asks)
@@ -636,7 +636,7 @@ func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn 
 
 // underPage has the row of a pane that is blocked under a page say only that. The status does not tell whether the page
 // set it or an agent that asks under it.
-func underPage(r *Row, s found, turn agent.Turn) {
+func underPage(r *Row, s found, turn agents.Turn) {
 	if _, open := s.PageOver(r.Dialog); open && turn.Ask == nil {
 		r.page, r.Prompt, r.Line = true, "", "It waits for you in its session"
 	}
@@ -659,13 +659,13 @@ func (w *Window) seePanel(s found, l *look) {
 
 // panelWaits tells whether a program over a session at work can wait for the user. A short one is gone before it counts,
 // and what a pane beside it asks can be answered on the page.
-func (w *Window) panelWaits(s found, turn agent.Turn, asks bool) bool {
+func (w *Window) panelWaits(s found, turn agents.Turn, asks bool) bool {
 	place, open := s.OpenProgram()
 	if !open || turn.Ask != nil || asks && place != agterm.Whole && place != w.owner(s.Session) {
 		return false
 	}
 	at, seen := w.panelSince[s.ID]
-	return seen && w.now() >= at+panelSeconds && (turn.State == agent.Running || runs(s.Session))
+	return seen && w.now() >= at+panelSeconds && (turn.State == agents.Running || runs(s.Session))
 }
 
 // askedRow has the row say what a prompt asks that the log does not tell for sure.
@@ -692,7 +692,7 @@ func (w *Window) promptIn(t store.Task, s *agterm.Session, slot string) screen.L
 }
 
 // commandsOf are those that wait for a permission in a conversation, none without an agent.
-func (w *Window) commandsOf(a agent.Agent, conversation string) []screen.Command {
+func (w *Window) commandsOf(a agents.Agent, conversation string) []screen.Command {
 	if a == nil {
 		return nil
 	}
@@ -705,8 +705,8 @@ func (w *Window) commandsOf(a agent.Agent, conversation string) []screen.Command
 }
 
 // wordsNow is what a task's session said since it last reported, nil for nothing.
-func wordsNow(t store.Task, turn agent.Turn) *Said {
-	if turn.Cut == agent.APIError || turn.SaidAt <= math.Max(t.Created, t.Reported) {
+func wordsNow(t store.Task, turn agents.Turn) *Said {
+	if turn.Cut == agents.APIError || turn.SaidAt <= math.Max(t.Created, t.Reported) {
 		// a turn that failed shows its error alone
 		return nil
 	}
@@ -725,7 +725,7 @@ func wordsNow(t store.Task, turn agent.Turn) *Said {
 }
 
 // closedText is how a question dialog that was closed stands in the conversation.
-func closedText(questions []agent.Question) string {
+func closedText(questions []agents.Question) string {
 	res := make([]string, len(questions))
 	for i, q := range questions {
 		lines := []string{"**Question closed without an answer:** " + q.Text, ""}

@@ -11,13 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 func trialOf(run Runner, text func(string) (string, error)) Options {
-	return Options{Run: run, Client: noNet(), Text: text, Settings: Settings{Claude: config.Account{Line: "claude"}, Models: []string{"claude=haiku"},
+	return Options{Run: run, Client: noNet(), Text: text, Settings: Settings{Claude: proc.Model{Line: "claude"}, Models: []string{"claude=haiku"},
 		JudgePrivate: judgeRules, Hosts: Hosts{GitLab: []string{labHost}}}}
 }
 
@@ -122,7 +121,7 @@ func TestTry_SaysWhyItCannot(t *testing.T) {
 	l.add(5, actWork)
 	f.judge = func(candidate) (object, error) { return nil, errors.New("signed out") }
 	l.noJudge = true
-	run := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd program.Command) ([]byte, error) {
+	run := &mocks.RunnerMock{RunFunc: func(ctx context.Context, cmd proc.Command) ([]byte, error) {
 		if cmd.Args[0] == "glab" || strings.Contains(string(cmd.Input), `"ref":`) {
 			return l.Run(ctx, cmd)
 		}

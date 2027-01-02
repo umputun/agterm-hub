@@ -49,7 +49,7 @@ func (s *Setup) Renew(ctx context.Context) error {
 // renewal is what each agent has to renew, and the skills that are still where setup put them.
 func (s *Setup) renewal(ctx context.Context, r *receipt) ([]Change, error) {
 	var plan []Change
-	for _, a := range s.maintained(r) {
+	for _, a := range s.all(r) {
 		changes, err := a.Renewal(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("look what to renew: %w", err)
@@ -97,7 +97,7 @@ func (s *Setup) Keep() error {
 func (s *Setup) left() []Change {
 	r := s.receipt()
 	var res []Change
-	for _, a := range s.maintained(&r) {
+	for _, a := range s.all(&r) {
 		res = append(res, a.Edited()...)
 	}
 	text, err := s.skill("")

@@ -18,7 +18,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -51,7 +51,7 @@ type Doer interface {
 
 // Runner runs brew.
 type Runner interface {
-	Run(ctx context.Context, cmd program.Command) ([]byte, error)
+	Run(ctx context.Context, cmd proc.Command) ([]byte, error)
 }
 
 // Params are what Updates work with.
@@ -283,9 +283,9 @@ func (u *Updates) target() string {
 
 // Says asks a program at a path for its version, as its build gave it.
 func Says(ctx context.Context, run Runner, path string) (string, error) {
-	out, err := run.Run(ctx, program.Command{Args: []string{path, "--version"}, Limit: saysLimit})
+	out, err := run.Run(ctx, proc.Command{Args: []string{path, "--version"}, Limit: saysLimit})
 	if err != nil {
-		return "", fmt.Errorf("the program at %s does not say its version: %s", path, program.Tail(err))
+		return "", fmt.Errorf("the program at %s does not say its version: %s", path, proc.Tail(err))
 	}
 	return strings.TrimPrefix(strings.TrimSpace(string(out)), "agterm-hub "), nil
 }
@@ -298,8 +298,8 @@ func (u *Updates) install(ctx context.Context) error {
 	// the list of casks can be a day old, and then the new version is not in it
 	for _, args := range [][]string{{"update"}, {"upgrade", "--cask", cask}} {
 		run := append([]string{"/bin/sh", "-c", intoFile, filepath.Join(filepath.Dir(u.Path), "brew.log"), brew}, args...)
-		if _, err := u.Run.Run(ctx, program.Command{Args: run, Limit: brewLimit}); err != nil {
-			return fmt.Errorf("brew %s %s", args[0], program.Tail(err))
+		if _, err := u.Run.Run(ctx, proc.Command{Args: run, Limit: brewLimit}); err != nil {
+			return fmt.Errorf("brew %s %s", args[0], proc.Tail(err))
 		}
 	}
 	// one that macOS does not run, or that is gone, would never take over

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
@@ -16,7 +16,7 @@ import (
 )
 
 // aTurn is what the log of a task's Claude says.
-func (b *bench) aTurn(t store.Task) *agent.Turn { return b.turns[b.talks[t.Pane]] }
+func (b *bench) aTurn(t store.Task) *agents.Turn { return b.turns[b.talks[t.Pane]] }
 
 // aSession changes the session of a task.
 func (b *bench) aSession(t store.Task, change func(s *agtermtest.Session)) {
@@ -43,9 +43,9 @@ func (b *bench) aSays(t store.Task, text string) {
 
 // aAsks opens a question dialog there.
 func (b *bench) aAsks(t store.Task, questions ...string) {
-	ask := &agent.Ask{ID: "q"}
+	ask := &agents.Ask{ID: "q"}
 	for _, q := range questions {
-		ask.Questions = append(ask.Questions, agent.Question{Text: q, Options: []agent.Option{{Label: "Yes"}, {Label: "No"}}})
+		ask.Questions = append(ask.Questions, agents.Question{Text: q, Options: []agents.Option{{Label: "Yes"}, {Label: "No"}}})
 	}
 	b.aTurn(t).Ask = ask
 }
@@ -123,7 +123,7 @@ func (b *bench) aJoins(session, title string, quiet bool) store.Task {
 	t, _, err := b.Store.Join(b.ctx(), store.Joining{About: title, Task: store.Task{Window: b.id, Agent: "claude", Session: session, Pane: b.pane(session),
 		Conversation: "talk of " + title, Project: s.Cwd, Title: title, Source: "flow", Quiet: quiet}})
 	require.NoError(b.t, err)
-	b.turns[b.talks[t.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
+	b.turns[b.talks[t.Pane]] = &agents.Turn{State: agents.Running, Started: b.now()}
 	return t
 }
 
@@ -138,7 +138,7 @@ func (b *bench) aAdded(title string, quiet bool) store.Task {
 }
 
 // aReads has the logs read in a way of its own.
-func (b *bench) aReads(read func(conversation string, typed bool) (agent.Turn, error)) {
+func (b *bench) aReads(read func(conversation string, typed bool) (agents.Turn, error)) {
 	b.coder.TurnFunc = read
 }
 
@@ -345,7 +345,7 @@ func TestWindow_ASessionTheHubOpenedForAProjectComesAfterTheUsersOwn(t *testing.
 }
 
 func TestScreenTurn_KnowsWhichCallsHaveTheirResult(t *testing.T) {
-	got := screenTurn("C1", agent.Turn{State: agent.Running, Results: map[string]bool{"q1": true}})
+	got := screenTurn("C1", agents.Turn{State: agents.Running, Results: map[string]bool{"q1": true}})
 	assert.True(t, got.Answered("q1"))
 	assert.False(t, got.Answered("q2"))
 }
@@ -358,7 +358,7 @@ func TestWindow_AQuestionThatIsHeldWaitsAlsoWhenItsScreenCannotBeRead(t *testing
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 		r := b.aRow(task)
 		assert.Equal(t, []any{rowNeeds, left, "Which?"}, []any{r.State, r.Dialog, r.Line})
-		h.Questions = []agent.Question{{Text: "Another?"}}
+		h.Questions = []agents.Question{{Text: "Another?"}}
 		h.ID, h.Call = "ask2", "ask2"
 		assert.Equal(t, screen.PermissionLine, b.aRow(task).Line, "a check can still refuse this one")
 	})
@@ -367,10 +367,10 @@ func TestWindow_AQuestionThatIsHeldWaitsAlsoWhenItsScreenCannotBeRead(t *testing
 func TestWindow_AHeldQuestionThatIsOverIsLetGoByTheRound(t *testing.T) {
 	t.Parallel()
 	// its hook hung on until somebody looked at the prompt
-	for name, end := range map[string]func(b *bench, turn *agent.Turn){
-		"the turn ended":    func(b *bench, turn *agent.Turn) { turn.State, turn.Ended = agent.Ended, b.now() },
-		"it was closed":     func(b *bench, turn *agent.Turn) { turn.State, turn.Ended = agent.Stopped, b.now() },
-		"the next one runs": func(b *bench, turn *agent.Turn) { turn.Started = b.now() },
+	for name, end := range map[string]func(b *bench, turn *agents.Turn){
+		"the turn ended":    func(b *bench, turn *agents.Turn) { turn.State, turn.Ended = agents.Ended, b.now() },
+		"it was closed":     func(b *bench, turn *agents.Turn) { turn.State, turn.Ended = agents.Stopped, b.now() },
+		"the next one runs": func(b *bench, turn *agents.Turn) { turn.Started = b.now() },
 	} {
 		t.Run(name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {

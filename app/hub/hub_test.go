@@ -18,8 +18,8 @@ import (
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/forge/program"
 	"github.com/umputun/agterm-hub/app/hub/mocks"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -35,8 +35,8 @@ type rig struct {
 
 type noPrograms struct{}
 
-func (noPrograms) Run(context.Context, program.Command) ([]byte, error) {
-	return nil, &program.ExitError{Code: 1}
+func (noPrograms) Run(context.Context, proc.Command) ([]byte, error) {
+	return nil, &proc.ExitError{Code: 1}
 }
 
 func newRig(t *testing.T) *rig {

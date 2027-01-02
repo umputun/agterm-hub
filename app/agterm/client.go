@@ -1,4 +1,3 @@
-// Package agterm is the client of agterm's control socket.
 package agterm
 
 import (

@@ -7,28 +7,28 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
 // cHeld has the Claude of a task open a question dialog that its hook holds and whose screen cannot be read. An answer
 // has the session go on.
-func cHeld(b *bench, t store.Task, questions ...agent.Question) *agent.Pending {
+func cHeld(b *bench, t store.Task, questions ...agents.Question) *agents.Pending {
 	b.t.Helper()
 	cDialog(b, t, questions...)
 	b.prompts[t.Pane] = screen.Prompt{Error: "something lies over it"}
-	h := &agent.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.now()}
-	b.coder.PendingFunc = func(conversation string) (agent.Pending, bool) {
+	h := &agents.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.now()}
+	b.coder.PendingFunc = func(conversation string) (agents.Pending, bool) {
 		return *h, conversation == t.Conversation && h.ID != ""
 	}
 	b.coder.DropFunc = func(id string) {
 		assert.Equal(b.t, h.ID, id)
 		h.ID = ""
 	}
-	b.coder.AnswerFunc = func(id string, _ []agent.Answer) error {
+	b.coder.AnswerFunc = func(id string, _ []agents.Answer) error {
 		if h.ID != id {
-			return agent.ErrNotHeld
+			return agents.ErrNotHeld
 		}
 		h.ID = ""
 		b.works(t)
@@ -45,7 +45,7 @@ func cShown(b *bench, id int64) *screen.Ask {
 	return d.(details).Prompt.Ask
 }
 
-func cSeveral(q agent.Question) agent.Question { q.Multi = true; return q }
+func cSeveral(q agents.Question) agents.Question { q.Multi = true; return q }
 
 func TestWindow_HeldQuestionIsAnsweredThroughItsHook(t *testing.T) {
 	inWindow(t, func(b *bench) {
@@ -63,7 +63,7 @@ func TestWindow_HeldQuestionIsAnsweredThroughItsHook(t *testing.T) {
 		assert.Equal(t, string(screen.Resolved), res)
 		require.Len(t, b.coder.AnswerCalls(), 1)
 		assert.Equal(t, "ask1", b.coder.AnswerCalls()[0].ID)
-		assert.Equal(t, []agent.Answer{{Choices: []int{1}}, {Choices: []int{0, 1}, Text: "a changelog"}, {Text: "the first line\nand the second one"}},
+		assert.Equal(t, []agents.Answer{{Choices: []int{1}}, {Choices: []int{0, 1}, Text: "a changelog"}, {Text: "the first line\nand the second one"}},
 			b.coder.AnswerCalls()[0].Answers)
 		assert.Empty(t, b.dialogs.AnswerCalls())
 		assert.Equal(t, rowWorking, b.rowAt(task.ID).State)
@@ -107,9 +107,9 @@ func TestWindow_AnswerGoesOnlyToTheHeldQuestionThatWasSeen(t *testing.T) {
 
 func TestWindow_AChangedOptionTakesTheOldFormAway(t *testing.T) {
 	t.Parallel()
-	for name, change := range map[string]func(o *agent.Option){
-		"its label":          func(o *agent.Option) { o.Label = "c" },
-		"what is said of it": func(o *agent.Option) { o.About = "deletes all" },
+	for name, change := range map[string]func(o *agents.Option){
+		"its label":          func(o *agents.Option) { o.Label = "c" },
+		"what is said of it": func(o *agents.Option) { o.About = "deletes all" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
@@ -130,7 +130,7 @@ func TestWindow_HeldQuestionIsAnsweredOnce(t *testing.T) {
 		task := b.task("fix the lexer")
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 		req := Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []Pick{{Choices: []int{0}}}}
-		b.coder.AnswerFunc = func(string, []agent.Answer) error { h.ID = ""; return nil }
+		b.coder.AnswerFunc = func(string, []agents.Answer) error { h.ID = ""; return nil }
 		res, err := b.Answer(b.ctx(), req)
 		require.NoError(t, err)
 		assert.Equal(t, string(screen.Sent), res, "its log still has the question")
@@ -156,7 +156,7 @@ func TestWindow_HeldQuestionThatWasAnsweredInItsSessionIsLetGo(t *testing.T) {
 		task := b.task("fix the lexer")
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 		seen := cShown(b, task.ID).Key
-		turn := agent.Turn{State: agent.Running, Started: h.At - 3600, Results: map[string]bool{h.Call: true}}
+		turn := agents.Turn{State: agents.Running, Started: h.At - 3600, Results: map[string]bool{h.Call: true}}
 		b.turns[b.talks[task.Pane]] = &turn
 		b.dialogs.AnswerFunc = func(context.Context, screen.Look, string, []screen.Pick) (screen.Result, error) {
 			return "", errNotAsked
@@ -174,7 +174,7 @@ func TestWindow_QuestionItsHookNamesOtherwiseIsKnownByItsWords(t *testing.T) {
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 		h.ID, h.Call = "random", ""
 		require.NotNil(t, cShown(b, task.ID))
-		b.turns[b.talks[task.Pane]].Ask.Questions = []agent.Question{cQuestion("Another?", "a", "b")}
+		b.turns[b.talks[task.Pane]].Ask.Questions = []agents.Question{cQuestion("Another?", "a", "b")}
 		assert.Nil(t, cShown(b, task.ID))
 		assert.Empty(t, b.coder.DropCalls())
 	})
@@ -184,7 +184,7 @@ func TestWindow_AnswerTheSessionDidNotGetIsRefused(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
 		cHeld(b, task, cQuestion("Which?", "a (Recommended)", "b"))
-		b.coder.AnswerFunc = func(string, []agent.Answer) error { return agent.ErrNotHeld }
+		b.coder.AnswerFunc = func(string, []agents.Answer) error { return agents.ErrNotHeld }
 		_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []Pick{{Choices: []int{0}}}})
 		require.ErrorIs(t, err, errNotAsked)
 		b.round()
@@ -203,7 +203,7 @@ func TestPilot_HeldQuestionIsAnsweredThroughItsHookOnce(t *testing.T) {
 		cOver(b, task.ID)
 		cPass(b, 15)
 		require.Len(t, b.coder.AnswerCalls(), 1)
-		assert.Equal(t, []agent.Answer{{Choices: []int{1}}, {Text: b.wordsFor("claude").Decide()}}, b.coder.AnswerCalls()[0].Answers)
+		assert.Equal(t, []agents.Answer{{Choices: []int{1}}, {Text: b.wordsFor("claude").Decide()}}, b.coder.AnswerCalls()[0].Answers)
 		assert.Empty(t, b.dialogs.AnswerCalls())
 		assert.Equal(t, []string{"settled b · " + decidesItself}, cAnswers(b, task.ID))
 	})
@@ -233,7 +233,7 @@ func TestWindow_HeldQuestionIsClosedOnItsScreen(t *testing.T) {
 		b.prompts[task.Pane] = screen.Prompt{Ask: &shown}
 		b.dialogs.CloseFunc = func(context.Context, screen.Look, string) (bool, error) {
 			turn := b.turns[b.talks[task.Pane]]
-			turn.State, turn.Ended, turn.Unanswered, turn.Ask = agent.Stopped, b.now(), turn.Ask.Questions, nil
+			turn.State, turn.Ended, turn.Unanswered, turn.Ask = agents.Stopped, b.now(), turn.Ask.Questions, nil
 			return true, nil
 		}
 		require.NoError(t, b.CloseCard(b.ctx(), Close{Task: task.ID, Key: ask.Key}))

@@ -7,7 +7,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/store"
@@ -326,6 +326,6 @@ func (w *Window) looseEnds(ctx context.Context, rows []*Row) (bool, error) {
 }
 
 // workEnded tells whether the last turn of a session is over.
-func workEnded(t agent.Turn) bool {
-	return t.State == agent.Ended || t.State == agent.Stopped
+func workEnded(t agents.Turn) bool {
+	return t.State == agents.Ended || t.State == agents.Stopped
 }

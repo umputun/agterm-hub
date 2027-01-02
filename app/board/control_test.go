@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/screen"
@@ -87,7 +87,7 @@ func TestWindow_ControlSaysWhyATaskDoesNotFit(t *testing.T) {
 		}, map[string]error{CtlStop: errNotListed, CtlRemove: errNotListed, CtlContinue: errNotListed, CtlUnsnooze: errNotListed}, "", false},
 		{"a log that cannot be read", func(b *bench) int64 {
 			task := b.task("fix the lexer")
-			b.aReads(func(string, bool) (agent.Turn, error) { return agent.Turn{}, errors.New("no log") })
+			b.aReads(func(string, bool) (agents.Turn, error) { return agents.Turn{}, errors.New("no log") })
 			require.NoError(b.t, b.refresh(b.ctx()))
 			return task.ID
 		}, map[string]error{CtlPause: errUnread, CtlStop: errUnread, CtlRemove: errUnread, CtlContinue: errUnread, CtlSnooze: errUnread}, "", true},
@@ -541,7 +541,7 @@ func TestWindow_AProgramAnswersNothingElse(t *testing.T) {
 		"answered there": {func(b *bench, task store.Task) {
 			time.Sleep(time.Second)
 			b.works(task)
-			b.aTurn(task).Typed = []agent.Text{{Text: "no", At: b.now()}}
+			b.aTurn(task).Typed = []agents.Text{{Text: "no", At: b.now()}}
 		}, errOtherAsk},
 		"starting again": {func(b *bench, task store.Task) {
 			require.Empty(b.t, eDoes(b, CtlPause, task.ID)[task.ID])

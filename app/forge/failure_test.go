@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 func TestTold_AMissingOrSignedOutProgramIsNamed(t *testing.T) {
@@ -19,12 +19,12 @@ func TestTold_AMissingOrSignedOutProgramIsNamed(t *testing.T) {
 	}{
 		{fmt.Errorf("gh: %w", exec.ErrNotFound), errGitHub, errNoGh},
 		{fmt.Errorf("glab: %w", exec.ErrNotFound), errGitLab, errNoGlab},
-		{&program.ExitError{Code: 4}, errRepo, errGhSignedOut},
-		{&program.ExitError{Code: 4}, errGitLab, errGitLab},
-		{&program.ExitError{Code: 1, Errors: "run glab auth login"}, errGitLab, errGlabLogin},
-		{&program.ExitError{Code: 1, Errors: "401 Unauthorized"}, errGitLab, errGlabLogin},
-		{&program.ExitError{Code: 1, Errors: "401"}, errGitHub, errGitHub},
-		{&program.ExitError{Code: 1, Errors: "gh: API rate limit already exceeded for user ID 1."}, errRepo, errLimit},
+		{&proc.ExitError{Code: 4}, errRepo, errGhSignedOut},
+		{&proc.ExitError{Code: 4}, errGitLab, errGitLab},
+		{&proc.ExitError{Code: 1, Errors: "run glab auth login"}, errGitLab, errGlabLogin},
+		{&proc.ExitError{Code: 1, Errors: "401 Unauthorized"}, errGitLab, errGlabLogin},
+		{&proc.ExitError{Code: 1, Errors: "401"}, errGitHub, errGitHub},
+		{&proc.ExitError{Code: 1, Errors: "gh: API rate limit already exceeded for user ID 1."}, errRepo, errLimit},
 		{errors.New("merge it"), errRepo, errRepo},
 	} {
 		assert.Equal(t, error(tc.want), told("x", tc.err, tc.other))

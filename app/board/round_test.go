@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
@@ -56,7 +56,7 @@ func TestWindow_TheRoundsEndWhenAgtermStaysAway(t *testing.T) {
 func TestWindow_ARoundThatFailsIsTriedAgain(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.aReads(func(string, bool) (agent.Turn, error) { return agent.Turn{}, errors.New("no log") })
+		b.aReads(func(string, bool) (agents.Turn, error) { return agents.Turn{}, errors.New("no log") })
 		require.Error(t, b.Round(b.ctx()))
 		b.aReads(b.turnOf)
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "on it", Context: store.StageImplementing})
@@ -80,7 +80,7 @@ func TestWindow_IsAtWorkUntilItsJobsAreDone(t *testing.T) {
 func TestWindow_APanicIsARoundThatFailed(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.task("fix the lexer")
-		b.aReads(func(string, bool) (agent.Turn, error) { panic("oh") })
+		b.aReads(func(string, bool) (agents.Turn, error) { panic("oh") })
 		b.job(func() { panic("a job") })
 		b.Wait()
 		err := b.Round(b.ctx())
@@ -96,7 +96,7 @@ func TestWindow_ATaskOfAFlowShowsOnceItNeedsTheUser(t *testing.T) {
 		"a dialog":             func(b *bench, t store.Task) { b.aAsks(t, "Approve it?") },
 		"a text offered to it": func(b *bench, t store.Task) { b.aOffers(t, "approve it") },
 		"a turn cut off": func(b *bench, t store.Task) {
-			b.aTurn(t).State, b.aTurn(t).Cut = agent.Stopped, agent.APIError
+			b.aTurn(t).State, b.aTurn(t).Cut = agents.Stopped, agents.APIError
 			b.aRests(t)
 		},
 	} {
@@ -180,7 +180,7 @@ func BenchmarkRound(b *testing.B) {
 					require.Equal(b, store.StageImplementing, r.State)
 					turn, err := w.turnOf(r.Conversation, false)
 					require.NoError(b, err)
-					require.Equal(b, agent.Running, turn.State)
+					require.Equal(b, agents.Running, turn.State)
 				}
 				mail, err := w.Store.Undelivered(ctx, w.id)
 				require.NoError(b, err)

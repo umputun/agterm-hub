@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -19,7 +19,7 @@ import (
 func (b *bench) bPlain(name string) store.Caller {
 	id := b.app.AddSession(agtermtest.Session{Name: name, Workspace: "work", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 	b.runs(id, name)
-	b.turns[b.talks[b.pane(id)]] = &agent.Turn{State: agent.Ended, Started: b.now() - 60, Ended: b.now() - 50}
+	b.turns[b.talks[b.pane(id)]] = &agents.Turn{State: agents.Ended, Started: b.now() - 60, Ended: b.now() - 50}
 	return store.Caller{Window: b.id, Session: id, Pane: b.pane(id), Conversation: name}
 }
 
@@ -39,12 +39,12 @@ func (b *bench) bAnswerOf(ask int64) string {
 	return b.bNewest(store.Filter{ReplyTo: ask, Kinds: []string{store.KindAnswer}}).Text
 }
 
-func (b *bench) bTurn(pane string) *agent.Turn { return b.turns[b.talks[pane]] }
+func (b *bench) bTurn(pane string) *agents.Turn { return b.turns[b.talks[pane]] }
 
 // bStops has the turn of a session cut off.
 func (b *bench) bStops(t store.Task) {
 	turn := b.bTurn(t.Pane)
-	turn.State, turn.Ended, turn.Cut = agent.Stopped, b.now(), agent.Interrupted
+	turn.State, turn.Ended, turn.Cut = agents.Stopped, b.now(), agents.Interrupted
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = "", nil })
 }
 
@@ -236,7 +236,7 @@ func TestWindow_TextWaitsUntilTheHooksFoundTheNewServer(t *testing.T) {
 		b.ends(task, "ok")
 		b.Since = b.now()
 		back := b.Since + 5
-		b.coder.TakesFunc = func(string, agent.Turn) bool { return b.now() > back }
+		b.coder.TakesFunc = func(string, agents.Turn) bool { return b.now() > back }
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "and the text too")))
 		b.after(20 * time.Second)
 		back = b.now() + 60
@@ -262,7 +262,7 @@ func TestWindow_TextOfTheUserComesAfterWhatWasForwardedBefore(t *testing.T) {
 func TestWindow_TextBehindADialogWaitsForIt(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.bTurn(task.Pane).Ask = &agent.Ask{ID: "q", Questions: []agent.Question{{Text: "Which?"}}}
+		b.bTurn(task.Pane).Ask = &agents.Ask{ID: "q", Questions: []agents.Question{{Text: "Which?"}}}
 		b.bForward(task.ID, "make the title shorter")
 		b.after(10 * time.Minute)
 		assert.Equal(t, []string{"make the title shorter"}, bTexts(b.bMail(task.Session)))
@@ -279,7 +279,7 @@ func TestWindow_OnlyTheUsersOwnWordsWakeASessionThatWasCutOff(t *testing.T) {
 		time.Sleep(time.Second)
 		b.bStops(task)
 		asked := map[string]float64{}
-		b.coder.CutOffFunc = func(pane string, _ agent.Turn, at float64) bool { asked[pane] = at; return true }
+		b.coder.CutOffFunc = func(pane string, _ agents.Turn, at float64) bool { asked[pane] = at; return true }
 		woken := map[string]bool{}
 		b.coder.NotifyFunc = func(pane string, wake bool) { woken[pane] = woken[pane] || wake }
 		time.Sleep(time.Second)
@@ -409,7 +409,7 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 	const unclear = "(it was asked several things and ended its turn without an answer that can be told apart)"
 	inWindow(t, func(b *bench) {
 		saysFrom := func(to store.Caller, started float64, text string) {
-			turn := &agent.Turn{State: agent.Ended, Started: started, Ended: b.now() + 1, Reply: text}
+			turn := &agents.Turn{State: agents.Ended, Started: started, Ended: b.now() + 1, Reply: text}
 			if text != "" {
 				turn.Said, turn.SaidAt = text, b.now()
 			}
@@ -447,7 +447,7 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 		ask = b.bAsk(cut, "stuck?")
 		b.bRead(cut)
 		time.Sleep(time.Second)
-		b.turns[b.talks[cut.Pane]] = &agent.Turn{State: agent.Stopped, Started: b.now(), Ended: b.now()}
+		b.turns[b.talks[cut.Pane]] = &agents.Turn{State: agents.Stopped, Started: b.now(), Ended: b.now()}
 		b.round()
 		assert.Equal(t, "(its turn was cut off before it answered)", b.bAnswerOf(ask))
 
@@ -486,7 +486,7 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 		b.bRead(goesOn)
 		time.Sleep(time.Second)
 		started := b.now()
-		b.turns[b.talks[goesOn.Pane]] = &agent.Turn{State: agent.Running, Started: started}
+		b.turns[b.talks[goesOn.Pane]] = &agents.Turn{State: agents.Running, Started: started}
 		time.Sleep(time.Second)
 		_, err = b.Store.Answer(b.ctx(), goesOn, first, "yes")
 		require.NoError(t, err)

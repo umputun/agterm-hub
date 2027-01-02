@@ -16,7 +16,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 const (
@@ -137,7 +137,7 @@ func (t *titles) ask(ctx context.Context, item Named) (string, error) {
 }
 
 func (t *titles) program(ctx context.Context, args ...string) (string, error) {
-	out, err := t.run.Run(ctx, program.Command{Args: args, Limit: titleLimit})
+	out, err := t.run.Run(ctx, proc.Command{Args: args, Limit: titleLimit})
 	if err != nil {
 		return "", fmt.Errorf("ask %s: %w", args[0], err)
 	}
@@ -173,7 +173,7 @@ func (t *titles) gitea(ctx context.Context, host, path string) (string, error) {
 // tea is the name of its login for a host, "" for none and without the program. tea sends a request to the host of the
 // login it is given, so one of another host must not be taken.
 func (t *titles) tea(ctx context.Context, host string) string {
-	out, err := t.run.Run(ctx, program.Command{Args: []string{"tea", "logins", "list", "--output", "json"}, Limit: titleLimit})
+	out, err := t.run.Run(ctx, proc.Command{Args: []string{"tea", "logins", "list", "--output", "json"}, Limit: titleLimit})
 	if err != nil {
 		return ""
 	}

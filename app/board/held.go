@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -27,7 +27,7 @@ const (
 
 // held is the question dialog of a task that waits for an answer from here. It takes an answer without its screen.
 type held struct {
-	agent agent.Agent
+	agent agents.Agent
 	id    string // for its agent
 	call  string // its id in the log
 	ask   screen.Ask
@@ -60,7 +60,7 @@ func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
 	if long := []rune(res.ask.Context); len(long) > contextShown {
 		res.ask.Context = string(long[len(long)-contextShown:])
 	}
-	res.ask.Questions = screenTurn("", agent.Turn{Ask: &agent.Ask{Questions: h.Questions}}).Questions
+	res.ask.Questions = screenTurn("", agents.Turn{Ask: &agents.Ask{Questions: h.Questions}}).Questions
 	for i := range res.ask.Questions {
 		if q := &res.ask.Questions[i]; q.Options == nil {
 			q.Options, q.Notes = []string{}, []string{}
@@ -73,12 +73,12 @@ func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
 }
 
 // isOver tells whether a turn knows that a held question was answered, or closed with the turn it was asked in.
-func isOver(h agent.Pending, turn agent.Turn) bool {
+func isOver(h agents.Pending, turn agents.Turn) bool {
 	return turn.Answered(h.Call) || max(turn.Started, turn.Ended) > h.At
 }
 
 // openIn tells whether a dialog that a hook holds is the one the turn waits with.
-func openIn(h agent.Pending, turn agent.Turn) bool {
+func openIn(h agents.Pending, turn agents.Turn) bool {
 	return turn.Ask != nil && (turn.Ask.ID == h.Call || sameWords(turn.Ask.Questions, h.Questions))
 }
 
@@ -100,8 +100,8 @@ func (w *Window) keyOnScreen(ctx context.Context, at screen.Look, h *held) (stri
 	return "", errNotClosed
 }
 
-func sameWords(a, b []agent.Question) bool {
-	return slices.EqualFunc(a, b, func(x, y agent.Question) bool { return x.Text == y.Text })
+func sameWords(a, b []agents.Question) bool {
+	return slices.EqualFunc(a, b, func(x, y agents.Question) bool { return x.Text == y.Text })
 }
 
 // readPrompt is what a pane asks: a question its hook holds, else what its screen shows.
@@ -130,7 +130,7 @@ func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, pick
 		return "", err
 	}
 	if err := h.agent.Answer(h.id, answers); err != nil {
-		if errors.Is(err, agent.ErrNotHeld) {
+		if errors.Is(err, agents.ErrNotHeld) {
 			return "", errNotAsked
 		}
 		return "", fmt.Errorf("answer the question: %w", err)
@@ -148,7 +148,7 @@ func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, pick
 }
 
 // turnAt is the last turn of the conversation that a pane had when it was looked at.
-func (w *Window) turnAt(at screen.Look) (agent.Turn, error) {
+func (w *Window) turnAt(at screen.Look) (agents.Turn, error) {
 	return w.turn(w.Agents.Of(at.Pane.Agent), at.Conversation, false)
 }
 
@@ -171,13 +171,13 @@ func (w *Window) notGiven(at screen.Look) error {
 }
 
 // answers are the picks once each question has what it takes, with the choices in the order of the options.
-func (h *held) answers(picks []screen.Pick) ([]agent.Answer, error) {
+func (h *held) answers(picks []screen.Pick) ([]agents.Answer, error) {
 	if len(picks) != len(h.ask.Questions) {
 		return nil, errOnePick
 	}
-	res := make([]agent.Answer, 0, len(picks))
+	res := make([]agents.Answer, 0, len(picks))
 	for i, q := range h.ask.Questions {
-		a := agent.Answer{Text: strings.TrimSpace(picks[i].Text)}
+		a := agents.Answer{Text: strings.TrimSpace(picks[i].Text)}
 		if q.Multi || a.Text == "" {
 			a.Choices = slices.Compact(slices.Sorted(slices.Values(picks[i].Choices)))
 		}

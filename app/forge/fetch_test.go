@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/forge/mocks"
-	"github.com/umputun/agterm-hub/app/forge/program"
+	"github.com/umputun/agterm-hub/app/proc"
 )
 
 func TestHub_OpenReadsAllThatWasSaid(t *testing.T) {
@@ -51,12 +51,12 @@ func TestHub_OpenReadsAllThatWasSaid(t *testing.T) {
 
 func TestHub_ReadPutsPagesTogether(t *testing.T) {
 	for out, want := range map[string][]int{"[1,2][3]": {1, 2, 3}, "[]": {}, "": {}} {
-		h := hub{run: &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return []byte(out), nil }}}
+		h := hub{run: &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) { return []byte(out), nil }}}
 		var got []int
 		require.NoError(t, h.read(t.Context(), &got, "api", "x"))
 		assert.Equal(t, want, got)
 	}
-	h := hub{run: &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return []byte("<html>"), nil }}}
+	h := hub{run: &mocks.RunnerMock{RunFunc: func(context.Context, proc.Command) ([]byte, error) { return []byte("<html>"), nil }}}
 	require.Error(t, h.read(t.Context(), &[]int{}, "api", "x"))
 }
 

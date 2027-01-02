@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -216,7 +216,7 @@ func TestWindow_AQuestionWaitsOnThePage(t *testing.T) {
 func TestWindow_NothingIsAskedInTwoPlaces(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.turns[b.talks[task.Pane]].Ask = &agent.Ask{ID: "q1", Questions: []agent.Question{{Text: "Merge?"}}}
+		b.turns[b.talks[task.Pane]].Ask = &agents.Ask{ID: "q1", Questions: []agents.Question{{Text: "Merge?"}}}
 		assert.Contains(t, b.says(task, "need", "Merge?"), "refused: The dialog is already on the user's page")
 		b.turns[b.talks[task.Pane]].Ask = nil
 		b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft"})

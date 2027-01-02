@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/review"
@@ -62,7 +62,7 @@ func Look(ctx context.Context, p Params, by store.Caller, name string, args []st
 	}
 	records := board.Records{Session: by.Session, Window: board.New(board.Params{Hub: h, Store: st, Items: origins{run: p.Run},
 		Words: words.New(p.Config, p.Program), Settings: p.Config.Settings, Now: now,
-		Agents: agent.NewRegistry(p.coder(nil))})}
+		Agents: agents.NewRegistry(p.coder(nil))})}
 	if name == "tasks" {
 		return records.Tasks(ctx, strings.Join(args, " ")) //nolint:wrapcheck // it says what it did
 	}

@@ -13,8 +13,8 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/claude"
-	"github.com/umputun/agterm-hub/app/claude/plugin"
+	"github.com/umputun/agterm-hub/app/agents/claude"
+	"github.com/umputun/agterm-hub/app/agents/claude/plugin"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
 )

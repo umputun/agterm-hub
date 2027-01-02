@@ -11,7 +11,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 )
@@ -31,7 +31,7 @@ var (
 type starting struct {
 	session string
 	command string
-	agent   agent.Agent
+	agent   agents.Agent
 
 	awaited  bool // the user opened the hub, so its session may come to the front
 	asked    bool // the user was told to answer the agent
@@ -91,10 +91,10 @@ func (w site) look(ctx context.Context, s *starting, node agterm.Session) (bool,
 	if err != nil {
 		return false, fmt.Errorf("look whether the supervisor is ready: %w", err)
 	}
-	if is == agent.AsksTrust {
+	if is == agents.AsksTrust {
 		return false, w.ask(ctx, s)
 	}
-	return is == agent.Ready, nil
+	return is == agents.Ready, nil
 }
 
 // paneOf is the left pane of a session, as its agent looks at it.
