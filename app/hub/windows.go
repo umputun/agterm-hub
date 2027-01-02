@@ -100,7 +100,7 @@ func (s *Server) start(ctx context.Context, h store.Hub) (*window, error) {
 		Dialogs:        screen.New(panes{sessions.Terminal(client), client}, live.Turns{Agents: s.agents}, s.path("claims")),
 		Sessions:       s.sessions,
 		Center:         s.sessions.Center(h, h.URL, stale),
-		Lists:          s.forges,
+		Lists:          []board.Lists{s.forges},
 		Forges:         s.forges,
 		Summaries:      s.summaries,
 		Images:         images.New(filepath.Join(s.path("images"), h.Window), s.Home),

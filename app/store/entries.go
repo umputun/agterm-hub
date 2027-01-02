@@ -158,7 +158,7 @@ func (s *Store) Add(ctx context.Context, e Entry, from *Box) (int64, error) {
 }
 
 func (c *conn) empty(b Box) error {
-	return c.saveDraft(Draft{Window: b.Window, View: b.View, Chat: b.Chat, Task: b.Task})
+	return c.saveDraft(Draft{Window: b.Window, View: b.View, Chat: b.Chat, Task: b.Task, Item: b.Item})
 }
 
 // KeepSaid writes what a session said as a line of its task, once. One that a later line of the task has passed is left

@@ -185,7 +185,7 @@ func (c *conn) giveTask(t Task, f firstText) {
 // Beginning is a task the user starts from an item of a forge.
 type Beginning struct {
 	Task  Task
-	Item  int64 // the item whose box the text was typed in, 0 for the box over the list
+	Box   string // the item whose box the text was typed in, "" for the box over the list
 	Words string
 	Brief string
 	There int64 // the task the item has, 0 for none
@@ -201,7 +201,7 @@ func (s *Store) Begin(ctx context.Context, b Beginning) (task Task, isNew bool, 
 			task, isNew = t, false
 			return nil
 		}
-		if refused := c.empty(Box{Window: b.Task.Window, View: ViewAttention, Chat: b.Item}); refused != nil {
+		if refused := c.empty(Box{Window: b.Task.Window, View: ViewAttention, Item: b.Box}); refused != nil {
 			return refused
 		}
 		task, isNew = c.addTask(b.Task), true

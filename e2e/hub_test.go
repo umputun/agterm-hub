@@ -26,6 +26,7 @@ import (
 	"github.com/umputun/agterm-hub/app/ctl"
 	hubs "github.com/umputun/agterm-hub/app/hub"
 	"github.com/umputun/agterm-hub/app/hub/mocks"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -478,7 +479,28 @@ func (h *hub) draft(view string, chat, task int64) string {
 	return res.Text
 }
 
-// drafts are the texts in the boxes of a view, by the item or the chat.
+// itemDraft is the text the record keeps for the box of an item, "" for the box over the list.
+func (h *hub) itemDraft(id inbox.ID) string {
+	h.t.Helper()
+	return h.itemDrafts()[id]
+}
+
+// itemDrafts are the texts in the boxes of the items, and in the one over the list.
+func (h *hub) itemDrafts() map[inbox.ID]string {
+	h.t.Helper()
+	h.settles()
+	all, err := h.record.Drafts(h.t.Context(), h.window)
+	require.NoError(h.t, err)
+	res := map[inbox.ID]string{}
+	for _, one := range all {
+		if one.View == store.ViewAttention && one.Text != "" {
+			res[inbox.ID(one.Item)] = one.Text
+		}
+	}
+	return res
+}
+
+// drafts are the texts in the boxes of a view, by the chat.
 func (h *hub) drafts(view string) map[int64]string {
 	h.t.Helper()
 	h.settles()

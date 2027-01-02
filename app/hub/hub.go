@@ -36,9 +36,11 @@ import (
 
 const (
 	looksEvery = time.Second
-	emptyFor   = 5 * time.Minute // without a window until the server ends
-	leaveTime  = 10 * time.Second
-	againEvery = 5 * time.Second // between two looks for an agterm that did not answer
+	// judgesAtOnce is how many agents judge at once, over all lists
+	judgesAtOnce = 4
+	emptyFor     = 5 * time.Minute // without a window until the server ends
+	leaveTime    = 10 * time.Second
+	againEvery   = 5 * time.Second // between two looks for an agterm that did not answer
 
 	// Record is the file of the record in the state folder
 	Record = "hub.db"
@@ -226,8 +228,9 @@ func (s *Server) open(ctx context.Context) error {
 		Run:      s.Run,
 		Client:   s.Client,
 		Settings: s.forgeSettings(),
+		Places:   make(chan struct{}, judgesAtOnce),
 		Text:     s.Config.Text,
-		Drafted:  s.drafted,
+		Drafted:  func() ([]int64, error) { return s.drafted(s.forges.Name()) },
 		Now:      now,
 	})
 	if err != nil {

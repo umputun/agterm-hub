@@ -94,7 +94,7 @@ func TestWindow_StateBeforeTheFirstRoundSaysThatItIsNotReady(t *testing.T) {
 func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, _ func(string, float64) int64) []inbox.List {
-			return []inbox.List{{Forge: forge.GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{{ID: 5, Kind: "pr"}}}}
+			return []inbox.List{{Forge: forge.GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{{ID: "forge/5", Kind: "pr"}}}}
 		}
 		b.bGone("fix the parser", "done")
 		b.after(6 * time.Minute)
@@ -131,7 +131,7 @@ func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 		bKeys(t, "id text", row["found"], "found")
 		bKeys(t, "id who text pictures state reason at tasks", got["talk"].(map[string]any)["lines"].([]any)[0], "line of a chat")
 		bKeys(t, "id text state reason at", got["given"].([]any)[0], "given")
-		bKeys(t, "window view text task conversation need picked chat pilot", got["drafts"].(map[string]any)[fmt.Sprintf("task:%d", task.ID)], "draft")
+		bKeys(t, "window view text task conversation need picked chat item pilot", got["drafts"].(map[string]any)[fmt.Sprintf("task:%d", task.ID)], "draft")
 
 		all := bJSON(t, b.bDetails(task.ID))
 		bKeys(t, "id steps seen result prompt lines", all, "details")
@@ -240,7 +240,7 @@ func TestWindow_EachBoxKeepsItsDraft(t *testing.T) {
 		boxes := map[string]store.Draft{
 			"tasks": {View: store.ViewTasks}, "0": {View: store.ViewChat}, strconv.FormatInt(chat, 10): {View: store.ViewChat, Chat: chat},
 			fmt.Sprintf("task:%d", one.ID): {View: store.ViewTasks, Task: one.ID}, fmt.Sprintf("task:%d", two.ID): {View: store.ViewTasks, Task: two.ID},
-			"item:5": {View: store.ViewAttention, Chat: 5}, "attention": {View: store.ViewAttention},
+			"item:forge/5": {View: store.ViewAttention, Item: "forge/5"}, "attention": {View: store.ViewAttention},
 		}
 		for at, d := range boxes {
 			d.Text = "half " + at
@@ -425,7 +425,7 @@ func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 		yes := true
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), quiet.ID, store.Change{Quiet: &yes}))
 		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, worksOn func(string, float64) int64) []inbox.List {
-			return []inbox.List{{Forge: forge.GitHub, Rows: []inbox.Item{{ID: 5, Task: worksOn("github.com/owner/app#5", 0)}}}, {Forge: forge.GitLab}}
+			return []inbox.List{{Forge: forge.GitHub, Rows: []inbox.Item{{ID: "forge/5", Task: worksOn("github.com/owner/app#5", 0)}}}, {Forge: forge.GitLab}}
 		}
 		b.round()
 		shown := b.shows(StateQuery{})

@@ -130,6 +130,7 @@ type Task struct {
 	IdleSince    float64 `db:"idle_since"`
 	Pilot        int     `db:"pilot"`  // 1 answers by itself, -1 asks the user, 0 follows the switch of the window
 	Origin       string  `db:"origin"` // the source it was added with, which stays when it goes on in a session of the hub
+	Item         string  `db:"item"`   // the id of the item it was started from, "" for none
 	Flew         int     `db:"flew"`   // 1 was on autopilot at some time, 0 never was, -1 nobody can tell
 }
 
@@ -205,7 +206,8 @@ type Draft struct {
 	Conversation string `db:"conversation" json:"conversation"`
 	Need         int64  `db:"need" json:"need"` // Asked of the task at that time
 	Picked       bool   `db:"-" json:"picked"`  // a likely answer sent as it was offered, never kept
-	Chat         int64  `db:"chat" json:"chat"` // in the view attention the id of an item
+	Chat         int64  `db:"chat" json:"chat"`
+	Item         string `db:"item" json:"item"` // the id of an item in the view attention, "" for the box over the list
 	Pilot        int    `db:"-" json:"pilot"`   // the choice for autopilot that goes with the text
 }
 

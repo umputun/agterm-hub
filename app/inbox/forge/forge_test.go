@@ -113,7 +113,7 @@ func newManagerTest(t *testing.T) *managerTest {
 		}
 		return both{hub: m.hub, lab: m.lab}.Run(ctx, cmd)
 	}}
-	made, err := New(t.Context(), Options{Database: filepath.Join(m.root, "items.db"), Pictures: filepath.Join(m.root, "pictures"), Run: run, Client: noNet(), Text: builtIn,
+	made, err := New(t.Context(), Options{Places: make(chan struct{}, 4), Database: filepath.Join(m.root, "items.db"), Pictures: filepath.Join(m.root, "pictures"), Run: run, Client: noNet(), Text: builtIn,
 		Settings: Settings{Agents: map[string]Asker{judgeClaude: both{hub: m.hub, lab: m.lab}}, Hosts: Hosts{GitLab: []string{labHost, "other.example.com"}}, Minutes: 10},
 		Drafted:  func() ([]int64, error) { return m.drafted, m.noDraft }, Now: func() time.Time { return m.at }})
 	require.NoError(t, err)
@@ -521,16 +521,16 @@ func TestManager_TheOpenItem(t *testing.T) {
 	m.Settle(t.Context(), "w1", View{Sessions: []string{m.checkout("app", labHost+"/group/app")}})
 	m.checked(GitLab)
 	row := m.state()[0].Rows[0]
-	one, err := m.Item(t.Context(), row.ID)
+	one, err := m.Item(t.Context(), row.Row)
 	require.NoError(t, err)
 	assert.Equal(t, row.Ref, one.Ref)
-	details, err := m.Details(t.Context(), row.ID)
+	details, err := m.Details(t.Context(), row.Row)
 	require.NoError(t, err)
 	assert.Equal(t, "It is about the feed.", details.More)
 	assert.Equal(t, "kim", details.Thread.Opening.Author)
 	address := "/uploads/" + secret + "/a.png"
 	assert.Equal(t, []string{address}, details.Pictures)
-	data, kind, err := m.Picture(t.Context(), row.ID, address)
+	data, kind, err := m.Picture(t.Context(), row.Row, address)
 	require.NoError(t, err)
 	assert.Equal(t, "PNG", string(data))
 	assert.Equal(t, "image/png", kind)
@@ -541,25 +541,25 @@ func TestManager_TheOpenItem(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, want, own.Error())
 	}
-	_, _, err = m.Picture(t.Context(), row.ID, "/uploads/"+secret+"/b.png")
+	_, _, err = m.Picture(t.Context(), row.Row, "/uploads/"+secret+"/b.png")
 	refused(err, "There is no such picture")
 	_, err = m.Details(t.Context(), 99)
 	refused(err, "It is not in the list any more")
 	_, err = m.Item(t.Context(), 99)
 	refused(err, "It is not in the list any more")
 
-	require.NoError(t, m.Look(t.Context(), "w1", row.ID, row.Changed))
+	require.NoError(t, m.Look(t.Context(), "w1", row.Row, row.Changed))
 	assert.False(t, m.state()[0].Rows[0].New)
-	refused(m.Hide(t.Context(), row.ID, "older", true), "Not hidden. It changed since you saw it")
-	require.NoError(t, m.Hide(t.Context(), row.ID, row.Changed, true))
+	refused(m.Hide(t.Context(), row.Row, "older", true), "Not hidden. It changed since you saw it")
+	require.NoError(t, m.Hide(t.Context(), row.Row, row.Changed, true))
 	assert.Equal(t, sectionHidden, m.state()[0].Rows[0].Section)
-	require.NoError(t, m.Hide(t.Context(), row.ID, row.Changed, false))
+	require.NoError(t, m.Hide(t.Context(), row.Row, row.Changed, false))
 	assert.Equal(t, sectionNeeds, m.state()[0].Rows[0].Section)
 	m.lab.issues = nil
 	m.checked(GitLab)
 	assert.Empty(t, m.state()[0].Rows)
-	assert.Equal(t, sectionGone, m.state(row.ID)[0].Rows[0].Section)
-	refused(m.Hide(t.Context(), row.ID, row.Changed, true), "It is not in the list any more")
+	assert.Equal(t, sectionGone, m.state(row.Row)[0].Rows[0].Section)
+	refused(m.Hide(t.Context(), row.Row, row.Changed, true), "It is not in the list any more")
 }
 
 func TestManager_TheTaskOfAnItemIsSaidByTheCaller(t *testing.T) {
@@ -608,7 +608,7 @@ func TestManager_AnItemWithoutCopiesOfPicturesHasAnEmptyList(t *testing.T) {
 	m.hub.repo("owner/app").add(kindPR, 5).body = "![](https://example.com/a.png)"
 	m.Settle(t.Context(), "w1", View{Sessions: []string{m.checkout("app", "github.com/owner/app")}})
 	m.checked(GitHub)
-	details, err := m.Details(t.Context(), m.state()[0].Rows[0].ID)
+	details, err := m.Details(t.Context(), m.state()[0].Rows[0].Row)
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, details.Pictures)
 }
@@ -654,8 +654,15 @@ func TestManager_OnlyAnItemAtGitHubAsksForAReview(t *testing.T) {
 	lists := m.state()
 	require.Len(t, lists, 2)
 	for _, list := range lists {
-		one, err := m.Item(t.Context(), list.Rows[0].ID)
+		one, err := m.Item(t.Context(), list.Rows[0].Row)
 		require.NoError(t, err)
-		assert.Equal(t, list.Forge == GitHub, one.Review)
+		want := inbox.Begin{Title: "Work on app issue 5", About: "app issue 5", Text: "work-item", Typed: "typed-item", NoFolder: one.Begin.NoFolder}
+		if list.Forge == GitHub {
+			want.Title, want.About, want.Text = "Review app PR 5", "app PR 5", "review-item"
+		}
+		assert.Equal(t, want, one.Begin)
+		assert.Contains(t, one.Begin.NoFolder, "There is no checkout of "+one.Repo)
+		assert.Equal(t, inbox.NewID("forge", list.Rows[0].Row), list.Rows[0].ID)
+		assert.Equal(t, list.Rows[0].ID, one.ID)
 	}
 }

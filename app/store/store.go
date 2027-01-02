@@ -30,7 +30,19 @@ var versions = []string{schema,
 	ALTER TABLE tasks ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude';
 	UPDATE log SET author = 'supervisor' WHERE author = 'claude'`,
 	// each command of a session looks for the tasks there, in a window that can have many thousands of filed ones
-	"CREATE INDEX task_session ON tasks (window, session)"}
+	"CREATE INDEX task_session ON tasks (window, session)",
+	// an item goes by the name of its list and its number there. Until then all were of the forges, and the number of one
+	// stood as the chat of its box
+	`ALTER TABLE tasks ADD COLUMN item TEXT NOT NULL DEFAULT '';
+	ALTER TABLE drafts RENAME TO old_drafts;
+	CREATE TABLE drafts (
+		window TEXT NOT NULL, view TEXT NOT NULL, chat INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL,
+		task INTEGER NOT NULL DEFAULT 0, conversation TEXT NOT NULL DEFAULT '', need INTEGER NOT NULL DEFAULT 0,
+		item TEXT NOT NULL DEFAULT '', PRIMARY KEY (window, view, chat, task, item)
+	);
+	INSERT INTO drafts SELECT window, view, CASE view WHEN 'attention' THEN 0 ELSE chat END, text, task, conversation, need,
+		CASE WHEN view = 'attention' AND chat > 0 THEN 'forge/' || chat ELSE '' END FROM old_drafts;
+	DROP TABLE old_drafts`}
 
 // lockWait is how long a statement waits for another process, which can only be a reader or a backup.
 const lockWait = 5 * time.Second

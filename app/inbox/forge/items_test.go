@@ -60,7 +60,7 @@ func TestItems_AnItemIsNewInEachWindowUntilItWasSeenThere(t *testing.T) {
 	require.NoError(t, s.keep(t.Context(), read, []entry{issueAt(5, day1)}))
 	row := boardOf(t, s, "w1").Rows[0]
 	assert.True(t, row.New)
-	require.NoError(t, s.look(t.Context(), "w1", row.ID, day1))
+	require.NoError(t, s.look(t.Context(), "w1", row.Row, day1))
 	assert.False(t, boardOf(t, s, "w1").Rows[0].New)
 	assert.True(t, boardOf(t, s, "w2").Rows[0].New)
 	require.NoError(t, s.keep(t.Context(), read, []entry{issueAt(5, day2)}))
@@ -73,7 +73,7 @@ func TestItems_AHiddenItemComesBackOnceItChanges(t *testing.T) {
 	require.NoError(t, s.keep(t.Context(), read, []entry{issueAt(5, day1), issueAt(6, day1)}))
 	rows := boardOf(t, s, "w1").Rows
 	assert.Equal(t, 6, rows[0].Number)
-	id := rows[1].ID
+	id := rows[1].Row
 	ok, err := s.hide(t.Context(), id, day2)
 	require.NoError(t, err)
 	assert.False(t, ok)
@@ -94,7 +94,7 @@ func TestItems_AnItemThatIsGoneIsDeletedOnceNoTextWaitsInItsBox(t *testing.T) {
 	read := report{Forge: GitHub, Repo: "owner/app"}
 	require.NoError(t, s.keep(t.Context(), read, []entry{issueAt(5, day1), issueAt(6, day1)}))
 	rows := boardOf(t, s, "w1").Rows
-	six, five := rows[0].ID, rows[1].ID
+	six, five := rows[0].Row, rows[1].Row
 	require.NoError(t, s.keep(t.Context(), read, nil))
 	assert.Empty(t, boardOf(t, s, "w1").Rows)
 	assert.Len(t, boardOf(t, s, "w1", five, 99).Rows, 1)

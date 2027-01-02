@@ -15,6 +15,7 @@ import (
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/sessions"
+	"github.com/umputun/agterm-hub/app/store"
 )
 
 func TestPanes_AKeyGoesToThePaneThatWasRead(t *testing.T) {
@@ -74,6 +75,25 @@ func TestReported_ATextToAnotherSessionIsNoReport(t *testing.T) {
 		"/bin/agterm-hub tell 5 x": false, "/bin/agterm-hub new app x y": false, "/bin/agterm-hub history": false} {
 		assert.Equal(t, want, pattern.MatchString(line), line)
 	}
+}
+
+func TestServer_TheUnsentTextsOfAListAreThoseOfAllWindows(t *testing.T) {
+	record, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "hub.db"), "mac")
+	require.NoError(t, err)
+	defer record.Close()
+	for window, item := range map[string]string{"W1": "forge/5", "W2": "other/5", "W3": "forge/7"} {
+		require.NoError(t, record.SaveHub(t.Context(), store.Hub{Window: window}))
+		require.NoError(t, record.SaveDraft(t.Context(), store.Draft{Window: window, View: store.ViewAttention, Item: item, Text: "a"}))
+		require.NoError(t, record.SaveDraft(t.Context(), store.Draft{Window: window, View: store.ViewAttention, Item: "forge/9"}))
+		require.NoError(t, record.SaveDraft(t.Context(), store.Draft{Window: window, View: store.ViewAttention, Text: "over the list"}))
+	}
+	s := &Server{store: record}
+	forges, err := s.drafted("forge")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []int64{5, 7}, forges)
+	other, err := s.drafted("other")
+	require.NoError(t, err)
+	assert.Equal(t, []int64{5}, other)
 }
 
 func TestNow_IsInTheZoneOfThisMac(t *testing.T) {

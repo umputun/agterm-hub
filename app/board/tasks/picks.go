@@ -12,6 +12,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -57,9 +58,9 @@ type Stop struct {
 
 // Refusal is why one of several tasks or items was left out.
 type Refusal struct {
-	Task  int64  `json:"task,omitempty"`
-	Item  int64  `json:"item,omitempty"`
-	Error string `json:"error"`
+	Task  int64    `json:"task,omitempty"`
+	Item  inbox.ID `json:"item,omitempty"`
+	Error string   `json:"error"`
 }
 
 // PicksStore is the part of the record that Picks needs.

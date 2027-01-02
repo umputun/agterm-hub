@@ -26,6 +26,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
@@ -142,8 +143,8 @@ func (s *Server) delivered(m store.Message) {
 	}()
 }
 
-// drafted are the items with an unsent text in any window.
-func (s *Server) drafted() ([]int64, error) {
+// drafted are the items of a list with an unsent text in any window, by their numbers there.
+func (s *Server) drafted(list string) ([]int64, error) {
 	hubs, err := s.store.Hubs(context.Background())
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the record says what it did
@@ -155,8 +156,9 @@ func (s *Server) drafted() ([]int64, error) {
 			return nil, err //nolint:wrapcheck // the record says what it did
 		}
 		for _, d := range drafts {
-			if d.View == store.ViewAttention && d.Chat != 0 {
-				res = append(res, d.Chat)
+			// a box that was emptied keeps its row
+			if name, number := inbox.ID(d.Item).Split(); name == list && strings.TrimSpace(d.Text) != "" {
+				res = append(res, number)
 			}
 		}
 	}

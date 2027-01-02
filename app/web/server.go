@@ -26,6 +26,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -55,8 +56,8 @@ type reader interface {
 	Details(ctx context.Context, task int64) (any, error)
 	Skills(ctx context.Context, task int64) ([]board.Skill, error)
 	Limits(ctx context.Context) (any, error)
-	Item(ctx context.Context, item int64) (any, error)
-	ItemPicture(ctx context.Context, item int64, address string) (board.Picture, error)
+	Item(ctx context.Context, item inbox.ID) (any, error)
+	ItemPicture(ctx context.Context, item inbox.ID, address string) (board.Picture, error)
 	Image(name string) (board.Picture, bool)
 	Place(ctx context.Context) (store.Place, error)
 }
@@ -132,13 +133,13 @@ type places interface {
 }
 
 type items interface {
-	CheckForge(forge string)
-	Begin(ctx context.Context, item int64, text string, pilot int) error
+	CheckList(name string)
+	Begin(ctx context.Context, item inbox.ID, text string, pilot int) error
 	// ReviewLink starts a review of what a session named.
 	ReviewLink(ctx context.Context, item board.Linked) error
-	BeginAll(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal
-	Hide(ctx context.Context, item int64, changed string, hide bool) error
-	SeeItem(ctx context.Context, item int64, changed string) error
+	BeginAll(ctx context.Context, items []inbox.ID, text string, pilot int) []tasks.Refusal
+	Hide(ctx context.Context, item inbox.ID, changed string, hide bool) error
+	SeeItem(ctx context.Context, item inbox.ID, changed string) error
 }
 
 // Params are what a Server works with.

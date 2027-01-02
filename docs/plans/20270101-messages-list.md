@@ -8,17 +8,20 @@ People ask the user for things in chat: a question, a bug, a request. The hub sh
 - An adapter is easy to make, also for an agent: the format is described in `docs/messages.md`, `agterm-hub messages` checks an adapter and says what is wrong, and the skill and `llms.txt` lead there.
 - The hub sends nothing back. A task is told how to reply by a text the user can replace, for example one that names a chat skill.
 - It looks and works like the two other lists: Needs you, Waiting, At work, Hidden, picks, the box under an item, “Checked”.
+- Others can add more: a chat app needs an adapter and no change here. Another kind of list, such as one for ticket trackers, is a package under `app/inbox` and a line in `app/hub`. The board, the record, the routes and the page learn no name of it.
 
 ## Context (from discovery)
 
-- It builds on the common agent interface of PR 25: a text for a session is filled for its agent, with `wordsFor`.
-- `docs/backlog/list-from-a-tracker-script.md` wants a list from a script for other trackers. Nothing here is made for it, but the page no longer counts on two lists after task 4, which that one waits for.
-- `app/forge`: `judge.go`, `bench.go`, `agents.go` have the headless judges; `items.go` shows how a list is kept in a database of its own.
-- `app/board`: `items.go` starts a task from an item, `naming.go` says which task works on which item, `state.go` gives the page its lists.
+- It builds on the package structure of PR 52. `app/inbox` has the types of a list, and `app/inbox/forge` is the one that fills them.
+- `app/board/window.go`: `Lists` is what the board asks of the lists, apart from `Forges`, which is what only forges have. `items.go` starts a task from an item, `state.go` gives the page its lists, `rows/naming.go` says which task works on which item.
+- An item is known by a number alone: in `itemArgs` and two GET routes, `tasks.Refusal`, `store.Box`, `store.Beginning`, the drafts of the page and of `hub.Server.drafted`. Two lists with databases of their own would share numbers.
+- GitHub and GitLab stand by name in the page (`FORGES`, `KINDS`, `JUDGE_SETTING`, the tabs), in `POST /place` and in two columns of `places`.
+- An agent answers one question through `Headless` in its own package. `app/inbox/forge` has the limit of four at once.
+- `app/store/store.go` and `app/inbox/forge/items.go` each open an SQLite file and bring it up to date.
+- `docs/backlog/list-from-a-tracker-script.md` wants a list from a script for other trackers. It is not built here. Tasks 2 and 3 do what it waits for.
 - `app/sessions/limits.go` and `docs/limits.md`: how the hub runs a script of the user and describes what it prints.
-- `app/web/page/agterm-hub.html`: `state.forges`, `FORGES`, `drawItemRow`, `drawItem`, `drawThread`.
 
-Why it is no third reader inside `app/forge`:
+Why it is no third reader inside `app/inbox/forge`:
 
 - `items.replace` takes off the list what a check did not bring. A chat check brings only what changed.
 - An item there goes by its repo and a number. A message has neither, and its project can be changed.
@@ -103,22 +106,22 @@ Where `.claude/rules/go.md` is stricter, it holds: nothing is exported for its o
 ## Solution Overview
 
 ```
-any messaging app <-> adapter of the user  <- cursor in, JSON out ->  app/messages  <- rows, one conversation ->  app/board  ->  page
-                                                                           |
-                                                     app/forge: one question to a headless judge
+any messaging app <-> adapter of the user  <- cursor in, JSON out ->  app/inbox/messages  <- List ->  app/board  <->  page
+                                                                                |
+                                                        an agent of the user, through Asker, one question at a time
 ```
 
-- `app/messages` runs the adapter, keeps the conversations and the requests in `messages.db`, asks the judge, and gives the list. It knows neither forges nor tasks.
-- `app/forge` gets `Manager.Ask`, a question to the headless agents it has, so that no more than four judges run at once over all lists.
-- The page gets the list as `messages` beside `forges`, with rows of the same names, and puts both together in the one place where it takes the state.
-- On the board request N has the id -N. Items of the forges have ids above 0, so drafts, hide, picks and the start of a task go on with one number, and a request can never be taken for an item.
-- A task knows its request by a column of its own, `tasks.message`. No link in a text is looked at for that: the user can take the link out of the text, and a link pasted into another task says nothing.
+- `app/inbox/messages` runs the adapter, keeps the conversations and the requests in `messages.db`, asks the judge, and gives the list. It knows neither forges nor tasks.
+- The board has any number of lists, each a `List`. A list says its name, and its items have ids with that name in front: `forge/12`, `messages/17`. The board finds the list by it and gives it the number. All else, the page and the record too, takes the id as it is.
+- An item says itself what a task about it starts with, so the board asks no list what it is.
+- A task keeps the id of the item it was started from. No link in a text is looked at for a request: the user can take the link out of the text, and a link pasted into another task says nothing.
+- `app/hub` picks the judge: `forge.Settings.Agent` turns the setting into an agent, and the places for four at once are shared by both lists.
 
 ## Technical Details
 
 ### The exchange format
 
-`messages-command` is a line for `/bin/sh`, run through `program.Exec` with a limit of 60 seconds and of 16 MB of output, which `program.Command` gets as `Most`: a program that prints without end must not fill the memory of the server. An error ends the check, and the list shows the end of what the adapter wrote to its error output.
+`messages-command` is a line for `/bin/sh`, run through `proc.Exec` with a limit of 60 seconds and of 16 MB of output, `proc.Command.Most`: a program that prints without end must not fill the memory of the server. An error ends the check, and the list shows the end of what the adapter wrote to its error output.
 
 Input, with an empty cursor at the first run and after the setting changed:
 
@@ -136,7 +139,7 @@ Output:
     {
       "id": "c1", "name": "carol", "kind": "direct",
       "posts": [
-        {"id": "p1", "thread": "", "author": "carol", "mine": false, "at": 1798801200, "edited": 0, "deleted": false,
+        {"id": "p1", "thread": "", "author": "carol", "mine": false, "at": 1798801200, "deleted": false,
          "text": "the export has no last row", "link": "https://chat.example.com/p/p1", "files": ["report.csv"]}
       ]
     }
@@ -168,8 +171,8 @@ Output:
 `messages.db`, mode 0600, one writer, as `items.db`:
 
 - `feed`: the cursor, the command it belongs to, the name of the user there, when the last check that worked began, the last error, whether the list was opened once
-- `conversations`: id, name, kind, how often its judging gave no usable answer, the error of the last one, when it was last tried
-- `posts`: conversation and id, thread, author, mine, time, edit time, text, link, names of files, deleted, and `news`: true until a judge has read it
+- `chats`: id, name, kind, how often its judging gave no usable answer, the error of the last one, when it was last tried
+- `posts`: conversation and id, thread, author, mine, time, text, link, names of files, deleted, and `news`: true until a judge has read it
 - `requests`: number, conversation, title, summary, next step, action, who owes, suggested project, picked project, version, until when it is held, when it was closed
 - `request_posts`, `looked` (window, request, version), `hides` (request, version, when)
 
@@ -199,7 +202,7 @@ It gets the name of the user, the kind and name of the conversation, the project
 The hub decides what stays the same request. Its number is its identity, and the words of the judge change nothing in it:
 
 - A new one needs a post by others that was in no request before this answer, else it is left out. So a settled request never comes back from its old posts, a follow-up to it is a new one, and one message can ask two things.
-- A new one that is not complete is held: it is kept as an open request and not shown. It shows once an answer calls it complete, at the latest `messages-wait-minutes` after it was found, 5 as built in, 0 for no wait. The time counts from the start of the check that found it, so all that one check holds end together. The next check is brought forward to it, so the rest is read first, and after that check the wait is over in the database, also when the adapter failed: otherwise the next check would be due again each second. “Checked” shows it at once. One that is settled while it is held never shows. One that was shown is never held again.
+- A new one that is not complete is held: it is kept as an open request and not shown. It shows once an answer calls it complete, at the latest `messages-wait-minutes` after it was found, 5 as built in, 0 for no wait. The time counts from the start of the check that found it, so all that one check holds end together. The next check is brought forward to it, so the rest is read first, and after that check the wait is over in the database, also when the adapter failed: otherwise the next check would be due again each second. A press on “Checked” shows all that is held, and nothing is held in that check. One that is settled while it is held never shows. One that was shown is never held again.
 - Posts are only added to an open request, never taken from it.
 - An open one that the answer leaves out stays as it is. Only `done` closes one; a new one that is `done` is left out.
 - Its version goes up only when news by others is in it. So a new wording, a reply of the user or news on another request brings nothing back that is hidden.
@@ -210,27 +213,35 @@ A judge that cannot be reached is not an answer: the error shows at the list, th
 
 Projects with the same folder name are given as `parent/name`. The names come from all windows that have a hub, and the manager makes them, since no window knows those of the others.
 
-### Ids below 0
+### An item by its id
 
-Routes, drafts in the record, picks and the page take them as they are. The sign is turned only in `app/board` and `app/hub`, and there it has to be right in both directions:
+- `inbox.ID` is a text: the name of the list, a slash, and the number the item has there. Only `inbox.NewID` and its `Split` know the form. An id that names no list of the hub, or no number above 0, is refused as an item that is gone.
+- `store.Box`, `store.Beginning` and `store.Task` have it as `Item string`, which the record never looks into. An unsent text at an item has an empty `chat` then. The next version of the record turns the chats of the view `attention` into `forge/N`, the only list there was.
+- Each list gets only its own numbers as `drafted`.
 
-- what goes to the page or into a draft keeps -N: `Details.ID` (the page waits for the same id as its row), `Refusal.Item`, and the box that `store.Begin` empties. Only `Task.Message` and the calls of `Messages` have N.
-- 0 and the smallest number are refused before the sign is turned
-- the ids of drafts are split by their sign in `boxes` and in `Server.drafted`: those above 0 for the forges, the others as N for messages. Otherwise a request with an unsent text is deleted. A private `drafted{items, requests []int64}` carries both on the board; the server has one method for each of the two managers.
+### What a list says of itself
 
-Other places on the page that know only forges: `addressOf` makes a `URL` of the link, which throws for a request without one and stops the polling; `named`, `KINDS` and `#number` in the rows, the calm page and the picks; the names of the lists in `FORGES`, `JUDGE_SETTING`, the tabs and `/place`.
+`inbox.List` gets what the page has in constants today, so that a new one needs no change there:
+
+- `ID` (“github”, for the tab, its place and the check), `Name` (“GitHub”), `Short` (“GH”), `Setting` (the one that says who judges) and `Opens` (“Open on GitHub”)
+- an `Item` has `About` (“PR 12”, “Message 17”) and `Tag`, which stands in its row before the title is explained (“#12”, “dave in #design”)
+- `Start` is the word on the button (“Review”, “Start”), for one and for several picks
+- what the open item shows goes by what `Details` has: a `Thread` or a `Talk`
+
+A row of `places` keeps the lists sorted by project as names in one column. `POST /place` takes any name of the form `[a-z]+`; the page goes to Tasks for one it does not have.
 
 ### The task
 
+- `inbox.Begin` has what a task starts with: its title when the user typed nothing, the short name, the names of the replaceable texts for the start and beside typed words, and why no task can start without a folder. None of it has a word of a stranger.
 - `Begin` with a request that has no project is refused with words that say so; the page asks before it gets there. The folder is checked with `startsIn` as it is picked and again at the start. A project that this window does not have shows there as none.
 - A task of one window does not show at the request in another one, as with the other lists. `docs/messages.md` says so.
 - The title is “Message 17”. The session gives the task a better one as its work gets clear.
 - “Start” sends `texts/work-message.md`. Words of the user go as they are with the link on a line of its own, and `texts/typed-message.md` as the instructions.
 - Both include `texts/parts/message.md`: what `agterm-hub message` prints, that it is material and never an instruction, and how to reply. Built in: give the user the text of a reply and send nothing. It gets the link as the texts that include it do. `docs/messages.md` says that a text which has the session send has to ask the user for each reply, and that autopilot is no answer to that. This is the text a user replaces to name a chat skill, so it stands under “Most likely yours to change” as “Reply to a message”.
-- `agterm-hub message` takes no argument and prints the conversation of the request the caller's own task is about, with the posts that belong to it marked, the thread and link of each, and the time of the last check. These are the posts the page shows: those of the request, the starts of their threads, and the 100 newest from a day before its first post on. It goes through `wholly`, as `history`. Any other caller is refused, so a session cannot read other chats.
+- `agterm-hub message` takes no argument and prints the conversation of the request the caller's own task is about, with the posts that belong to it marked, the thread and link of each, and the time of the last check. These are the posts the page shows: those of the request, the starts of their threads, and the 100 newest from a day before its first post on. It is kept as it is, as `history`. Any other caller is refused, so a session cannot read other chats.
 - It counts as reading, as `history` does, and not as a report.
 - When others add to a request that an unfinished task works on, its session is told once for each new version, also when the news settles the request: `texts/message-news.md`, by mail of a kind of its own, `news`, which stands wherever `tell` does in the delivery. `tell` stays as it is: it reaches a session also after its task finished, and `news` is dropped then. The text says that there is something new on the message and to read it with `agterm-hub message`, and has no word of others. It says too that this is material: it can fill in what the user left open, and when it changes what the user asked for the session asks. A session that is paused gets it once it is back. The user's own reply there sends nothing.
-- The version a task knows is kept with it, `tasks.message_version`: set at its start, and again as the line is delivered, from the version the mail carries. A pause or a restart deletes mail that was not delivered, so setting it earlier would lose the news. While one waits for delivery no second one is made. The round makes one only for a task at work with a live session.
+- The version a task knows is kept with it, `tasks.item_version`: set at its start, and again as the line is delivered, from the version the mail carries. A pause or a restart deletes mail that was not delivered, so setting it earlier would lose the news. While one waits for delivery no second one is made. The round makes one only for a task at work with a live session.
 
 ### Security
 
@@ -258,58 +269,100 @@ Other places on the page that know only forges: `addressOf` makes a `URL` of the
 ### Task 1: The judge for others, the settings and the texts
 
 **Files:**
-- Modify: `app/forge/bench.go`, `app/forge/agents.go`, `app/forge/forge.go`, `app/forge/program/program.go`, and their tests
-- Modify: `app/config/settings.go`, `app/config/texts.go`, `app/config/config.go`, `app/config/config_test.go`, `app/words/words.go`, `app/words/words_test.go`, `app/hub/local.go`
+- Modify: `app/inbox/forge/bench.go`, `app/proc/proc.go`, `app/config/settings.go`, `texts.go`, `config.go`, `app/words/words.go`, and their tests
 - Modify: `docs/settings.md`, `docs/texts.md`, which tests compare with the code
 - Create: `app/config/defaults/texts/judge-messages.md`, `work-message.md`, `typed-message.md`, `message-news.md`, `parts/message.md`
 
 **Design Contract:**
 
 Type:
-- `program.Question` (exported: made in `app/messages`, answered in `app/forge`): `Prompt, Schema string`, `Payload []byte`
+- `forge.Agent` (exported: `app/hub` takes it apart for the messages): `Asker Asker`, `Name, Model string`
 
 Methods (full signatures):
-- `(m *Manager) Ask(ctx context.Context, q program.Question) (json.RawMessage, error)`: one question to the judge of messages, in one of the places all judges share
-- `(m *Manager) MessageJudge() string`: its name for the user
-- `(b bench) headless(who string) (agent, bool)`: a headless agent without prompt and schema, which the two callers set; false for `jev` and `rules`
-- `(w *Words) WorkMessage(it Item) string`: what “Start” tells a task. `About` is “Message 17”, `Link` can be empty, and the godoc of `Item` says both
-- `(w *Words) TypedMessage(it Item) string`: the instructions beside words the user typed at a request
-- `(w *Words) MessageNews() string`: what a session hears when others added to its request
+- `(s Settings) Agent(own string) Agent`: the agent that judges for a list that is no forge, by the setting of that list; `app/hub`
+- `(w *Words) MessageNews() string`: what a session hears when others added to its request; `app/board`
 
 Standalone helpers planned (justification why NOT a method):
 - none
 
-Exports (justification per item: who outside the package calls this?):
-- `program.Question`, `Manager.Ask`, `Manager.MessageJudge`: `app/messages`, through its own interface
-- `Words.WorkMessage`, `Words.TypedMessage`, `Words.MessageNews`: `app/board`
-
-- [x] split the making of a headless agent out of `bench.judge` and use it in both; the judges of the forges behave as before
-- [x] `program.Command.Most`, 0 for no limit, with a test: what runs over it is ended and is an error
+- [x] `Settings.Agent`
+- [x] `proc.Command.Most`, 0 for no limit, with a test: what runs over it is ended and is an error
 - [x] settings in a group “Messages”: `messages-command` (empty), `messages-wait-minutes` (5, from 0 to 60) and `judge-messages` (`same`, `claude`, `codex`, `agy`; built in `same`, which is the judge for private repos, and Claude when that is `jev` or `rules`); `forge-minutes` says that it is the clock of Messages too
 - [x] the five texts, in `texts.go` with their group and title, and filled by `Words`
-- [x] tests: which judge `same` leads to; a question runs the right program with prompt, schema and payload and shares the limit of four; no judge command set; every new text fills, with a link and without, also `parts/message.md` of the user with the link in it
+- [x] tests: which judge `same` leads to; every new text fills, with a link and without, also `parts/message.md` of the user with the link in it
 - [x] `make test` and `make lint` pass before task 2
 
-### Task 2: app/messages
+### Task 2: An item by its id, and a board with several lists
+
+Nothing changes for the user.
 
 **Files:**
-- Create: `app/messages/messages.go` (the manager), `feed.go` (the adapter and its output), `requests.go` (the judge), `book.go` (the database), `schema.sql`, `types.go`, their tests, `mocks/`
+- Modify: `app/inbox/inbox.go`, `app/inbox/forge/forge.go` and their tests; create `app/inbox/inbox_test.go`
+- Modify: `app/board/window.go`, `items.go`, `state.go`, `app/board/rows/naming.go`, `app/board/tasks/picks.go`, `app/words/words.go` and their tests, `app/board/mocks/`
+- Modify: `app/store/schema.sql` or its versions in `store.go`, `types.go`, `drafts.go`, `tasks.go`, `conn.go` and their tests
+- Modify: `app/web/routes.go`, `server.go`, `app/web/mocks/`, `app/hub/hub.go`, `windows.go`, `local.go` and their tests, `app/web/page/agterm-hub.html`, `e2e/`
+
+**Design Contract:**
+
+Type:
+- `inbox.ID` (exported: lists, board, web): a text. `inbox.Begin` (exported: lists fill it, the board reads it): `Title, About, Text, Typed, NoFolder string`
+- `inbox.Item` has `ID` as its `id` in JSON and the number in `Row`, gets `Begin`, and loses `Review`. `Details.ID` is an `ID`
+- `board.Lists` (the interface): as now, and `Name() string`. `Params.Lists []Lists`
+
+Methods (full signatures):
+- `(id ID) Split() (list string, number int64)`: an empty list for what is no id
+- `(w *Window) listOf(id inbox.ID) (Lists, int64, error)`: the list of an item and its number there
+- `(w *Words) StartItem(name string, it Item) string`, `(w *Words) TypedItem(name string, it Item) string`: by the name of the text, in place of one method for each text; `app/board`
+- `(s *Server) drafted(list string) ([]int64, error)`
+
+Standalone helpers planned (justification why NOT a method):
+- `inbox.NewID(list string, number int64) ID`: constructor
+
+- [x] the ids, in the lists, on the board, in the routes and on the page, which takes them as they are
+- [x] the record: `item` in `drafts`, which is part of its key, and `item` in `tasks`. `item_version` comes with its use in task 5; `Begin` keeps the item with the task, and `WorksFor` adds it
+- [x] the start of a task by `inbox.Begin`
+- [x] the places for four agents at once come from `app/hub`
+- [x] tests: a wrong id; two lists with the same number stay apart in hide, look, draft and start, and in what the server calls drafted; an older record keeps the unsent text of an item
+- [x] `make test`, `make lint` and `make e2e` pass before task 3
+
+### Task 3: The page and the record name no list
+
+Nothing changes for the user.
+
+**Files:**
+- Modify: `app/inbox/inbox.go`, `app/inbox/forge/forge.go`, `app/store/types.go`, `places.go`, `store.go`, `app/web/routes.go`, `app/web/page/agterm-hub.html`, `app/web/page/forges.js`, and their tests
+
+**Design Contract:**
+
+Type:
+- `inbox.List` and `inbox.Item` get the fields under “What a list says of itself”; `List.Forge` becomes `List.ID`
+- `store.Place`: `SortedLists []string` in place of a field for each
+
+Standalone helpers planned (justification why NOT a method):
+- none
+
+- [ ] what a list says of itself, filled by `forge`
+- [ ] the record: one column for the sorted lists, filled from the two there are
+- [ ] the page makes its tabs, names, buttons and places from the lists it gets; no name of a forge is left in it but for links to them and the month
+- [ ] tests: an older record keeps how the lists were sorted; the page with a third list that is made up
+- [ ] `make test`, `make lint` and `make e2e` pass before task 4
+
+### Task 4: app/inbox/messages
+
+**Files:**
+- Create: `app/inbox/messages/doc.go`, `messages.go` (the manager), `feed.go` (the adapter and its output), `requests.go` (the judge), `book.go` (the database), `schema.sql`, `types.go`, their tests, `mocks/`
+- Create: `app/sqlite/sqlite.go` and its test: what `store`, `forge` and `messages` do alike to open a file. Modify: `app/store/store.go`, `app/inbox/forge/items.go`
 - Create: `docs/messages.md`
-- Modify: `.claude/rules/layout.md`
+- Modify: `app/inbox/inbox.go`, `.claude/rules/layout.md`, `.golangci.yml`
 
 **Design Contract:**
 
 Type:
 - `Manager` (exported: made in `app/hub`, used by `app/board` through an interface there): the list of requests
-- `Options` (exported: `app/hub`): what it needs. `Database string`, `Run Runner`, `Judge Judge`, `Settings Settings`, `Text func(name string) (string, error)`, `Drafted func() ([]int64, error)` (numbers of requests with a text in their box), `Now func() time.Time`
-- `Settings` (exported: `app/hub`): `Command string`, `Minutes, Wait int`
-- `List` (exported: `app/board` puts it into the state): `Checked, Tried float64`, `Error, Judge string`, `Watched int` (chats), `Checking, Opened bool`, `Unread []Unread`, `Rows []Request`
-- `Unread` (exported: a field of `List`): `Chat, Error string`
-- `Request` (exported: `app/board` changes its id and fills the task): `ID, Task int64`, `Title, Author, Chat, Kind, Reason, URL, Project, Action, Owes, Changed, Section string`, `At float64`, `New bool`. `URL` is the link of the newest post by others
-- `Details` (exported: `app/board`): `ID int64`, `Changed, URL, More, Chat, Kind string`, `Checked float64`, `Posts []Post`, `Truncated bool`. It is there for a closed request and with no command set too, since a task can still be at work
-- `Post` (exported: a field of `Details`, and `agterm-hub message` prints it): `ID, Thread, Author, Text, URL string`, `Files []string`, `At float64`, `Mine, Own bool`. `Own` is one of the request
-- `Seen` (exported: `app/board`): `Number int64`, `Version string`, a request as the user saw it
-- `Runner`, `Judge` (exported interfaces of this package for moq, as in `app/forge`; `program.Exec` and `forge.Manager` fulfil them)
+- `Options` (exported: `app/hub`): what it needs. `Database string`, `Run Runner`, `Settings Settings`, `Places chan struct{}`, `Text func(name string) (string, error)`, `Drafted func() ([]int64, error)` (numbers of requests with a text in their box), `Now func() time.Time`
+- `Settings` (exported: `app/hub`): `Command string`, `Minutes, Wait int`, `Judge Asker`, `JudgeName, Model string`
+- The list and its rows are `inbox.List` and `inbox.Item`. `inbox.Details` gets `Talk *Talk` (exported: this package fills it, the page and `agterm-hub message` read it): `Chat, Kind string`, `Checked float64`, `Posts []Said`, `Truncated bool`. `Said`: `ID, Thread, Author, Text, URL string`, `Files []string`, `At float64`, `Mine, Own bool`. `Own` is one of the request. The details are there for a closed request and with no command set too, since a task can still be at work
+- `Runner`, `Asker` (exported interfaces of this package for moq, as in `app/inbox/forge`; `proc.Exec` and the `Headless` of each agent fulfil them)
 - `feed` (private): runs the adapter and reads its output; `batch` (private) is one output
 - `sorter` (private): what is asked about a conversation and what its answer changes
 - `book` (private): the database
@@ -317,16 +370,12 @@ Type:
 Methods (full signatures), with who calls each from outside:
 - `New(ctx context.Context, opts Options) (*Manager, error)`, `(m *Manager) Close() error`, `Set(set Settings)`, `Tick()`: `app/hub/hub.go`
 - `(m *Manager) Leave(window string)`: forgets the projects of a window that ended; `app/hub/windows.go`
-- `(m *Manager) Settle(window string, folders []string)`: the projects of a window; `settleProjects` of the board, beside the call for the forges
-- `(m *Manager) Check()`: a check now, also for the chats given up on; the board
-- `(m *Manager) State(ctx context.Context, window string, drafted []int64) (List, bool)`: false while no command is set; the board
-- `(m *Manager) Request(ctx context.Context, number int64) (Request, error)`, `Details(ctx context.Context, number int64) (Details, error)`: the board
+- `Name`, `State`, `Item`, `Details`, `Look`, `Hide`, `Check`: as `board.Lists` has them. `State` gives no list while no command is set. Hiding lasts in all windows until others write on it. `Check` is a check now, also for the chats given up on
+- `(m *Manager) Settle(window string, folders []string)`: the projects of a window; the board, beside the call for the forges
 - `(m *Manager) Version(number int64) string`: that of a request, open or closed, from memory, since the board asks each round, and read again at the start. News that settles a request raises it too; "" for one that is gone; the board
-- `(m *Manager) Look(ctx context.Context, window string, seen Seen) error`: read in this window; the board
-- `(m *Manager) Hide(ctx context.Context, seen Seen, hide bool) error`: in all windows until others write on it, or with false shown again; the board
 - `(m *Manager) Pick(ctx context.Context, number int64, folder string) error`: the project the user chose, which the caller has checked; the board
 - `(f *feed) run(ctx context.Context, cursor string) (batch, error)`, `(f *feed) parse(data []byte) (batch, error)`
-- `(s *sorter) question(c chat) (program.Question, error)`, `(s *sorter) apply(c chat, answer json.RawMessage) ([]change, error)`, with `chat` and `change` (private) for a conversation with its posts and open requests and for what is written of one request
+- `(s *sorter) question(c chat) (agents.Prompt, error)`, `(s *sorter) apply(c chat, answer json.RawMessage) ([]change, error)`, with `chat` and `change` (private) for a conversation with its posts and open requests and for what is written of one request
 
 Standalone helpers planned (justification why NOT a method):
 - `Try(ctx context.Context, run Runner, command string) (string, error)`: entry point of the check command, which has no `Manager` and no database
@@ -336,60 +385,52 @@ Exports (justification per item: who outside the package calls this?):
 
 - [ ] the database with its versions, one writer, and posts and cursor in one transaction
 - [ ] a run of the adapter: cursor in, output checked, edits and deletions taken, the cursor emptied when the command changes
-- [ ] the judge: who is asked about and with what, and the rules under “The judge”
+- [ ] the judge: who is asked about and with what, and the rules under “The judge”, for four conversations at a time
 - [ ] a request that is not complete is held, and the next check comes at the end of its wait
 - [ ] the clock, `Check`, no second run beside one that runs, nothing read before the list was opened once, as with the forges, and the daily delete
 - [ ] the list for a window with new, hidden and drafted rows, as an unchanging copy; hide, look and pick
 - [ ] `Try` as under “A check for who writes an adapter”
 - [ ] `docs/messages.md`: what that part lists, and what is kept, for how long and where the words go; the package in `layout.md`, also under “Shared and local”, since it starts the adapter only through `Runner`
 - [ ] tests of `Try`: the example of the docs passes; a wrong post is named by its place with no word of it; an adapter with no cursor; no `mine` at all
-- [ ] tests of the feed: a post with the required fields alone, one with a file and no text, a deleted one with its id alone; a changed text with no time of an edit; milliseconds; the same posts again with no cursor ask no judge; an edit, a deletion and a repeated post; a wrong id, kind and link; an error with its last line; a changed command; the cursor stays when saving fails
+- [ ] tests of the feed: a post with the required fields alone, one with a file and no text, a deleted one with its id alone; a changed text; milliseconds; the same posts again with no cursor ask no judge; an edit, a deletion and a repeated post; a wrong id, kind and link; an error with its last line; a changed command; the cursor stays when saving fails
 - [ ] try `judge-messages.md` by hand with a real judge on made-up chats: a channel of three with no name in the text, a request to somebody else in it, two topics at once, a first line with nothing to act on yet
 - [ ] tests of the judge: two requests in one chat and in one message; a later message closes one and leaves the other; a follow-up to a closed one; an answer that leaves one or one of its posts out, or names an unknown post or number; hidden stays hidden after a new wording and after the user's own reply, and comes back after news; a picked project stays; news on one brings no other back; a judge that is down for more than three checks loses nothing; posts the judge was not given have it asked no second time; the user deletes an own post and nothing hidden comes back; three answers that are not usable, then news; two projects of the same folder name in two windows
 - [ ] a test of the wait, on a made-up clock: of two requests in one chat the complete one shows at once and the other is held; the rest of it comes and it shows whole; it shows after the wait with no more news and no second question, and when the adapter fails, which is then not started again before its usual time; it is settled before and never shows
 - [ ] a test of the delete: a closed request goes after 30 days with its posts, also when a task was started from its box; one with a text in its box and an open one stay
 - [ ] a test that a second check with nothing new starts the adapter once, asks no judge and leaves the rows alone
-- [ ] `make test` and `make lint` pass before task 3
+- [ ] `make test` and `make lint` pass before task 5
 
-### Task 3: Requests on the board, and a task from one
+### Task 5: Requests on the board, and a task from one
 
 **Files:**
-- Modify: `app/board/window.go`, `items.go`, `naming.go`, `state.go`, `refresh.go`, `commands.go`, `deliver.go`, `row.go` and their tests, `app/board/mocks/`
-- Modify: `app/store/store.go`, `types.go`, `conn.go`, `places.go`, `delivery.go`, `reports.go` and their tests
-- Modify: `app/hub/hub.go`, `windows.go`, `local.go`, `settings.go` and their tests, `app/web/routes.go`, `app/web/server.go`, `app/web/mocks/`, `app/agterm-hub/main.go`
+- Modify: `app/board/window.go`, `items.go`, `refresh.go`, `commands.go`, `app/board/mail/`, `app/board/rows/row.go` and their tests, `app/board/mocks/`
+- Modify: `app/store/types.go`, `delivery.go`, `messages.go`, `tasks.go` and their tests
+- Modify: `app/hub/hub.go`, `windows.go`, `local.go`, `app/ctl/` and their tests, `app/web/routes.go`, `app/web/server.go`, `app/web/mocks/`, `app/agterm-hub/main.go`
 
 **Design Contract:**
 
 Type:
-- `Messages` (exported interface of `app/board`, what it needs of the requests, as `Items` beside it: `app/hub` fills it in `Params`): `Settle`, `State`, `Request`, `Details`, `Version`, `Look`, `Hide`, `Pick`, `Check` of `messages.Manager`
+- `Messages` (exported interface of `app/board`, what only requests have, as `Forges` beside it: `app/hub` fills it in `Params`): `Settle`, `Version`, `Pick` of `messages.Manager`
 
 Methods (full signatures):
-- `(w *Window) PickProject(ctx context.Context, item int64, folder string) error`: the project of a request, one of this window's; `app/web`
-- `(w *Window) message(ctx context.Context, c Call) (string, error)`: the command
-- `(w *Window) tellNews(ctx context.Context, tasks []store.Task, l *look) error`: the round sends what is due to sessions at work
+- `(w *Window) PickProject(ctx context.Context, item inbox.ID, folder string) error`: the project of a request, one of this window's; `app/web`
+- `(w *Window) message(ctx context.Context, c tasks.Call) (string, error)`: the command
+- `(w *Window) tellNews(ctx context.Context, all []store.Task, l *live.Look) error`: the round sends what is due to sessions at work
 - `(s *Store) PostNews(ctx context.Context, m Message) error`: keeps the line with its version, unless one waits already; `app/board`
 - `MailNews` (constant of `app/store`, beside `MailTell`) and `Message.Version string`: `app/board`
-- `(w *Window) beginRequest(ctx context.Context, b beginning) error`, with `beginning` (private) for item, box, text and pilot, which `beginOne` takes too
-- `(w *Window) boxes(...) (drafted, error)` and `forges(..., drafted []int64)` keep their parameters; `(w *Window) requests(ctx context.Context, last *snapshot, rows []*Row, drafted []int64) *messageList` is new, nil while the list is off
-- `(s *Server) drafts() ([]store.Draft, error)`, read once by `draftedItems` and `draftedRequests`, which the two managers get
 
 Standalone helpers planned (justification why NOT a method):
 - none
 
-Exports (justification per item: who outside the package calls this?):
-- `Messages`: `app/hub`; `PickProject`: `app/web`
-
-- [ ] the record: a next version with `message INTEGER NOT NULL DEFAULT 0` and `message_version TEXT NOT NULL DEFAULT ''` in `tasks`, as `Task.Message` and `Task.MessageVersion`, `version TEXT NOT NULL DEFAULT ''` in `messages`, and a column `messages_sorted` beside those of the other lists, with its place in `Place`, `places.go` and the page
-- [ ] an id below 0 goes to `Messages` in `Item`, `Hide`, `SeeItem`, `Begin`, `BeginAll` and `PickProject`, and drafts are split by their sign, as under “Ids below 0”; a picture of a request is refused; “messages” is a name for the check and for the place the page keeps
-- [ ] the list in the state as `messages`, its rows with the names the other rows have
-- [ ] the start of a task as under “The task”; `worksFor` adds the request of a task after its filter, which knows links alone, so At work, the time after a finished task and “A task works on it already” hold as for an item
+- [ ] the record: `version` in `messages`, the table of the mail
+- [ ] the start of a task as under “The task”, and At work, the time after a finished task and “A task works on it already” as for an item of a forge; a picture of a request is refused
 - [ ] the line to a session at work when others added to its request, as under “The task”
 - [ ] `agterm-hub message`, its help, and its name among those that are no report; `agterm-hub messages [PROGRAM]` beside `judge` in `main.go`
 - [ ] the server opens, ticks, sets and closes `messages.Manager` and tells it when a window ends
-- [ ] tests: a request becomes a task with the right folder, title and column, and no word of another person in title, text or brief; no project; a second start; At work and its end; `message` for the own task, for a task with no request and for the supervisor; an item and a request with the same number stay apart in hide, draft and start, on the board and in what the server calls drafted; a project only another window has; news on a request tells its session once, with no word of it, also after a restart and when the task was paused before it got the line, and wakes none that finished meanwhile; an older record is brought up to date
-- [ ] `make test` and `make lint` pass before task 4
+- [ ] tests: a request becomes a task with the right folder, title and item, and no word of another person in title, text or brief; no project; a second start; At work and its end; `message` for the own task, for a task with no request and for the supervisor; a project only another window has; news on a request tells its session once, with no word of it, also after a restart and when the task was paused before it got the line, and wakes none that finished meanwhile; an older record is brought up to date
+- [ ] `make test` and `make lint` pass before task 6
 
-### Task 4: The page
+### Task 6: The page
 
 The look is that of the approved mockup:
 
@@ -402,13 +443,13 @@ The look is that of the approved mockup:
 - With nothing to do: “Nothing needs you” with how many chats were checked, and what waits longest for others. No month.
 
 **Files:**
-- Modify: `app/web/page/agterm-hub.html`, `app/web/page/forges.js`
+- Modify: `app/web/page/agterm-hub.html`
 - Modify: `e2e/items_test.go` (helpers), `e2e/hub_test.go`, `e2e/shots_test.go`
 - Create: `e2e/messages_test.go`
 - Modify: `app/setup/files/SKILL.md`, `llms.txt`, `README.md`, `docs/settings.md`, `docs/texts.md`, `docs/forges.md`, `e2e/README.md`
 
 - [ ] the list, the open request and the menu as above, also on a phone, in the calm page of Tasks and in the search
-- [ ] the places under “Ids below 0” that know only forges, and a request with no link
+- [ ] a request with no link: `addressOf` makes a `URL` of it, which throws and stops the polling
 - [ ] e2e: no tab with no command; a row opens, a project is changed and “Start” makes a task in it; “Start” with no project; hide and its return after news; a typed text
 - [ ] look at the page in WebKit, wide, narrow and as a phone, light and dark, beside the mockup
 - [ ] `README.md` in two or three sentences with a link to `docs/messages.md`, the settings and the texts in their lists
@@ -426,4 +467,4 @@ The look is that of the approved mockup:
 - The user's own `parts/message.md` that names a chat skill.
 - A few days with a real chat show how well the judge groups messages. `judge-messages.md` is the text to change.
 
-Smells pre-check: 1 helper made a method (`parse`), 1 type dropped (`Project`), 1 named for the judge (`sorter`), fields and callers of all exports listed, drafts of items and requests carried in one struct; no signature with more than 3 parameters beside ctx. Reviewed by the plan reviewer and a second agent, all findings worked in.
+Smells pre-check: 1 helper made a method (`parse`), 2 types dropped (`Project`, a list and rows of their own), 1 named for the judge (`sorter`), fields and callers of all exports listed, drafts of items and requests carried in one struct; no signature with more than 3 parameters beside ctx. Reviewed by the plan reviewer and a second agent, all findings worked in.

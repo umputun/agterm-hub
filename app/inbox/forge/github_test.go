@@ -330,9 +330,9 @@ func TestGitHub_AnItemHasWhatThePageShows(t *testing.T) {
 	require.NoError(t, g.check("owner/app"))
 
 	row := g.row(5)
-	assert.Equal(t, inbox.Item{ID: row.ID, Kind: kindPR, Number: 5, Title: "pr 5", Author: "alice", Reason: "A new PR", URL: "https://github.com/owner/app/pr/5", Repo: "owner/app",
+	assert.Equal(t, inbox.Item{Row: row.Row, Kind: kindPR, Number: 5, Title: "pr 5", Author: "alice", Reason: "A new PR", URL: "https://github.com/owner/app/pr/5", Repo: "owner/app",
 		Host: githubHost, Cwd: "/home/user/app", At: seconds(day3), Changed: day4, New: true, Section: sectionNeeds}, row)
-	kept, ok, err := g.items.item(t.Context(), row.ID)
+	kept, ok, err := g.items.item(t.Context(), row.Row)
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.Equal(t, "You: review it", kept.More)
@@ -378,14 +378,14 @@ func TestGitHub_OnlyWhatChangedIsReadAgain(t *testing.T) {
 	assert.Equal(t, []string{"owner/app"}, g.hub.read())
 	assert.Equal(t, []string{"pr 5"}, g.hub.judged)
 
-	id := g.row(6).ID
+	id := g.row(6).Row
 	app.close(6)
 	require.NoError(t, g.check("owner/app", "owner/site"))
 	assert.Equal(t, map[string]string{"owner/app pr 5": sectionNeeds, "owner/site discussion 7": sectionNeeds}, g.shown())
 	assert.Len(t, g.board(id).Rows, 3)
 	app.add(kindIssue, 6)
 	require.NoError(t, g.check("owner/app", "owner/site"))
-	assert.Equal(t, id, g.row(6).ID)
+	assert.Equal(t, id, g.row(6).Row)
 }
 
 func TestGitHub_ARepoIsReadAgainAfterADay(t *testing.T) {
@@ -495,14 +495,14 @@ func TestGitHub_WhatIsWatched(t *testing.T) {
 	assert.Equal(t, map[string]string{"owner/app pr 5": sectionNeeds, "owner/new pr 6": sectionNeeds, "other/lib pr 7": sectionNeeds}, g.shown())
 	assert.Equal(t, []inbox.Unread{{Repo: "owner/gone", Error: "GitHub said nothing about it"}}, g.board().Unread)
 
-	id := g.row(6).ID
+	id := g.row(6).Row
 	own := &gitHub{run: g.hub, items: g.items, repos: all, bench: testBench(g.items, g.hub, g.set), folder: func(string) string { return "" }}
 	require.NoError(t, own.check(t.Context()))
 	assert.Equal(t, map[string]string{"owner/app pr 5": sectionNeeds, "owner/new pr 6": sectionNeeds}, g.shown())
 	require.NoError(t, g.check("owner/app"))
 	assert.Equal(t, map[string]string{"owner/app pr 5": sectionNeeds}, g.shown())
 	require.NoError(t, g.check("owner/app", "owner/new"))
-	assert.Equal(t, id, g.row(6).ID)
+	assert.Equal(t, id, g.row(6).Row)
 }
 
 func TestGitHub_AnItemThatWasNotJudgedIsJudgedAtTheNextCheck(t *testing.T) {

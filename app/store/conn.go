@@ -117,10 +117,10 @@ func (c *conn) addEntry(e Entry) int64 {
 
 const addTask = `INSERT INTO tasks (window, machine, session, pane, conversation, project, title, reply, opened, parent, created,
 		assignment, stage, line, steps, need, asked, result, seen, archived, reported, source, quiet, pace, prs, idle, idle_since,
-		pilot, origin, flew, agent)
+		pilot, origin, flew, agent, item)
 	VALUES (:window, :machine, :session, :pane, :conversation, :project, :title, :reply, :opened, :parent, :created,
 		:assignment, :stage, :line, :steps, :need, :asked, :result, :seen, :archived, :reported, :source, :quiet, :pace, :prs, :idle,
-		:idle_since, :pilot, :origin, :flew, :agent)`
+		:idle_since, :pilot, :origin, :flew, :agent, :item)`
 
 // addTask writes a new task that begins now and returns it as it stands in the record.
 func (c *conn) addTask(t Task) Task {

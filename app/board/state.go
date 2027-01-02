@@ -238,9 +238,12 @@ func (w *Window) spoken(res *state, given, said []store.Entry) {
 	}
 }
 
-// forges are the lists of GitHub and GitLab.
-func (w *Window) forges(ctx context.Context, last *snapshot, shown []*rows.Row, drafted []int64) []forgeList {
-	lists := w.Lists.State(ctx, w.id, drafted, last.worksOn)
+// forges are the lists of what needs the user elsewhere.
+func (w *Window) forges(ctx context.Context, last *snapshot, shown []*rows.Row, drafted map[string][]int64) []forgeList {
+	lists := make([]inbox.List, 0, 2)
+	for _, one := range w.Lists {
+		lists = append(lists, one.State(ctx, w.id, drafted[one.Name()], last.worksOn)...)
+	}
 	res := make([]forgeList, 0, len(lists))
 	for _, list := range lists {
 		quiet := slices.DeleteFunc(slices.Clone(shown), func(r *rows.Row) bool {
@@ -251,21 +254,23 @@ func (w *Window) forges(ctx context.Context, last *snapshot, shown []*rows.Row, 
 	return res
 }
 
-// boxes puts the unsent texts into the state, adds the tasks they belong to, and gives the items that have one.
-func (w *Window) boxes(ctx context.Context, res *state, kept map[int64]bool) (drafted []int64, err error) {
+// boxes puts the unsent texts into the state, adds the tasks they belong to, and gives the items that have one, by the name
+// of their lists.
+func (w *Window) boxes(ctx context.Context, res *state, kept map[int64]bool) (map[string][]int64, error) {
 	drafts, err := w.Store.Drafts(ctx, w.id)
 	if err != nil {
 		return nil, fmt.Errorf("read the unsent texts: %w", err)
 	}
+	drafted := map[string][]int64{}
 	for _, d := range drafts {
 		box := d.View
 		switch {
 		case d.View == store.ViewChat:
 			box = strconv.FormatInt(d.Chat, 10)
-		case d.View == store.ViewAttention && d.Chat != 0:
-			box = fmt.Sprintf("item:%d", d.Chat)
-			if strings.TrimSpace(d.Text) != "" {
-				drafted = append(drafted, d.Chat)
+		case d.Item != "":
+			box = "item:" + d.Item
+			if list, number := inbox.ID(d.Item).Split(); strings.TrimSpace(d.Text) != "" {
+				drafted[list] = append(drafted[list], number)
 			}
 		case d.View == store.ViewTasks && d.Task != 0:
 			box = fmt.Sprintf("task:%d", d.Task)
@@ -277,7 +282,9 @@ func (w *Window) boxes(ctx context.Context, res *state, kept map[int64]bool) (dr
 			kept[d.Task] = true
 		}
 	}
-	slices.Sort(drafted)
+	for _, numbers := range drafted {
+		slices.Sort(numbers)
+	}
 	return drafted, nil
 }
 

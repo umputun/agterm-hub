@@ -87,8 +87,11 @@ type Sessions interface {
 	Checkout(folder string) string
 }
 
-// Lists are what needs the user elsewhere, in a list for each place. A window is named by its id.
+// Lists are what needs the user elsewhere, with a list for each place that one package reads. A window is named by its id,
+// and an item by the number it has there.
 type Lists interface {
+	// Name stands in the ids of their items.
+	Name() string
 	State(ctx context.Context, window string, drafted []int64, worksOn func(ref string, checked float64) int64) []inbox.List
 	Item(ctx context.Context, id int64) (inbox.Item, error)
 	Details(ctx context.Context, id int64) (inbox.Details, error)
@@ -99,6 +102,8 @@ type Lists interface {
 
 // Forges know the projects, and the PRs, issues and discussions that tasks are named by. A window is named by its id.
 type Forges interface {
+	// Name stands in the ids of their items.
+	Name() string
 	rows.Forges
 	history.Forges
 	Settle(ctx context.Context, window string, view forge.View)
@@ -121,7 +126,7 @@ type Params struct {
 	Dialogs   Dialogs
 	Sessions  Sessions
 	Center    Center
-	Lists     Lists
+	Lists     []Lists // in the order of the page
 	Forges    Forges
 	Summaries Summaries
 	Images    *images.Images

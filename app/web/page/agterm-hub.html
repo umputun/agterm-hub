@@ -3643,7 +3643,7 @@ code { font-family:var(--mono); font-size:.92em }
   theirs.renderer.rules.image = (tokens, i, options, env) => {
     const url = tokens[i].attrGet('src'), name = theirs.utils.escapeHtml(tokens[i].content || 'Picture');
     const own = env.pictures.find((at) => [url, theirs.utils.lib.mdurl.decode(url)].includes(at));
-    if (own) return `<img src="/api/item-image?t=${encodeURIComponent(token)}&amp;id=${env.id}&amp;at=${encodeURIComponent(own)}" alt="${name}" title="Click to enlarge">`;
+    if (own) return `<img src="/api/item-image?t=${encodeURIComponent(token)}&amp;id=${encodeURIComponent(env.id)}&amp;at=${encodeURIComponent(own)}" alt="${name}" title="Click to enlarge">`;
     return isWeb(url) ? `${webLink(url)}${name}</a>` : name;
   };
   // a folded part is the one HTML that is taken over: whole lines with its tags, outside a code block
@@ -4035,7 +4035,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (!restsIn(at) || !at.clientHeight) return;
     fitYear(at, [...rows, ...bars].map((n) => [n]));
     // the list can be out of sight later, where nothing can be measured
-    onPage = [...at.querySelectorAll('[data-id]')].filter((n) => !n.hidden).map((n) => Number(n.dataset.id));
+    onPage = [...at.querySelectorAll('[data-id]')].filter((n) => !n.hidden).map((n) => n.dataset.id);
   }
   function drawItems() {
     const { checked, checking, error, unread } = state.attention, needs = itemsIn('needs');
@@ -4180,7 +4180,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (now === readFor) return;
     readFor = now;
     if (!x) return;
-    const got = await call('/api/item', null, `&id=${x.id}`).catch(() => null);
+    const got = await call('/api/item', null, `&id=${encodeURIComponent(x.id)}`).catch(() => null);
     if (readFor !== now) return;
     // the next round asks again
     if (!got) { readFor = ''; return; }
@@ -4714,7 +4714,7 @@ code { font-family:var(--mono); font-size:.92em }
     clearTimeout(draftTimer);
     // the box says nothing about the saved texts before they are here
     if (!loaded) return Promise.resolve();
-    const draft = { view, text: picked ? '' : message(), ...(view === 'tasks' ? bound : { chat: view === 'chat' ? chat : boxItem() }) };
+    const draft = { view, text: picked ? '' : message(), ...(view === 'tasks' ? bound : view === 'chat' ? { chat } : { item: boxItem() || '' }) };
     // a likely answer he only picked is kept on the page alone
     drafts[place()] = picked ? { ...draft, text: message(), picked: true } : draft;
     return post('/api/draft', draft);

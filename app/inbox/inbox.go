@@ -5,7 +5,40 @@
 //
 // It exists so that a list looks the same to the page, whatever place it is from. Each place has a package under this
 // one that fills these types, and forge is the one there is.
+//
+// Each package numbers its items by itself, so beyond it an item goes by its ID, which has the name of the package too.
 package inbox
+
+import (
+	"strconv"
+	"strings"
+)
+
+// ID names an item of any list, such as forge/12. Only the package of the list knows what the number stands for.
+type ID string
+
+// NewID is the id of an item by the package that lists it and the number the item has there.
+func NewID(list string, number int64) ID { return ID(list + "/" + strconv.FormatInt(number, 10)) }
+
+// Split gives the package and the number, "" and 0 for a text that is no id.
+func (id ID) Split() (list string, number int64) {
+	list, text, _ := strings.Cut(string(id), "/")
+	number, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || list == "" || number <= 0 || NewID(list, number) != id {
+		return "", 0
+	}
+	return list, number
+}
+
+// Begin is what a task about an item starts with. No word of a stranger is in it, since the supervisor and other sessions
+// read the title.
+type Begin struct {
+	Title    string // of a task the user typed nothing for
+	About    string // the item in short, such as “app PR 5”
+	Text     string // the name of the replaceable text it starts with
+	Typed    string // the one that goes with words of the user
+	NoFolder string // why no task can start while the folder is not known, for the user
+}
 
 // List is one forge as the page shows it.
 type List struct {
@@ -30,8 +63,9 @@ type Unread struct {
 
 // Item is a PR, an issue or a discussion in the list. Strangers wrote its title and author, and the reason is about their words.
 type Item struct {
-	ID      int64   `json:"id" db:"id"`
-	Review  bool    `json:"-"` // it asks the user for a review, else for work on it
+	ID      ID      `json:"id" db:"-"`
+	Row     int64   `json:"-" db:"id"` // its number in the package of the list
+	Begin   Begin   `json:"-" db:"-"`
 	Kind    string  `json:"kind" db:"kind"`
 	Number  int     `json:"number" db:"number"`
 	Title   string  `json:"title" db:"title"`
@@ -55,7 +89,7 @@ type Item struct {
 
 // Details is what the open item shows beside its row.
 type Details struct {
-	ID       int64    `json:"id"`
+	ID       ID       `json:"id"`
 	Changed  string   `json:"changed"`
 	URL      string   `json:"url"`
 	More     string   `json:"more"`

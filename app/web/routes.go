@@ -18,6 +18,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -113,11 +114,11 @@ type (
 		Project string `json:"project"`
 	}
 	itemArgs struct {
-		Item    int64   `json:"item"`
-		Items   []int64 `json:"items"`
-		Changed string  `json:"changed"`
-		Text    string  `json:"text"`
-		Pilot   int     `json:"pilot"`
+		Item    inbox.ID   `json:"item"`
+		Items   []inbox.ID `json:"items"`
+		Changed string     `json:"changed"`
+		Text    string     `json:"text"`
+		Pilot   int        `json:"pilot"`
 	}
 )
 
@@ -134,10 +135,10 @@ func (s *Server) readRoutes(r *routegroup.Bundle) {
 		return win.Limits(ctx)
 	}))
 	r.HandleFunc("GET /item", get(s, func(ctx context.Context, win Window, r *http.Request) (any, error) {
-		return win.Item(ctx, number(r, "id"))
+		return win.Item(ctx, inbox.ID(r.URL.Query().Get("id")))
 	}))
 	r.HandleFunc("GET /item-image", func(w http.ResponseWriter, r *http.Request) {
-		pic, err := window(r).ItemPicture(r.Context(), number(r, "id"), r.URL.Query().Get("at"))
+		pic, err := window(r).ItemPicture(r.Context(), inbox.ID(r.URL.Query().Get("id")), r.URL.Query().Get("at"))
 		if err != nil {
 			s.refuse(w, r, err)
 			return
@@ -172,7 +173,7 @@ func (s *Server) textRoutes(r *routegroup.Bundle) {
 		if err := checkBox(req.Draft); err != nil {
 			return nil, err
 		}
-		if req.View == store.ViewAttention && req.Chat != 0 {
+		if req.Item != "" {
 			return nil, malformedError("what is typed for an item goes to /api/begin")
 		}
 		takeOver(win, req.Task)
@@ -402,7 +403,7 @@ func (s *Server) itemRoutes(r *routegroup.Bundle) {
 		Forge string `json:"forge"`
 	}
 	r.HandleFunc("POST /check", act(s, func(_ context.Context, win Window, req forge) error {
-		win.CheckForge(req.Forge)
+		win.CheckList(req.Forge)
 		return nil
 	}))
 	r.HandleFunc("POST /begin", post(s, func(ctx context.Context, win Window, req itemArgs) (any, error) {
@@ -452,6 +453,12 @@ func checkBox(d store.Draft) error {
 	views := []string{store.ViewTasks, store.ViewAttention, store.ViewChat}
 	if !slices.Contains(views, d.View) || d.View == store.ViewAttention && d.Task != 0 {
 		return malformedError("no such view")
+	}
+	if d.View == store.ViewAttention && d.Chat != 0 {
+		return malformedError("a text there belongs to no chat")
+	}
+	if list, _ := inbox.ID(d.Item).Split(); d.Item != "" && (list == "" || d.View != store.ViewAttention) {
+		return malformedError("no such item")
 	}
 	return checkPilot(d.Pilot)
 }

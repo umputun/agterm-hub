@@ -50,7 +50,7 @@ func (h *hub) atForge(host ...string) {
 }
 
 // found puts an item into the list of its forge, or changes the one of its number, and gives its id.
-func (h *hub) found(i item) int64 {
+func (h *hub) found(i item) inbox.ID {
 	h.t.Helper()
 	set := func(field *string, value string) {
 		if *field == "" {
@@ -91,7 +91,7 @@ thread = excluded.thread, uploads = excluded.uploads RETURNING id`, i.forge, hos
 		i.at, i.changed, talk, uploads)
 	require.NoError(h.t, err)
 	h.itemsSQL("INSERT OR IGNORE INTO reports (forge, repo, cwd, read_at) VALUES (?, ?, ?, ?)", i.forge, i.repo, i.cwd, time.Now().Unix())
-	return id
+	return inbox.NewID("forge", id)
 }
 
 // month is what the page tells about the last 30 days at a forge when nothing there needs the user. It gets its days here.
@@ -133,13 +133,18 @@ func (p *page) openItem(title string) {
 	p.until("document.querySelector('#item-about h2')?.textContent === " + quoted(title) + " && !!document.querySelector('#thread .post')")
 }
 
-// itemsSQL changes the lists of the forges past the server, and has it read them.
+// itemsSQL changes the lists of the forges past the server, and has it read them. An id among args goes in as its number.
 func (h *hub) itemsSQL(query string, args ...any) {
 	h.t.Helper()
+	for i, arg := range args {
+		if id, ok := arg.(inbox.ID); ok {
+			_, args[i] = id.Split()
+		}
+	}
 	_, err := h.items.ExecContext(h.t.Context(), query, args...)
 	require.NoError(h.t, err)
 	// it marks no item, and with that the lists as changed
-	h.post("/api/seen-item", map[string]any{"item": 0, "changed": ""})
+	h.post("/api/seen-item", map[string]any{"item": inbox.NewID("forge", 1<<40), "changed": ""})
 }
 
 // checked is a check of a forge that ended just now, or so long ago, with an error or none.
@@ -150,20 +155,22 @@ checked = CASE excluded.error WHEN '' THEN excluded.checked ELSE checked END`, a
 }
 
 // looked is the version of an item the user has seen.
-func (h *hub) looked(id int64) string {
+func (h *hub) looked(id inbox.ID) string {
 	h.t.Helper()
 	h.settles()
+	_, number := id.Split()
 	res := []string{}
-	require.NoError(h.t, h.items.SelectContext(h.t.Context(), &res, "SELECT changed FROM looked WHERE item = ?", id))
+	require.NoError(h.t, h.items.SelectContext(h.t.Context(), &res, "SELECT changed FROM looked WHERE item = ?", number))
 	return strings.Join(res, " ")
 }
 
 // hidden is the version of an item the user hid, "" for one he did not hide.
-func (h *hub) hidden(id int64) string {
+func (h *hub) hidden(id inbox.ID) string {
 	h.t.Helper()
 	h.settles()
+	_, number := id.Split()
 	res := []string{}
-	require.NoError(h.t, h.items.SelectContext(h.t.Context(), &res, "SELECT changed FROM hides WHERE item = ?", id))
+	require.NoError(h.t, h.items.SelectContext(h.t.Context(), &res, "SELECT changed FROM hides WHERE item = ?", number))
 	return strings.Join(res, " ")
 }
 

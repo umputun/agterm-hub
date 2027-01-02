@@ -165,30 +165,30 @@ func TestManager_WhatIsHiddenAtGitHubIsShared(t *testing.T) {
 	assert.Equal(t, map[int]string{5: sectionNeeds, 6: sectionHidden}, sections(0))
 
 	own := row(0, 5)
-	require.ErrorIs(t, m.Hide(t.Context(), own.ID, day1, true), errChanged)
-	require.NoError(t, m.Hide(t.Context(), own.ID, own.Changed, true))
+	require.ErrorIs(t, m.Hide(t.Context(), own.Row, day1, true), errChanged)
+	require.NoError(t, m.Hide(t.Context(), own.Row, own.Changed, true))
 	keeps(`{"hidden": {"issue:6": {"hiddenAt": "` + day3 + `"}, "pr:5": {"hiddenAt":"` + day2 + `"}}}`)
 	again()
 	assert.Equal(t, map[int]string{5: sectionHidden, 6: sectionHidden}, sections(0))
-	require.NoError(t, m.Hide(t.Context(), row(0, 6).ID, day2, false))
+	require.NoError(t, m.Hide(t.Context(), row(0, 6).Row, day2, false))
 	keeps(`{"hidden": {"pr:5": {"hiddenAt":"` + day2 + `"}}}`)
 	assert.Equal(t, map[int]string{5: sectionHidden, 6: sectionNeeds}, sections(0))
 
 	pr.updated = day4
 	again()
 	assert.Equal(t, map[int]string{5: sectionNeeds, 6: sectionNeeds}, sections(0))
-	require.NoError(t, m.Hide(t.Context(), row(0, 6).ID, day2, true))
+	require.NoError(t, m.Hide(t.Context(), row(0, 6).Row, day2, true))
 	require.NoError(t, os.WriteFile(path, []byte("<<<<<<< ours"), 0o600))
 	again()
 	assert.Equal(t, map[int]string{5: sectionNeeds, 6: sectionHidden}, sections(0))
-	require.ErrorIs(t, m.Hide(t.Context(), row(0, 6).ID, day2, false), errShelf)
+	require.ErrorIs(t, m.Hide(t.Context(), row(0, 6).Row, day2, false), errShelf)
 	assert.Equal(t, map[int]string{5: sectionNeeds, 6: sectionHidden}, sections(0))
 	require.NoError(t, os.WriteFile(path, []byte("{}"), 0o600))
 	again()
 	assert.Equal(t, map[int]string{5: sectionNeeds, 6: sectionNeeds}, sections(0))
 
 	issue := row(1, 7)
-	require.NoError(t, m.Hide(t.Context(), issue.ID, issue.Changed, true))
+	require.NoError(t, m.Hide(t.Context(), issue.Row, issue.Changed, true))
 	assert.Equal(t, map[int]string{7: sectionHidden}, sections(1))
 	files := []string{}
 	require.NoError(t, filepath.WalkDir(s.folder, func(path string, d os.DirEntry, err error) error {

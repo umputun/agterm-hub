@@ -25,6 +25,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/web/mocks"
 )
@@ -250,7 +251,10 @@ func TestServer_RefusesWhatThePageNeverSends(t *testing.T) {
 		{"unknown path", "/api/nothing", `{}`, 404},
 		{"unknown view", "/api/draft", `{"view":"feedback","text":"a"}`, 400},
 		{"an item with a task", "/api/draft", `{"view":"attention","text":"a","task":1}`, 400},
-		{"a text to an item", "/api/send", `{"view":"attention","text":"a","chat":1}`, 400},
+		{"a text to an item", "/api/send", `{"view":"attention","text":"a","item":"forge/1"}`, 400},
+		{"a chat with the items", "/api/draft", `{"view":"attention","text":"a","chat":1}`, 400},
+		{"a text of no item", "/api/draft", `{"view":"attention","text":"a","item":"forge"}`, 400},
+		{"an item in another view", "/api/draft", `{"view":"tasks","text":"a","item":"forge/1"}`, 400},
 		{"unknown choice for autopilot", "/api/send", `{"view":"tasks","text":"a","pilot":2}`, 400},
 		{"unknown pick", "/api/stop", `{"task":1,"pick":"kill"}`, 400},
 		{"unknown time", "/api/snooze", `{"tasks":[1],"length":"3h"}`, 400},
@@ -278,9 +282,9 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 		FlagFunc:         func(context.Context, int64, bool) error { return nil },
 		ChoosePilotFunc:  func(context.Context, int64, bool) (bool, error) { return true, nil },
 		ChoosePilotsFunc: func(context.Context, []int64, bool) []tasks.Refusal { return nil },
-		BeginFunc:        func(context.Context, int64, string, int) error { return nil },
-		BeginAllFunc: func(context.Context, []int64, string, int) []tasks.Refusal {
-			return []tasks.Refusal{{Item: 5, Error: "Nothing to send"}}
+		BeginFunc:        func(context.Context, inbox.ID, string, int) error { return nil },
+		BeginAllFunc: func(context.Context, []inbox.ID, string, int) []tasks.Refusal {
+			return []tasks.Refusal{{Item: "forge/5", Error: "Nothing to send"}}
 		},
 	}
 	s := newServer(t, win)
@@ -292,8 +296,8 @@ func TestServer_OneTaskAndSeveral(t *testing.T) {
 		{"/api/flag", `{"task":3,"on":true}`, `{"ok":true}`},
 		{"/api/pilot", `{"task":1,"on":false}`, `{"late":true}`},
 		{"/api/pilot", `{"tasks":[],"on":true}`, `{"refused":[]}`},
-		{"/api/begin", `{"item":5,"text":""}`, `{"ok":true}`},
-		{"/api/begin", `{"items":[5],"text":" ","pilot":1}`, `{"refused":[{"item":5,"error":"Nothing to send"}]}`},
+		{"/api/begin", `{"item":"forge/5","text":""}`, `{"ok":true}`},
+		{"/api/begin", `{"items":["forge/5"],"text":" ","pilot":1}`, `{"refused":[{"item":"forge/5","error":"Nothing to send"}]}`},
 	}
 	for _, tt := range tests {
 		w := ask(s, "POST", tt.path, tt.body)
@@ -361,7 +365,7 @@ func TestServer_Pictures(t *testing.T) {
 			return board.Picture{Data: []byte("png"), Type: "image/png"}, name == "1-1.png"
 		},
 		SaveImageFunc: func(_ context.Context, data []byte) (string, error) { return "/pictures/" + string(data), nil },
-		ItemPictureFunc: func(context.Context, int64, string) (board.Picture, error) {
+		ItemPictureFunc: func(context.Context, inbox.ID, string) (board.Picture, error) {
 			return board.Picture{Data: []byte("<svg>"), Type: "image/gif"}, nil
 		},
 	}
@@ -372,7 +376,7 @@ func TestServer_Pictures(t *testing.T) {
 	assert.Equal(t, 404, ask(s, "GET", "/api/image?name=../x", "").Code)
 	assert.JSONEq(t, `{"path":"/pictures/data"}`, ask(s, "POST", "/api/image", "data").Body.String())
 	assert.Equal(t, 400, ask(s, "POST", "/api/image", strings.Repeat("a", imageMax+1)).Code)
-	w = ask(s, "GET", "/api/item-image?id=1&at=x", "")
+	w = ask(s, "GET", "/api/item-image?id=forge/1&at=x", "")
 	assert.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"))
 	assert.Equal(t, "image/gif", w.Header().Get("Content-Type"))
 }

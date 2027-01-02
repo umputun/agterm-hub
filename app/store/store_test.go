@@ -371,17 +371,17 @@ func TestUpgrade_KeepsACopyThatTheProgramBeforeCanRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	s, err := Open(t.Context(), path, "mac")
 	require.NoError(t, err)
-	assert.NoFileExists(t, path+".version-5")
+	assert.NoFileExists(t, path+".version-6")
 	for range 2 {
 		require.NoError(t, s.upgrade(t.Context(), path, slices.Concat(versions, []string{"CREATE TABLE more (id INTEGER)"})))
-		_, err = s.write.Exec("PRAGMA user_version=5; DROP TABLE more")
+		_, err = s.write.Exec("PRAGMA user_version=6; DROP TABLE more")
 		require.NoError(t, err)
 	}
 	require.NoError(t, s.Close())
-	info, err := os.Stat(path + ".version-5")
+	info, err := os.Stat(path + ".version-6")
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	old, err := OpenReadOnly(t.Context(), path+".version-5")
+	old, err := OpenReadOnly(t.Context(), path+".version-6")
 	require.NoError(t, err)
 	require.NoError(t, old.Close())
 }
@@ -430,6 +430,31 @@ func TestUpgrade_GivesTheOldRecordsTheirAgent(t *testing.T) {
 		authors[e.Text] = e.Author
 	}
 	assert.Equal(t, map[string]string{"by user": AuthorUser, "by claude": AuthorSupervisor, "by session": AuthorSession, "by server": AuthorServer}, authors)
+}
+
+func TestUpgrade_KeepsTheUnsentTextsOfTheItems(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	db, err := connect(path, "")
+	require.NoError(t, err)
+	for _, script := range append(slices.Clone(versions[:5]), "PRAGMA user_version=5",
+		`INSERT INTO drafts (window, view, chat, task, text) VALUES ('W1', 'attention', 12, 0, 'of 12'), ('W1', 'attention', 13, 0, 'of 13'),
+			('W1', 'attention', 0, 0, 'over the list'), ('W1', 'chat', 12, 0, 'in a chat'), ('W1', 'tasks', 0, 12, 'at a task')`) {
+		_, err = db.Exec(script)
+		require.NoError(t, err, script)
+	}
+	require.NoError(t, db.Close())
+	s, err := Open(t.Context(), path, "mac")
+	require.NoError(t, err)
+	defer s.Close()
+	got, err := s.Drafts(t.Context(), "W1")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []Draft{
+		{Window: "W1", View: ViewAttention, Text: "of 12", Item: "forge/12"},
+		{Window: "W1", View: ViewAttention, Text: "of 13", Item: "forge/13"},
+		{Window: "W1", View: ViewAttention, Text: "over the list"},
+		{Window: "W1", View: ViewChat, Text: "in a chat", Chat: 12},
+		{Window: "W1", View: ViewTasks, Text: "at a task", Task: 12},
+	}, got)
 }
 
 func TestUpgrade_FindsTheTasksOfASessionByAnIndex(t *testing.T) {

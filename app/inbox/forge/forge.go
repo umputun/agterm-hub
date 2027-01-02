@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
@@ -58,6 +59,7 @@ type Options struct {
 	Run      Runner
 	Client   Doer // for jev and for titles from Gitea
 	Settings Settings
+	Places   chan struct{}                     // for the agents that judge, as many as can at once over all lists
 	Text     func(name string) (string, error) // a replaceable text by its name
 	Drafted  func() ([]int64, error)           // the items with an unsent text in any window, which are never deleted
 	// Now is the present time in the zone the days begin in, that of this Mac at the start of the program when it is nil
@@ -138,7 +140,7 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 		opts:      opts,
 		items:     db,
 		now:       opts.Now,
-		agents:    make(chan struct{}, agentsAtOnce),
+		agents:    opts.Places,
 		jevs:      make(chan struct{}, jevAtOnce),
 		set:       opts.Settings,
 		windows:   map[string]*window{},
@@ -291,6 +293,9 @@ func (m *Manager) Code(name string, day activity.Day) (rows []activity.Code, due
 	}
 	return own.code.Of(day)
 }
+
+// Name stands in the ids of the items at GitHub and GitLab, which have their numbers from one database.
+func (m *Manager) Name() string { return "forge" }
 
 // Tick starts what is due, in the background.
 func (m *Manager) Tick() {
@@ -689,7 +694,7 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 				continue
 			}
 			for i := range list.Rows {
-				m.name(&list.Rows[i], forge)
+				m.describe(&list.Rows[i], forge)
 			}
 			last = board{rev: rev, drafted: slices.Clone(drafted), list: list}
 			own.boards[forge] = last
@@ -701,9 +706,24 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 	return res
 }
 
-// name gives an item of a forge its Ref, and says what it asks for. The lock is held.
-func (m *Manager) name(item *inbox.Item, forge string) {
-	item.Review = forge == GitHub
+// describe gives an item of a forge its id and its Ref, and says what a task about it starts with. The lock is held.
+func (m *Manager) describe(item *inbox.Item, forge string) {
+	kind := item.Kind
+	if kind == kindPR {
+		kind = "PR"
+	}
+	about := fmt.Sprintf("%s %s %d", path.Base(item.Repo), kind, item.Number)
+	item.ID = inbox.NewID(m.Name(), item.Row)
+	item.Begin = inbox.Begin{
+		Title:    "Work on " + about,
+		About:    about,
+		Text:     "work-item",
+		Typed:    "typed-item",
+		NoFolder: "There is no checkout of " + item.Repo + " that the hub knows. Open a session in one, or name a folder that holds it in the settings",
+	}
+	if forge == GitHub {
+		item.Begin.Title, item.Begin.Text = "Review "+about, "review-item"
+	}
 	item.Ref = m.set.Hosts.Ref(item.Host+"/"+item.Repo, item.Kind, strconv.Itoa(item.Number))
 }
 
@@ -714,7 +734,7 @@ func (m *Manager) Item(ctx context.Context, id int64) (inbox.Item, error) {
 		return inbox.Item{}, err
 	}
 	res := inbox.Item{
-		ID:      one.ID,
+		Row:     one.ID,
 		Kind:    one.Kind,
 		Number:  one.Number,
 		Title:   one.Title,
@@ -732,7 +752,7 @@ func (m *Manager) Item(ctx context.Context, id int64) (inbox.Item, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.name(&res, one.Forge)
+	m.describe(&res, one.Forge)
 	return res, nil
 }
 
@@ -754,7 +774,7 @@ func (m *Manager) Details(ctx context.Context, id int64) (inbox.Details, error) 
 		return inbox.Details{}, err
 	}
 	res := inbox.Details{
-		ID:       one.ID,
+		ID:       inbox.NewID(m.Name(), one.ID),
 		Changed:  one.Changed,
 		URL:      one.URL,
 		More:     one.More,

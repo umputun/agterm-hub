@@ -11,6 +11,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/tasks"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -29,10 +30,10 @@ import (
 //			ApproveFunc: func(ctx context.Context, req questions.OnReview) error {
 //				panic("mock out the Approve method")
 //			},
-//			BeginFunc: func(ctx context.Context, item int64, text string, pilot int) error {
+//			BeginFunc: func(ctx context.Context, item inbox.ID, text string, pilot int) error {
 //				panic("mock out the Begin method")
 //			},
-//			BeginAllFunc: func(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal {
+//			BeginAllFunc: func(ctx context.Context, items []inbox.ID, text string, pilot int) []tasks.Refusal {
 //				panic("mock out the BeginAll method")
 //			},
 //			BringUpFunc: func(ctx context.Context, task int64, front bool) error {
@@ -41,8 +42,8 @@ import (
 //			BroughtUpFunc: func(wish int64)  {
 //				panic("mock out the BroughtUp method")
 //			},
-//			CheckForgeFunc: func(forge string)  {
-//				panic("mock out the CheckForge method")
+//			CheckListFunc: func(name string)  {
+//				panic("mock out the CheckList method")
 //			},
 //			ChoosePilotFunc: func(ctx context.Context, task int64, on bool) (bool, error) {
 //				panic("mock out the ChoosePilot method")
@@ -77,7 +78,7 @@ import (
 //			GoOnFunc: func(ctx context.Context, picked []int64) []tasks.Refusal {
 //				panic("mock out the GoOn method")
 //			},
-//			HideFunc: func(ctx context.Context, item int64, changed string, hide bool) error {
+//			HideFunc: func(ctx context.Context, item inbox.ID, changed string, hide bool) error {
 //				panic("mock out the Hide method")
 //			},
 //			HideSaidFunc: func(ctx context.Context, entry int64) error {
@@ -86,10 +87,10 @@ import (
 //			ImageFunc: func(name string) (board.Picture, bool) {
 //				panic("mock out the Image method")
 //			},
-//			ItemFunc: func(ctx context.Context, item int64) (any, error) {
+//			ItemFunc: func(ctx context.Context, item inbox.ID) (any, error) {
 //				panic("mock out the Item method")
 //			},
-//			ItemPictureFunc: func(ctx context.Context, item int64, address string) (board.Picture, error) {
+//			ItemPictureFunc: func(ctx context.Context, item inbox.ID, address string) (board.Picture, error) {
 //				panic("mock out the ItemPicture method")
 //			},
 //			JumpFunc: func(ctx context.Context, task int64) error {
@@ -161,7 +162,7 @@ import (
 //			SeeChatFunc: func(ctx context.Context, chat int64, line int64) error {
 //				panic("mock out the SeeChat method")
 //			},
-//			SeeItemFunc: func(ctx context.Context, item int64, changed string) error {
+//			SeeItemFunc: func(ctx context.Context, item inbox.ID, changed string) error {
 //				panic("mock out the SeeItem method")
 //			},
 //			SendFunc: func(ctx context.Context, req mail.Send) (store.Entry, error) {
@@ -229,10 +230,10 @@ type WindowMock struct {
 	ApproveFunc func(ctx context.Context, req questions.OnReview) error
 
 	// BeginFunc mocks the Begin method.
-	BeginFunc func(ctx context.Context, item int64, text string, pilot int) error
+	BeginFunc func(ctx context.Context, item inbox.ID, text string, pilot int) error
 
 	// BeginAllFunc mocks the BeginAll method.
-	BeginAllFunc func(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal
+	BeginAllFunc func(ctx context.Context, items []inbox.ID, text string, pilot int) []tasks.Refusal
 
 	// BringUpFunc mocks the BringUp method.
 	BringUpFunc func(ctx context.Context, task int64, front bool) error
@@ -240,8 +241,8 @@ type WindowMock struct {
 	// BroughtUpFunc mocks the BroughtUp method.
 	BroughtUpFunc func(wish int64)
 
-	// CheckForgeFunc mocks the CheckForge method.
-	CheckForgeFunc func(forge string)
+	// CheckListFunc mocks the CheckList method.
+	CheckListFunc func(name string)
 
 	// ChoosePilotFunc mocks the ChoosePilot method.
 	ChoosePilotFunc func(ctx context.Context, task int64, on bool) (bool, error)
@@ -277,7 +278,7 @@ type WindowMock struct {
 	GoOnFunc func(ctx context.Context, picked []int64) []tasks.Refusal
 
 	// HideFunc mocks the Hide method.
-	HideFunc func(ctx context.Context, item int64, changed string, hide bool) error
+	HideFunc func(ctx context.Context, item inbox.ID, changed string, hide bool) error
 
 	// HideSaidFunc mocks the HideSaid method.
 	HideSaidFunc func(ctx context.Context, entry int64) error
@@ -286,10 +287,10 @@ type WindowMock struct {
 	ImageFunc func(name string) (board.Picture, bool)
 
 	// ItemFunc mocks the Item method.
-	ItemFunc func(ctx context.Context, item int64) (any, error)
+	ItemFunc func(ctx context.Context, item inbox.ID) (any, error)
 
 	// ItemPictureFunc mocks the ItemPicture method.
-	ItemPictureFunc func(ctx context.Context, item int64, address string) (board.Picture, error)
+	ItemPictureFunc func(ctx context.Context, item inbox.ID, address string) (board.Picture, error)
 
 	// JumpFunc mocks the Jump method.
 	JumpFunc func(ctx context.Context, task int64) error
@@ -361,7 +362,7 @@ type WindowMock struct {
 	SeeChatFunc func(ctx context.Context, chat int64, line int64) error
 
 	// SeeItemFunc mocks the SeeItem method.
-	SeeItemFunc func(ctx context.Context, item int64, changed string) error
+	SeeItemFunc func(ctx context.Context, item inbox.ID, changed string) error
 
 	// SendFunc mocks the Send method.
 	SendFunc func(ctx context.Context, req mail.Send) (store.Entry, error)
@@ -439,7 +440,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Item is the item argument value.
-			Item int64
+			Item inbox.ID
 			// Text is the text argument value.
 			Text string
 			// Pilot is the pilot argument value.
@@ -450,7 +451,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Items is the items argument value.
-			Items []int64
+			Items []inbox.ID
 			// Text is the text argument value.
 			Text string
 			// Pilot is the pilot argument value.
@@ -470,10 +471,10 @@ type WindowMock struct {
 			// Wish is the wish argument value.
 			Wish int64
 		}
-		// CheckForge holds details about calls to the CheckForge method.
-		CheckForge []struct {
-			// Forge is the forge argument value.
-			Forge string
+		// CheckList holds details about calls to the CheckList method.
+		CheckList []struct {
+			// Name is the name argument value.
+			Name string
 		}
 		// ChoosePilot holds details about calls to the ChoosePilot method.
 		ChoosePilot []struct {
@@ -561,7 +562,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Item is the item argument value.
-			Item int64
+			Item inbox.ID
 			// Changed is the changed argument value.
 			Changed string
 			// Hide is the hide argument value.
@@ -584,14 +585,14 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Item is the item argument value.
-			Item int64
+			Item inbox.ID
 		}
 		// ItemPicture holds details about calls to the ItemPicture method.
 		ItemPicture []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Item is the item argument value.
-			Item int64
+			Item inbox.ID
 			// Address is the address argument value.
 			Address string
 		}
@@ -765,7 +766,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Item is the item argument value.
-			Item int64
+			Item inbox.ID
 			// Changed is the changed argument value.
 			Changed string
 		}
@@ -899,7 +900,7 @@ type WindowMock struct {
 	lockBeginAll     sync.RWMutex
 	lockBringUp      sync.RWMutex
 	lockBroughtUp    sync.RWMutex
-	lockCheckForge   sync.RWMutex
+	lockCheckList    sync.RWMutex
 	lockChoosePilot  sync.RWMutex
 	lockChoosePilots sync.RWMutex
 	lockClearChat    sync.RWMutex
@@ -1067,13 +1068,13 @@ func (mock *WindowMock) ApproveCalls() []struct {
 }
 
 // Begin calls BeginFunc.
-func (mock *WindowMock) Begin(ctx context.Context, item int64, text string, pilot int) error {
+func (mock *WindowMock) Begin(ctx context.Context, item inbox.ID, text string, pilot int) error {
 	if mock.BeginFunc == nil {
 		panic("WindowMock.BeginFunc: method is nil but Window.Begin was just called")
 	}
 	callInfo := struct {
 		Ctx   context.Context
-		Item  int64
+		Item  inbox.ID
 		Text  string
 		Pilot int
 	}{
@@ -1094,13 +1095,13 @@ func (mock *WindowMock) Begin(ctx context.Context, item int64, text string, pilo
 //	len(mockedWindow.BeginCalls())
 func (mock *WindowMock) BeginCalls() []struct {
 	Ctx   context.Context
-	Item  int64
+	Item  inbox.ID
 	Text  string
 	Pilot int
 } {
 	var calls []struct {
 		Ctx   context.Context
-		Item  int64
+		Item  inbox.ID
 		Text  string
 		Pilot int
 	}
@@ -1111,13 +1112,13 @@ func (mock *WindowMock) BeginCalls() []struct {
 }
 
 // BeginAll calls BeginAllFunc.
-func (mock *WindowMock) BeginAll(ctx context.Context, items []int64, text string, pilot int) []tasks.Refusal {
+func (mock *WindowMock) BeginAll(ctx context.Context, items []inbox.ID, text string, pilot int) []tasks.Refusal {
 	if mock.BeginAllFunc == nil {
 		panic("WindowMock.BeginAllFunc: method is nil but Window.BeginAll was just called")
 	}
 	callInfo := struct {
 		Ctx   context.Context
-		Items []int64
+		Items []inbox.ID
 		Text  string
 		Pilot int
 	}{
@@ -1138,13 +1139,13 @@ func (mock *WindowMock) BeginAll(ctx context.Context, items []int64, text string
 //	len(mockedWindow.BeginAllCalls())
 func (mock *WindowMock) BeginAllCalls() []struct {
 	Ctx   context.Context
-	Items []int64
+	Items []inbox.ID
 	Text  string
 	Pilot int
 } {
 	var calls []struct {
 		Ctx   context.Context
-		Items []int64
+		Items []inbox.ID
 		Text  string
 		Pilot int
 	}
@@ -1226,35 +1227,35 @@ func (mock *WindowMock) BroughtUpCalls() []struct {
 	return calls
 }
 
-// CheckForge calls CheckForgeFunc.
-func (mock *WindowMock) CheckForge(forge string) {
-	if mock.CheckForgeFunc == nil {
-		panic("WindowMock.CheckForgeFunc: method is nil but Window.CheckForge was just called")
+// CheckList calls CheckListFunc.
+func (mock *WindowMock) CheckList(name string) {
+	if mock.CheckListFunc == nil {
+		panic("WindowMock.CheckListFunc: method is nil but Window.CheckList was just called")
 	}
 	callInfo := struct {
-		Forge string
+		Name string
 	}{
-		Forge: forge,
+		Name: name,
 	}
-	mock.lockCheckForge.Lock()
-	mock.calls.CheckForge = append(mock.calls.CheckForge, callInfo)
-	mock.lockCheckForge.Unlock()
-	mock.CheckForgeFunc(forge)
+	mock.lockCheckList.Lock()
+	mock.calls.CheckList = append(mock.calls.CheckList, callInfo)
+	mock.lockCheckList.Unlock()
+	mock.CheckListFunc(name)
 }
 
-// CheckForgeCalls gets all the calls that were made to CheckForge.
+// CheckListCalls gets all the calls that were made to CheckList.
 // Check the length with:
 //
-//	len(mockedWindow.CheckForgeCalls())
-func (mock *WindowMock) CheckForgeCalls() []struct {
-	Forge string
+//	len(mockedWindow.CheckListCalls())
+func (mock *WindowMock) CheckListCalls() []struct {
+	Name string
 } {
 	var calls []struct {
-		Forge string
+		Name string
 	}
-	mock.lockCheckForge.RLock()
-	calls = mock.calls.CheckForge
-	mock.lockCheckForge.RUnlock()
+	mock.lockCheckList.RLock()
+	calls = mock.calls.CheckList
+	mock.lockCheckList.RUnlock()
 	return calls
 }
 
@@ -1663,13 +1664,13 @@ func (mock *WindowMock) GoOnCalls() []struct {
 }
 
 // Hide calls HideFunc.
-func (mock *WindowMock) Hide(ctx context.Context, item int64, changed string, hide bool) error {
+func (mock *WindowMock) Hide(ctx context.Context, item inbox.ID, changed string, hide bool) error {
 	if mock.HideFunc == nil {
 		panic("WindowMock.HideFunc: method is nil but Window.Hide was just called")
 	}
 	callInfo := struct {
 		Ctx     context.Context
-		Item    int64
+		Item    inbox.ID
 		Changed string
 		Hide    bool
 	}{
@@ -1690,13 +1691,13 @@ func (mock *WindowMock) Hide(ctx context.Context, item int64, changed string, hi
 //	len(mockedWindow.HideCalls())
 func (mock *WindowMock) HideCalls() []struct {
 	Ctx     context.Context
-	Item    int64
+	Item    inbox.ID
 	Changed string
 	Hide    bool
 } {
 	var calls []struct {
 		Ctx     context.Context
-		Item    int64
+		Item    inbox.ID
 		Changed string
 		Hide    bool
 	}
@@ -1775,13 +1776,13 @@ func (mock *WindowMock) ImageCalls() []struct {
 }
 
 // Item calls ItemFunc.
-func (mock *WindowMock) Item(ctx context.Context, item int64) (any, error) {
+func (mock *WindowMock) Item(ctx context.Context, item inbox.ID) (any, error) {
 	if mock.ItemFunc == nil {
 		panic("WindowMock.ItemFunc: method is nil but Window.Item was just called")
 	}
 	callInfo := struct {
 		Ctx  context.Context
-		Item int64
+		Item inbox.ID
 	}{
 		Ctx:  ctx,
 		Item: item,
@@ -1798,11 +1799,11 @@ func (mock *WindowMock) Item(ctx context.Context, item int64) (any, error) {
 //	len(mockedWindow.ItemCalls())
 func (mock *WindowMock) ItemCalls() []struct {
 	Ctx  context.Context
-	Item int64
+	Item inbox.ID
 } {
 	var calls []struct {
 		Ctx  context.Context
-		Item int64
+		Item inbox.ID
 	}
 	mock.lockItem.RLock()
 	calls = mock.calls.Item
@@ -1811,13 +1812,13 @@ func (mock *WindowMock) ItemCalls() []struct {
 }
 
 // ItemPicture calls ItemPictureFunc.
-func (mock *WindowMock) ItemPicture(ctx context.Context, item int64, address string) (board.Picture, error) {
+func (mock *WindowMock) ItemPicture(ctx context.Context, item inbox.ID, address string) (board.Picture, error) {
 	if mock.ItemPictureFunc == nil {
 		panic("WindowMock.ItemPictureFunc: method is nil but Window.ItemPicture was just called")
 	}
 	callInfo := struct {
 		Ctx     context.Context
-		Item    int64
+		Item    inbox.ID
 		Address string
 	}{
 		Ctx:     ctx,
@@ -1836,12 +1837,12 @@ func (mock *WindowMock) ItemPicture(ctx context.Context, item int64, address str
 //	len(mockedWindow.ItemPictureCalls())
 func (mock *WindowMock) ItemPictureCalls() []struct {
 	Ctx     context.Context
-	Item    int64
+	Item    inbox.ID
 	Address string
 } {
 	var calls []struct {
 		Ctx     context.Context
-		Item    int64
+		Item    inbox.ID
 		Address string
 	}
 	mock.lockItemPicture.RLock()
@@ -2687,13 +2688,13 @@ func (mock *WindowMock) SeeChatCalls() []struct {
 }
 
 // SeeItem calls SeeItemFunc.
-func (mock *WindowMock) SeeItem(ctx context.Context, item int64, changed string) error {
+func (mock *WindowMock) SeeItem(ctx context.Context, item inbox.ID, changed string) error {
 	if mock.SeeItemFunc == nil {
 		panic("WindowMock.SeeItemFunc: method is nil but Window.SeeItem was just called")
 	}
 	callInfo := struct {
 		Ctx     context.Context
-		Item    int64
+		Item    inbox.ID
 		Changed string
 	}{
 		Ctx:     ctx,
@@ -2712,12 +2713,12 @@ func (mock *WindowMock) SeeItem(ctx context.Context, item int64, changed string)
 //	len(mockedWindow.SeeItemCalls())
 func (mock *WindowMock) SeeItemCalls() []struct {
 	Ctx     context.Context
-	Item    int64
+	Item    inbox.ID
 	Changed string
 } {
 	var calls []struct {
 		Ctx     context.Context
-		Item    int64
+		Item    inbox.ID
 		Changed string
 	}
 	mock.lockSeeItem.RLock()

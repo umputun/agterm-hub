@@ -37,9 +37,8 @@ const (
 //go:generate moq -out mocks/asker.go -pkg mocks -skip-ensure -fmt goimports . Asker
 
 const (
-	agentLimit   = 3 * time.Minute
-	agentsAtOnce = 4
-	jevAtOnce    = 16
+	agentLimit = 3 * time.Minute
+	jevAtOnce  = 16
 	// after so many failures in a row the rest of a check is not asked for: the judge is missing, signed out or down
 	judgeGivesUp = 3
 )

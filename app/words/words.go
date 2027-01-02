@@ -180,23 +180,13 @@ func (w *Words) Pilot(turn store.PilotTurn) string {
 	return res
 }
 
-// ReviewItem is what a task starts with that reviews an item. It stands as the user's own words.
-func (w *Words) ReviewItem(it Item) string { return w.fill("review-item", itemText{w.common(), it}) }
+// StartItem is what a task about an item starts with, by the name of the text, such as review-item. It stands as the user's
+// own words.
+func (w *Words) StartItem(text string, it Item) string { return w.fill(text, itemText{w.common(), it}) }
 
-// WorkItem is what a task starts with that works on an item. It stands as the user's own words.
-func (w *Words) WorkItem(it Item) string { return w.fill("work-item", itemText{w.common(), it}) }
-
-// TypedItem is the brief for words the user typed at an item, with Report in it.
-func (w *Words) TypedItem(it Item) string {
-	return w.tell(agents.Working, "typed-item", itemText{w.common(), it})
-}
-
-// WorkMessage is what a task starts with that deals with a message of a chat. It stands as the user's own words.
-func (w *Words) WorkMessage(it Item) string { return w.fill("work-message", itemText{w.common(), it}) }
-
-// TypedMessage is the brief for words the user typed at a message, with Report in it.
-func (w *Words) TypedMessage(it Item) string {
-	return w.tell(agents.Working, "typed-message", itemText{w.common(), it})
+// TypedItem is the brief for words the user typed at an item, by the name of the text, with Report in it.
+func (w *Words) TypedItem(text string, it Item) string {
+	return w.tell(agents.Working, text, itemText{w.common(), it})
 }
 
 // MessageNews tells the session of a task that others wrote more on its message. It is one paragraph, like Neighbor.

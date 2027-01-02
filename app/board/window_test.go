@@ -141,7 +141,7 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	require.NoError(t, record.SaveHub(t.Context(), hub))
 	b.stub()
 	b.Window = New(Params{Hub: hub, Store: record, Agterm: leaving{agterm.New(app.Socket()), b}, Agents: agents.NewRegistry(b.coder, b.robot),
-		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Lists: b.lists, Forges: b.forges, Summaries: b.sums,
+		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Lists: []Lists{b.lists}, Forges: b.forges, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
 		Settings: func() config.Settings { return b.set }, Home: filepath.Join(dir, "home"), Now: func() time.Time { return b.clock() }, Finder: func(context.Context, string) error { return nil },
 		Others: func() []*Window { return b.others }})
@@ -274,8 +274,9 @@ func (b *bench) stub() {
 		OpenViewFunc:  func(context.Context, agterm.Overlay) error { return nil },
 		CloseViewFunc: func(context.Context, agterm.Session) error { return nil },
 	}
-	b.lists = &mocks.ListsMock{StateFunc: func(context.Context, string, []int64, func(string, float64) int64) []inbox.List { return nil }}
+	b.lists = &mocks.ListsMock{NameFunc: func() string { return "forge" }, StateFunc: func(context.Context, string, []int64, func(string, float64) int64) []inbox.List { return nil }}
 	b.forges = &mocks.ForgesMock{
+		NameFunc:    b.lists.Name,
 		SettleFunc:  func(context.Context, string, forge.View) {},
 		AddressFunc: func(_ context.Context, project string) string { return "github.com/owner/" + filepath.Base(project) },
 		TitleFunc:   func(forge.Named, bool) string { return "" },

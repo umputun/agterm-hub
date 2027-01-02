@@ -312,8 +312,8 @@ func TestForge_ATextIsKeptWhenAForgeLeavesTheWindow(t *testing.T) {
 			if len(want.items) > 0 {
 				assert.Equal(t, want.items, p.items())
 			}
-			assert.Equal(t, "mine "+want.view, h.draft(store.ViewAttention, github, 0))
-			assert.Equal(t, []string{"", "", ""}, []string{h.draft(store.ViewTasks, 0, 0), h.draft(store.ViewAttention, 0, 0), h.draft(store.ViewAttention, gitlab, 0)})
+			assert.Equal(t, "mine "+want.view, h.itemDraft(github))
+			assert.Equal(t, []string{"", "", ""}, []string{h.draft(store.ViewTasks, 0, 0), h.itemDraft(""), h.itemDraft(gitlab)})
 		})
 	}
 }

@@ -31,6 +31,9 @@ import (
 //			LookFunc: func(ctx context.Context, window string, id int64, changed string) error {
 //				panic("mock out the Look method")
 //			},
+//			NameFunc: func() string {
+//				panic("mock out the Name method")
+//			},
 //			StateFunc: func(ctx context.Context, window string, drafted []int64, worksOn func(ref string, checked float64) int64) []inbox.List {
 //				panic("mock out the State method")
 //			},
@@ -55,6 +58,9 @@ type ListsMock struct {
 
 	// LookFunc mocks the Look method.
 	LookFunc func(ctx context.Context, window string, id int64, changed string) error
+
+	// NameFunc mocks the Name method.
+	NameFunc func() string
 
 	// StateFunc mocks the State method.
 	StateFunc func(ctx context.Context, window string, drafted []int64, worksOn func(ref string, checked float64) int64) []inbox.List
@@ -102,6 +108,9 @@ type ListsMock struct {
 			// Changed is the changed argument value.
 			Changed string
 		}
+		// Name holds details about calls to the Name method.
+		Name []struct {
+		}
 		// State holds details about calls to the State method.
 		State []struct {
 			// Ctx is the ctx argument value.
@@ -119,6 +128,7 @@ type ListsMock struct {
 	lockHide    sync.RWMutex
 	lockItem    sync.RWMutex
 	lockLook    sync.RWMutex
+	lockName    sync.RWMutex
 	lockState   sync.RWMutex
 }
 
@@ -311,6 +321,33 @@ func (mock *ListsMock) LookCalls() []struct {
 	mock.lockLook.RLock()
 	calls = mock.calls.Look
 	mock.lockLook.RUnlock()
+	return calls
+}
+
+// Name calls NameFunc.
+func (mock *ListsMock) Name() string {
+	if mock.NameFunc == nil {
+		panic("ListsMock.NameFunc: method is nil but Lists.Name was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockName.Lock()
+	mock.calls.Name = append(mock.calls.Name, callInfo)
+	mock.lockName.Unlock()
+	return mock.NameFunc()
+}
+
+// NameCalls gets all the calls that were made to Name.
+// Check the length with:
+//
+//	len(mockedLists.NameCalls())
+func (mock *ListsMock) NameCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockName.RLock()
+	calls = mock.calls.Name
+	mock.lockName.RUnlock()
 	return calls
 }
 
