@@ -125,9 +125,8 @@ func (c *Client) Cursor(ctx context.Context, window, session, pane string) (int,
 
 // Type sends text as key presses, where a line break is Return and Escape is a key. That it worked says nothing about
 // whether the program read them.
-func (c *Client) Type(ctx context.Context, in Input) error { return c.write(ctx, "session.type", in) }
-
-func (c *Client) write(ctx context.Context, cmd string, in Input) error {
+func (c *Client) Type(ctx context.Context, in Input) error {
+	const cmd = "session.type"
 	// JSON would put a replacement character there without a word
 	if !utf8.ValidString(in.Text) {
 		return &RefusedError{Cmd: cmd, Text: "the text is not valid UTF-8"}

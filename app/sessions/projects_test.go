@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -71,6 +72,27 @@ func TestSessions_WorkFolderIsTheProjectOrOneOfItsWorktrees(t *testing.T) {
 		})
 	}
 	assert.Equal(t, tree, r.WorkFolder(agterm.Session{Cwd: tree}, store.Task{Agent: "claude", Project: app, Conversation: "gone"}), "a conversation that is gone")
+}
+
+func TestTopLevel_LeavesOutWhatIsNoProjectOfTheUser(t *testing.T) {
+	r := newRig(t)
+	app := r.repo(t, "app")
+	add := func(s agtermtest.Session) string { return r.app.AddSession(s) }
+	hub := add(agtermtest.Session{Cwd: "/tmp/router"})
+	first := add(agtermtest.Session{Cwd: filepath.Join(app, "docs")})
+	add(agtermtest.Session{Cwd: app, Parent: first})
+	add(agtermtest.Session{Cwd: app, Content: "page"})
+	add(agtermtest.Session{Cwd: app, RemoteHost: "mini"})
+	add(agtermtest.Session{Cwd: app, Workspace: "reviews"})
+	notes := add(agtermtest.Session{Cwd: "/tmp/notes", Workspace: "general"})
+	tree, err := agterm.New(r.app.Socket()).Tree(t.Context(), r.app.Window())
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, node := range topLevel(tree, hub, []string{"reviews"}) {
+		got[node.ID] = projectOf(node)
+	}
+	assert.Equal(t, map[string]string{first: app, notes: "/tmp/notes"}, got)
+	assert.Equal(t, "/", projectOf(agterm.Session{}))
 }
 
 func TestSessions_ProjectsAreThoseBesideTheOpenOnes(t *testing.T) {

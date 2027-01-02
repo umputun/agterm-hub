@@ -69,17 +69,23 @@ linters:
             - pkg: github.com/stretchr/testify/mock
               desc: make it with moq
         outside-of-tests:
-          files: [$all, "!$test", "!**/agtermtest/**"]
+          files: [$all, "!$test", "!**/agtermtest/**", "!**/boardtest/**"]
           deny:
             - pkg: github.com/umputun/agterm-hub/app/agterm/agtermtest
               desc: it is for tests
-        agents:
-          files: ["**/app/**", "!**/app/hub/**", "!**/app/agents/**"]
+        claude:
+          files: ["**/app/**", "!**/app/hub/**", "!**/app/agents/claude/**"]
           deny:
-            - pkg: github.com/umputun/agterm-hub/app/agents/claude$
+            - pkg: github.com/umputun/agterm-hub/app/agents/claude
               desc: go through agents.Agent, only app/hub knows which agents there are
+        codex:
+          files: ["**/app/**", "!**/app/hub/**", "!**/app/agents/codex/**"]
+          deny:
             - pkg: github.com/umputun/agterm-hub/app/agents/codex
               desc: go through agents.Agent, only app/hub knows which agents there are
+        agy:
+          files: ["**/app/**", "!**/app/hub/**", "!**/app/agents/agy/**"]
+          deny:
             - pkg: github.com/umputun/agterm-hub/app/agents/agy
               desc: go through agents.Agent, only app/hub knows which agents there are
         shared:
@@ -103,7 +109,7 @@ linters:
             - pkg: github.com/umputun/agterm-hub/app/hub
               desc: it knows nothing of this Mac, define an interface
         parts-of-the-board:
-          files: ["**/app/board/*/**"]
+          files: ["**/app/board/*/**", "!$test", "!**/boardtest/**"]
           deny:
             - pkg: github.com/umputun/agterm-hub/app/board$
               desc: a part never knows the board
@@ -112,7 +118,7 @@ linters:
     forbidigo:
       analyze-types: true
       forbid:
-        - pattern: ^os\.(Getenv|LookupEnv|UserHomeDir)$
+        - pattern: ^os\.(Getenv|LookupEnv|ExpandEnv|UserHomeDir)$
           msg: it is read at the start of the program and passed on
         - pattern: ^http\.(DefaultClient|Get|Head|Post|PostForm)$
           msg: it has no time limit
@@ -186,7 +192,11 @@ linters:
     rules:
       - linters:
           - forbidigo
-        path: _test\.go$|^e2e/|^app/agterm-hub/
+        path: _test\.go$|^e2e/
+      - linters:
+          - forbidigo
+        path: ^app/agterm-hub/
+        text: use of `os\. # the start of the program
       - linters:
           - godoclint
         path: _test\.go$|^e2e/
