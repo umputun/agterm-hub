@@ -7,7 +7,7 @@ on; the supervisor reads its rules when it starts.
 An agent may append instructions for its role to some prompts, even when you supply your own text.
 
 A text of yours that has an error is left out: the log says why, and the built-in one is used. The three
-`judge-` texts are the exception.
+`judge-` texts for GitHub and GitLab are the exception.
 
 A text of yours stays in use when a new version of the hub has a better one. The page and `agterm-hub doctor` then say
 so and show what is new in the built-in text. Take over what you want of it and save yours in the settings screen, also
@@ -17,7 +17,7 @@ you wrote in an editor it cannot know what you started from, so it counts from w
 ## How they are written
 
 They are Markdown or plain text with [placeholders of Go templates](https://pkg.go.dev/text/template). These work in
-every text but the two `summary-` and the three `judge-` ones:
+every text but the two `summary-` and the four `judge-` ones:
 
 | Placeholder | What it gives |
 |---|---|
@@ -36,9 +36,9 @@ Two limits to know:
 
 ## Most likely yours to change
 
-These are a matter of taste. The settings screen has them on top, by a plain name. The first two also stand under the
-settings of their lists in “GitHub and GitLab”, the last two under “Autopilot answers after”. A text you changed yourself
-stands with them.
+These are a matter of taste. The settings screen has them on top, by a plain name. Some also stand under a setting: the
+first two under those of their lists in “GitHub and GitLab”, `parts/message.md` in “Messages”, the last two under
+“Autopilot answers after”. A text you changed yourself stands with them.
 
 | Text | What it is for |
 |---|---|
@@ -46,6 +46,8 @@ stands with them.
 | `work-item.md` | what the button Review tells a new task about an issue at GitLab |
 | `judge-github.md` | how an agent decides which PRs, issues and discussions are listed under “Needs you” |
 | `judge-gitlab.md` | how it decides that for the issues at GitLab |
+| `judge-messages.md` | how it finds in your chats what people want from you |
+| `parts/message.md` | what a task about a message is told of the reply. It can name a skill that sends it |
 | `decide.md` | what autopilot answers when the agent recommended nothing |
 | `autopilot-on.md` | what a session is told when its task goes on autopilot, such as `/my-skill`. Empty: nothing |
 | `autopilot-off.md` | what it is told when autopilot ends or you step in, if it got the text above. Empty: nothing |
@@ -115,6 +117,18 @@ This one, `review-item.md` and `work-item.md` have two more placeholders: `{{.Li
 What the other two say stands at the start of the task as your words. Keep `{{.Link}}` in them, since the session gets
 the address from nowhere else.
 
+## A task from a message
+
+| Text | What it is for |
+|---|---|
+| `work-message.md` | what the button Start tells a new task about a message. Has `parts/message.md` in it |
+| `typed-message.md` | goes with words you typed at a message. Has `parts/message.md` in it and ends with `report.md` |
+| `message-news.md` | tells a session at work on a message that others wrote more on it |
+
+The first two and `parts/message.md` have `{{.Link}}`, the address of the message, which is empty when the chat gives
+none, and `{{.About}}`, its short name, such as “Message 17”. What `work-message.md` says stands at the start of the task
+as your words. [Messages](messages.md) has more about the list.
+
 ## The card of a review and of a long command
 
 | Text | What it is for |
@@ -157,6 +171,9 @@ It reads the item as a check does, with your settings and texts, and prints who 
 for others or neither, and why. It takes the link of an open PR, issue or discussion at GitHub, or of an issue assigned
 to you at a host of `gitlab-hosts`. It changes nothing, on the page or at the forge, and the hub need not run. Each try
 asks the judge anew, which an agent answers on your subscription.
+
+`judge-messages.md` is used as it is, with no placeholders, and one without a word counts as none. All it reads comes with
+it as JSON, your name there too.
 
 ## Parts
 

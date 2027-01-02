@@ -137,10 +137,10 @@ func TestReload_NeverUndoesAChange(t *testing.T) {
 	}
 }
 
-func TestTexts_ASummaryCannotDoWithoutWords(t *testing.T) {
+func TestTexts_OneWithoutPlaceholdersCannotDoWithoutWords(t *testing.T) {
 	c, err := Load(t.TempDir())
 	require.NoError(t, err)
-	for _, name := range []string{"texts/summary-review.md", "texts/summary-command.md"} {
+	for _, name := range []string{"texts/summary-review.md", "texts/summary-command.md", "texts/judge-messages.md"} {
 		builtin, err := c.Builtin(name)
 		require.NoError(t, err)
 		require.ErrorContains(t, c.SetText(name, new(" \n")), "has to say something")

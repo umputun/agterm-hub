@@ -24,6 +24,7 @@ const (
 	textsTyped      = "With a text you type"
 	textsBeside     = "Tasks at the same time"
 	textsForge      = "A task from GitHub, GitLab or Gitea"
+	textsMessage    = "A task from a message"
 	textsCard       = "The card of a review and of a long command"
 	textsJudge      = "What needs you on GitHub and GitLab"
 	textsParts      = "Parts"
@@ -35,6 +36,8 @@ var texts = []Text{
 	{Name: "texts/work-item.md", Group: textsYours, With: "gitlab-hosts", Title: "Review at GitLab", About: "what the button Review tells a new task about an issue at GitLab"},
 	{Name: "texts/judge-github.md", Group: textsYours, Title: "What needs you at GitHub", About: "how an agent decides which PRs, issues and discussions are listed under “Needs you”"},
 	{Name: "texts/judge-gitlab.md", Group: textsYours, Title: "What needs you at GitLab", About: "how it decides that for the issues at GitLab"},
+	{Name: "texts/judge-messages.md", Group: textsYours, Title: "What needs you in your chats", About: "how it finds in your chats what people want from you"},
+	{Name: "texts/parts/message.md", Group: textsYours, With: "messages-command", Title: "Reply to a message", About: "what a task about a message is told of the reply. It can name a skill that sends it"},
 	{Name: "texts/decide.md", Group: textsYours, Title: "Autopilot without a pick", About: "what autopilot answers when the agent recommended nothing"},
 	{Name: "texts/autopilot-on.md", Group: textsYours, With: "autopilot-seconds", Title: "Autopilot goes on", About: "what a session is told when its task goes on autopilot, such as `/my-skill`. Empty: nothing"},
 	{Name: "texts/autopilot-off.md", Group: textsYours, With: "autopilot-seconds", Title: "Autopilot goes off", About: "what it is told when autopilot ends or you step in, if it got the text above. Empty: nothing"},
@@ -58,6 +61,9 @@ var texts = []Text{
 	{Name: "texts/tell.md", Group: textsBeside, About: "brings what the session of one task writes to that of another one"},
 	{Name: "texts/handed.md", Group: textsBeside, About: "a new task that the session of another one opened, since you asked for it there. Ends with `report.md`"},
 	{Name: "texts/typed-item.md", Group: textsForge, About: "goes with words you typed at an item. Ends with `report.md`"},
+	{Name: "texts/work-message.md", Group: textsMessage, About: "what the button Start tells a new task about a message. Has `parts/message.md` in it"},
+	{Name: "texts/typed-message.md", Group: textsMessage, About: "goes with words you typed at a message. Has `parts/message.md` in it and ends with `report.md`"},
+	{Name: "texts/message-news.md", Group: textsMessage, About: "tells a session at work on a message that others wrote more on it"},
 	{Name: "texts/summary-review.md", Group: textsCard, About: "how a model without tools says what a review is about"},
 	{Name: "texts/summary-command.md", Group: textsCard, About: "how it says what a command does that waits for your yes"},
 	{Name: "texts/judge-jev.yaml", Group: textsJudge, About: "the questions the service jev answers in place of an agent"},

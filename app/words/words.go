@@ -40,10 +40,10 @@ type common struct {
 	Typed string // the label on what the user types to a session
 }
 
-// Item is what a task from a forge is about.
+// Item is what a task from a forge or from a chat is about.
 type Item struct {
-	Link  string
-	About string // "app PR 5"
+	Link  string // "" for a message of a chat that gives no links
+	About string // "app PR 5", "Message 17"
 }
 
 // Neighbor is another task at work in the window, as the session of task Own is told of it.
@@ -191,6 +191,17 @@ func (w *Words) TypedItem(it Item) string {
 	return w.tell(agents.Working, "typed-item", itemText{w.common(), it})
 }
 
+// WorkMessage is what a task starts with that deals with a message of a chat. It stands as the user's own words.
+func (w *Words) WorkMessage(it Item) string { return w.fill("work-message", itemText{w.common(), it}) }
+
+// TypedMessage is the brief for words the user typed at a message, with Report in it.
+func (w *Words) TypedMessage(it Item) string {
+	return w.tell(agents.Working, "typed-message", itemText{w.common(), it})
+}
+
+// MessageNews tells the session of a task that others wrote more on its message. It is one paragraph, like Neighbor.
+func (w *Words) MessageNews() string { return paragraph(w.fill("message-news", w.common())) }
+
 // Neighbor tells one task of another one. It is one paragraph, since a blank line reads as the start of other mail.
 func (w *Words) Neighbor(n Neighbor) string {
 	for _, field := range []*string{&n.Project, &n.Title, &n.Session} {
@@ -306,16 +317,20 @@ func (w *Words) common() common {
 	return common{User: user, Hub: w.Program(), Typed: LabelTyped}
 }
 
-// samples are all texts of this package, each with values like those it gets. A part gets those that every text has.
+// samples are all texts of this package, each with values like those it gets. A part gets those of
+// the texts it stands in.
 func (w *Words) samples() map[string]any {
 	c := w.common()
 	it := itemText{c, Item{Link: "https://example.com/owner/app/pull/5", About: "app PR 5"}}
 	res := map[string]any{
-		"review-item": it,
-		"work-item":   it,
-		"typed-item":  it,
-		"tell":        fromText{c, From{Task: 2, Title: "fix the build", Text: "I merge now"}},
-		"handed":      fromText{c, From{Task: 2, Title: "fix the build"}},
+		"review-item":   it,
+		"work-item":     it,
+		"typed-item":    it,
+		"work-message":  it,
+		"typed-message": it,
+		"parts/message": it,
+		"tell":          fromText{c, From{Task: 2, Title: "fix the build", Text: "I merge now"}},
+		"handed":        fromText{c, From{Task: 2, Title: "fix the build"}},
 		"neighbor": neighborText{c, Neighbor{
 			Joins:   true,
 			Project: "app",
@@ -326,7 +341,7 @@ func (w *Words) samples() map[string]any {
 		}},
 	}
 	for _, name := range []string{"supervisor", "chat", "report", "joined", "followed", "program", "continues", "passed-on", "resumed",
-		"past", "read-all", "neighbor-again", "decide", "autopilot-on", "autopilot-off", "forwarded", "answer-first", "own-task", "skill",
+		"past", "read-all", "neighbor-again", "decide", "autopilot-on", "autopilot-off", "message-news", "forwarded", "answer-first", "own-task", "skill",
 		"parts/stage", "parts/left", "parts/plan", "parts/confirm", "parts/other-work", "parts/new-task", "parts/commands",
 		"parts/pictures", "parts/outcome", "parts/complete", "parts/answer", "parts/moved"} {
 		res[name] = c

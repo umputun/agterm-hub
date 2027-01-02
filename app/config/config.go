@@ -152,9 +152,10 @@ func (c *Config) SetText(name string, text *string) error {
 	return nil
 }
 
-// wordless tells whether a text that needs words has none.
+// wordless tells whether a text that needs words has none. Those are the texts with no placeholders, where nothing else
+// can be wrong.
 func wordless(name, text string) bool {
-	return strings.HasPrefix(name, "texts/summary-") && strings.TrimSpace(text) == ""
+	return (strings.HasPrefix(name, "texts/summary-") || name == "texts/judge-messages.md") && strings.TrimSpace(text) == ""
 }
 
 // Export writes the settings with all built-in values commented out, and every built-in text, into a folder. It

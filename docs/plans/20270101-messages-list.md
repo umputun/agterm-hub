@@ -259,7 +259,8 @@ Other places on the page that know only forges: `addressOf` makes a `URL` of the
 
 **Files:**
 - Modify: `app/forge/bench.go`, `app/forge/agents.go`, `app/forge/forge.go`, `app/forge/program/program.go`, and their tests
-- Modify: `app/config/settings.go`, `app/config/texts.go`, `app/config/config_test.go`, `app/words/words.go`, `app/words/words_test.go`
+- Modify: `app/config/settings.go`, `app/config/texts.go`, `app/config/config.go`, `app/config/config_test.go`, `app/words/words.go`, `app/words/words_test.go`, `app/hub/local.go`
+- Modify: `docs/settings.md`, `docs/texts.md`, which tests compare with the code
 - Create: `app/config/defaults/texts/judge-messages.md`, `work-message.md`, `typed-message.md`, `message-news.md`, `parts/message.md`
 
 **Design Contract:**
@@ -282,12 +283,12 @@ Exports (justification per item: who outside the package calls this?):
 - `program.Question`, `Manager.Ask`, `Manager.MessageJudge`: `app/messages`, through its own interface
 - `Words.WorkMessage`, `Words.TypedMessage`, `Words.MessageNews`: `app/board`
 
-- [ ] split the making of a headless agent out of `bench.judge` and use it in both; the judges of the forges behave as before
-- [ ] `program.Command.Most`, 0 for no limit, with a test: what runs over it is ended and is an error
-- [ ] settings in a group “Messages”: `messages-command` (empty), `messages-wait-minutes` (5, from 0 to 60) and `judge-messages` (`same`, `claude`, `codex`, `agy`; built in `same`, which is the judge for private repos, and Claude when that is `jev` or `rules`); `forge-minutes` says that it is the clock of Messages too
-- [ ] the five texts, in `texts.go` with their group and title, and filled by `Words`
-- [ ] tests: which judge `same` leads to; a question runs the right program with prompt, schema and payload and shares the limit of four; no judge command set; every new text fills, with a link and without, also `parts/message.md` of the user with the link in it
-- [ ] `make test` and `make lint` pass before task 2
+- [x] split the making of a headless agent out of `bench.judge` and use it in both; the judges of the forges behave as before
+- [x] `program.Command.Most`, 0 for no limit, with a test: what runs over it is ended and is an error
+- [x] settings in a group “Messages”: `messages-command` (empty), `messages-wait-minutes` (5, from 0 to 60) and `judge-messages` (`same`, `claude`, `codex`, `agy`; built in `same`, which is the judge for private repos, and Claude when that is `jev` or `rules`); `forge-minutes` says that it is the clock of Messages too
+- [x] the five texts, in `texts.go` with their group and title, and filled by `Words`
+- [x] tests: which judge `same` leads to; a question runs the right program with prompt, schema and payload and shares the limit of four; no judge command set; every new text fills, with a link and without, also `parts/message.md` of the user with the link in it
+- [x] `make test` and `make lint` pass before task 2
 
 ### Task 2: app/messages
 
