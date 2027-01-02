@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -96,6 +97,8 @@ func TestRun_WithoutAServer(t *testing.T) {
 		{"judge without a link", []string{"judge"}, 1, "", "agterm-hub: the required argument `LINK` was not provided\n"},
 		{"judge of something else", []string{"judge", "owner/app#5"}, 1, "", "agterm-hub: That is no link of a PR, an issue or a discussion\n"},
 		{"hook", []string{"hook", "stop"}, 0, "", ""},
+		{"control", []string{"ctl", "tasks"}, 2, "", "agterm-hub: the hub does not run. Its key in agterm starts it\n"},
+		{"control of no task", []string{"ctl", "stop", "all"}, 1, "", "agterm-hub: all is no number of a task\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,6 +113,11 @@ func TestRun_WithoutAServer(t *testing.T) {
 	code, out, _ = do(t, "", "add", "--help")
 	assert.Zero(t, code)
 	assert.Contains(t, out, "--handoff")
+	for _, args := range [][]string{{"ctl", "--help"}, {"ctl", "snooze", "--help"}} {
+		code, out, _ = do(t, "", args...)
+		assert.Zero(t, code)
+		assert.Contains(t, out, "snooze")
+	}
 	assert.NoFileExists(t, filepath.Join(state, hub.Record))
 }
 
@@ -120,13 +128,14 @@ func TestRun_NoCommandOfTheHubWaitsForAPermission(t *testing.T) {
 	}
 	at, err := placeFrom(os.Getenv)
 	require.NoError(t, err)
-	for _, line := range []string{"stage planning x", "look", "start 1 1 app x y", "tasks lexer", "task 7", "approval R1", "add x", "stop", "setup --yes"} {
+	for _, line := range []string{"stage planning x", "look", "start 1 1 app x y", "tasks lexer", "task 7", "approval R1", "add x", "stop", "setup --yes", "ctl tasks", "ctl stop 7"} {
 		payload, err := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "session_id": "C1", "tool_name": "Bash",
 			"tool_input": map[string]string{"command": at.program + " " + line}})
 		require.NoError(t, err)
 		code, out, failed := do(t, string(payload), "hook", hooks.Tool)
 		assert.Zero(t, code, failed)
-		assert.Equal(t, line != "stop" && line != "setup --yes", strings.Contains(out, `"permissionDecision":"allow"`), line)
+		asks := line == "stop" || line == "setup --yes" || strings.HasPrefix(line, "ctl ")
+		assert.Equal(t, !asks, strings.Contains(out, `"permissionDecision":"allow"`), line)
 	}
 }
 
@@ -317,6 +326,55 @@ func TestRun_AReportWaitsForTheNextServer(t *testing.T) {
 	cancel()
 	require.NoError(t, <-served)
 }
+
+func TestRun_ControlTellsAScriptHowItWent(t *testing.T) {
+	state := clean(t)
+	require.NoError(t, os.MkdirAll(state, 0o700))
+	tests := []struct {
+		name        string
+		answer      answers
+		code        int
+		out, failed string
+	}{
+		{"done", answers{said: `{"tasks":[{"task":1}]}`}, 0, `{"tasks":[{"task":1}]}` + "\n", ""},
+		{"one refused", answers{said: `{"tasks":[{"task":1},{"task":2,"error":"It is hidden"}]}`}, 1,
+			`{"tasks":[{"task":1},{"task":2,"error":"It is hidden"}]}` + "\n", "agterm-hub: task 2: It is hidden\n"},
+		{"refused", answers{err: store.RefusedError("There is no task 1")}, 1, "", "agterm-hub: There is no task 1\n"},
+		{"failed", answers{err: errors.New("broken")}, 1, "", "agterm-hub: broken\n"},
+		{"starting", answers{err: ctl.ErrStarting}, 2, "", "agterm-hub: agterm-hub is still starting. Try again in a moment\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			l, err := ctl.Listen(ctx, hub.Socket(state))
+			require.NoError(t, err)
+			served := make(chan error, 1)
+			go func() { served <- ctl.Serve(ctx, l, tt.answer) }()
+			code, out, failed := do(t, "", "ctl", "stop", "1", "2")
+			assert.Equal(t, []any{tt.code, tt.out, tt.failed}, []any{code, out, failed})
+			cancel()
+			require.NoError(t, <-served)
+		})
+	}
+	l, err := net.Listen("unix", hub.Socket(state))
+	require.NoError(t, err)
+	defer l.Close()
+	go func() {
+		if conn, err := l.Accept(); err == nil {
+			_ = conn.Close()
+		}
+	}()
+	code, out, failed := do(t, "", "ctl", "tasks")
+	assert.Equal(t, []any{2, ""}, []any{code, out}, failed)
+}
+
+type answers struct {
+	says
+	said string
+	err  error
+}
+
+func (a answers) Command(context.Context, ctl.Request) (string, error) { return a.said, a.err }
 
 type says struct{}
 

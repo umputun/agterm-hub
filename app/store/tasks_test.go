@@ -38,6 +38,16 @@ func TestStore_ARepeatedStartIsTheSameTask(t *testing.T) {
 	assert.Equal(t, first.ID, same.ID)
 }
 
+func TestStore_WindowOfATask(t *testing.T) {
+	e := newEnv(t)
+	task := e.assigned("")
+	window, err := e.WindowOf(e.ctx(), task.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "W1", window)
+	_, err = e.WindowOf(e.ctx(), 99)
+	require.ErrorIs(t, err, ErrNotFound)
+}
+
 func TestStore_ATaskGetsTheChoiceOfItsText(t *testing.T) {
 	for _, chosen := range []int{1, 0, -1} {
 		e := newEnv(t)

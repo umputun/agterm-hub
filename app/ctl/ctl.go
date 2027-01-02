@@ -28,12 +28,13 @@ type message struct {
 }
 
 // reply is what a command prints, or why it did not work. Refused is for a reason that was written for whoever ran it.
-// Away is a server that ends and did nothing, so the next one can be asked.
+// Away is a server that ends and did nothing, so the next one can be asked. Starting is one that cannot answer yet.
 type reply struct {
-	Text    string `json:"text,omitempty"`
-	Error   string `json:"error,omitempty"`
-	Refused bool   `json:"refused,omitempty"`
-	Away    bool   `json:"away,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Refused  bool   `json:"refused,omitempty"`
+	Away     bool   `json:"away,omitempty"`
+	Starting bool   `json:"starting,omitempty"`
 }
 
 func encode(v any) ([]byte, error) {

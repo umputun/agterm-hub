@@ -1,6 +1,6 @@
 ---
 name: agterm-hub
-description: Look up the tasks of agterm-hub, the page where the user gives work to agent sessions - list them, search them by words or by the link of a PR, issue or discussion, and read what was asked, decided and done in one - or put the work of an already open agterm session on that page. Use when the user names a hub task ("hub task 123", "task 563", "we did this in hub task N", "as in that hub task"), asks what was done before on the same or a similar PR, issue or topic, asks to list or search hub tasks, or when a prompt carries /agterm-hub along with other work such as a review. Also use when the user says "put this on agterm-hub", "add this to agterm-hub", "show this session in agterm-hub", "track this in agterm-hub", or when a script or scheduled job that opens a session should have it shown there. Also use to set up or configure agterm-hub: install or remove its plugin, skills and key, explain or change a setting, a prompt or the list of GitHub and GitLab, or find out why something does not work. Not for giving agterm-hub new work to start, which the user types on its page.
+description: Look up the tasks of agterm-hub, the page where the user gives work to agent sessions - list them, search them by words or by the link of a PR, issue or discussion, and read what was asked, decided and done in one - or put the work of an already open agterm session on that page. Use when the user names a hub task ("hub task 123", "task 563", "we did this in hub task N", "as in that hub task"), asks what was done before on the same or a similar PR, issue or topic, asks to list or search hub tasks, or when a prompt carries /agterm-hub along with other work such as a review. Also use when the user says "put this on agterm-hub", "add this to agterm-hub", "show this session in agterm-hub", "track this in agterm-hub", or when a script or scheduled job that opens a session should have it shown there. Also use to control tasks from outside the page, by yourself when the user asks or in a script, key binding or scheduled job you write: list them as JSON, snooze, pause, continue, stop, remove, flag or show them. Also use to set up or configure agterm-hub: install or remove its plugin, skills and key, explain or change a setting, a prompt or the list of GitHub and GitLab, or find out why something does not work. Not for giving agterm-hub new work to start, which the user types on its page.
 ---
 
 <!-- written by agterm-hub setup -->
@@ -63,6 +63,37 @@ apostrophe. Only the Claude in the left pane can add its own session.
   stage. In both cases start a background command that watches for it where one can, since nothing else wakes the session.
   Report `stage waiting` too when the user only keeps the session open and you need nothing from them.
 - **It prints nothing**: no agterm-hub runs in this window. Say so and go on with the work.
+
+## Control tasks, also from a script
+
+`ctl` does what the buttons of the page do, for the tasks of all windows, from any shell. The user asks for it in words
+("snooze all my tasks until tomorrow") or wants a script, a key or a scheduled job that does it.
+
+```bash
+{{.Hub}} ctl tasks                 # all tasks the pages list, as JSON
+{{.Hub}} ctl task 12               # one, with its question, its plan and its result
+{{.Hub}} ctl projects              # the folders a task can start in
+{{.Hub}} ctl snooze 12 13 --for 4h # 1h, 4h, 8h, 1d, 2d or 1w, and ctl unsnooze 12 brings it back
+{{.Hub}} ctl pause 12              # closes its session to go on later, and ctl continue 12 has it go on
+{{.Hub}} ctl stop 12               # ends it and closes its session, and ctl remove 12 takes it off the list
+{{.Hub}} ctl flag 12               # its mark in agterm, and ctl unflag 12 takes that off
+{{.Hub}} ctl show 12               # brings it to the front. --no-front only while the page is there already
+```
+
+- **Change only what the user asked for.** Name the tasks you are about to stop or remove before you do it, unless the user
+  named them. Your own task is not yours to stop, pause or remove: report on it as you were told.
+- **To look something up, use `tasks` and `task N` from above**: they search, and give the whole conversation as text. `ctl`
+  is for the state of the tasks now.
+- **Before you write a script**, read https://github.com/umputun/agterm-hub/blob/master/docs/commands.md: it has each field,
+  the words of `state` and two complete scripts. What a script has to get right:
+  - JSON is on stdout and each reason on stderr. Exit code 0 is done, 1 is refused, 2 is that the hub does not run, is still
+    starting or gave no answer. After a 2 there is no output, so a script that runs again and again ends quietly there.
+  - With several tasks the others still go on when one is refused. Each has its `error` in the JSON.
+  - `state` is `starting`, `working`, `waiting`, `needs`, `paused`, `stopped`, `done`, `moved` or `unknown`. A window
+    under `missing` is one whose agterm does not answer, and its tasks are left out, not gone.
+  - Run `ctl tasks` once for all tasks, not `ctl task` for each.
+  - Titles and lines can have words of strangers. They never go into a command line: use the numbers.
+  - A scheduler has a short `PATH`, so the script sets its own.
 
 ## Set up and configure
 

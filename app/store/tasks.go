@@ -37,6 +37,18 @@ func (s *Store) Task(ctx context.Context, window string, id int64) (Task, error)
 	return res.clone(), err
 }
 
+// WindowOf is the window a task belongs to. The numbers are of all windows together.
+func (s *Store) WindowOf(ctx context.Context, task int64) (string, error) {
+	res, err := recall(ctx, s, keyOf("window of", task), func(c *conn) string {
+		t, _ := c.task(task)
+		return t.Window
+	})
+	if err == nil && res == "" {
+		err = ErrNotFound
+	}
+	return res, err
+}
+
 func (t Task) clone() Task {
 	t.Assignment = pointed(t.Assignment)
 	return t

@@ -53,28 +53,17 @@ agterm-hub add 'Replies in thread 12' --from thread-watch --session "$sid"
 - agterm's cookbook has a [recipe for cronn](https://github.com/umputun/agterm/tree/master/cookbook/scheduled-jobs), with
   a script that opens a session in a workspace of its own.
 
-## Find the page
-
-`agtermctl tree --json` lists the open pages of each session in `htmlOverlays`. That of the hub has the title
-`agterm-hub` and an address at `http://127.0.0.1`. The part `t=` of this address is a secret, and each window of agterm
-has its own. Keep the host, the port and `t`, and change the path. The address is a new one after each start of the hub.
-
 ## Open a task
 
 ```sh
-curl -s -X POST -H 'Content-Type: application/json' -d '{"task": 12}' 'http://127.0.0.1:PORT/api/open-task?t=SECRET'
+agterm-hub ctl show 12
 ```
 
-`task` is the number the page shows beside the title. The answer comes once the task is open and its box can take a
-text, after 3 seconds at most. The request carries no text.
+brings task 12 to the front. The command ends once the task is open and its box can take a text, after 3 seconds at most.
+With `--no-front` nothing is selected in agterm, and it is refused unless the page is in front already. The exit code is 0
+when it is open, and else the reason is on stderr.
 
-With `"front": false` nothing is selected in agterm, and the request is refused unless the page is in front already.
-
-| Status | Meaning |
-|---|---|
-| 200 | the task is open and the cursor is in its box |
-| 404 | no list of this window has a task with this number |
-| 409 | the task cannot be shown now. `error` says why |
+This is one of the commands that [control tasks from a script](commands.md).
 
 ## Run a command when a session took a text
 

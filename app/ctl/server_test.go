@@ -49,6 +49,8 @@ func TestRun_ACommandAndItsAnswer(t *testing.T) {
 			return "", store.RefusedError("not now")
 		case "away":
 			return "", ctl.ErrNoServer
+		case "starting":
+			return "", ctl.ErrStarting
 		case "fail":
 			return "", errors.New("broken")
 		case "panic":
@@ -69,6 +71,8 @@ func TestRun_ACommandAndItsAnswer(t *testing.T) {
 	require.EqualError(t, err, "broken")
 	_, err = ctl.Run(t.Context(), socket, ctl.Request{Name: "away"})
 	require.ErrorIs(t, err, ctl.ErrNoServer)
+	_, err = ctl.Run(t.Context(), socket, ctl.Request{Name: "starting"})
+	require.ErrorIs(t, err, ctl.ErrStarting)
 	_, err = ctl.Run(t.Context(), socket, ctl.Request{Name: "panic"})
 	require.EqualError(t, err, "panic failed: oh")
 
@@ -87,6 +91,7 @@ func TestRun_ASocketOutOfReachIsNoMissingServer(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) }) //nolint:gosec // the folder has to be removed
 	_, err := ctl.Run(t.Context(), filepath.Join(folder, "s"), ctl.Request{Name: "add"})
 	require.ErrorContains(t, err, "cannot reach agterm-hub")
+	require.ErrorIs(t, err, ctl.ErrNoAnswer)
 	assert.NotErrorIs(t, err, ctl.ErrNoServer)
 }
 

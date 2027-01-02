@@ -72,9 +72,19 @@ Commands of the agent sessions:
   task NUMBER       show one task
   add 'TITLE'       put this session on the page
   approval REVIEW   who approved a draft on the page
+  ctl COMMAND       control tasks from a script, in JSON. See ctl --help
   stage, plan, need, answered, finish, moved, reply, history, new, tell
                     report on a task. Each says how it is used without arguments
 `
+
+// what ctl ends with, which scripts count on
+const (
+	ctlRefused  = 1
+	ctlNoAnswer = 2
+)
+
+// output is where a command writes to.
+type output struct{ stdout, stderr io.Writer }
 
 // place is where the program runs, all that it takes from its environment.
 type place struct {
@@ -175,6 +185,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			Session: at.caller.Session, PaneID: at.caller.Pane, Slot: at.slot, Program: at.program,
 			Commands: slices.Concat(board.Commands(false), board.Commands(true), hub.Lookups, []string{hub.Add}), Parent: os.Getppid}, stdout, stderr)
 	}
+	if err == nil && len(args) > 0 && args[0] == hub.Control {
+		return at.control(ctx, args[1:], output{stdout, stderr})
+	}
 	said := ""
 	if err == nil {
 		said, err = at.command(ctx, args, stdin, stdout)
@@ -220,12 +233,57 @@ func (p place) command(ctx context.Context, args []string, stdin io.Reader, stdo
 	return p.person(ctx, args, stdin, stdout)
 }
 
-// ask has the server run a command.
+// control runs a command of a program: JSON on stdout, each reason on stderr, and the code that says how it went.
+func (p place) control(ctx context.Context, args []string, out output) int {
+	fail := func(code int, err error) int {
+		_, _ = fmt.Fprintln(out.stderr, "agterm-hub:", err)
+		return code
+	}
+	if _, err := hub.ParseControl(args); err != nil {
+		if help, ok := errors.AsType[*flags.Error](err); ok && help.Type == flags.ErrHelp {
+			_, _ = fmt.Fprintln(out.stdout, strings.TrimSpace(help.Message))
+			return 0
+		}
+		return fail(ctlRefused, err)
+	}
+	said, err := p.send(ctx, hub.Control, args...)
+	switch {
+	case errors.Is(err, ctl.ErrNoServer):
+		return fail(ctlNoAnswer, errors.New("the hub does not run. Its key in agterm starts it"))
+	case errors.Is(err, ctl.ErrNoAnswer), errors.Is(err, ctl.ErrStarting):
+		return fail(ctlNoAnswer, err)
+	case err != nil:
+		return fail(ctlRefused, err)
+	}
+	_, _ = fmt.Fprintln(out.stdout, said)
+	code := 0
+	for _, why := range hub.Refusals(said) {
+		code = fail(ctlRefused, errors.New(why))
+	}
+	return code
+}
+
+// ask has the server run a command of a session or a hook, and says what it means for them when there is none.
 func (p place) ask(ctx context.Context, name string, args ...string) (string, error) {
+	said, err := p.send(ctx, name, args...)
+	absent := errors.Is(err, ctl.ErrNoServer)
+	// scripts run both of them also where nobody uses the hub
+	if name == hub.Asks || name == hub.Add && absent {
+		return said, nil
+	}
+	if absent {
+		return said, errors.New("the hub does not run, so this is not recorded. Its key in agterm starts it")
+	}
+	return said, err
+}
+
+// send has the server run a command, and waits for one that takes over from another right now.
+func (p place) send(ctx context.Context, name string, args ...string) (string, error) {
 	request := ctl.Request{Name: name, Args: args, Caller: p.caller, Entrypoint: p.entrypoint, Socket: p.socket}
 	said, err := ctl.Run(ctx, hub.Socket(p.state), request)
 	absent := errors.Is(err, ctl.ErrNoServer)
-	if _, bad := os.Stat(filepath.Join(p.state, hub.Record)); bad == nil && (name != hub.Asks && name != hub.Add || hub.Held(p.state)) {
+	waits := !slices.Contains([]string{hub.Asks, hub.Add, hub.Control}, name) || hub.Held(p.state)
+	if _, bad := os.Stat(filepath.Join(p.state, hub.Record)); bad == nil && waits {
 		// a report must not get lost while another version takes over, while a script shall not wait for a hub nobody uses
 		since := time.Now()
 		for seen := since; absent && time.Since(seen) < restTime && time.Since(since) < awayTime && ctx.Err() == nil; absent = errors.Is(err, ctl.ErrNoServer) {
@@ -236,13 +294,7 @@ func (p place) ask(ctx context.Context, name string, args ...string) (string, er
 			said, err = ctl.Run(ctx, hub.Socket(p.state), request)
 		}
 	}
-	// scripts run both of them also where nobody uses the hub
-	if name == hub.Asks || name == hub.Add && absent {
-		err = nil
-	} else if absent {
-		err = errors.New("the hub does not run, so this is not recorded. Its key in agterm starts it")
-	}
-	return said, err
+	return said, err //nolint:wrapcheck // for the caller
 }
 
 func (p place) person(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) (string, error) {

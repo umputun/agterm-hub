@@ -231,10 +231,18 @@ place of a built-in one. Seven are meant to be changed:
 You can replace the others as well, but the hub counts on what they say. When a new version has a better text than the
 one you replaced, the hub shows what is new in it. See [texts](docs/texts.md).
 
-**Scripts** connect the hub with what you have. Another program can [bring a task to the front](docs/programs.md), or put
-a session it started into the hub with `agterm-hub add`. A command of yours can run each time a session has taken your
-text. Another one can report the [weekly limits](docs/limits.md) of your accounts, and new tasks can then go to one that
-has room.
+**Scripts** connect the hub with what you have. `agterm-hub ctl` does from a script what the buttons of the page do: it
+lists the tasks as JSON, snoozes, pauses, continues and stops them, and brings one to the front. This one hides all tasks
+at work for the night:
+
+```sh
+agterm-hub ctl tasks | jq -r '.tasks[] | select(.state == "working") | .task' | xargs agterm-hub ctl snooze --for 8h
+```
+
+[Control tasks from a script](docs/commands.md) has all commands, what they print and longer examples.
+Another program can also [put a session it started](docs/programs.md) into the hub with `agterm-hub add`. A command of yours
+can run each time a session has taken your text. Another one can report the [weekly limits](docs/limits.md) of your
+accounts, and new tasks can then go to one that has room.
 
 You can leave all of this to an agent. Setup installs a skill, so “add my second Claude account to agterm-hub” in any
 session of Claude Code is enough: the agent finds the setting, changes it and checks the result.
