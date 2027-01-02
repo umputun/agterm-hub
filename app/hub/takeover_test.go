@@ -111,7 +111,7 @@ func TestServer_HandsOverToANewerRelease(t *testing.T) {
 	assert.Equal(t, 2, says.asked)
 	assert.False(t, s.gate.enter())
 	assert.Equal(t, "1.3.0", news{s}.News("p", false).(newsOf).Next)
-	_, err := s.Command(t.Context(), ctl.Request{Name: Asks})
+	_, err := s.Command(t.Context(), ctl.Request{Name: ctl.Asks})
 	require.ErrorIs(t, err, ctl.ErrNoServer)
 }
 
@@ -246,6 +246,6 @@ func TestRun_ANewerReleaseTakesUpTheHubs(t *testing.T) {
 	r.serve()
 	require.Eventually(t, func() bool { pages := r.hub().Overlays; return len(pages) == 1 && pages[0].Source != page }, patience, 5*time.Millisecond)
 	assert.Len(t, r.app.Requests("session.restart"), 1, "the supervisor goes on")
-	_, err := r.ask(store.Caller{Window: r.app.Window()}, Asks)
+	_, err := r.ask(store.Caller{Window: r.app.Window()}, ctl.Asks)
 	require.NoError(t, err)
 }

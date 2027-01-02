@@ -213,7 +213,7 @@ func (h *hub) serve() {
 			return false
 		}
 		h.server = s.Overlays[0].Source
-		_, err := ctl.Run(ctx, h.socket(), ctl.Request{Name: hubs.Asks})
+		_, err := ctl.Run(ctx, h.socket(), ctl.Request{Name: ctl.Asks})
 		return err == nil
 	})
 	require.NoError(h.t, h.front.to(h.server))

@@ -25,6 +25,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/store"
@@ -188,7 +189,7 @@ type Streams = claude.Streams
 
 // RunHook runs a hook from start to end and returns its exit code.
 func RunHook(ctx context.Context, state string, h Hook, std Streams) int {
-	h.Commands = slices.Concat(board.Commands(false), board.Commands(true), Lookups, []string{Add})
+	h.Commands = slices.Concat(board.Commands(false), board.Commands(true), Lookups, []string{ctl.Add})
 	return claude.RunHook(ctx, Socket(state), h, std)
 }
 

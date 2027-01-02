@@ -96,7 +96,7 @@ func (r *rig) serve() (stop func() error) {
 	}
 	r.t.Cleanup(func() { _ = stop() })
 	require.Eventually(r.t, func() bool {
-		_, err := ctl.Run(ctx, Socket(r.Folder), ctl.Request{Name: Asks})
+		_, err := ctl.Run(ctx, Socket(r.Folder), ctl.Request{Name: ctl.Asks})
 		return err == nil
 	}, patience, 5*time.Millisecond)
 	return stop
@@ -109,7 +109,7 @@ func (r *rig) ask(by store.Caller, name string, args ...string) (string, error) 
 // open presses the key in a session and gives the address of the page once it is there.
 func (r *rig) open(pressed string) string {
 	r.t.Helper()
-	_, err := r.ask(store.Caller{Window: r.app.Window(), Session: pressed}, Open)
+	_, err := r.ask(store.Caller{Window: r.app.Window(), Session: pressed}, ctl.Open)
 	require.NoError(r.t, err)
 	return r.page()
 }
@@ -226,7 +226,7 @@ func TestRun_ARestoreAfterAStartOfAgtermPutsThePageBack(t *testing.T) {
 	r.serve()
 	r.open("")
 	r.app.ChangeSession(r.hub().ID, func(s *agtermtest.Session) { s.Overlays = nil })
-	_, err := r.ask(store.Caller{}, Restore)
+	_, err := r.ask(store.Caller{}, ctl.Restore)
 	require.NoError(t, err)
 	r.page()
 	assert.Len(t, r.app.Requests("session.restart"), 1)
@@ -238,18 +238,18 @@ func TestServer_AddPutsASessionOnThePageOfItsWindow(t *testing.T) {
 	node, _ := r.app.Session(session)
 	by := store.Caller{Window: r.app.Window(), Session: session, Pane: node.Left.ID, Conversation: "C1"}
 	r.serve()
-	said, err := r.ask(by, Add, "Fix the lexer")
+	said, err := r.ask(by, ctl.Add, "Fix the lexer")
 	require.NoError(t, err)
 	assert.Empty(t, said, "no window has a hub")
 
 	r.open("")
-	said, err = r.ask(by, Add, "Fix the lexer")
+	said, err = r.ask(by, ctl.Add, "Fix the lexer")
 	require.NoError(t, err)
 	assert.Contains(t, said, "task 1\n")
 	said, err = r.ask(by, "need", "Merge it?", "Yes")
 	require.NoError(t, err)
 	assert.Contains(t, said, "ok")
-	said, err = r.ask(by, Asks)
+	said, err = r.ask(by, ctl.Asks)
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(said, "\nMerge it?"), said)
 
@@ -261,7 +261,7 @@ func TestServer_AddPutsASessionOnThePageOfItsWindow(t *testing.T) {
 	assert.Contains(t, said, "Fix the lexer")
 
 	for _, args := range [][]string{{}, {"a", "--from", "No Name"}, {"a", "--wrong"}} {
-		_, err = r.ask(by, Add, args...)
+		_, err = r.ask(by, ctl.Add, args...)
 		var refused store.RefusedError
 		require.ErrorAs(t, err, &refused, "%v", args)
 	}

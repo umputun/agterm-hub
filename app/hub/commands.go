@@ -8,38 +8,23 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/jessevdk/go-flags"
-
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
-// The commands of a request beside those of the sessions, which board.Commands lists.
+// Usual is the agent of a command that names none.
+const Usual = words.Usual
+
+// what one server asks of another
 const (
-	Open    = "open"    // makes or shows the hub of the window
-	Restore = "restore" // puts the pages back after a start of agterm
-	Add     = "add"     // puts a session on the page
-	Asks    = "asks"    // the question that is open in the calling session
-	// Usual is the agent of a command that names none
-	Usual   = words.Usual
 	version = "version" // that of the server
 	stop    = "stop"    // ends the server
 	retire  = "retire"  // ends the server unless something is on its way there, and tells whether it does
 )
 
 const errNoHub = store.RefusedError("This window has no agterm-hub")
-
-// Adding is the command line of add.
-type Adding struct {
-	Source  string `long:"from" value-name:"PROGRAM" description:"the program that opened the session. Its task stays out of sight until it needs the user"`
-	Session string `long:"session" value-name:"ID" description:"the session in agterm, the calling one by default"`
-	Handoff bool   `long:"handoff" description:"the session is a companion made for this work just now, and closes after its result"`
-	Args    struct {
-		Title string `positional-arg-name:"TITLE" description:"a short name of the work"`
-	} `positional-args:"yes" required:"yes"`
-}
 
 // Serve answers a hook of a session.
 func (s *Server) Serve(ctx context.Context, conn net.Conn, event json.RawMessage) {
@@ -74,15 +59,15 @@ func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
 		return "", ctl.ErrNoServer
 	}
 	switch r.Name {
-	case Open:
+	case ctl.Open:
 		return "", s.show(ctx, r.Caller.Window, r.Socket, r.Caller.Session)
-	case Restore:
+	case ctl.Restore:
 		return "", s.restore(ctx, r.Socket)
-	case Add:
+	case ctl.Add:
 		return s.add(ctx, r)
-	case Control:
+	case ctl.Control:
 		return s.control(ctx, r)
-	case Asks:
+	case ctl.Asks:
 		w := s.at(r.Caller.Window)
 		if w == nil {
 			return "", nil
@@ -106,26 +91,10 @@ func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
 	return w.Command(ctx, call) //nolint:wrapcheck // for the caller
 }
 
-// ParseAdding reads the command line of add. A call for help is a flags.Error with the usage in it.
-func ParseAdding(args []string) (Adding, error) {
-	var opts Adding
-	parser := flags.NewNamedParser("agterm-hub", flags.HelpFlag|flags.PassDoubleDash)
-	command, err := parser.AddCommand(Add, "Put a session on the page as a task", "", &opts)
-	if err != nil {
-		return opts, err //nolint:wrapcheck // the tags are fixed
-	}
-	command.ArgsRequired = true
-	rest, err := parser.ParseArgs(append([]string{Add}, args...))
-	if err == nil && len(rest) > 0 {
-		err = errors.New("the title is one word for a shell, so put it in quotes")
-	}
-	return opts, err
-}
-
 // add finds the window that has a session. With none that has a hub it says nothing, so that the programs which call it
 // work without the hub too.
 func (s *Server) add(ctx context.Context, r ctl.Request) (string, error) {
-	opts, err := ParseAdding(r.Args)
+	opts, err := ctl.ParseAdding(r.Args)
 	if err != nil {
 		return "", store.RefusedError(err.Error())
 	}

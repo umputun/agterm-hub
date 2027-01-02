@@ -34,9 +34,9 @@ One program. It is the server, and with other arguments the command that session
 | `app/sessions` | opens, pauses and closes sessions, the supervisor, the page in agterm |
 | `app/images` | pasted and copied pictures |
 | `app/proc` | runs a program to its end with a time limit. Knows no program by name |
-| `app/ctl` | the Unix socket the commands and the hooks use |
+| `app/ctl` | the Unix socket the commands and the hooks use, and the command lines of `add` and `ctl` |
 | `app/updates` | looks for a newer release and installs it with Homebrew |
-| `app/hub` | the running server that holds all windows and puts the other packages together, and the command line of `ctl` |
+| `app/hub` | the running server that holds all windows and puts the other packages together |
 | `app/setup` | plans, writes, checks and removes what the hub needs in agterm, the skills, and what each `setup.Agent` asks for. The only agents it names are Codex and Antigravity, for the folders of their skills |
 
 ## Rules
