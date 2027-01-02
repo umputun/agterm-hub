@@ -132,7 +132,13 @@ func (w site) ask(ctx context.Context, s *starting) error {
 		return fmt.Errorf("the supervisor asks something in the session %s. Answer it there, then open the hub again: %w", hubName, err)
 	}
 	s.asked, s.deadline = true, time.Now().Add(askWait)
-	if err := w.OpenHUD(ctx, agterm.HUD{Window: w.window, Session: s.session, Message: hubName, Detail: askNote}); err != nil {
+	hud := agterm.HUD{
+		Window:  w.window,
+		Session: s.session,
+		Message: hubName,
+		Detail:  askNote,
+	}
+	if err := w.OpenHUD(ctx, hud); err != nil {
 		log.Printf("[WARN] say what to answer: %v", err)
 	}
 	return nil

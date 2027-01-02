@@ -11,12 +11,13 @@
 //
 // # How it is used
 //
-// Row makes the full row of a task in a round. The board adds what is not about the session, such as the clock of
-// autopilot or a flag. RowOf is the cheap one, without a look at the session. There are answers to smaller questions as
-// well: what a project is called, which item of a forge a task is about, which task has an item.
+// Row makes the full row of a task in a round. The board adds the rest, such as the clock of autopilot. RowOf is the
+// cheap one, without a look at the session. There are answers to smaller questions as well: what a project is called,
+// which item of a forge a task is about, which task has an item.
 //
-// To make a full row can change the record: it keeps the last reply of the session, and ends a question that the user
-// answered there.
+// To make a full row can change more than the page. It keeps the last reply and the PRs of the session, and ends a question
+// that the user answered there. For a task that is still starting it takes the start on, which can bind the conversation,
+// or close the session and pause the task again.
 //
 // # What it leaves to others
 //

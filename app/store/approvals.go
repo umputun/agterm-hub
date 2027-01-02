@@ -9,11 +9,8 @@ const (
 	ApprovalUnknown  = "unknown" // nobody can tell how the submit ended
 )
 
-// who approved a draft
-const (
-	ByUser      = "user"
-	ByAutopilot = "autopilot"
-)
+// ByAutopilot approved a draft and not AuthorUser.
+const ByAutopilot = "autopilot"
 
 // AskApproval records who approves a draft before the submit goes out. One that is approved already stays as it is.
 func (s *Store) AskApproval(ctx context.Context, review, by string) error {

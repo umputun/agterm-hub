@@ -327,7 +327,7 @@ func (p *Pilot) answer(ctx context.Context, task int64, key string, q question) 
 }
 
 // ready is a fresh look in which the question still stands as it was, with nothing of the user there. It is called with
-// busy held.
+// the lock of the board held.
 func (p *Pilot) ready(ctx context.Context, task int64, key string, q question) (store.Task, *live.Look, error) {
 	t, l, err := p.p.Rows.TaskNow(ctx, task)
 	if err != nil {

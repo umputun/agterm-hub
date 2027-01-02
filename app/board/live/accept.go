@@ -81,7 +81,7 @@ func (r *Reader) Accept(ctx context.Context, t store.Task, l *Look, his bool) er
 			return err
 		}
 		if his && s.Agent.CutOff(t.Pane, turn, r.Now()) {
-			// deliver clears the mark once the text is in the record, which can still refuse it
+			// the delivery of mail clears the mark once the text is in the record, which can still refuse it
 			return nil
 		}
 		if errors.Is(why, ErrNotListening) && r.Now() > turn.Ended+waiterStartSeconds {

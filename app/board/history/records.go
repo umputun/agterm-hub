@@ -243,7 +243,7 @@ func (r Records) Task(ctx context.Context, id int64) (string, error) {
 	}
 	zone := r.Now().Location()
 	told := Told(slices.DeleteFunc(slices.Clone(all), began), false, zone)
-	if utf8.RuneCountInString(strings.Join(told, "\n\n")) > ShownMax {
+	if utf8.RuneCountInString(strings.Join(told, "\n\n")) > shownMax {
 		// an agent would see only the start of it, and what came out is at the end
 		kept := slices.DeleteFunc(slices.Clone(all), func(e store.Entry) bool {
 			return e.Author != store.AuthorUser && e.Author != store.AuthorProgram && !slices.Contains([]string{store.KindNeed, store.KindResult, store.KindPilot}, e.Kind)

@@ -1,7 +1,6 @@
 // Package transcript reads the logs Claude Code writes, files of JSON lines that are named by their conversation.
 //
-// The hooks say that something happened and not what was said, so the last words of a session and what a task cost are
-// only here.
+// The hooks say little more than that something happened. What a session said, and how its work went, is read here.
 //
 // # How it is used
 //

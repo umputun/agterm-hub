@@ -8,8 +8,8 @@
 //
 // It has two halves, which the board makes for its window:
 //
-//   - Telling sends it what is open for it, once it can take that. What it left alone twice, or cannot take, goes back
-//     to the user, so that nothing is lost in an agent that does not react.
+//   - Telling sends it what is open for it, once it can take that. A text of the user that it left alone twice, or
+//     cannot take, goes back to them, so that nothing is lost in an agent that does not react.
 //   - Commands is what it may do about that: look at the tasks, start one, pass a text on, ask a session, answer the
 //     user.
 //
@@ -30,6 +30,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/images"
 	"github.com/umputun/agterm-hub/app/store"
@@ -65,11 +66,6 @@ type Sessions interface {
 	Projects(open []string) []string
 }
 
-// Starts finds the folder of the project a new task is for.
-type Starts interface {
-	In(folder string) (string, error)
-}
-
 // Params is what New needs.
 type Params struct {
 	Hub      store.Hub
@@ -78,7 +74,7 @@ type Params struct {
 	Rows     *rows.Maker
 	Talk     *mail.Talk
 	Delivery *mail.Delivery
-	Starts   Starts
+	Starts   *tasks.Starts
 	Agents   *agents.Registry
 	Sessions Sessions
 	Center   Center

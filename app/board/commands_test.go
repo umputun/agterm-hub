@@ -450,7 +450,7 @@ func TestWindow_HistoryIsAllThatWasSaidOnTheTask(t *testing.T) {
 		assert.Contains(t, said, ":\n> Which one?\n> - a (Recommended)\n> - b")
 		assert.Contains(t, said, "No log of an earlier conversation is left.")
 		assert.NotContains(t, said, b.Words.ReadAll())
-		cWrote(b, task.ID, strings.Repeat("a", history.ShownMax))
+		cWrote(b, task.ID, strings.Repeat("a", 30_000))
 		assert.True(t, strings.HasPrefix(b.says(task, "history"), b.Words.ReadAll()+"\n\nThe user, "))
 		assert.NotEmpty(t, b.wordsFor("claude").Tell(words.From{Task: 1}))
 	})

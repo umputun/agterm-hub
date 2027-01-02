@@ -14,7 +14,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board"
 )
 
-// The commands of ctl beside those that act on tasks, which board.Control takes.
+// the commands of ctl beside those that act on tasks, which board.Control takes.
 const (
 	ListTasks    = "tasks"
 	OneTask      = "task"

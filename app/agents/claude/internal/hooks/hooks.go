@@ -10,8 +10,8 @@
 // It has both ends of the connection:
 //
 //   - Run is the process that Claude Code starts. It sends what the server has to know and prints the reply in the form
-//     that Claude Code wants. It allows the commands of the hub by itself. Without a server the session goes on as if
-//     there were no hub.
+//     that Claude Code wants. It allows most commands of the hub without asking the server. When no server runs, the
+//     session goes on without it.
 //   - Broker is in the server. Serve takes each event, and the other methods tell what is known from all of them: who
 //     is in a pane, whether it takes mail, and which question is open.
 //

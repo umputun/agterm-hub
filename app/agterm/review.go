@@ -5,13 +5,6 @@ import (
 	"encoding/json"
 )
 
-// states of a review
-const (
-	ReviewOpen      = "open"
-	ReviewSubmitted = "submitted"
-	ReviewCancelled = "cancelled" //nolint:misspell // agterm's word
-)
-
 // agterm counts the end of a review from 2001
 const appleEpoch = 978307200
 

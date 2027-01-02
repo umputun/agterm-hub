@@ -7,10 +7,10 @@
 //
 // # How it works
 //
-// A Window goes round every few moments. When something has to go out, a round first opens the sessions of new tasks
-// and delivers texts. Then it reads the tree of agterm, makes the row of each task, moves the clocks of autopilot, and
-// publishes all of this as a snapshot, which is what the page gets. With the same tree it then tells the supervisor
-// what is open, closes sessions and files tasks.
+// A Window goes round every few moments. When something has to go out, a round first begins to open the sessions of new
+// tasks and delivers texts. Then it reads the tree of agterm, makes the row of each task, moves the clocks of
+// autopilot, and publishes all of this as a snapshot, which is what the page gets. With the same tree it then tells the
+// supervisor what is open, closes sessions and files tasks.
 //
 // The work is done by the parts under this package. Each knows the parts before it and never the board:
 //

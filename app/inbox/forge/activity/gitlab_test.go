@@ -25,6 +25,9 @@ func TestGitLab_CountsWhatEndedInIt(t *testing.T) {
 	lists := map[string][]object{"state=merged": merged, "state=closed": closed, "created_after": {{}, {}, {}, {}}, "created_by_me&state=opened": {{}, {}, {}}}
 	lab := GitLab{Hosts: []Host{&mocks.HostMock{NameFunc: func() string { return "git.example.com" }, RowsFunc: func(_ context.Context, path string) ([]json.RawMessage, error) {
 		asked = append(asked, path)
+		if trouble != nil && strings.Contains(path, "state=opened") {
+			return nil, trouble
+		}
 		for part, list := range lists {
 			if strings.Contains(path, part) {
 				res := make([]json.RawMessage, 0, len(list))
@@ -33,7 +36,7 @@ func TestGitLab_CountsWhatEndedInIt(t *testing.T) {
 					require.NoError(t, err)
 					res = append(res, data)
 				}
-				return res, trouble
+				return res, nil
 			}
 		}
 		return nil, errors.New("no such list")

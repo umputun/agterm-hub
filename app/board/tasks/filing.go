@@ -9,6 +9,7 @@ import (
 	"time"
 
 	log "github.com/go-pkgz/lgr"
+
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/config"

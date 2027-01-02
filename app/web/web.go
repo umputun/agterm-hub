@@ -2,7 +2,7 @@
 //
 // The page is built in: its HTML, styles and scripts are put together into one file. It polls the state of its window
 // and sends what the user does as requests. This package checks them, turns most into a call of a Window, and gives the
-// answer as JSON. Those about settings and updates go to the server as a whole.
+// answer as JSON, or a picture. Those about settings and updates go to the server as a whole.
 //
 // # How it is used
 //

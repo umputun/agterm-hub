@@ -1,7 +1,10 @@
 package hub
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -9,6 +12,8 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/proc"
 	"github.com/umputun/agterm-hub/app/sessions"
 )
 
@@ -29,6 +34,35 @@ func TestPanes_AKeyGoesToThePaneThatWasRead(t *testing.T) {
 	typed := app.Requests("session.type")
 	require.Len(t, typed, 1)
 	assert.Equal(t, "P2", typed[0].Args["paneID"])
+}
+
+func TestParams_AOneOffRunStaysOnTheAccountOfTheSettings(t *testing.T) {
+	home, folder := t.TempDir(), t.TempDir()
+	for name, value := range map[string]string{"ANTHROPIC_BASE_URL": "x", "CLAUDE_CONFIG_DIR": "y", "OTHER": "z"} {
+		t.Setenv(name, value)
+	}
+	write := func(claude string) Params {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, config.File), []byte("claude = "+claude+"\n"), 0o600))
+		cfg, err := config.Load(dir)
+		require.NoError(t, err)
+		return Params{Config: cfg, Home: home}
+	}
+	const show = `printf '%s %s %s' "${ANTHROPIC_BASE_URL-none}" "${CLAUDE_CONFIG_DIR-none}" "$OTHER"`
+	for name, tt := range map[string]struct {
+		model proc.Model
+		want  string
+	}{
+		"the usual folder": {write("sh").first(), "none none z"},
+		"its own folder":   {write("sh=" + folder).first(), "none " + folder + " z"},
+		"another agent":    {write("sh").model("sh", ""), "none none z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := proc.Exec{}.Run(t.Context(), proc.Command{Args: []string{"-c", show}, Model: tt.model, Limit: time.Minute})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, string(out))
+		})
+	}
 }
 
 func TestReported_ATextToAnotherSessionIsNoReport(t *testing.T) {

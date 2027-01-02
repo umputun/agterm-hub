@@ -83,7 +83,8 @@ func LastDay(finished []store.Task) []store.Task {
 	return slices.DeleteFunc(slices.Clone(finished), func(t store.Task) bool { return t.Reported <= newest-daySeconds })
 }
 
-// Of is the page about the day. It is nil until the changes in the code were counted for the first time. beside are the
+// Of is the page about the day. It is nil for some seconds while the changes in the code are counted for the
+// first time, and comes without them when that takes longer. beside are the
 // tasks the page has a row of already, and there is whether the last round had such a page.
 func (d *Days) Of(ctx context.Context, e Ended, beside []store.Task, l *live.Look, there bool) (*Day, error) {
 	pauses, err := d.p.Store.Pauses(ctx, store.IDs(e.Ran)...)

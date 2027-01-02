@@ -3,9 +3,9 @@
 // One sentence in plain words above a diff or a command of twenty lines is meant to make the decision faster. They can
 // turn that off, and pick the model.
 //
-// There is one Writer for all windows. Review and Command are asked each time the page is given a card, and never wait:
-// the text is nil until it is there. Run writes what was asked for, one review and one command at a time, and the last
-// ones are kept in memory.
+// There is one Writer for all windows. Review and Command are asked whenever such a card is made, and never wait: the
+// text is nil until it is there. Run writes what was asked for, one review and one command at a time, and the last ones
+// are kept in memory.
 //
 // A stranger can have written what these texts are about, and so can steer them. They are for the eyes of the user
 // alone. They never get into a mail, and autopilot does not go by them.

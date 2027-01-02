@@ -30,7 +30,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/agents/claude/plugin` | the setup of Claude Code: its plugin with the hooks, its accounts, and what is wrong with them |
 | `app/agents/codex` | Codex: answers one question without tools |
 | `app/agents/agy` | Antigravity: answers one question, with no tool but its web search, which it has no rule against |
-| `app/agents/screen` | dialogs no hook tells of, read from a terminal's screen and answered with keys. What is about one agent alone is in the file named after it |
+| `app/agents/screen` | dialogs no hook tells of, read from a terminal's screen and answered with keys. The question dialog and the Bash permission of Claude Code are in `dialog.go` and `answer.go`, most else that is about one agent alone is in the file named after it |
 | `app/sessions` | opens, pauses and closes sessions, the supervisor, the page in agterm |
 | `app/images` | pasted and copied pictures |
 | `app/proc` | runs a program to its end with a time limit. Knows no program by name |
@@ -63,7 +63,7 @@ One program. It is the server, and with other arguments the command that session
   `shared` in `board` fulfils for all of them.
 - **The types of the record** (`store.Task`, `store.Entry` and so on) are used everywhere. No package has a copy of them.
 - **No call to agterm, a program or the network inside a write transaction.**
-- **agterm's tree is read once a round**, once more when the round had something to send or filed a task. One read holds the thread that draws its windows for about 50 ms.
+- **agterm's tree is read once a round**, again when the round had something to send, and again when it filed a task. One read holds the thread that draws its windows for about 50 ms.
 - **Locks, from outside in**: a request, the placing of the page, the round of a window, the small locks in memory, the
   record. Never the other way.
 - **The state the page polls is a snapshot that is never changed after it was published.**

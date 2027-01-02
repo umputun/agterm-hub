@@ -255,7 +255,7 @@ func (d *Delivery) giveUpUnstarted(ctx context.Context, m store.Message, l *live
 	return d.giveUp(ctx, m, store.RefusedError(store.ReasonUnstarted))
 }
 
-// giveUp ends a message. A dropped question of the supervisor is answered by closeAsks, and a new supervisor is told anew.
+// giveUp ends a message. A dropped question of the supervisor is answered by CloseAsks, and a new supervisor is told anew.
 func (d *Delivery) giveUp(ctx context.Context, m store.Message, why error) error {
 	var err error
 	switch m.Kind {

@@ -30,7 +30,7 @@ type fakeReleases struct {
 var countedDay = regexp.MustCompile(`(d\d+): search`)
 
 func (f *fakeReleases) answer(query, q, _ string) (any, error) {
-	if f.trouble != "" {
+	if f.trouble != "" && aliased.MatchString(query) {
 		return nil, errors.New(f.trouble)
 	}
 	if q != "" {

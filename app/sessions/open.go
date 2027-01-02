@@ -95,7 +95,13 @@ func (w site) start(ctx context.Context, id string, run commands) (string, error
 	if err := w.attached(ctx, id); err != nil {
 		return "", err
 	}
-	if _, err := w.Restart(ctx, agterm.Restart{Window: w.window, Session: id, Pane: agterm.Left, Command: run.left}); err != nil {
+	left := agterm.Restart{
+		Window:  w.window,
+		Session: id,
+		Pane:    agterm.Left,
+		Command: run.left,
+	}
+	if _, err := w.Restart(ctx, left); err != nil {
 		return "", fmt.Errorf("start the agent in the session: %w", err)
 	}
 	if run.right != "" {
@@ -126,7 +132,13 @@ func (w site) startPeer(ctx context.Context, id, command string) error {
 	if !ok {
 		return errors.New("the companion's split shell did not start")
 	}
-	if _, err := w.Restart(ctx, agterm.Restart{Window: w.window, Session: id, Pane: agterm.Right, Command: command}); err != nil {
+	right := agterm.Restart{
+		Window:  w.window,
+		Session: id,
+		Pane:    agterm.Right,
+		Command: command,
+	}
+	if _, err := w.Restart(ctx, right); err != nil {
 		return fmt.Errorf("start the second agent: %w", err)
 	}
 	if err := w.FocusPane(ctx, w.window, id, agterm.Left); err != nil {

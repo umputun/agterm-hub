@@ -208,13 +208,8 @@ func (w *Window) fullRow(ctx context.Context, t store.Task, l *live.Look, lines 
 	if err = w.follow(ctx, t, r); err != nil {
 		return nil, err
 	}
-	for _, said := range []*rows.Said{r.Now, r.Turn.Unanswered} {
-		if said == nil {
-			continue
-		}
-		if err = w.Store.KeepSaid(ctx, t, said.Text, said.At); err != nil {
-			return nil, fmt.Errorf("keep what the session of task %d said: %w", t.ID, err)
-		}
+	if err = w.delivery.KeepSaid(ctx, t, r); err != nil {
+		return nil, err
 	}
 	r.Clock, err = w.Pilot.ClockOf(ctx, t, r, l, lines)
 	return r, err

@@ -1,8 +1,8 @@
-// Package forge finds what needs the user at GitHub, GitLab and Gitea.
+// Package forge finds what needs the user at GitHub and GitLab, and the titles of items there and at Gitea.
 //
 // Of GitHub and GitLab it makes the two lists on the page: PRs, issues and discussions that wait for the user. What is
 // certain, such as a request for a review, it sorts by rules. For the rest it can ask a judge, which is an agent or a
-// service that the settings name. Of all three it reads the titles of the items that tasks are named by.
+// service that the settings name. The titles are for tasks that are named by an item.
 //
 // # How it is used
 //
@@ -21,6 +21,6 @@
 //
 // # What it leaves to others
 //
-// It reaches the forges with their programs gh, glab and tea, and is given what runs them. Which agents can be the
-// judge is known to app/hub. The numbers of a month are counted by activity.
+// It reaches the forges with their programs gh, glab and tea, and is given what runs them. Only a title at Gitea it can
+// read by itself. Which agents can be the judge is known to app/hub. The numbers of a month are counted by activity.
 package forge

@@ -13,8 +13,8 @@ import (
 	"github.com/umputun/agterm-hub/app/words"
 )
 
-// ShownMax is how much of an output an agent shows for sure. It can cut a longer one after its start.
-const ShownMax = 28000
+// shownMax is how much of an output an agent shows for sure. It can cut a longer one after its start.
+const shownMax = 28000
 
 // Store is the part of the record that history is told from.
 type Store interface {
@@ -103,7 +103,7 @@ func Logs(a agents.Agent, conversations []string) string {
 
 // Whole puts a request to read all of it before a long record, since an agent may see only its start.
 func Whole(record string, request func() string) string {
-	if utf8.RuneCountInString(record) <= ShownMax {
+	if utf8.RuneCountInString(record) <= shownMax {
 		return record
 	}
 	return request() + "\n\n" + record

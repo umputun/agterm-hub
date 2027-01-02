@@ -2,8 +2,8 @@
 //
 // The hub asks many programs: git, gh, brew, an agent without a terminal. Each can hang, leave processes behind, or
 // fail with its reason somewhere in a long output. Exec.Run takes care of that once for all: it has a time limit, and
-// over that it stops the program with the processes it started. A program that failed gives an ExitError with its
-// output.
+// over that it stops the program with the processes it started. One that ends with another code than 0 gives an
+// ExitError with its output.
 //
 // A Command with a Model runs a command line of the settings in a shell, with the arguments after it. That is how an
 // agent is asked one question.

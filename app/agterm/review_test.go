@@ -26,7 +26,7 @@ func TestClient_ReviewFromItsOpeningToItsEnd(t *testing.T) {
 	c, ctx := New(app.Socket()), t.Context()
 	r, err := c.Review(ctx, "V1", true)
 	require.NoError(t, err)
-	assert.Equal(t, ReviewOpen, r.State)
+	assert.Equal(t, "open", r.State)
 	assert.Equal(t, "# plan\n", r.Content)
 	require.Len(t, r.Cards, 3)
 	assert.Equal(t, Card{ID: "A1", Kind: "question", Text: "Merge it?", Anchor: Anchor{Lines: &Lines{First: 4, Last: 6}},
@@ -49,7 +49,7 @@ func TestClient_ReviewFromItsOpeningToItsEnd(t *testing.T) {
 
 	r, err = c.SubmitReview(ctx, "V1", Answers{Revision: 1, Cards: map[string]CardPick{"A2": {None: true}}})
 	require.NoError(t, err)
-	assert.Equal(t, ReviewSubmitted, r.State)
+	assert.Equal(t, "submitted", r.State)
 	assert.Equal(t, int64(2), r.Revision)
 	assert.Equal(t, "control", r.Answer.By)
 	assert.InDelta(t, float64(time.Now().Unix()), r.Answer.EndedAt, 60)
@@ -78,8 +78,8 @@ func TestClient_ReviewMovesOverAnotherSession(t *testing.T) {
 	app.EndReview("V1", false)
 	r, err = c.Review(ctx, "V1", false)
 	require.NoError(t, err)
-	assert.Equal(t, ReviewCancelled, r.State)
-	assert.Equal(t, ReviewCancelled, r.Answer.Outcome)
+	assert.Equal(t, "cancelled", r.State)          //nolint:misspell // agterm's word
+	assert.Equal(t, "cancelled", r.Answer.Outcome) //nolint:misspell // agterm's word
 }
 
 func TestClient_ReviewThatAgtermDoesNotConfirm(t *testing.T) {
@@ -92,7 +92,7 @@ func TestClient_ReviewThatAgtermDoesNotConfirm(t *testing.T) {
 	require.ErrorAs(t, err, &unknown)
 	r, err := c.Review(t.Context(), "V1", false)
 	require.NoError(t, err)
-	assert.Equal(t, ReviewSubmitted, r.State)
+	assert.Equal(t, "submitted", r.State)
 
 	c, _ = replying(t, `{"ok":true,"result":{}}`)
 	_, err = c.Review(t.Context(), "V1", false)

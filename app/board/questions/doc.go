@@ -4,7 +4,7 @@
 // agterm. The user finds each as a card on the page and answers most of them there. A card that cannot take the answer
 // says so, and leads to the session or the review. Autopilot can do that for them once they left the question alone
 // until its clock was over: it gives the answer that the session recommends, or tells the session to decide when it
-// recommends none.
+// recommends none. A review without questions it submits as it is.
 //
 // # How it is used
 //
@@ -16,7 +16,7 @@
 //   - Pilot runs the clocks in every round and gives the answers of autopilot.
 //
 // The user and autopilot can answer at the same moment, and whoever is first gives the answer. Autopilot does not try
-// one again that was refused or not confirmed, and leaves it to the user. It remembers a refusal until the server ends.
+// one again that was refused or not confirmed, and leaves it to the user.
 //
 // # What it leaves to others
 //

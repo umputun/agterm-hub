@@ -1,7 +1,7 @@
 // Package ctl is the connection between the running server and the commands of the hub.
 //
-// Each command in a terminal and each hook of a session is a process of its own that has to reach the one server. They
-// talk over a Unix socket in the state folder, which only the user of this Mac can open.
+// A command in a terminal and a hook of a session are processes of their own, and most of them have to reach the one
+// server. They talk over a Unix socket in the state folder, which only the user of this Mac can open.
 //
 // # How it is used
 //
@@ -28,7 +28,7 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-// The names of a request beside those of the sessions, which board.Commands lists.
+// the names of a request beside those of the sessions, which board.Commands lists.
 const (
 	Open    = "open"    // makes or shows the hub of the window
 	Restore = "restore" // puts the pages back after a start of agterm

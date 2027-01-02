@@ -65,7 +65,7 @@ func (m *fakeHub) ask(_ context.Context, query string, values map[string]string,
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.queries = append(m.queries, query+values["q"])
-	if m.trouble != nil {
+	if m.trouble != nil && aliased.MatchString(query) {
 		return m.trouble
 	}
 	if m.empty {

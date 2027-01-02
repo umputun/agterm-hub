@@ -1,6 +1,7 @@
 package board
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -132,32 +133,36 @@ func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
 		{"no conversation", "robot", "", "", nil, true, []string{"claude", ""}},
 		{"no pane", "robot", "robot/side", "", nil, false, []string{"claude", ""}},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			inWindow(t, func(b *bench) {
-				id := b.app.AddSession(agtermtest.Session{Name: "side", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{tt.agent}}})
-				map[string]map[string]string{"claude": b.claudes, "robot": b.robots}[tt.agent][b.pane(id)] = tt.conversation
-				a := tasks.Adding{Title: "x", Session: id}
-				known := tt.want[1] != ""
-				if known {
-					_, _, err := b.Add(b.ctx(), a)
-					require.NoError(t, err)
-				}
-				b.app.ChangeSession(id, func(s *agtermtest.Session) {
-					s.Left.Foreground, s.Left.Shell = tt.front, tt.shell
-					if !tt.pane {
-						s.Left.Settles = 100
+		for _, before := range []bool{false, true} {
+			if before && tt.want[1] == "" {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s, added before %t", tt.name, before), func(t *testing.T) {
+				inWindow(t, func(b *bench) {
+					id := b.app.AddSession(agtermtest.Session{Name: "side", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{tt.agent}}})
+					map[string]map[string]string{"claude": b.claudes, "robot": b.robots}[tt.agent][b.pane(id)] = tt.conversation
+					a := tasks.Adding{Title: "x", Session: id}
+					if before {
+						_, _, err := b.Add(b.ctx(), a)
+						require.NoError(t, err)
 					}
+					b.app.ChangeSession(id, func(s *agtermtest.Session) {
+						s.Left.Foreground, s.Left.Shell = tt.front, tt.shell
+						if !tt.pane {
+							s.Left.Settles = 100
+						}
+					})
+					said, here, err := b.Add(b.ctx(), a)
+					require.NoError(t, err)
+					assert.True(t, here)
+					assert.Equal(t, before, strings.Contains(said, "added before"))
+					all, err := b.Store.Tasks(b.ctx(), b.id)
+					require.NoError(t, err)
+					require.Len(t, all, 1)
+					assert.Equal(t, tt.want, []string{all[0].Agent, all[0].Conversation})
 				})
-				said, here, err := b.Add(b.ctx(), a)
-				require.NoError(t, err)
-				assert.True(t, here)
-				assert.Equal(t, known, strings.Contains(said, "added before"))
-				all, err := b.Store.Tasks(b.ctx(), b.id)
-				require.NoError(t, err)
-				require.Len(t, all, 1)
-				assert.Equal(t, tt.want, []string{all[0].Agent, all[0].Conversation})
 			})
-		})
+		}
 	}
 }
 
