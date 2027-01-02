@@ -1,4 +1,4 @@
-package board
+package supervisor
 
 import (
 	"cmp"
@@ -18,18 +18,45 @@ import (
 )
 
 const (
+	down        = "agterm-hub's supervisor cannot take it now"
+	silent      = "agterm-hub's supervisor did nothing with it"
+	partly      = "agterm-hub's supervisor did not say that all of this is dealt with"
+	turnUnknown = "It stopped without saying where it stands. Look at its last reply"
+
 	jobTries  = 2 // mails about one thing to one conversation of the supervisor
 	toldLines = 6 // how much of a chat comes along with a text typed there
 )
 
-// tellSupervisor has the supervisor told of everything it still owes something for, and settles what it has dealt with.
+// Telling has the supervisor told of what it has to deal with, and gives the user what it did not.
+type Telling struct {
+	p         Params
+	deafSince float64 // when it could take no mail any more, 0 while it can
+}
+
+type tellingStore interface {
+	AgentOf(ctx context.Context, window string, chat int64, conversation string) (string, error)
+	Entries(ctx context.Context, window string, anyOf ...store.Filter) ([]store.Entry, error)
+	Newest(ctx context.Context, window string, limit int, f store.Filter) ([]store.Entry, error)
+	SettleEntry(ctx context.Context, window string, entry int64) (bool, error)
+	FailEntry(ctx context.Context, window string, entry int64, reason string) (bool, error)
+	Post(ctx context.Context, m store.Message) (string, error)
+	Mail(ctx context.Context, line int64) ([]store.Message, error)
+	AsksDelivered(ctx context.Context, to store.Address) ([]float64, error)
+	LastDelivered(ctx context.Context, task int64, kinds ...string) (float64, error)
+	FailMessage(ctx context.Context, id, reason string) error
+	DropTurn(ctx context.Context, task int64) error
+	Surface(ctx context.Context, turn store.Entry, text string) error
+	Listed(ctx context.Context, window string, id int64) (store.Task, error)
+}
+
+// Tell has the supervisor told of everything it still owes something for, and settles what it has dealt with.
 // It goes by the mail its present conversation got, so a new one is told of all that is open.
-func (w *Window) tellSupervisor(ctx context.Context, l *live.Look) error {
-	if w.Center.Showing() {
+func (tl *Telling) Tell(ctx context.Context, l *live.Look) error {
+	if tl.p.Center.Showing() {
 		// the supervisor may be about to be replaced, and one at work stays with its old rules
 		return nil
 	}
-	owed, err := w.Store.Entries(ctx, w.id,
+	owed, err := tl.p.Store.Entries(ctx, tl.p.Hub.Window,
 		store.Filter{States: []string{store.StateOpen}, Kinds: []string{store.KindTurn, store.KindAnswer}},
 		store.Filter{States: []string{store.StateOpen}, Authors: []string{store.AuthorUser}, NoTask: true})
 	if err != nil {
@@ -38,16 +65,16 @@ func (w *Window) tellSupervisor(ctx context.Context, l *live.Look) error {
 	if len(owed) == 0 {
 		return nil
 	}
-	boss := w.live.Supervisor()
-	b := bossNow{Task: boss, why: w.live.Obstacle(ctx, boss, l)}
+	boss := tl.p.Live.Supervisor()
+	b := bossNow{Task: boss, why: tl.p.Live.Obstacle(ctx, boss, l)}
 	var ok bool
-	if b.found, ok = w.live.Find(boss, l); ok {
-		if b.turn, err = w.live.Turn(b.found.Agent, b.found.Conversation, false); err != nil {
+	if b.found, ok = tl.p.Live.Find(boss, l); ok {
+		if b.turn, err = tl.p.Live.Turn(b.found.Agent, b.found.Conversation, false); err != nil {
 			return err
 		}
 	}
 	for _, e := range owed {
-		if err := w.tell(ctx, e, b, l); err != nil {
+		if err := tl.tell(ctx, e, b, l); err != nil {
 			return err
 		}
 	}
@@ -62,13 +89,13 @@ type bossNow struct {
 	why   error // why it can take no mail now
 }
 
-func (w *Window) tell(ctx context.Context, e store.Entry, b bossNow, l *live.Look) error {
+func (tl *Telling) tell(ctx context.Context, e store.Entry, b bossNow, l *live.Look) error {
 	if e.Kind == store.KindText {
-		if waits, err := w.waitsForAnswer(ctx, e); err != nil || waits {
+		if waits, err := tl.waitsForAnswer(ctx, e); err != nil || waits {
 			return err
 		}
 	}
-	all, err := w.Store.Mail(ctx, e.ID)
+	all, err := tl.p.Store.Mail(ctx, e.ID)
 	if err != nil {
 		return fmt.Errorf("read the mail about line %d: %w", e.ID, err)
 	}
@@ -76,45 +103,45 @@ func (w *Window) tell(ctx context.Context, e store.Entry, b bossNow, l *live.Loo
 		return m.Kind != store.MailJob || m.Conversation != b.Conversation
 	})
 	// the supervisor could not take a text for so long that it goes back
-	late := e.Author == store.AuthorUser && b.why != nil && !errors.Is(b.why, live.ErrReturning) && w.live.Now() > e.Created+rows.StartSeconds
+	late := e.Author == store.AuthorUser && b.why != nil && !errors.Is(b.why, live.ErrReturning) && tl.p.Live.Now() > e.Created+rows.StartSeconds
 	if len(mail) > 0 {
-		if done, err := w.toldBefore(ctx, e, mail[len(mail)-1], b, late); err != nil || done {
+		if done, err := tl.toldBefore(ctx, e, mail[len(mail)-1], b, late); err != nil || done {
 			return err
 		}
 	}
 	switch {
 	case len(mail) >= jobTries:
-		return w.letGo(ctx, e, b.turn.Failure)
+		return tl.letGo(ctx, e, b.turn.Failure)
 	case b.why == nil:
-		text, err := w.told(ctx, e, len(mail) > 0, l)
+		text, err := tl.told(ctx, e, len(mail) > 0, l)
 		if err != nil {
 			return err
 		}
-		if _, err := w.Store.Post(ctx, store.Message{Kind: store.MailJob, Text: text, Session: b.Session, Pane: b.Pane, Conversation: b.Conversation, Log: e.ID,
+		if _, err := tl.p.Store.Post(ctx, store.Message{Kind: store.MailJob, Text: text, Session: b.Session, Pane: b.Pane, Conversation: b.Conversation, Log: e.ID,
 			Out: true}); err != nil {
 			return store.IgnoreLate(err)
 		}
-		w.live.Boss().Notify(b.Pane, false)
+		tl.p.Live.Boss().Notify(b.Pane, false)
 	case late:
-		_, err := w.Store.FailEntry(ctx, w.id, e.ID, supervisorDown+": "+b.why.Error())
+		_, err := tl.p.Store.FailEntry(ctx, tl.p.Hub.Window, e.ID, down+": "+b.why.Error())
 		return store.IgnoreLate(err)
 	}
 	return nil
 }
 
 // toldBefore tells whether the last mail about a line still stands, and ends what came of it.
-func (w *Window) toldBefore(ctx context.Context, e store.Entry, last store.Message, b bossNow, late bool) (bool, error) {
+func (tl *Telling) toldBefore(ctx context.Context, e store.Entry, last store.Message, b bossNow, late bool) (bool, error) {
 	switch {
 	case last.Delivered == nil || !live.WorkEnded(b.turn) || b.turn.Ended <= *last.Delivered:
 		if late {
 			// this fails the line only when the supervisor has not picked the mail up at this moment
-			return true, store.IgnoreLate(w.Store.FailMessage(ctx, last.ID, supervisorDown+": "+b.why.Error()))
+			return true, store.IgnoreLate(tl.p.Store.FailMessage(ctx, last.ID, down+": "+b.why.Error()))
 		}
 		return true, nil
-	case e.Kind == store.KindText && e.View == store.ViewChat && w.subagentWorks(ctx, e.Chat, *last.Delivered, b):
+	case e.Kind == store.KindText && e.View == store.ViewChat && tl.subagentWorks(ctx, e.Chat, *last.Delivered, b):
 		return true, nil
 	case e.Kind == store.KindAnswer && b.turn.State == agents.Ended:
-		_, err := w.Store.SettleEntry(ctx, w.id, e.ID)
+		_, err := tl.p.Store.SettleEntry(ctx, tl.p.Hub.Window, e.ID)
 		return true, store.IgnoreLate(err)
 	}
 	return false, nil
@@ -122,25 +149,25 @@ func (w *Window) toldBefore(ctx context.Context, e store.Entry, last store.Messa
 
 // subagentWorks tells whether a subagent works on a text of a chat that the supervisor got at since, or asks the user for a
 // permission.
-func (w *Window) subagentWorks(ctx context.Context, chat int64, since float64, b bossNow) bool {
+func (tl *Telling) subagentWorks(ctx context.Context, chat int64, since float64, b bossNow) bool {
 	if b.turn.State == agents.Ended {
 		return live.Runs(b.found.Session) || b.found.Status == agterm.StatusBlocked
 	}
 	// after a turn that was cut off the status tells nothing, while a subagent at work goes on by itself
-	subagent, err := w.Store.AgentOf(ctx, w.id, chat, b.Conversation)
+	subagent, err := tl.p.Store.AgentOf(ctx, tl.p.Hub.Window, chat, b.Conversation)
 	if err != nil || subagent == "" {
 		return false
 	}
-	seen := w.live.Boss().SubagentSeen(b.found.Conversation, subagent)
-	return seen > since && w.live.Now() < seen+rows.RunsSeconds
+	seen := tl.p.Live.Boss().SubagentSeen(b.found.Conversation, subagent)
+	return seen > since && tl.p.Live.Now() < seen+rows.RunsSeconds
 }
 
 // waitsForAnswer tells whether a session still owes an answer for a text, or the supervisor has one to read.
-func (w *Window) waitsForAnswer(ctx context.Context, e store.Entry) (bool, error) {
+func (tl *Telling) waitsForAnswer(ctx context.Context, e store.Entry) (bool, error) {
 	fail := func(err error) (bool, error) {
 		return false, fmt.Errorf("read what was asked for line %d: %w", e.ID, err)
 	}
-	asks, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: e.ID, Kinds: []string{store.KindAsk}})
+	asks, err := tl.p.Store.Entries(ctx, tl.p.Hub.Window, store.Filter{ReplyTo: e.ID, Kinds: []string{store.KindAsk}})
 	if err != nil {
 		return fail(err)
 	}
@@ -148,7 +175,7 @@ func (w *Window) waitsForAnswer(ctx context.Context, e store.Entry) (bool, error
 		if ask.State == store.StateOpen {
 			return true, nil
 		}
-		answers, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: ask.ID, Kinds: []string{store.KindAnswer}, States: []string{store.StateOpen}})
+		answers, err := tl.p.Store.Entries(ctx, tl.p.Hub.Window, store.Filter{ReplyTo: ask.ID, Kinds: []string{store.KindAnswer}, States: []string{store.StateOpen}})
 		if err != nil {
 			return fail(err)
 		}
@@ -160,49 +187,49 @@ func (w *Window) waitsForAnswer(ctx context.Context, e store.Entry) (bool, error
 }
 
 // letGo ends a line the supervisor left open twice. failure is the error that ended its last turn, "" for none.
-func (w *Window) letGo(ctx context.Context, e store.Entry, failure string) error {
+func (tl *Telling) letGo(ctx context.Context, e store.Entry, failure string) error {
 	if e.Kind == store.KindTurn {
-		t, err := w.Store.Listed(ctx, w.id, e.Task)
+		t, err := tl.p.Store.Listed(ctx, tl.p.Hub.Window, e.Task)
 		if err != nil {
 			return store.IgnoreLate(err)
 		}
 		if e.Reason == store.ReasonRuns && t.Need == 0 {
-			return store.IgnoreLate(w.Store.DropTurn(ctx, e.Task))
+			return store.IgnoreLate(tl.p.Store.DropTurn(ctx, e.Task))
 		}
-		return store.IgnoreLate(w.Store.Surface(ctx, e, cmp.Or(e.Text, turnUnknown)))
+		return store.IgnoreLate(tl.p.Store.Surface(ctx, e, cmp.Or(e.Text, turnUnknown)))
 	}
-	about, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: e.ID})
+	about, err := tl.p.Store.Entries(ctx, tl.p.Hub.Window, store.Filter{ReplyTo: e.ID})
 	if err != nil {
 		return fmt.Errorf("read what came of line %d: %w", e.ID, err)
 	}
-	reason := supervisorSilent
+	reason := silent
 	if failure != "" {
-		reason = supervisorDown + ": " + failure
+		reason = down + ": " + failure
 	}
 	if slices.ContainsFunc(about, func(a store.Entry) bool {
 		return a.Task > 0 || a.Author == store.AuthorSupervisor && a.Kind == store.KindText
 	}) {
 		reason = partly
 	}
-	_, err = w.Store.FailEntry(ctx, w.id, e.ID, reason)
+	_, err = tl.p.Store.FailEntry(ctx, tl.p.Hub.Window, e.ID, reason)
 	return store.IgnoreLate(err)
 }
 
 // told is what the supervisor reads about an open line.
-func (w *Window) told(ctx context.Context, e store.Entry, again bool, l *live.Look) (string, error) {
+func (tl *Telling) told(ctx context.Context, e store.Entry, again bool, l *live.Look) (string, error) {
 	switch e.Kind {
 	case store.KindTurn:
-		return w.toldTurn(ctx, e, l)
+		return tl.toldTurn(ctx, e, l)
 	case store.KindAnswer:
-		ask, err := w.talks.Entry(ctx, e.ReplyTo)
+		ask, err := tl.p.Talk.Entry(ctx, e.ReplyTo)
 		if err != nil {
 			return "", err
 		}
-		about, err := w.talks.Entry(ctx, ask.ReplyTo)
+		about, err := tl.p.Talk.Entry(ctx, ask.ReplyTo)
 		if err != nil {
 			return "", err
 		}
-		where, known, err := w.around(ctx, about)
+		where, known, err := tl.around(ctx, about)
 		return fmt.Sprintf("answer to ask %d, for entry %d%s. You asked: %s\n\n%s\n\nWhat the user typed there:\n\n%s%s",
 			ask.ID, about.ID, where, ask.Text, words.Quoted(e.Text), words.Quoted(about.Text), known), err
 	}
@@ -210,7 +237,7 @@ func (w *Window) told(ctx context.Context, e store.Entry, again bool, l *live.Lo
 	if e.View == store.ViewTasks || e.View == store.ViewAsked {
 		place = "Tasks, where the user gives work"
 	}
-	where, known, err := w.around(ctx, e)
+	where, known, err := tl.around(ctx, e)
 	if err != nil {
 		return "", err
 	}
@@ -222,13 +249,13 @@ func (w *Window) told(ctx context.Context, e store.Entry, again bool, l *live.Lo
 }
 
 // toldTurn is what the supervisor reads about a turn that did not say where its task stands.
-func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (string, error) {
-	t, err := w.Store.Listed(ctx, w.id, e.Task)
+func (tl *Telling) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (string, error) {
+	t, err := tl.p.Store.Listed(ctx, tl.p.Hub.Window, e.Task)
 	if err != nil {
 		return "", err
 	}
 	res := fmt.Sprintf("turn %d: task %d, %s, ended its turn and did not say where it stands. Its last reply:\n\n%s", e.ID, t.ID, t.Title, words.Quoted(cmp.Or(e.Text, "(none)")))
-	typed, err := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorUser, store.AuthorProgram}, Kinds: []string{store.KindText},
+	typed, err := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorUser, store.AuthorProgram}, Kinds: []string{store.KindText},
 		States: []string{store.StateSettled}, Until: e.Ended()})
 	if err != nil {
 		return "", fmt.Errorf("read what was sent to task %d: %w", t.ID, err)
@@ -240,7 +267,7 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (str
 		}
 		res += "\n\nWhat " + who + " there last:\n\n" + words.Quoted(typed[0].Text)
 	}
-	s, there := w.live.Find(t, l)
+	s, there := tl.p.Live.Find(t, l)
 	switch {
 	case e.Reason == store.ReasonRuns:
 		res += "\n\nSomething it started still runs in its session and can wake it, such as a review, a test run or a wait, so it is not finished. " +
@@ -255,7 +282,7 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (str
 		res += "\n\nIt reported before that it waits:\n\n" + words.Quoted(t.Line)
 	case store.StageFinalizing:
 		// unlike a wait, this stage outlives a question, which takes the line of the task
-		said, bad := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorSession},
+		said, bad := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorSession},
 			Kinds: []string{store.KindStage}, Context: store.StageFinalizing, Until: e.Ended()})
 		if bad != nil {
 			return "", fmt.Errorf("read what task %d reported: %w", t.ID, bad)
@@ -264,7 +291,7 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (str
 			res += "\n\nIt reported before that it is finalizing:\n\n" + words.Quoted(said[0].Text)
 		}
 	}
-	asked, err := w.talks.Entry(ctx, t.Need)
+	asked, err := tl.p.Talk.Entry(ctx, t.Need)
 	if err != nil || asked.ID == 0 {
 		return res, err
 	}
@@ -275,18 +302,18 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (str
 
 // around is what the supervisor needs beside the words of a text: the chat it stands in with its subagent, and after the
 // words the lines its chat had before it and the tasks it started.
-func (w *Window) around(ctx context.Context, e store.Entry) (where, known string, err error) {
+func (tl *Telling) around(ctx context.Context, e store.Entry) (where, known string, err error) {
 	if e.Chat > 0 { //nolint:nestif // two reads for a chat
 		where = fmt.Sprintf(", chat %d", e.Chat)
 		if e.View == store.ViewChat {
 			// before all quoted text, since an agent can cut the end of a long mail
-			subagent, bad := w.Store.AgentOf(ctx, w.id, e.Chat, w.live.Supervisor().Conversation)
+			subagent, bad := tl.p.Store.AgentOf(ctx, tl.p.Hub.Window, e.Chat, tl.p.Live.Supervisor().Conversation)
 			if bad != nil {
 				return "", "", fmt.Errorf("read the subagent of chat %d: %w", e.Chat, bad)
 			}
 			where += ". Its subagent: " + cmp.Or(subagent, "none yet")
 		}
-		before, bad := w.Store.Newest(ctx, w.id, toldLines, store.Filter{Chats: []int64{e.Chat}, Before: e.ID})
+		before, bad := tl.p.Store.Newest(ctx, tl.p.Hub.Window, toldLines, store.Filter{Chats: []int64{e.Chat}, Before: e.ID})
 		if bad != nil {
 			return "", "", fmt.Errorf("read chat %d: %w", e.Chat, bad)
 		}
@@ -294,14 +321,14 @@ func (w *Window) around(ctx context.Context, e store.Entry) (where, known string
 			known = fmt.Sprintf("\n\nBefore that in chat %d, which is what the words there are about:\n\n%s", e.Chat, chatted(before))
 		}
 	}
-	parts, err := w.parts(ctx)
+	parts, err := tl.p.Talk.Started(ctx)
 	if err != nil {
 		return "", "", err
 	}
 	if own := parts[e.ID]; len(own) > 0 {
 		started := make([]string, len(own))
 		for i, p := range own {
-			started[i] = fmt.Sprintf("\n- part %d: task %d, %s, in %s", p.part, p.task.ID, p.task.Title, p.task.Project)
+			started[i] = fmt.Sprintf("\n- part %d: task %d, %s, in %s", p.Part, p.Task.ID, p.Task.Title, p.Task.Project)
 		}
 		known += "\n\nIt started:" + strings.Join(started, "")
 	}
@@ -341,44 +368,20 @@ func speakers(lines []store.Entry) []string {
 	return res
 }
 
-// started is a task that was made from one part of a text.
-type started struct {
-	part int
-	task store.Task
-}
-
-// parts are the tasks each text started, in the order of its parts.
-func (w *Window) parts(ctx context.Context) (map[int64][]started, error) {
-	current, filed, err := w.Store.Lists(ctx, w.id)
-	if err != nil {
-		return nil, fmt.Errorf("read the tasks: %w", err)
-	}
-	res := map[int64][]started{}
-	for _, t := range slices.Concat(current, filed) {
-		if entry, part := t.MadeFrom(); entry != 0 {
-			res[entry] = append(res[entry], started{part: part, task: t})
-		}
-	}
-	for _, own := range res {
-		slices.SortStableFunc(own, func(a, b started) int { return a.part - b.part })
-	}
-	return res, nil
-}
-
-// surfaceUnheard makes the end of a turn a question to the user when the supervisor could not be told of it. One that was
+// Surface makes the end of a turn a question to the user when the supervisor could not be told of it. One that was
 // answered in its session is dropped, or a supervisor that comes back would ask about it again.
-func (w *Window) surfaceUnheard(ctx context.Context, l *live.Look) error {
-	why := w.live.Obstacle(ctx, w.live.Supervisor(), l)
+func (tl *Telling) Surface(ctx context.Context, l *live.Look) error {
+	why := tl.p.Live.Obstacle(ctx, tl.p.Live.Supervisor(), l)
 	switch {
 	case why == nil:
-		w.deafSince = 0
-	case w.deafSince == 0:
-		w.deafSince = w.live.Now()
+		tl.deafSince = 0
+	case tl.deafSince == 0:
+		tl.deafSince = tl.p.Live.Now()
 	}
 	// one that just started, or is between two turns, takes no mail for a moment
-	deaf := why != nil && w.live.Now() > w.deafSince+rows.StartSeconds
-	for _, r := range w.rows {
-		turns, err := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{r.ID}, Kinds: []string{store.KindTurn}, States: []string{store.StateOpen, store.StateFailed}})
+	deaf := why != nil && tl.p.Live.Now() > tl.deafSince+rows.StartSeconds
+	for _, r := range tl.p.Board.Rows() {
+		turns, err := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, store.Filter{Tasks: []int64{r.ID}, Kinds: []string{store.KindTurn}, States: []string{store.StateOpen, store.StateFailed}})
 		if err != nil {
 			return fmt.Errorf("read the turns of task %d: %w", r.ID, err)
 		}
@@ -391,7 +394,7 @@ func (w *Window) surfaceUnheard(ctx context.Context, l *live.Look) error {
 		still, failed := turn.Reason == store.ReasonRuns, turn.State == store.StateFailed
 		drop := r.Turn.Typed > turn.Ended()
 		if !drop && still {
-			if drop, err = w.woke(ctx, r, turn.Ended()); err != nil {
+			if drop, err = tl.woke(ctx, r, turn.Ended()); err != nil {
 				return err
 			}
 			drop = drop || failed && r.Question == 0
@@ -402,9 +405,9 @@ func (w *Window) surfaceUnheard(ctx context.Context, l *live.Look) error {
 		}
 		switch {
 		case drop:
-			err = w.Store.DropTurn(ctx, r.ID)
+			err = tl.p.Store.DropTurn(ctx, r.ID)
 		case shows && (deaf || failed):
-			err = w.Store.Surface(ctx, turn, cmp.Or(turn.Text, turnUnknown))
+			err = tl.p.Store.Surface(ctx, turn, cmp.Or(turn.Text, turnUnknown))
 		}
 		if err = store.IgnoreLate(err); err != nil {
 			return err
@@ -415,19 +418,19 @@ func (w *Window) surfaceUnheard(ctx context.Context, l *live.Look) error {
 
 // woke tells whether the session went on by itself since that end. After a remark or a question of the supervisor, what
 // it said there still waits.
-func (w *Window) woke(ctx context.Context, r *rows.Row, ended float64) (bool, error) {
+func (tl *Telling) woke(ctx context.Context, r *rows.Row, ended float64) (bool, error) {
 	if r.Turn.Began <= ended {
 		return false, nil
 	}
-	t, err := w.Store.Listed(ctx, w.id, r.ID)
+	t, err := tl.p.Store.Listed(ctx, tl.p.Hub.Window, r.ID)
 	if err != nil {
 		return false, err
 	}
-	remark, err := w.Store.LastDelivered(ctx, t.ID, store.MailForward, store.MailProgram)
+	remark, err := tl.p.Store.LastDelivered(ctx, t.ID, store.MailForward, store.MailProgram)
 	if err != nil {
 		return false, fmt.Errorf("read what task %d got: %w", t.ID, err)
 	}
-	asks, err := w.Store.AsksDelivered(ctx, store.Address{Session: t.Session, Pane: t.Pane, Conversation: t.Conversation})
+	asks, err := tl.p.Store.AsksDelivered(ctx, store.Address{Session: t.Session, Pane: t.Pane, Conversation: t.Conversation})
 	if err != nil {
 		return false, fmt.Errorf("read what task %d was asked: %w", t.ID, err)
 	}

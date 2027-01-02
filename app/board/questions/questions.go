@@ -67,7 +67,7 @@ type Center interface {
 	CloseView(ctx context.Context, own agterm.Session) error
 }
 
-// Store is the part of the record that questions need.
+// Store is the part of the record that questions need. What two of them use stands in the first one.
 type Store interface {
 	switchStore
 	cardsStore

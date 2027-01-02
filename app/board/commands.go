@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -35,21 +36,7 @@ func (w *Window) verb(name string) (v tasks.Verb, boss, ok bool) {
 	if v, ok = w.reports.Verb(name); ok {
 		return v, false, true
 	}
-	v, ok = map[string]tasks.Verb{
-		"look":    {Usage: "", Low: 0, High: 0, Run: w.lookAround},
-		"chat":    {Usage: "CHAT [AFTER]", Low: 1, High: 2, Run: w.chat},
-		"agent":   {Usage: "CHAT ID", Low: 2, High: 2, Run: w.keepAgent},
-		"say":     {Usage: "ENTRY 'TEXT'", Low: 2, High: 2, Run: w.say},
-		"note":    {Usage: "ENTRY 'TEXT'", Low: 2, High: 2, Run: w.note},
-		"answer":  {Usage: "ENTRY 'TEXT'", Low: 2, High: 2, Run: w.answer},
-		"done":    {Usage: "ENTRY", Low: 1, High: 1, Run: w.done},
-		"forward": {Usage: "ENTRY TASK ['WORDS'] [--brief 'BRIEF']", Low: 2, High: 5, Run: w.forward},
-		"offer":   {Usage: "ENTRY TASK", Low: 2, High: 2, Run: w.offer},
-		"ask":     {Usage: "ENTRY SESSION 'QUESTION'", Low: 3, High: 3, Run: w.ask},
-		"start":   {Usage: "ENTRY PART PROJECT 'TITLE' 'BRIEF' ['WORDS']", Low: 5, High: 6, Run: w.start},
-		"use":     {Usage: "ENTRY PART SESSION 'TITLE' 'BRIEF' ['WORDS']", Low: 5, High: 6, Run: w.use},
-		"settle":  {Usage: "TURN stage|finalizing|waiting|need|finish|answer|moved 'TEXT' ['LIKELY ANSWER' ...]", Low: 3, High: 7, Run: w.settle},
-	}[name]
+	v, ok = w.boss.Verb(name)
 	return v, true, ok
 }
 
@@ -89,21 +76,6 @@ func (w *Window) runs(ctx context.Context, c tasks.Call, cmd tasks.Verb) (string
 	defer w.busy.Unlock()
 	defer w.Wake()
 	return cmd.Run(ctx, c)
-}
-
-// briefIn takes --brief with its text out of the arguments. An empty one is none.
-func briefIn(args []string) (rest []string, brief string, err error) {
-	isFlag := func(arg string) bool { return arg == "--brief" || strings.HasPrefix(arg, "--brief=") }
-	rest = slices.Clone(args)
-	if at := slices.Index(rest, "--brief"); at >= 0 && at+1 < len(rest) && !isFlag(rest[at+1]) {
-		brief = strings.TrimSpace(rest[at+1])
-		rest = slices.Delete(rest, at, at+2)
-	}
-	// a second one, or --brief=x, would else be taken for the words of the user
-	if slices.ContainsFunc(rest, isFlag) {
-		return nil, "", store.Refuse("--brief is what their words are about, given once as --brief 'text'")
-	}
-	return rest, brief, nil
 }
 
 // open starts a task that the user asked a session for and that is none of its own work.
@@ -239,7 +211,7 @@ func (w *Window) typedTo(ctx context.Context, c tasks.Call, copied string) (stri
 			continue
 		}
 		for _, form := range forms {
-			if text, err := w.share(e, form); err == nil {
+			if text, err := mail.Part(w.Images, e, form); err == nil {
 				return text, nil
 			}
 		}

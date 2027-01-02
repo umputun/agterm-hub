@@ -13,6 +13,7 @@ import (
 	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/questions"
 	"github.com/umputun/agterm-hub/app/board/rows"
+	"github.com/umputun/agterm-hub/app/board/supervisor"
 	"github.com/umputun/agterm-hub/app/board/tasks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/images"
@@ -60,8 +61,7 @@ type Dialogs interface {
 // Center is the hub's own session in this window: the supervisor and the page over it.
 type Center interface {
 	questions.Center
-	// Showing tells whether the page or the supervisor is being put in place right now.
-	Showing() bool
+	supervisor.Center
 	// BringBack opens the page again that another device had. It is given the session as the round saw it.
 	BringBack(ctx context.Context, own agterm.Session)
 	// OldRules is why the supervisor still has its old rules, "" when it has the present ones.
@@ -82,8 +82,7 @@ type Sessions interface {
 	// Trust tells whether the agent in a session, by its name, asks whether to trust its folder.
 	Trust(ctx context.Context, at sessions.Place, agent, session string) (bool, error)
 	Limits(ctx context.Context) (sessions.Limits, error)
-	// Projects are the given ones, then the other checkouts that work can start in.
-	Projects(open []string) []string
+	supervisor.Sessions
 	// Checkout is the main checkout that holds a folder, "" outside of git.
 	Checkout(folder string) string
 }
@@ -160,6 +159,7 @@ type Window struct {
 	filing  *tasks.Filing
 
 	*questions.Questions
+	boss *supervisor.Supervisor
 
 	last  atomic.Pointer[snapshot]
 	wish  atomic.Pointer[wish] // what a request from outside waits for
@@ -171,12 +171,11 @@ type Window struct {
 
 	// busy is held for a round, and by every request that changes what a round goes by, but for a task that another window
 	// gives this one. What stands below it is only used with it.
-	busy      sync.Mutex
-	rows      []*rows.Row
-	working   map[string]rows.Holder // the task of each item that has one
-	visits    map[string]string      // the reviews that were over the hub in the last round, with their sessions
-	lit       light
-	deafSince float64
+	busy    sync.Mutex
+	rows    []*rows.Row
+	working map[string]rows.Holder // the task of each item that has one
+	visits  map[string]string      // the reviews that were over the hub in the last round, with their sessions
+	lit     light
 }
 
 // snapshot is what the page gets of a round.
@@ -196,15 +195,6 @@ type snapshot struct {
 	oldRules   string
 	style      Style
 }
-
-// why a session cannot take a text now, in words for the user
-const (
-	errGone          = store.RefusedError("Its session is gone or on other work")
-	supervisorDown   = "agterm-hub's supervisor cannot take it now"
-	supervisorSilent = "agterm-hub's supervisor did nothing with it"
-	partly           = "agterm-hub's supervisor did not say that all of this is dealt with"
-	turnUnknown      = "It stopped without saying where it stands. Look at its last reply"
-)
 
 // New makes a window that nobody has looked at yet.
 func New(p Params) *Window {
@@ -238,6 +228,9 @@ func New(p Params) *Window {
 	w.filing = tasks.NewFiling(tasks.FilingParams{Window: w.id, Store: p.Store, Ends: w.ends, Picks: w.Picks, Board: parts, Settings: p.Settings})
 	w.Questions = questions.New(questions.Params{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Agterm: p.Agterm,
 		Agents: p.Agents, Dialogs: p.Dialogs, Center: p.Center, Words: p.Words, Board: parts, Settings: p.Settings, Now: p.Now})
+	w.boss = supervisor.New(supervisor.Params{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Talk: w.talks, Delivery: w.delivery,
+		Starts: w.starts, Agents: p.Agents, Sessions: p.Sessions, Center: p.Center, Images: p.Images, Words: p.Words, Board: parts,
+		Settings: p.Settings, Now: p.Now})
 	w.last.Store(&snapshot{look: &live.Look{Sessions: map[string]*agterm.Session{}}, light: lightIdle, style: styleIn(p.AgtermSettings)})
 	return w
 }

@@ -83,6 +83,18 @@ func TestWindow_CommandKnowsWhoMayRunWhat(t *testing.T) {
 	})
 }
 
+func TestWindow_EveryListedCommandIsThere(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		for _, boss := range []bool{false, true} {
+			for _, name := range Commands(boss) {
+				_, forBoss, ok := b.verb(name)
+				assert.True(t, ok, name)
+				assert.Equal(t, boss, forBoss, name)
+			}
+		}
+	})
+}
+
 func TestWindow_ACallerNamesItsOwnAgent(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		ours := b.task("fix the lexer")

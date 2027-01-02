@@ -18,6 +18,57 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
+// overview is what the command look prints.
+type overview struct {
+	Tasks    []taskSeen        `json:"tasks"`
+	Finished []taskSeen        `json:"finished"`
+	Sessions []sessionSeen     `json:"sessions"`
+	Projects []string          `json:"projects"`
+	Called   map[string]string `json:"called,omitempty"` // by folder
+	Open     []textSeen        `json:"open"`
+	Talk     []textSeen        `json:"talk"`
+	Chats    []chatSeen        `json:"chats"`
+}
+
+type taskSeen struct {
+	Task    int64   `json:"task"`
+	Title   string  `json:"title"`
+	Project string  `json:"project"`
+	State   string  `json:"state,omitempty"`
+	Line    *string `json:"line,omitempty"`
+	Result  *string `json:"result,omitempty"`
+}
+
+type sessionSeen struct {
+	Session   string `json:"session"`
+	Name      string `json:"name"`
+	About     string `json:"about"`
+	Project   string `json:"project"`
+	Status    string `json:"status"`
+	HasTask   bool   `json:"has_task"`
+	LastReply string `json:"last_reply"`
+	Obstacle  string `json:"cannot_be_asked"`
+}
+
+type textSeen struct {
+	Entry   int64      `json:"entry"`
+	Who     string     `json:"who,omitempty"`
+	Chat    *int64     `json:"chat,omitempty"`
+	Text    string     `json:"text"`
+	Started []partSeen `json:"started,omitempty"`
+}
+
+type partSeen struct {
+	Part    int    `json:"part"`
+	Task    int64  `json:"task"`
+	Project string `json:"project"`
+}
+
+type chatSeen struct {
+	Chat int64      `json:"chat"`
+	Talk []textSeen `json:"talk"`
+}
+
 // types has the user type a text to the supervisor.
 func (b *bench) types(view, text string) store.Entry {
 	b.t.Helper()
@@ -168,7 +219,7 @@ func TestWindow_TheSupervisorForwards(t *testing.T) {
 		assert.Equal(t, "refused: "+live.ErrUnheard.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
 		b.claudes[task.Pane] = log
 		b.app.Close(task.Session)
-		assert.Equal(t, "refused: "+errGone.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
+		assert.Equal(t, "refused: "+"Its session is gone or on other work", b.boss("forward", num(gone.ID), num(task.ID)))
 	})
 }
 
@@ -235,7 +286,7 @@ func TestWindow_TheSupervisorAsksASession(t *testing.T) {
 		asks, err := b.Store.Entries(b.ctx(), b.id, store.Filter{Kinds: []string{store.KindAsk}})
 		require.NoError(t, err)
 		require.Len(t, asks, 1)
-		assert.Equal(t, "\n> What are you stuck on?\n> \n> From the user: yes\n\n"+answerWith+"\n/bin/agterm-hub reply "+num(asks[0].ID)+" 'the answer'", got[0])
+		assert.Equal(t, "\n> What are you stuck on?\n> \n> From the user: yes\n\nAnswer with this command, on one line, then go on with what you were doing:\n/bin/agterm-hub reply "+num(asks[0].ID)+" 'the answer'", got[0])
 		assert.Equal(t, "ok", b.says(task, "reply", num(asks[0].ID), "the build"))
 		assert.Contains(t, b.says(task, "reply", num(asks[0].ID), "again"), "is not an open question to this conversation")
 	})

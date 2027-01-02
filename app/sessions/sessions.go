@@ -34,6 +34,7 @@ const (
 
 // Agterm is what this package has agterm do.
 type Agterm interface {
+	Overlays
 	Tree(ctx context.Context, window string) (agterm.Tree, error)
 	NewSession(ctx context.Context, s agterm.NewSession) (string, error)
 	NewCompanion(ctx context.Context, s agterm.NewCompanion) (string, error)
@@ -46,10 +47,14 @@ type Agterm interface {
 	HideScratch(ctx context.Context, window, session string) error
 	Text(ctx context.Context, r agterm.TextRequest) (string, error)
 	Cursor(ctx context.Context, window, session, pane string) (int, error)
+	Notify(ctx context.Context, n agterm.Notice) error
+}
+
+// Overlays are what agterm shows over a session.
+type Overlays interface {
 	OpenOverlay(ctx context.Context, o agterm.Overlay) (string, error)
 	CloseOverlay(ctx context.Context, window, session, pane string) error
 	ShowOverlay(ctx context.Context, window, session, pane string) error
-	Notify(ctx context.Context, n agterm.Notice) error
 	OpenHUD(ctx context.Context, h agterm.HUD) error
 	CloseHUD(ctx context.Context, window, session string) error
 }

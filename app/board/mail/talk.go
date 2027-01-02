@@ -18,6 +18,7 @@ type TalkStore interface {
 	Entries(ctx context.Context, window string, anyOf ...store.Filter) ([]store.Entry, error)
 	Newest(ctx context.Context, window string, limit int, f store.Filter) ([]store.Entry, error)
 	Entry(ctx context.Context, window string, id int64) (store.Entry, error)
+	Lists(ctx context.Context, window string) (current, filed []store.Task, err error)
 }
 
 // Talk reads what the user and the supervisor of one window said to each other.
@@ -104,4 +105,28 @@ func (t *Talk) Entry(ctx context.Context, id int64) (store.Entry, error) {
 		return store.Entry{}, store.IgnoreMissing(err)
 	}
 	return e, nil
+}
+
+// Started is a task that was made from one part of a text.
+type Started struct {
+	Part int
+	Task store.Task
+}
+
+// Started are the tasks each text started, in the order of its parts.
+func (t *Talk) Started(ctx context.Context) (map[int64][]Started, error) {
+	current, filed, err := t.store.Lists(ctx, t.window)
+	if err != nil {
+		return nil, fmt.Errorf("read the tasks: %w", err)
+	}
+	res := map[int64][]Started{}
+	for _, made := range slices.Concat(current, filed) {
+		if entry, part := made.MadeFrom(); entry != 0 {
+			res[entry] = append(res[entry], Started{Part: part, Task: made})
+		}
+	}
+	for _, own := range res {
+		slices.SortStableFunc(own, func(a, b Started) int { return a.Part - b.Part })
+	}
+	return res, nil
 }

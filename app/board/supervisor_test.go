@@ -18,6 +18,12 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
+const (
+	supervisorDown   = "agterm-hub's supervisor cannot take it now"
+	supervisorSilent = "agterm-hub's supervisor did nothing with it"
+	partly           = "agterm-hub's supervisor did not say that all of this is dealt with"
+)
+
 func (b *bench) bBoss() store.Caller {
 	boss := b.live.Supervisor()
 	return store.Caller{Window: b.id, Session: boss.Session, Pane: boss.Pane, Conversation: boss.Conversation}
@@ -103,7 +109,7 @@ func TestWindow_SupervisorIsToldTwiceThenTheTextGoesBack(t *testing.T) {
 func TestWindow_TheErrorOfTheSupervisorComesBackWithTheText(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		entry := b.bTyped("fix the page")
-		for range jobTries {
+		for range 2 {
 			b.bBossReads()
 			turn := b.bTurn(b.pane(b.hub))
 			turn.State, turn.Cut, turn.Failure = agents.Stopped, agents.APIError, "Not logged in · Please run /login"
@@ -358,7 +364,7 @@ func TestWindow_TurnTheSupervisorCannotBeToldOfIsAQuestion(t *testing.T) {
 		b.round()
 		b.round()
 		assert.Equal(t, "Shall I merge it?", b.bEntry(b.bTask(words.ID).Need).Text)
-		assert.Equal(t, turnUnknown, b.bEntry(b.bTask(silent.ID).Need).Text)
+		assert.Equal(t, "It stopped without saying where it stands. Look at its last reply", b.bEntry(b.bTask(silent.ID).Need).Text)
 		assert.Equal(t, rows.Needs, b.rowAt(silent.ID).State)
 	})
 }

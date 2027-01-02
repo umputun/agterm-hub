@@ -385,7 +385,7 @@ func (w *Window) talkOf(ctx context.Context, last *snapshot, chats []mail.Chat, 
 	if q.Whole != q.Chat {
 		begin = max(0, len(lines)-chatLines)
 	}
-	parts, err := w.parts(ctx)
+	parts, err := w.talks.Started(ctx)
 	if err != nil {
 		return res, err
 	}
@@ -397,8 +397,8 @@ func (w *Window) talkOf(ctx context.Context, last *snapshot, chats []mail.Chat, 
 		}
 		line := talkLine{ID: e.ID, Who: e.Author, Text: e.Text, Pictures: w.Images.Copies(e.ID), State: e.State, Reason: e.Reason, At: e.Created, Tasks: []startedBy{}}
 		for _, p := range parts[e.ID] {
-			line.Tasks = append(line.Tasks, startedBy{ID: p.task.ID, Title: p.task.Title, Off: p.task.Archived > 0})
-			named[p.task.ID] = true
+			line.Tasks = append(line.Tasks, startedBy{ID: p.Task.ID, Title: p.Task.Title, Off: p.Task.Archived > 0})
+			named[p.Task.ID] = true
 		}
 		res.Lines = append(res.Lines, line)
 	}

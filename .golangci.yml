@@ -28,6 +28,7 @@ linters:
     - govet
     - iface
     - ineffassign
+    - interfacebloat
     - intrange
     - makezero
     - misspell
@@ -107,6 +108,22 @@ linters:
               desc: it knows nothing of this Mac, define an interface
             - pkg: github.com/umputun/agterm-hub/app/hub
               desc: it knows nothing of this Mac, define an interface
+        sessions:
+          files:
+            - "!$test"
+            - "**/app/store/**"
+            - "**/app/review/**"
+            - "**/app/summary/**"
+            - "**/app/web/**"
+            - "**/app/board/live/**"
+            - "**/app/board/rows/**"
+            - "**/app/board/history/**"
+            - "**/app/board/mail/**"
+            - "**/app/board/questions/**"
+            - "**/app/board/supervisor/**"
+          deny:
+            - pkg: github.com/umputun/agterm-hub/app/sessions
+              desc: only board and its tasks have sessions opened, define an interface
         parts-of-the-board:
           files: ["**/app/board/*/**", "!$test", "!**/boardtest/**"]
           deny:
@@ -134,6 +151,8 @@ linters:
         - opaque
         - unused
         - unusedmethod
+    interfacebloat:
+      max: 15
     nolintlint:
       require-explanation: true
       require-specific: true
