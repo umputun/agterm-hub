@@ -42,6 +42,9 @@ var (
 	plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
 	// marked is the caret that starts a line, with the spaces before it: an input box, or the picked row of a menu.
 	marked = regexp.MustCompile(`(?m)^[ \t]*❯`)
+	// homeVariable matches the home folder as a variable of a shell, as $HOME in "--config=$HOME/a.json" or as ${HOME}, and
+	// not $HOME_DIR.
+	homeVariable = regexp.MustCompile(`\$\{HOME\}|\$HOME\b`)
 )
 
 // Command is the command of an account, in the permission mode of the settings.
@@ -68,20 +71,44 @@ func (a *Agent) Runs(args []string) bool {
 	if name == "" {
 		return false
 	}
-	_, ok := a.known(name)
+	_, ok := a.known(args)
 	return ok || name == Name || name == config.NameOf(a.p.Settings().SupervisorCommand)
 }
 
-// known is the account of a program. A plain claude can be behind any of them and counts as the first.
-func (a *Agent) known(program string) (config.Account, bool) {
-	accounts := a.accounts()
-	if i := slices.IndexFunc(accounts, func(own config.Account) bool { return config.NameOf(own.Line) == program }); i >= 0 {
-		return accounts[i], true
-	}
-	if len(accounts) == 0 || program != Name {
+// known is the account of a process. Of several with its program it is the one with the most arguments that the process
+// begins with, else the first. A plain claude can be behind any account and counts as the first.
+func (a *Agent) known(args []string) (own config.Account, ok bool) {
+	accounts, program, runs, most := a.accounts(), config.Program(args), config.Started(args), 0
+	if program == "" || len(accounts) == 0 {
 		return config.Account{}, false
 	}
-	return accounts[0], true
+	for _, one := range accounts {
+		if config.NameOf(one.Line) != program {
+			continue
+		}
+		if !ok {
+			own, ok = one, true
+		}
+		words := config.Started(config.Command(one.Line))
+		if len(words) > most && len(words) <= len(runs) && slices.EqualFunc(words[1:], runs[1:len(words)], a.same) {
+			own, most = one, len(words)
+		}
+	}
+	if !ok && program == Name {
+		return accounts[0], true
+	}
+	return own, ok
+}
+
+// same compares two arguments. A shell puts the home folder in place of ~ and $HOME before the program gets them.
+func (a *Agent) same(one, other string) bool {
+	full := func(word string) string {
+		if word == "~" || strings.HasPrefix(word, "~/") {
+			return a.p.Home + word[1:]
+		}
+		return homeVariable.ReplaceAllLiteralString(word, a.p.Home)
+	}
+	return full(one) == full(other)
 }
 
 // Launcher is the account of the process beside the new work, else the first one. Once the week of that is full, it is the
@@ -93,7 +120,7 @@ func (a *Agent) Launcher(ctx context.Context, args []string, limits func(ctx con
 		return "", errNoCommand
 	}
 	own := accounts[0]
-	if known, ok := a.known(config.Program(args)); ok {
+	if known, ok := a.known(args); ok {
 		own = known
 	}
 	if limits == nil || len(accounts) == 1 {
@@ -133,13 +160,12 @@ func (a *Agent) Instead(l agents.Limits) map[string]string {
 
 // Again starts the same account anew. A plain claude can be behind any of them, and then its conversation tells which.
 func (a *Agent) Again(pane string, args []string) string {
-	program := config.Program(args)
-	own, ok := a.known(program)
+	own, ok := a.known(args)
 	if !ok {
 		return ""
 	}
 	line := own.Line
-	if program == Name {
+	if config.Program(args) == Name {
 		if lines := a.Launchers(a.Conversation(pane)); len(lines) > 0 && !slices.Contains(lines, line) {
 			line = lines[0]
 		}

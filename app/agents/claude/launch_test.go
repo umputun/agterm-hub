@@ -128,7 +128,7 @@ func TestAgent_APlainClaudeRunsWithNoCommandSet(t *testing.T) {
 	assert.Empty(t, a.Again("", []string{"claude"}))
 }
 
-func TestAgent_AnAccountIsKnownByItsProgramAlone(t *testing.T) {
+func TestAgent_AnAccountIsKnownByItsProgramFirst(t *testing.T) {
 	second := config.Settings{Claude: []string{"claude", "claude2 --add-dir /a=~/.claude2"}, SupervisorCommand: "claude2", PermissionMode: "own"}
 	wrapped := config.Settings{Claude: []string{"claude", "work one=/a", "work two=/b"}, SupervisorCommand: "work boss", PermissionMode: "own"}
 	for _, tt := range []struct {
@@ -138,7 +138,7 @@ func TestAgent_AnAccountIsKnownByItsProgramAlone(t *testing.T) {
 		want string
 	}{
 		{"the supervisor on the second account", second, []string{"claude2", "--resume", "x"}, "claude2 --add-dir /a"},
-		{"one program for two accounts", wrapped, []string{"/bin/sh", "/opt/work", "two"}, "work one"},
+		{"one program for two accounts", wrapped, []string{"/bin/sh", "/opt/work", "two"}, "work two"},
 		{"the supervisor behind it", wrapped, []string{"work", "boss"}, "work one"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -148,6 +148,48 @@ func TestAgent_AnAccountIsKnownByItsProgramAlone(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []string{tt.want, tt.want}, []string{start, a.Again("", tt.args)})
 		})
+	}
+}
+
+func TestAgent_KnowsAnAccountByTheArgumentsOfItsProcess(t *testing.T) {
+	a := with(config.Settings{Claude: []string{"claude", "work --account worker", "work --account boss", "work --account boss --fast"}, PermissionMode: "own"})
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"the first", []string{"work", "--account", "worker"}, "work --account worker"},
+		{"the second with more behind it", []string{"/opt/work", "--account", "boss", "--resume", "x"}, "work --account boss"},
+		{"the longest one", []string{"work", "--account", "boss", "--fast", "--resume", "x"}, "work --account boss --fast"},
+		{"the script of a shell", []string{"/bin/sh", "-e", "/opt/work", "--account", "boss"}, "work --account boss"},
+		{"a line for a shell", []string{"zsh", "-c", "exec work --account boss"}, "work --account boss"},
+		{"no arguments", []string{"work"}, "work --account worker"},
+		{"the same words later on", []string{"work", "say", "--account", "boss"}, "work --account worker"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			start, err := a.Launcher(t.Context(), tt.args, nil)
+			require.NoError(t, err)
+			assert.Equal(t, []string{tt.want, tt.want}, []string{start, a.Again("", tt.args)})
+		})
+	}
+	homes := with(config.Settings{Claude: []string{"work first", "work --config /home/user/a", "work --config ~/b/", "work ~"}, PermissionMode: "own"})
+	for want, args := range map[string][]string{
+		"work --config /home/user/a": {"zsh", "-c", "exec work --config ~/a"},
+		"work --config ~/b/":         {"/bin/sh", "/opt/work", "--config", "/home/user/b/", "--resume", "x"},
+		"work ~":                     {"work", "/home/user"},
+	} {
+		start, err := homes.Launcher(t.Context(), args, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []string{want, want}, []string{start, homes.Again("", args)})
+	}
+	bare := with(config.Settings{Claude: []string{"work one", "work"}, PermissionMode: "own"})
+	assert.Equal(t, "work", bare.Again("", []string{"work", "--resume", "x"}))
+	assert.Equal(t, "work one", bare.Again("", []string{"claude", "--resume", "x"}))
+	variable := with(config.Settings{Claude: []string{`work --config="$HOME/c"`, "work ${HOME}", "work $HOME_DIR", "work"}, PermissionMode: "own"})
+	for want, arg := range map[string]string{
+		`work --config="$HOME/c"`: "--config=/home/user/c", "work ${HOME}": "/home/user", "work": "/home/user_DIR",
+	} {
+		assert.Equal(t, want, variable.Again("", []string{"work", arg, "--resume", "x"}))
 	}
 }
 

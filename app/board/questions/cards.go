@@ -150,7 +150,11 @@ func (c *Cards) answeredBy(ctx context.Context, res screen.Result, err error) (s
 }
 
 func (c *Cards) answerDialog(ctx context.Context, req Answer) (screen.Result, error) {
-	if err := c.beginAnswer(req.Task); err != nil {
+	// a pause holds this lock from its look for an answer until the session is closed
+	c.p.Board.Lock()
+	err := c.beginAnswer(req.Task)
+	c.p.Board.Unlock()
+	if err != nil {
 		return "", err
 	}
 	defer c.endAnswer(req.Task)

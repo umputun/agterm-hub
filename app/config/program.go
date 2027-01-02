@@ -13,22 +13,27 @@ var runner = regexp.MustCompile(`^((ba|z|da|k|fi|c|tc)?sh|nu|elvish|pwsh|node|no
 // Program is the name of what runs with these arguments, which for a shell or a runtime is its script, and "" for
 // nothing. No other argument counts, since a prompt or a path can name an agent too.
 func Program(args []string) string {
-	if len(args) == 0 {
+	words := Started(args)
+	if len(words) == 0 {
 		return ""
 	}
-	name := filepath.Base(args[0])
-	if !runner.MatchString(name) {
-		return name
+	return filepath.Base(words[0])
+}
+
+// Started is that program with its own arguments, without the shell or the runtime before it.
+func Started(args []string) []string {
+	if len(args) == 0 || !runner.MatchString(filepath.Base(args[0])) {
+		return args
 	}
-	for i, arg := range args[1:] {
+	for i := 1; i < len(args); i++ {
 		switch {
-		case arg == "-c" && i+2 < len(args):
-			return NameOf(args[i+2])
-		case !strings.HasPrefix(arg, "-"):
-			return filepath.Base(arg)
+		case args[i] == "-c" && i+1 < len(args):
+			return Started(Command(args[i+1]))
+		case !strings.HasPrefix(args[i], "-"):
+			return args[i:]
 		}
 	}
-	return name
+	return args
 }
 
 // NameOf is the name of what a command line starts, by the same rule.

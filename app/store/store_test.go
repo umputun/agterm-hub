@@ -480,7 +480,29 @@ func TestOpenReadOnly_NeverWrites(t *testing.T) {
 	assert.False(t, on)
 }
 
-func TestOpenReadOnly_RefusesAnotherVersion(t *testing.T) {
+func TestOpenReadOnly_ReadsTheRecordBeforeTheServerUpgradesIt(t *testing.T) {
+	path := third(t)
+	old, err := connect(path, "")
+	require.NoError(t, err)
+	defer old.Close()
+	_, err = old.Exec("PRAGMA journal_mode=WAL; UPDATE tasks SET title = 'fix the login'")
+	require.NoError(t, err)
+
+	ro, err := OpenReadOnly(t.Context(), path)
+	require.NoError(t, err)
+	defer ro.Close()
+	task, err := ro.Task(t.Context(), "W1", 1)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"claude", "fix the login"}, []string{task.Agent, task.Title})
+	require.ErrorIs(t, ro.SetAutopilot(t.Context(), "W1", true), errReadOnly)
+
+	var version int
+	require.NoError(t, old.Get(&version, "PRAGMA user_version"))
+	assert.Equal(t, 3, version)
+	assert.NoFileExists(t, path+".version-3")
+}
+
+func TestOpenReadOnly_RefusesANewerVersion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	s, err := Open(t.Context(), path, "mac")
 	require.NoError(t, err)
