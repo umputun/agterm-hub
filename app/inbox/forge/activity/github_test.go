@@ -68,7 +68,7 @@ func (m *fakeHub) ask(_ context.Context, query string, values map[string]string,
 	if m.trouble != nil && aliased.MatchString(query) {
 		return m.trouble
 	}
-	if m.empty {
+	if m.empty && values["q"] != "" {
 		return nil
 	}
 	data, err := json.Marshal(m.answer(query, values["q"], values["after"]))
@@ -218,6 +218,6 @@ func TestGitHub_AFailureIsNoMonthOfZeros(t *testing.T) {
 	m.trouble = errors.New("no answer")
 	require.ErrorIs(t, run(map[string]string{"owner/app": ""}), m.trouble)
 	m.trouble, m.empty = nil, true
-	require.Error(t, run(map[string]string{"owner/app": ""}))
+	require.ErrorContains(t, run(map[string]string{"owner/app": ""}), "a search has no answer")
 	assert.True(t, slices.ContainsFunc(m.queries, func(line string) bool { return strings.Contains(line, "repo:owner/app") }))
 }

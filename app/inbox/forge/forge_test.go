@@ -462,7 +462,7 @@ func TestManager_TheMonthIsCountedOnceTheReposAreKnown(t *testing.T) {
 	kept := m.state()[0].Month
 	_, err := m.items.exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
 	require.NoError(t, err)
-	require.Error(t, m.month(t.Context(), GitHub))
+	require.ErrorIs(t, m.month(t.Context(), GitHub), errGitHub)
 	assert.Equal(t, kept, m.state()[0].Month)
 }
 
@@ -507,6 +507,12 @@ func TestManager_TheMonthOfGitLab(t *testing.T) {
 	require.NotNil(t, month)
 	assert.Equal(t, 1, month.Open)
 	assert.Nil(t, month.GitHubMonth)
+
+	m.lab.broken = []string{"state=opened"}
+	_, err := m.items.exec(t.Context(), "age it", "UPDATE months SET tried = tried - 7200")
+	require.NoError(t, err)
+	require.ErrorIs(t, m.month(t.Context(), GitLab), errGitLab)
+	assert.Equal(t, month, m.state()[0].Month)
 }
 
 func TestManager_TheOpenItem(t *testing.T) {

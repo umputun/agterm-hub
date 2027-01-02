@@ -148,6 +148,7 @@ func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
 					}
 					b.app.ChangeSession(id, func(s *agtermtest.Session) {
 						s.Left.Foreground, s.Left.Shell = tt.front, tt.shell
+						s.Left.Unnamed = tt.front == nil && tt.shell == ""
 						if !tt.pane {
 							s.Left.Settles = 100
 						}

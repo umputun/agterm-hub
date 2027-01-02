@@ -122,7 +122,7 @@ func (a *App) fill(p *Pane, settles int) {
 	if p.Lead == "" {
 		p.Lead = "leader"
 	}
-	if len(p.Foreground) == 0 && p.Shell == "" {
+	if len(p.Foreground) == 0 && p.Shell == "" && !p.Unnamed {
 		p.Shell = "zsh"
 	}
 	if p.PID == 0 {

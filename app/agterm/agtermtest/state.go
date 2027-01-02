@@ -92,7 +92,8 @@ type Pane struct {
 	Mail       []Mail
 	Live       func(screen string) string // draws the screen as it is at a read, for one with a clock. It must not call the App
 
-	Settles int // reads of the tree until its terminal is there
+	Settles int  // reads of the tree until its terminal is there
+	Unnamed bool // agterm cannot say yet what runs in it, so it names no program and no shell
 }
 
 // Mail is a message in the mailbox of a pane.

@@ -63,7 +63,7 @@ One program. It is the server, and with other arguments the command that session
   `shared` in `board` fulfils for all of them.
 - **The types of the record** (`store.Task`, `store.Entry` and so on) are used everywhere. No package has a copy of them.
 - **No call to agterm, a program or the network inside a write transaction.**
-- **agterm's tree is read once a round**, again when the round had something to send, and again when it filed a task. One read holds the thread that draws its windows for about 50 ms.
+- **agterm's tree is read once a round** for its rows, and more often only for a reason: before it sends, for a session that is missing then, and after it filed a task. One read holds the thread that draws its windows for about 50 ms.
 - **Locks, from outside in**: a request, the placing of the page, the round of a window, the small locks in memory, the
   record. Never the other way.
 - **The state the page polls is a snapshot that is never changed after it was published.**

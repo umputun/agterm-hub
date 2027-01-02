@@ -1,10 +1,10 @@
 // Package tasks takes a task from its start to its end.
 //
 // A task begins with a text of the user, the supervisor, another task or a program. It gets a session, or is given one
-// that is there. That session reports how the work goes, the user can pause, stop or start it again, and at the end its
-// session is closed, when the hub opened that for it and the user does not go on in it, and it is filed. A step can be
-// cut short, by a restart of the hub or by a user who closes the session. A later round goes on with it, or tells the
-// user when nobody can know how far it came.
+// that is there. That session reports how the work goes, and the user can pause, stop or start it again. At the end the
+// session is closed, when the hub opened it for the task and the user does not go on in it. The task is then filed, but
+// for one that never showed on the page, which is forgotten. A step can be cut short, by a restart of the hub or by a
+// user who closes the session. A later round goes on with it, or tells the user when nobody can know how far it came.
 //
 // # How it is used
 //
