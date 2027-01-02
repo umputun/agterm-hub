@@ -366,6 +366,9 @@ func (s *Server) placeRoutes(r *routegroup.Bundle) {
 				return malformedError("no such view")
 			}
 		}
+		if req.TasksSorted < store.ByNumber || req.TasksSorted > store.ByStatus {
+			return malformedError("no such order")
+		}
 		return win.SavePlace(ctx, req)
 	}))
 	r.HandleFunc("POST /touched", act(s, func(ctx context.Context, win Window, _ noArgs) error { return win.Touched(ctx) }))

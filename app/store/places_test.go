@@ -12,6 +12,7 @@ func TestStore_EachWindowKeepsItsLastPlace(t *testing.T) {
 	first := NewPlace("W1")
 	first.View, first.Task, first.Sorted = "completed", 3, true
 	second := NewPlace("W2")
+	second.TasksSorted = ByStatus
 	second.View, second.Chat, second.SortedLists = ViewChat, 4, Names{"github", "gitlab"}
 	last := Place{Window: "W1", View: ViewTasks, Task: 5, SortedLists: Names{"gitlab"}, Split: 0.3}
 	for _, p := range []Place{first, second, last} {

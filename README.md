@@ -263,6 +263,7 @@ session of Claude Code is enough: the agent finds the setting, changes it and ch
 | ⌃⇥ | the tasks you looked at last, once “Control-Tab switches tasks” is on in the settings |
 | ⌃N | a new task, or a new chat |
 | ⌃F | search |
+| ⌃S | the tasks by project, by number, or by status with those that need you on top |
 | ⌃O | autopilot for the open task |
 | ⌃C | pause, stop or remove it |
 | ⌃Z | snooze it |
