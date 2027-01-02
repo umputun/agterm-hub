@@ -42,8 +42,9 @@ const (
 // for all, since two settings with a client of their own would never be equal.
 var client = &http.Client{
 	Transport: &http.Transport{
-		DialContext:     (&net.Dialer{Timeout: reachLimit}).DialContext,
-		IdleConnTimeout: time.Minute,
+		DialContext: (&net.Dialer{Timeout: reachLimit}).DialContext,
+		// a question on a connection that the server closes at that moment would fail, and is not sent again
+		DisableKeepAlives: true,
 	},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
@@ -148,7 +149,9 @@ func (Headless) unanswered(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("ask the local model: %w", ctx.Err())
 	}
-	_, broken := errors.AsType[*net.OpError](err)
+	failed, ok := errors.AsType[*net.OpError](err)
+	// a refused TLS handshake has the same type, with "remote error" or "local error" there
+	broken := ok && (failed.Op == "dial" || failed.Op == "read" || failed.Op == "write")
 	if broken || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return fmt.Errorf("%w: %w", ErrDown, err)
 	}

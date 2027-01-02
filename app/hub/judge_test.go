@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/proc"
 )
@@ -45,6 +47,27 @@ func TestJudge_AnotherAgentAnswersOnlyWhileTheLocalModelIsDown(t *testing.T) {
 		assert.Equal(t, tc.want == "", err != nil, "%+v", tc)
 		assert.Contains(t, said, tc.want, "%+v", tc)
 	}
+}
+
+// the local model had all the time there was, so a server that hung left none for the other agent
+func TestSpared_LeavesTimeForTheOtherAgent(t *testing.T) {
+	released := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-released }))
+	defer srv.Close()
+	defer close(released)
+	cfg, err := config.Load(t.TempDir())
+	require.NoError(t, err)
+	for name, value := range map[string]string{"local-url": srv.URL + "/v1", "judge-models": "claude=haiku, local=small", "local-fallback": "claude"} {
+		require.NoError(t, cfg.Set(name, &value))
+	}
+	p := Params{Folder: t.TempDir(), Home: t.TempDir(), Config: cfg, Run: tickets{}}
+	const limit = 400 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	defer cancel()
+	judge := p.forgeSettings().Agent("local")
+	said, err := judge.Asker.Ask(ctx, agents.Prompt{Text: "the rules", Schema: "{}", Model: judge.Model, Limit: limit})
+	require.NoError(t, err)
+	assert.Contains(t, string(said), "Fix it")
 }
 
 // chats is a program that brings no chat, or at its second run what cannot be read.

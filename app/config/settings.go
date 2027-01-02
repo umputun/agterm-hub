@@ -207,6 +207,9 @@ func (Option) isOwnServer(address string) bool {
 	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(address, "?#") {
 		return false
 	}
+	if port, err := strconv.ParseUint(u.Port(), 10, 16); u.Port() != "" && (err != nil || port == 0) {
+		return false
+	}
 	ip, _ := netip.ParseAddr(u.Hostname())
 	return u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "localhost" || ip.IsLoopback() || ip.IsPrivate())
 }

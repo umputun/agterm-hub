@@ -255,7 +255,12 @@ type spared struct {
 
 // Ask gives the answer of the local model, or of the agent, which has a model of its own.
 func (s spared) Ask(ctx context.Context, p agents.Prompt) ([]byte, error) {
-	said, err := s.Headless.Ask(ctx, p)
+	first := p
+	// a caller that stops by itself, as for a repo, would leave the agent no time
+	if _, ends := ctx.Deadline(); ends {
+		first.Limit /= 2
+	}
+	said, err := s.Headless.Ask(ctx, first)
 	if !errors.Is(err, local.ErrDown) {
 		return said, err //nolint:wrapcheck // it says who failed
 	}

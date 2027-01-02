@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -96,6 +98,45 @@ func TestHeadless_IsDownWhenTheAnswerTakesTooLongAndNotWithAWrongAddress(t *test
 	_, err = Headless{URL: untrusted.URL}.Ask(t.Context(), asked)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrDown)
+}
+
+// a refusal in the handshake comes as the same type of error as a broken connection
+func TestHeadless_AServerThatRefusesTheHandshakeIsNotDown(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer listener.Close()
+	go func() {
+		conn, failed := listener.Accept()
+		if failed != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = conn.Read(make([]byte, 4096))
+		_, _ = conn.Write([]byte{21, 3, 3, 0, 2, 2, 40})
+	}()
+	_, err = Headless{URL: "https://" + listener.Addr().String()}.Ask(t.Context(), asked)
+	require.ErrorContains(t, err, "handshake failure")
+	assert.NotErrorIs(t, err, ErrDown)
+}
+
+// a server closes a connection nobody uses, and a question sent at that moment failed without being ErrDown
+func TestHeadless_HasAConnectionOfItsOwnForEachQuestion(t *testing.T) {
+	var opened atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{}"}}]}`)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+	for range 2 {
+		_, err := Headless{URL: srv.URL}.Ask(t.Context(), asked)
+		require.NoError(t, err)
+	}
+	assert.Equal(t, int32(2), opened.Load())
 }
 
 func TestHeadless_FollowsNoRedirect(t *testing.T) {
