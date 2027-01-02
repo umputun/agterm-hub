@@ -137,16 +137,22 @@ func (p *Picks) StartAgain(ctx context.Context, task int64) error {
 				before += " Its last word: " + words.LastRunes(t.Reply, ReplyMax)
 			}
 		}
-		return p.p.Store.Restart(ctx, store.Again{Task: t.ID, Lost: line, Brief: p.p.Words(t.Agent).Continues(), Words: func(l store.Later, brief string) string {
-			parts := []string{before}
-			if len(l.User) > 0 {
-				parts = append(parts, words.Later+"\n"+words.Quoted(strings.Join(l.User, "\n")))
-			}
-			if len(l.Program) > 0 {
-				parts = append(parts, words.LaterProgram+"\n"+words.Quoted(strings.Join(l.Program, "\n")))
-			}
-			return strings.TrimSpace(strings.Join(append(parts, brief), "\n\n"))
-		}})
+		again := store.Again{
+			Task:  t.ID,
+			Lost:  line,
+			Brief: p.p.Words(t.Agent).Continues(),
+			Words: func(l store.Later, brief string) string {
+				parts := []string{before}
+				if len(l.User) > 0 {
+					parts = append(parts, words.Later+"\n"+words.Quoted(strings.Join(l.User, "\n")))
+				}
+				if len(l.Program) > 0 {
+					parts = append(parts, words.LaterProgram+"\n"+words.Quoted(strings.Join(l.Program, "\n")))
+				}
+				return strings.TrimSpace(strings.Join(append(parts, brief), "\n\n"))
+			},
+		}
+		return p.p.Store.Restart(ctx, again)
 	})
 }
 

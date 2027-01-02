@@ -56,7 +56,8 @@ type ticket struct {
 
 func validTicket(said json.RawMessage) error {
 	var t ticket
-	if json.Unmarshal(said, &t) != nil || !slices.Contains([]string{actRespond, actWork, actWaiting, actDone, actUnknown}, t.Action) {
+	actions := []string{actRespond, actWork, actWaiting, actDone, actUnknown}
+	if json.Unmarshal(said, &t) != nil || !slices.Contains(actions, t.Action) {
 		return errors.New("no action")
 	}
 	return nil

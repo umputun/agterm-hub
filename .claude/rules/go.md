@@ -4,6 +4,9 @@
 - Constructors are `New`. Four and more parameters go into a struct.
 - A function that only methods of one type call is a method of it.
 - Early returns, no `else if` chains. Short names in short scopes.
+- An `if` holds the call and its error, or a short condition. A struct or a long list that goes into the call is made in a
+  variable before it.
+- A struct that does not fit on a line of 120 columns has one field on each line, never several packed on a few lines.
 - Errors are returned and wrapped with what was being done: `fmt.Errorf("read settings: %w", err)`.
 - Logging is `log "github.com/go-pkgz/lgr"`, `log.Printf("[WARN] ...")`, all lowercase.
 - Comments say why, never what, in lowercase. Godoc on everything exported, a line or two, starting with the name.

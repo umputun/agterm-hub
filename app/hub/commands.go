@@ -96,7 +96,14 @@ func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
 	if w == nil {
 		return "", errNoHub
 	}
-	return w.Command(ctx, tasks.Call{Name: r.Name, Args: r.Args, Caller: r.Caller, Agent: r.Agent, Entrypoint: r.Entrypoint}) //nolint:wrapcheck // for the caller
+	call := tasks.Call{
+		Name:       r.Name,
+		Args:       r.Args,
+		Caller:     r.Caller,
+		Agent:      r.Agent,
+		Entrypoint: r.Entrypoint,
+	}
+	return w.Command(ctx, call) //nolint:wrapcheck // for the caller
 }
 
 // ParseAdding reads the command line of add. A call for help is a flags.Error with the usage in it.

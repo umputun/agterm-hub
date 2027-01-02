@@ -70,11 +70,21 @@ func (t *Talk) Chats(ctx context.Context) ([]Chat, error) {
 // hidden.
 func (t *Talk) Said(ctx context.Context, chats []Chat) (given, said []store.Entry, err error) {
 	views := []string{store.ViewTasks, store.ViewAsked}
-	given, err = t.store.Newest(ctx, t.window, Recent, store.Filter{Views: views, Authors: []string{store.AuthorUser}, NoTask: true})
+	texts := store.Filter{
+		Views:   views,
+		Authors: []string{store.AuthorUser},
+		NoTask:  true,
+	}
+	given, err = t.store.Newest(ctx, t.window, Recent, texts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the texts: %w", err)
 	}
-	said, err = t.store.Newest(ctx, t.window, Recent, store.Filter{Views: views, Authors: []string{store.AuthorSupervisor}, Kinds: []string{store.KindText}})
+	answers := store.Filter{
+		Views:   views,
+		Authors: []string{store.AuthorSupervisor},
+		Kinds:   []string{store.KindText},
+	}
+	said, err = t.store.Newest(ctx, t.window, Recent, answers)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read what was said: %w", err)
 	}

@@ -198,40 +198,159 @@ type snapshot struct {
 
 // New makes a window that nobody has looked at yet.
 func New(p Params) *Window {
-	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1), working: map[string]rows.Holder{}, visits: map[string]string{}, lit: newLight()}
+	w := &Window{
+		Params:  p,
+		id:      p.Hub.Window,
+		wake:    make(chan struct{}, 1),
+		working: map[string]rows.Holder{},
+		visits:  map[string]string{},
+		lit:     newLight(),
+	}
 	// these are asked once the questions are made, which need what asks them
 	answered := func(task int64) bool { return w.IsAnswered(task) }
-	w.live = live.New(live.Params{Hub: p.Hub, Agterm: p.Agterm, Agents: p.Agents, Dialogs: p.Dialogs, Settings: p.Settings, Now: p.Now,
-		Since: p.Since, Shown: w.shownPrompt})
-	w.maker = rows.New(rows.Params{Window: w.id, Store: p.Store, Live: w.live, Agterm: p.Agterm, Dialogs: p.Dialogs, Forges: p.Forges,
-		Summaries: p.Summaries, Settings: p.Settings, Home: p.Home, Checkout: func(folder string) string { return p.Sessions.Checkout(folder) },
+	w.live = live.New(live.Params{
+		Hub:      p.Hub,
+		Agterm:   p.Agterm,
+		Agents:   p.Agents,
+		Dialogs:  p.Dialogs,
+		Settings: p.Settings,
+		Now:      p.Now,
+		Since:    p.Since,
+		Shown:    w.shownPrompt,
+	})
+	w.maker = rows.New(rows.Params{
+		Window:    w.id,
+		Store:     p.Store,
+		Live:      w.live,
+		Agterm:    p.Agterm,
+		Dialogs:   p.Dialogs,
+		Forges:    p.Forges,
+		Summaries: p.Summaries,
+		Settings:  p.Settings,
+		Home:      p.Home,
+		Checkout:  func(folder string) string { return p.Sessions.Checkout(folder) },
 		AdvanceStart: func(ctx context.Context, t store.Task, l *live.Look) (rows.StartState, error) {
 			return w.starts.Advance(ctx, t, l)
-		}, Answered: answered})
+		},
+		Answered: answered,
+	})
 	w.facts = history.NewFacts(w.id, p.Store, w.live)
 	w.days = history.NewDays(history.DaysParams{Window: w.id, Store: p.Store, Rows: w.maker, Forges: p.Forges, Now: p.Now})
 	parts := shared{w}
 	w.talks = mail.NewTalk(w.id, p.Store)
-	w.delivery = mail.NewDelivery(mail.DeliveryParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Agterm: p.Agterm, Center: p.Center,
-		Board: parts, Since: p.Since})
-	w.Box = mail.NewBox(mail.BoxParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Talk: w.talks,
-		Board: parts, Words: w.wordsFor})
+	w.delivery = mail.NewDelivery(mail.DeliveryParams{
+		Hub:    p.Hub,
+		Store:  p.Store,
+		Live:   w.live,
+		Rows:   w.maker,
+		Agterm: p.Agterm,
+		Center: p.Center,
+		Board:  parts,
+		Since:  p.Since,
+	})
+	w.Box = mail.NewBox(mail.BoxParams{
+		Hub:      p.Hub,
+		Store:    p.Store,
+		Live:     w.live,
+		Rows:     w.maker,
+		Delivery: w.delivery,
+		Talk:     w.talks,
+		Board:    parts,
+		Words:    w.wordsFor,
+	})
 	w.Unsent = mail.NewUnsent(mail.UnsentParams{Window: w.id, Store: p.Store, Images: p.Images, Board: parts})
 	w.callers = tasks.NewCallers(tasks.CallersParams{Hub: p.Hub, Store: p.Store, Live: w.live, Agents: p.Agents})
-	w.reports = tasks.NewReports(tasks.ReportsParams{Window: w.id, Store: p.Store, Live: w.live, Rows: w.maker, Agents: p.Agents, Callers: w.callers,
-		Words: w.wordsFor, Now: p.Now})
-	w.starts = tasks.NewStarts(tasks.StartsParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Agterm: p.Agterm, Agents: p.Agents,
-		Sessions: p.Sessions, Callers: w.callers, Board: parts, Settings: p.Settings, Words: w.wordsFor})
-	w.Picks = tasks.NewPicks(tasks.PicksParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Unsent: w.Unsent,
-		Starts: w.starts, Agterm: p.Agterm, Sessions: p.Sessions, Board: parts, Answering: answered, Words: w.wordsFor, Now: p.Now})
-	w.ends = tasks.NewEnds(tasks.EndsParams{Window: w.id, Store: p.Store, Live: w.live, Rows: w.maker, Agterm: p.Agterm, Dialogs: p.Dialogs})
-	w.filing = tasks.NewFiling(tasks.FilingParams{Window: w.id, Store: p.Store, Ends: w.ends, Picks: w.Picks, Board: parts, Settings: p.Settings})
-	w.Questions = questions.New(questions.Params{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Agterm: p.Agterm,
-		Agents: p.Agents, Dialogs: p.Dialogs, Center: p.Center, Words: p.Words, Board: parts, Settings: p.Settings, Now: p.Now})
-	w.boss = supervisor.New(supervisor.Params{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Talk: w.talks, Delivery: w.delivery,
-		Starts: w.starts, Agents: p.Agents, Sessions: p.Sessions, Center: p.Center, Images: p.Images, Words: p.Words, Board: parts,
-		Settings: p.Settings, Now: p.Now})
-	w.last.Store(&snapshot{look: &live.Look{Sessions: map[string]*agterm.Session{}}, light: lightIdle, style: styleIn(p.AgtermSettings)})
+	w.reports = tasks.NewReports(tasks.ReportsParams{
+		Window:  w.id,
+		Store:   p.Store,
+		Live:    w.live,
+		Rows:    w.maker,
+		Agents:  p.Agents,
+		Callers: w.callers,
+		Words:   w.wordsFor,
+		Now:     p.Now,
+	})
+	w.starts = tasks.NewStarts(tasks.StartsParams{
+		Hub:      p.Hub,
+		Store:    p.Store,
+		Live:     w.live,
+		Rows:     w.maker,
+		Agterm:   p.Agterm,
+		Agents:   p.Agents,
+		Sessions: p.Sessions,
+		Callers:  w.callers,
+		Board:    parts,
+		Settings: p.Settings,
+		Words:    w.wordsFor,
+	})
+	w.Picks = tasks.NewPicks(tasks.PicksParams{
+		Hub:       p.Hub,
+		Store:     p.Store,
+		Live:      w.live,
+		Rows:      w.maker,
+		Delivery:  w.delivery,
+		Unsent:    w.Unsent,
+		Starts:    w.starts,
+		Agterm:    p.Agterm,
+		Sessions:  p.Sessions,
+		Board:     parts,
+		Answering: answered,
+		Words:     w.wordsFor,
+		Now:       p.Now,
+	})
+	w.ends = tasks.NewEnds(tasks.EndsParams{
+		Window:  w.id,
+		Store:   p.Store,
+		Live:    w.live,
+		Rows:    w.maker,
+		Agterm:  p.Agterm,
+		Dialogs: p.Dialogs,
+	})
+	w.filing = tasks.NewFiling(tasks.FilingParams{
+		Window:   w.id,
+		Store:    p.Store,
+		Ends:     w.ends,
+		Picks:    w.Picks,
+		Board:    parts,
+		Settings: p.Settings,
+	})
+	w.Questions = questions.New(questions.Params{
+		Hub:      p.Hub,
+		Store:    p.Store,
+		Live:     w.live,
+		Rows:     w.maker,
+		Delivery: w.delivery,
+		Agterm:   p.Agterm,
+		Agents:   p.Agents,
+		Dialogs:  p.Dialogs,
+		Center:   p.Center,
+		Words:    p.Words,
+		Board:    parts,
+		Settings: p.Settings,
+		Now:      p.Now,
+	})
+	w.boss = supervisor.New(supervisor.Params{
+		Hub:      p.Hub,
+		Store:    p.Store,
+		Live:     w.live,
+		Rows:     w.maker,
+		Talk:     w.talks,
+		Delivery: w.delivery,
+		Starts:   w.starts,
+		Agents:   p.Agents,
+		Sessions: p.Sessions,
+		Center:   p.Center,
+		Images:   p.Images,
+		Words:    p.Words,
+		Board:    parts,
+		Settings: p.Settings,
+		Now:      p.Now,
+	})
+	w.last.Store(&snapshot{
+		look:  &live.Look{Sessions: map[string]*agterm.Session{}},
+		light: lightIdle,
+		style: styleIn(p.AgtermSettings),
+	})
 	return w
 }
 

@@ -182,7 +182,12 @@ func (sc *scene) flows(ctx context.Context, current, filed []store.Task) (flows,
 	if len(all) == 0 {
 		return res, nil
 	}
-	lines, err := sc.p.Store.LinesOf(ctx, sc.p.Hub.Window, store.Filter{Tasks: store.IDs(all), Authors: []string{store.AuthorServer}, Kinds: []string{store.KindText, store.KindRenewed}})
+	first := store.Filter{
+		Tasks:   store.IDs(all),
+		Authors: []string{store.AuthorServer},
+		Kinds:   []string{store.KindText, store.KindRenewed},
+	}
+	lines, err := sc.p.Store.LinesOf(ctx, sc.p.Hub.Window, first)
 	if err != nil {
 		return res, err
 	}
@@ -240,7 +245,12 @@ func (sc *scene) seeTalk(ctx context.Context, res *overview) error {
 			res.Chats = append(res.Chats, chatSeen{Chat: c.ID, Talk: talkSeen(c.Lines[max(0, len(c.Lines)-toldLines):])})
 		}
 	}
-	open, err := sc.p.Store.Entries(ctx, sc.p.Hub.Window, store.Filter{States: []string{store.StateOpen}, Authors: []string{store.AuthorUser}, NoTask: true})
+	waits := store.Filter{
+		States:  []string{store.StateOpen},
+		Authors: []string{store.AuthorUser},
+		NoTask:  true,
+	}
+	open, err := sc.p.Store.Entries(ctx, sc.p.Hub.Window, waits)
 	if err != nil {
 		return fmt.Errorf("read what is open: %w", err)
 	}
@@ -255,7 +265,12 @@ func (sc *scene) seeTalk(ctx context.Context, res *overview) error {
 		}
 		res.Open = append(res.Open, seen)
 	}
-	talk, err := sc.p.Store.Newest(ctx, sc.p.Hub.Window, recentMax, store.Filter{Views: []string{store.ViewTasks}, NoTask: true, Kinds: []string{store.KindText}})
+	last := store.Filter{
+		Views:  []string{store.ViewTasks},
+		NoTask: true,
+		Kinds:  []string{store.KindText},
+	}
+	talk, err := sc.p.Store.Newest(ctx, sc.p.Hub.Window, recentMax, last)
 	if err != nil {
 		return fmt.Errorf("read the talk: %w", err)
 	}

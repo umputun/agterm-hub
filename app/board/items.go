@@ -175,8 +175,13 @@ func (w *Window) ReviewLink(ctx context.Context, item Linked) error {
 		if strings.TrimSpace(d.Text) != "" {
 			return store.RefusedError("Send or clear the text in the box for a new task first")
 		}
-		_, err = w.ToSupervisor(ctx, store.Entry{Window: w.id, View: store.ViewTasks, Text: w.Words.ReviewItem(words.Item{Link: link, About: about}),
-			Context: store.ContextSeparate}, store.Draft{Window: w.id, View: store.ViewTasks})
+		text := store.Entry{
+			Window:  w.id,
+			View:    store.ViewTasks,
+			Text:    w.Words.ReviewItem(words.Item{Link: link, About: about}),
+			Context: store.ContextSeparate,
+		}
+		_, err = w.ToSupervisor(ctx, text, store.Draft{Window: w.id, View: store.ViewTasks})
 		return err
 	})
 }

@@ -117,8 +117,16 @@ func (tl *Telling) tell(ctx context.Context, e store.Entry, b bossNow, l *live.L
 		if err != nil {
 			return err
 		}
-		if _, err := tl.p.Store.Post(ctx, store.Message{Kind: store.MailJob, Text: text, Session: b.Session, Pane: b.Pane, Conversation: b.Conversation, Log: e.ID,
-			Out: true}); err != nil {
+		job := store.Message{
+			Kind:         store.MailJob,
+			Text:         text,
+			Session:      b.Session,
+			Pane:         b.Pane,
+			Conversation: b.Conversation,
+			Log:          e.ID,
+			Out:          true,
+		}
+		if _, err := tl.p.Store.Post(ctx, job); err != nil {
 			return store.IgnoreLate(err)
 		}
 		tl.p.Live.Boss().Notify(b.Pane, false)
@@ -175,7 +183,12 @@ func (tl *Telling) waitsForAnswer(ctx context.Context, e store.Entry) (bool, err
 		if ask.State == store.StateOpen {
 			return true, nil
 		}
-		answers, err := tl.p.Store.Entries(ctx, tl.p.Hub.Window, store.Filter{ReplyTo: ask.ID, Kinds: []string{store.KindAnswer}, States: []string{store.StateOpen}})
+		open := store.Filter{
+			ReplyTo: ask.ID,
+			Kinds:   []string{store.KindAnswer},
+			States:  []string{store.StateOpen},
+		}
+		answers, err := tl.p.Store.Entries(ctx, tl.p.Hub.Window, open)
 		if err != nil {
 			return fail(err)
 		}
@@ -255,8 +268,14 @@ func (tl *Telling) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (s
 		return "", err
 	}
 	res := fmt.Sprintf("turn %d: task %d, %s, ended its turn and did not say where it stands. Its last reply:\n\n%s", e.ID, t.ID, t.Title, words.Quoted(cmp.Or(e.Text, "(none)")))
-	typed, err := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorUser, store.AuthorProgram}, Kinds: []string{store.KindText},
-		States: []string{store.StateSettled}, Until: e.Ended()})
+	sent := store.Filter{
+		Tasks:   []int64{t.ID},
+		Authors: []string{store.AuthorUser, store.AuthorProgram},
+		Kinds:   []string{store.KindText},
+		States:  []string{store.StateSettled},
+		Until:   e.Ended(),
+	}
+	typed, err := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, sent)
 	if err != nil {
 		return "", fmt.Errorf("read what was sent to task %d: %w", t.ID, err)
 	}
@@ -282,8 +301,14 @@ func (tl *Telling) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (s
 		res += "\n\nIt reported before that it waits:\n\n" + words.Quoted(t.Line)
 	case store.StageFinalizing:
 		// unlike a wait, this stage outlives a question, which takes the line of the task
-		said, bad := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorSession},
-			Kinds: []string{store.KindStage}, Context: store.StageFinalizing, Until: e.Ended()})
+		reports := store.Filter{
+			Tasks:   []int64{t.ID},
+			Authors: []string{store.AuthorSession},
+			Kinds:   []string{store.KindStage},
+			Context: store.StageFinalizing,
+			Until:   e.Ended(),
+		}
+		said, bad := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, reports)
 		if bad != nil {
 			return "", fmt.Errorf("read what task %d reported: %w", t.ID, bad)
 		}
@@ -381,7 +406,12 @@ func (tl *Telling) Surface(ctx context.Context, l *live.Look) error {
 	// one that just started, or is between two turns, takes no mail for a moment
 	deaf := why != nil && tl.p.Live.Now() > tl.deafSince+rows.StartSeconds
 	for _, r := range tl.p.Board.Rows() {
-		turns, err := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, store.Filter{Tasks: []int64{r.ID}, Kinds: []string{store.KindTurn}, States: []string{store.StateOpen, store.StateFailed}})
+		ends := store.Filter{
+			Tasks:  []int64{r.ID},
+			Kinds:  []string{store.KindTurn},
+			States: []string{store.StateOpen, store.StateFailed},
+		}
+		turns, err := tl.p.Store.Newest(ctx, tl.p.Hub.Window, 1, ends)
 		if err != nil {
 			return fmt.Errorf("read the turns of task %d: %w", r.ID, err)
 		}

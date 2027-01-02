@@ -266,7 +266,8 @@ func (s *Store) SettleTurn(ctx context.Context, window string, turn int64, r Rep
 // Surface makes the end of a turn the supervisor was not told of a question to the user, and takes back mail about it.
 func (s *Store) Surface(ctx context.Context, turn Entry, text string) error {
 	return s.tx(ctx, "make a turn a question", func(c *conn) error {
-		if c.exec("UPDATE log SET state = ? WHERE id = ? AND state IN (?)", StateSettled, turn.ID, []string{StateOpen, StateFailed}) == 0 {
+		unsettled := []string{StateOpen, StateFailed}
+		if c.exec("UPDATE log SET state = ? WHERE id = ? AND state IN (?)", StateSettled, turn.ID, unsettled) == 0 {
 			return nil
 		}
 		c.exec("DELETE FROM messages WHERE log = ? AND delivered IS NULL", turn.ID)

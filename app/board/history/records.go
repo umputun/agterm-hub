@@ -65,8 +65,13 @@ func (r Records) Tasks(ctx context.Context, asked string) (string, error) {
 	all := slices.DeleteFunc(slices.Concat(current, filed), func(t store.Task) bool { return t.Quiet })
 	slices.SortFunc(all, func(a, b store.Task) int { return int(b.ID - a.ID) })
 	// what a session says at work would find a common word in nearly every task
-	lines, err := r.Store.LinesOf(ctx, r.Window, store.Filter{Tasks: store.IDs(all), NotReasons: []string{store.ReasonOffered}, NotTexts: []string{store.TextRestarted},
-		Kinds: []string{store.KindText, store.KindStage, store.KindNeed, store.KindResult}})
+	said := store.Filter{
+		Tasks:      store.IDs(all),
+		NotReasons: []string{store.ReasonOffered},
+		NotTexts:   []string{store.TextRestarted},
+		Kinds:      []string{store.KindText, store.KindStage, store.KindNeed, store.KindResult},
+	}
+	lines, err := r.Store.LinesOf(ctx, r.Window, said)
 	if err != nil {
 		return "", err
 	}

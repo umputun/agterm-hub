@@ -39,7 +39,12 @@ func (d *Delivery) CloseAsks(ctx context.Context, l *live.Look) error {
 		for _, u := range of[at] {
 			since = math.Min(since, u.since)
 		}
-		replied, err := d.p.Store.Entries(ctx, d.p.Hub.Window, store.Filter{Kinds: []string{store.KindAnswer}, Context: at, Later: since})
+		answers := store.Filter{
+			Kinds:   []string{store.KindAnswer},
+			Context: at,
+			Later:   since,
+		}
+		replied, err := d.p.Store.Entries(ctx, d.p.Hub.Window, answers)
 		if err != nil {
 			return fmt.Errorf("read what was answered: %w", err)
 		}

@@ -177,9 +177,14 @@ func (s *Store) Archive(ctx context.Context, f Filing) (bool, error) {
 	err := s.tx(ctx, "file a task", func(c *conn) error {
 		t, ok := c.taskIn(f.Window, f.Task)
 		listed := t.Result > 0 && t.Stage != StageMoved
-		if filed = ok && t.Archived == 0 && t.Result == f.Result && (f.Unread || t.Seen >= t.Result) &&
-			!c.has("SELECT 1 FROM log WHERE task = ? AND author = ? AND state IN (?)", t.ID, AuthorUser, []string{StateOpen, StateFailed}) &&
-			(listed || strings.TrimSpace(c.draft(t.box()).Text) == ""); !filed {
+		if !ok || t.Archived != 0 || t.Result != f.Result || !f.Unread && t.Seen < t.Result {
+			return nil
+		}
+		unsettled := []string{StateOpen, StateFailed}
+		if c.has("SELECT 1 FROM log WHERE task = ? AND author = ? AND state IN (?)", t.ID, AuthorUser, unsettled) {
+			return nil
+		}
+		if !listed && strings.TrimSpace(c.draft(t.box()).Text) != "" {
 			return nil
 		}
 		t.Archived = c.now()
@@ -187,6 +192,7 @@ func (s *Store) Archive(ctx context.Context, f Filing) (bool, error) {
 		if f.Result == 0 {
 			c.closeTurns(t.ID)
 		}
+		filed = true
 		return nil
 	})
 	return filed, err

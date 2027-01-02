@@ -134,8 +134,13 @@ func (c *Center) start(ctx context.Context, node agterm.Session) (agents.Supervi
 			return agents.Supervisor{}, err
 		}
 	}
-	if _, err := c.w.Restart(ctx, agterm.Restart{Window: c.w.window, Session: c.hub.Session, Pane: agterm.Left,
-		Command: with.Command}); err != nil {
+	restart := agterm.Restart{
+		Window:  c.w.window,
+		Session: c.hub.Session,
+		Pane:    agterm.Left,
+		Command: with.Command,
+	}
+	if _, err := c.w.Restart(ctx, restart); err != nil {
 		return agents.Supervisor{}, fmt.Errorf("start the supervisor: %w", err)
 	}
 	return with, nil

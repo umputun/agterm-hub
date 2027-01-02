@@ -72,7 +72,12 @@ func (d *Delivery) recordBefore(ctx context.Context, m store.Message, l *live.Lo
 	}
 	sending := m.Kind == store.MailForward || m.Kind == store.MailProgram || t.Need > 0
 	if !sending {
-		offered, e := d.p.Store.Entries(ctx, d.p.Hub.Window, store.Filter{Tasks: []int64{t.ID}, States: []string{store.StateFailed}, Reason: store.ReasonOffered})
+		offers := store.Filter{
+			Tasks:  []int64{t.ID},
+			States: []string{store.StateFailed},
+			Reason: store.ReasonOffered,
+		}
+		offered, e := d.p.Store.Entries(ctx, d.p.Hub.Window, offers)
 		if e != nil {
 			return fmt.Errorf("read what was offered to task %d: %w", t.ID, e)
 		}

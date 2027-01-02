@@ -189,7 +189,12 @@ func (st *Starts) openIt(ctx context.Context, t store.Task) error {
 	st.p.Board.Lock()
 	defer st.p.Board.Unlock()
 	delete(st.began, t.ID)
-	if err := st.p.Store.BindSession(ctx, t.ID, store.Opened{Session: made.Session, Pane: made.PaneID, Parent: made.Parent}); err != nil {
+	opened := store.Opened{
+		Session: made.Session,
+		Pane:    made.PaneID,
+		Parent:  made.Parent,
+	}
+	if err := st.p.Store.BindSession(ctx, t.ID, opened); err != nil {
 		if closing := st.p.Agterm.CloseSession(ctx, st.p.Hub.Window, made.Session); closing != nil {
 			log.Printf("[WARN] the session of task %d stays open: %v", t.ID, closing)
 		}

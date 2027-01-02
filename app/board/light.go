@@ -278,7 +278,12 @@ func (w *Window) succeeded(ctx context.Context, at work) (bool, error) {
 	if err != nil || e.State != store.StateSettled {
 		return false, err
 	}
-	answers, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: at.id, Authors: []string{store.AuthorSupervisor}, Context: store.KindAnswer})
+	about := store.Filter{
+		ReplyTo: at.id,
+		Authors: []string{store.AuthorSupervisor},
+		Context: store.KindAnswer,
+	}
+	answers, err := w.Store.Entries(ctx, w.id, about)
 	if err != nil {
 		return false, fmt.Errorf("read the answers to a text: %w", err)
 	}

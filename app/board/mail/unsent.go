@@ -104,9 +104,17 @@ func (u *Unsent) tidied(ctx context.Context, before, after string, write func() 
 func (u *Unsent) KeepPictures(ctx context.Context) error {
 	u.picturing.Lock()
 	defer u.picturing.Unlock()
-	lines, err := u.p.Store.Entries(ctx, u.p.Window,
-		store.Filter{After: u.pictured, AnyTask: true, Kinds: []string{store.KindStage, store.KindSaid, store.KindNeed, store.KindResult}},
-		store.Filter{After: u.pictured, Authors: []string{store.AuthorSupervisor}, Kinds: []string{store.KindText}})
+	reports := store.Filter{
+		After:   u.pictured,
+		AnyTask: true,
+		Kinds:   []string{store.KindStage, store.KindSaid, store.KindNeed, store.KindResult},
+	}
+	answers := store.Filter{
+		After:   u.pictured,
+		Authors: []string{store.AuthorSupervisor},
+		Kinds:   []string{store.KindText},
+	}
+	lines, err := u.p.Store.Entries(ctx, u.p.Window, reports, answers)
 	if err != nil {
 		return fmt.Errorf("read the new lines: %w", err)
 	}

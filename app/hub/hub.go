@@ -162,7 +162,13 @@ func Run(ctx context.Context, p Params) (err error) {
 	var parts sync.WaitGroup
 	part := func(run func() error) { parts.Go(func() { ends <- run() }) }
 	part(func() error {
-		return web.New(web.Params{Windows: s.byToken, Page: page, Preferences: preferences{s.origins, s.words, s.Home, s.lookAtMine}, Updates: news{s}}).Run(ctx, pages)
+		params := web.Params{
+			Windows:     s.byToken,
+			Page:        page,
+			Preferences: preferences{s.origins, s.words, s.Home, s.lookAtMine},
+			Updates:     news{s},
+		}
+		return web.New(params).Run(ctx, pages)
 	})
 	part(func() error { return ctl.Serve(ctx, socket, s) })
 	part(func() error { return s.watch(ctx) })
@@ -209,19 +215,47 @@ func (s *Server) open(ctx context.Context) error {
 	}
 	s.words = words.New(s.Config, s.Program)
 	s.origins = s.Config.Origins(s.path(Origins))
-	s.forges, err = forge.New(ctx, forge.Options{Database: s.path("items.db"), Pictures: s.path("pictures"), Run: s.Run, Client: s.Client,
-		Settings: s.forgeSettings(), Text: s.Config.Text, Drafted: s.drafted, Now: now})
+	s.forges, err = forge.New(ctx, forge.Options{
+		Database: s.path("items.db"),
+		Pictures: s.path("pictures"),
+		Run:      s.Run,
+		Client:   s.Client,
+		Settings: s.forgeSettings(),
+		Text:     s.Config.Text,
+		Drafted:  s.drafted,
+		Now:      now,
+	})
 	if err != nil {
 		return errors.Join(err, s.store.Close())
 	}
-	s.claude = s.coder(&claude.Live{Store: s.store, Words: func(a agents.Agent) claude.Words { return s.words.For(a) }, Path: s.path("panes.json"),
-		Serves: s.serves, Now: store.Now, After: s.delivered})
+	s.claude = s.coder(&claude.Live{
+		Store:  s.store,
+		Words:  func(a agents.Agent) claude.Words { return s.words.For(a) },
+		Path:   s.path("panes.json"),
+		Serves: s.serves,
+		Now:    store.Now,
+		After:  s.delivered,
+	})
 	s.agents = agents.NewRegistry(s.claude)
-	s.sessions = sessions.New(sessions.Params{Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Agents: s.agents, Settings: s.Config.Settings,
-		Words: s.words, Folder: s.Folder, Home: s.Home, Ready: s.ready})
+	s.sessions = sessions.New(sessions.Params{
+		Agterm:   func(socket string) sessions.Agterm { return s.agterms.at(socket) },
+		Agents:   s.agents,
+		Settings: s.Config.Settings,
+		Words:    s.words,
+		Folder:   s.Folder,
+		Home:     s.Home,
+		Ready:    s.ready,
+	})
 	s.summaries = summary.New(s.Config, s.summarySettings)
-	s.updates = updates.New(updates.Params{Version: s.Version, Program: s.Program, Path: s.path("updates.json"), Client: s.Client, Run: s.Run,
-		On: func() bool { return s.Config.Settings().LookForUpdates }, Now: time.Now})
+	s.updates = updates.New(updates.Params{
+		Version: s.Version,
+		Program: s.Program,
+		Path:    s.path("updates.json"),
+		Client:  s.Client,
+		Run:     s.Run,
+		On:      func() bool { return s.Config.Settings().LookForUpdates },
+		Now:     time.Now,
+	})
 	return nil
 }
 

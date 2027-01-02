@@ -98,7 +98,13 @@ type panes struct {
 
 // Type sends a text as key presses, to the pane that was read, also when the two sides changed places since.
 func (p panes) Type(ctx context.Context, at screen.Pane, keys string) error {
-	return p.client.Type(ctx, agterm.Input{Window: at.Window, Session: at.Session, Pane: cmp.Or(at.ID, at.Slot), Text: keys}) //nolint:wrapcheck // agterm says it well
+	input := agterm.Input{
+		Window:  at.Window,
+		Session: at.Session,
+		Pane:    cmp.Or(at.ID, at.Slot),
+		Text:    keys,
+	}
+	return p.client.Type(ctx, input) //nolint:wrapcheck // agterm says it well
 }
 
 // reveal shows a file in Finder.

@@ -99,7 +99,13 @@ func (cs *Commands) keepAgent(ctx context.Context, c tasks.Call) (string, error)
 	if !agentID.MatchString(c.Args[1]) {
 		return "", store.Refuse("The id is the agentId that the start of the subagent gave")
 	}
-	return "", cs.p.Store.KeepAgent(ctx, store.ChatAgent{Window: cs.p.Hub.Window, Chat: n, Conversation: c.Caller.Conversation, ID: c.Args[1]}, cs.p.Settings().ChatAgents)
+	agent := store.ChatAgent{
+		Window:       cs.p.Hub.Window,
+		Chat:         n,
+		Conversation: c.Caller.Conversation,
+		ID:           c.Args[1],
+	}
+	return "", cs.p.Store.KeepAgent(ctx, agent, cs.p.Settings().ChatAgents)
 }
 
 // typedHere is a text the user typed to the supervisor.
@@ -112,7 +118,8 @@ func (cs *Commands) typedHere(ctx context.Context, value string) (store.Entry, e
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return store.Entry{}, fmt.Errorf("read entry %d: %w", id, err)
 	}
-	if err != nil || e.Author != store.AuthorUser || e.Task != 0 || !slices.Contains([]string{store.ViewTasks, store.ViewChat, store.ViewAsked}, e.View) {
+	views := []string{store.ViewTasks, store.ViewChat, store.ViewAsked}
+	if err != nil || e.Author != store.AuthorUser || e.Task != 0 || !slices.Contains(views, e.View) {
 		return store.Entry{}, store.Refuse("%d is not an entry the user typed to you", id)
 	}
 	return e, nil
@@ -147,8 +154,17 @@ func (cs *Commands) tellUser(ctx context.Context, c tasks.Call, kind string) err
 	if err != nil {
 		return err
 	}
-	_, err = cs.p.Store.Add(ctx, store.Entry{Window: cs.p.Hub.Window, View: e.View, Author: store.AuthorSupervisor, Kind: store.KindText, Text: text, ReplyTo: e.ID,
-		Context: kind, Chat: e.Chat}, nil)
+	line := store.Entry{
+		Window:  cs.p.Hub.Window,
+		View:    e.View,
+		Author:  store.AuthorSupervisor,
+		Kind:    store.KindText,
+		Text:    text,
+		ReplyTo: e.ID,
+		Context: kind,
+		Chat:    e.Chat,
+	}
+	_, err = cs.p.Store.Add(ctx, line, nil)
 	return err
 }
 
@@ -264,11 +280,15 @@ func (cs *Commands) ask(ctx context.Context, c tasks.Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id, err := cs.p.Store.Ask(ctx, store.Question{Entry: entry, Text: text,
-		To: store.Caller{Window: cs.p.Hub.Window, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation},
+	question := store.Question{
+		Entry: entry,
+		Text:  text,
+		To:    store.Caller{Window: cs.p.Hub.Window, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation},
 		Mail: func(ask int64) string {
 			return fmt.Sprintf("\n%s\n\n%s\n%s reply %d 'the answer'", words.Quoted(text), answerWith, cs.p.wordsFor(to.Agent).Program(), ask)
-		}})
+		},
+	}
+	id, err := cs.p.Store.Ask(ctx, question)
 	if err != nil {
 		return "", err
 	}
@@ -317,8 +337,14 @@ func (cs *Commands) assign(ctx context.Context, c tasks.Call, t store.Task) (str
 	if part, err = mail.Part(cs.p.Images, e, part); err != nil {
 		return "", err
 	}
-	made, isNew, err := cs.p.Store.Assign(ctx, store.Assignment{Entry: e.ID, Part: int(n[1]), Task: t, Words: part,
-		Brief: strings.TrimSpace(strings.TrimSpace(c.Args[4]) + "\n\n" + cs.p.wordsFor(t.Agent).Report())})
+	assignment := store.Assignment{
+		Entry: e.ID,
+		Part:  int(n[1]),
+		Task:  t,
+		Words: part,
+		Brief: strings.TrimSpace(strings.TrimSpace(c.Args[4]) + "\n\n" + cs.p.wordsFor(t.Agent).Report()),
+	}
+	made, isNew, err := cs.p.Store.Assign(ctx, assignment)
 	if err != nil {
 		return "", err
 	}

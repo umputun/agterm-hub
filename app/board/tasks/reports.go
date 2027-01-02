@@ -184,7 +184,13 @@ func (rp *Reports) shows(ctx context.Context, by store.Caller) string {
 	if slices.ContainsFunc(rows.Listed(s), func(r review.Listed) bool { return r.Pane == "" || s.PaneID(r.Pane) == by.Pane }) {
 		return "review"
 	}
-	there, ok := rp.p.Live.Find(store.Task{Window: by.Window, Session: by.Session, Pane: by.Pane, Conversation: by.Conversation}, l)
+	caller := store.Task{
+		Window:       by.Window,
+		Session:      by.Session,
+		Pane:         by.Pane,
+		Conversation: by.Conversation,
+	}
+	there, ok := rp.p.Live.Find(caller, l)
 	if !ok {
 		return ""
 	}

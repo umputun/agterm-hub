@@ -205,7 +205,14 @@ func (w *Window) spoken(res *state, given, said []store.Entry) {
 		}
 	}
 	for _, e := range said {
-		res.Said = append(res.Said, saidText{ID: e.ID, Text: e.Text, Pictures: w.Images.Copies(e.ID), Chat: e.Chat, Stays: e.Context == store.StateOpen})
+		text := saidText{
+			ID:       e.ID,
+			Text:     e.Text,
+			Pictures: w.Images.Copies(e.ID),
+			Chat:     e.Chat,
+			Stays:    e.Context == store.StateOpen,
+		}
+		res.Said = append(res.Said, text)
 	}
 }
 

@@ -351,7 +351,8 @@ var revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$
 
 func (s *Server) placeRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /place", act(s, func(ctx context.Context, win Window, req store.Place) error {
-		if !slices.Contains([]string{store.ViewTasks, "completed", store.ViewAttention, "github", "gitlab", store.ViewChat}, req.View) {
+		views := []string{store.ViewTasks, "completed", store.ViewAttention, "github", "gitlab", store.ViewChat}
+		if !slices.Contains(views, req.View) {
 			return malformedError("no such view")
 		}
 		return win.SavePlace(ctx, req)
@@ -413,7 +414,8 @@ func (s *Server) itemRoutes(r *routegroup.Bundle) {
 	}))
 	r.HandleFunc("POST /review-link", act(s, func(ctx context.Context, win Window, req board.Linked) error {
 		owner, name, _ := strings.Cut(req.Repo, "/")
-		if !repoName.MatchString(req.Repo) || strings.Trim(owner, ".") == "" || strings.Trim(name, ".") == "" || !slices.Contains([]string{"pull", "issues", "discussions"}, req.Kind) || req.Number < 1 {
+		isRepo := repoName.MatchString(req.Repo) && strings.Trim(owner, ".") != "" && strings.Trim(name, ".") != ""
+		if !isRepo || !slices.Contains([]string{"pull", "issues", "discussions"}, req.Kind) || req.Number < 1 {
 			return malformedError("no such item")
 		}
 		return win.ReviewLink(ctx, req)
@@ -445,7 +447,8 @@ func answered(ctx context.Context, win Window, task int64, err error) error {
 }
 
 func checkBox(d store.Draft) error {
-	if !slices.Contains([]string{store.ViewTasks, store.ViewAttention, store.ViewChat}, d.View) || d.View == store.ViewAttention && d.Task != 0 {
+	views := []string{store.ViewTasks, store.ViewAttention, store.ViewChat}
+	if !slices.Contains(views, d.View) || d.View == store.ViewAttention && d.Task != 0 {
 		return malformedError("no such view")
 	}
 	return checkPilot(d.Pilot)
