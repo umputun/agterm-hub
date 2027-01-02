@@ -18,6 +18,7 @@ type receipt struct {
 	// Sums are of the last texts setup wrote into a file of its own. One with another text was changed by the user
 	Sums    map[string][]string `json:"sums,omitempty"`
 	Version string              `json:"version,omitempty"` // the release that brought all of it up to date by itself
+	Begun   bool                `json:"begun,omitempty"`   // a setup of a hub that was not ready did not get through yet
 }
 
 func (s *Setup) receiptPath() string { return filepath.Join(s.Folder, "setup.json") }

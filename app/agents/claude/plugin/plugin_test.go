@@ -484,6 +484,59 @@ func TestPlugin_PlanGoesOnFromHalfAnInstall(t *testing.T) {
 	assert.Equal(t, []string{". plugin marketplace update " + name, ". plugin install " + pluginID}, d.ran)
 }
 
+func TestPlugin_SetupThatDidNotGetThroughIsNotReady(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(d *desk, plan []setup.Change)
+	}{
+		{"broken off after its first step", func(d *desk, plan []setup.Change) {
+			require.NoError(d.t, d.Apply(d.t.Context(), plan[:1]))
+		}},
+		{"the plugin was not installed", func(d *desk, plan []setup.Change) {
+			d.failing = "plugin install"
+			require.ErrorContains(d.t, d.Apply(d.t.Context(), plan), "it broke")
+			d.failing = ""
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := newDesk(t)
+			plan, err := d.Plan(t.Context())
+			require.NoError(t, err)
+			tt.setup(d, plan)
+			assert.Equal(t, setup.Fail, d.check("Plugin for Claude Code").State)
+			assert.False(t, d.Ready())
+
+			d.Version = "1.2.0"
+			require.NoError(t, d.Renew(t.Context()))
+			assert.False(t, d.Ready(), "a renewal does not finish a setup")
+
+			d.programs = []string{"agtermctl"}
+			d.install()
+			d.install()
+			d.programs = []string{"claude", "agtermctl"}
+			assert.False(t, d.Ready(), "nor does a setup that finds no claude")
+
+			d.install()
+			assert.True(t, d.Ready())
+			again, err := d.Plan(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, []setup.Change{}, again)
+		})
+	}
+}
+
+func TestPlugin_ReadyHubStaysReadyWhenASecondSetupFails(t *testing.T) {
+	d := newDesk(t)
+	d.install()
+	d.put(filepath.Join(d.conf, keymapFile), starterKeymap)
+	d.failing = "keymap reload"
+	plan, err := d.Plan(t.Context())
+	require.NoError(t, err)
+	require.ErrorContains(t, d.Apply(t.Context(), plan), "it broke")
+	assert.True(t, d.Ready())
+}
+
 func TestPlugin_MarketplaceBehindALinkIsItsOwn(t *testing.T) {
 	d := newDesk(t)
 	d.install()
@@ -506,7 +559,7 @@ func TestPlugin_PlanWritesNothingAndApplyDoesAllOfIt(t *testing.T) {
 	assert.False(t, d.Ready())
 	assert.Equal(t, []string{"write setup.json", "write marketplace.json", "write plugin.json", "write hooks.json", "write SKILL.md",
 		"run .claude", "run .claude", "write SKILL.md", "set-line keymap.conf", "run keymap.conf", "set-line hooks.conf",
-		"run hooks.conf"}, kinds(plan))
+		"run hooks.conf", "finish setup.json"}, kinds(plan))
 	for _, c := range plan {
 		assert.NotEmpty(t, c.About, c.String())
 	}

@@ -298,7 +298,7 @@ func TestSetup_PlanWritesNothingAndApplyDoesAllOfIt(t *testing.T) {
 	assert.False(t, d.Ready())
 	assert.Equal(t, 1, strings.Count(names(checks), "Robot"), "one agent in both roles is looked at once")
 	assert.Equal(t, []string{"write setup.json", "write robot.json", "run robot.json", "write SKILL.md", "set-line keymap.conf",
-		"run keymap.conf", "set-line hooks.conf", "run hooks.conf"}, kinds(plan), "what the user has to do is no part of it")
+		"run keymap.conf", "set-line hooks.conf", "run hooks.conf", "finish setup.json"}, kinds(plan), "what the user has to do is no part of it")
 
 	require.NoError(t, d.Apply(t.Context(), plan))
 	assert.Equal(t, []string{"robot add", "keymap reload", "hooks reload"}, d.ran)
@@ -361,4 +361,21 @@ func names(checks []Check) string {
 		res = append(res, c.Name)
 	}
 	return strings.Join(res, ", ")
+}
+
+func TestSetup_WhatTheUserFinishedByHandIsReadyAfterTheNextSetup(t *testing.T) {
+	d := newDesk(t)
+	d.failing = "add"
+	plan, err := d.Plan(t.Context())
+	require.NoError(t, err)
+	require.ErrorContains(t, d.Apply(t.Context(), plan), "it broke")
+	d.robot.has = true
+	assert.False(t, d.Ready())
+	assert.Equal(t, []string{"Run `agterm-hub setup` again."}, d.check("Setup").Steps())
+	plan, err = d.Plan(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"finish setup.json"}, kinds(plan))
+	require.NoError(t, d.Apply(t.Context(), plan))
+	assert.True(t, d.Ready())
+	assert.Empty(t, d.check("Setup"))
 }
