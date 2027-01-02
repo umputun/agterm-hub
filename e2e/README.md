@@ -54,6 +54,7 @@ never opened the lists of GitHub and GitLab (`unopened`), before which nothing i
 | `reviews_test.go` | `review` with `decide` and `remark`, `approves` for a draft, `submitted`, what is open over the hub: `overHub` for a review, `panel` for a session, `folder` for files |
 | `chats_test.go` | `asked`, `answered` |
 | `items_test.go` | lists of GitHub and GitLab: `found`, `thread`, `month`, `checked`, `attention`, `openItem` |
+| `messages_test.go` | the list of messages: `newChats` with an adapter, `said` for a message, `wants` for what the judge finds, `bring` for both |
 | `calm_test.go` | `calm`, a day whose tasks are all filed |
 | `programs_test.go` | what `gh`, `glab`, `git`, `claude -p` and the web answer: `h.programs.answer`, `sums`, `ran`, `web`. Without an answer they fail |
 | `front_test.go` | a proxy between the page and the server, `h.front`: `hold` a request, `stand` in for the server, `edits` of a reply, `posts` that were sent |

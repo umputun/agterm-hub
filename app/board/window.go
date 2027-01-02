@@ -195,7 +195,7 @@ type snapshot struct {
 	working    map[string]rows.Holder
 	projects   []string // those with an open session
 	repos      []string // of the user, as host/owner/repo
-	found      int      // projects that work can start in
+	folders    []string // that work can start in
 	ready      bool     // a round was done
 	light      string
 	name       string // of the window

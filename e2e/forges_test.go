@@ -354,7 +354,7 @@ func TestForge_AListThePageDoesNotKnowHasItsTabAndItsWords(t *testing.T) {
 	assert.Equal(t, []string{"2", "Search Chats ⌃F", "ted in #design"}, []string{p.text("#chats-count"), p.attr("#query", "placeholder"), p.text("#item-list .item .number")})
 	p.press("Control+s")
 	p.savesPlace(func(at *store.Place) { at.View, at.SortedLists = "chats", store.Names{"chats"} })
-	assert.Subset(t, p.menu("#item-list >> text=fix the form"), []string{"Open the chat", "Start a task", "Start a task on autopilot"})
+	assert.Subset(t, p.menu("#item-list >> text=fix the form"), []string{"Start a task", "Start a task on autopilot"})
 	p.press("Escape")
 	p.check("fix the form")
 	assert.Equal(t, "Start it ⌃R", p.text("#picks .send"))

@@ -131,6 +131,7 @@ var labels = map[string]inbox.Labels{
 		Start:   "Review",
 		Work:    "review",
 		Thing:   "project",
+		Item:    "item",
 		Kinds:   true,
 	},
 	GitLab: {
@@ -142,6 +143,7 @@ var labels = map[string]inbox.Labels{
 		Start:   "Review",
 		Work:    "review",
 		Thing:   "ticket",
+		Item:    "ticket",
 	},
 }
 

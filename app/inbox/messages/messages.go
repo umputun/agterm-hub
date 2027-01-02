@@ -66,6 +66,8 @@ var labels = inbox.Labels{
 	Start:   "Start",
 	Work:    "task",
 	Thing:   "chat",
+	Item:    "message",
+	Places:  true,
 }
 
 // Runner runs a program of this Mac to its end.

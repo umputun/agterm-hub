@@ -31,7 +31,7 @@ func (w *Window) refresh(ctx context.Context) error {
 	}
 	// the user can have cleared it in agterm, which forgets it over a restart too
 	w.lit.shown = l.Light
-	homes, projects, found := w.settleProjects(ctx, l)
+	homes, projects, folders := w.settleProjects(ctx, l)
 
 	now := w.live.Now()
 	sorted := w.sorted(tasks, filed, now)
@@ -61,7 +61,7 @@ func (w *Window) refresh(ctx context.Context) error {
 		light:    w.lit.lit,
 		projects: projects,
 		repos:    w.repos(ctx, projects),
-		found:    found,
+		folders:  folders,
 		name:     w.last.Load().name,
 		oldRules: w.Center.OldRules(),
 		style:    styleIn(w.AgtermSettings),
@@ -111,12 +111,12 @@ func (w *Window) sorted(tasks, filed []store.Task, now float64) lists {
 	return res
 }
 
-// settleProjects finds the home of each project and the projects with a session, and tells the lists of them. found is how
-// many projects work can start in.
-func (w *Window) settleProjects(ctx context.Context, l *live.Look) (homes map[string]rows.Home, projects []string, found int) {
+// settleProjects finds the home of each project and the projects with a session, and tells the lists of them. folders are
+// those work can start in.
+func (w *Window) settleProjects(ctx context.Context, l *live.Look) (homes map[string]rows.Home, projects, folders []string) {
 	homes = map[string]rows.Home{}
 	open := map[string]bool{}
-	var folders []string
+	var sessions []string
 	for _, s := range w.live.TopLevel(l) {
 		// flows open the sessions of every project in such a workspace, which says nothing about the window
 		if slices.Contains(w.Settings().SkipWorkspaces, s.Workspace) {
@@ -126,7 +126,7 @@ func (w *Window) settleProjects(ctx context.Context, l *live.Look) (homes map[st
 			continue
 		}
 		folder := cmp.Or(s.Cwd, "/")
-		folders = append(folders, folder)
+		sessions = append(sessions, folder)
 		project := w.maker.ProjectOf(folder)
 		open[project] = true
 		folderName, at := filepath.Base(project), rows.Home{Workspace: s.Workspace, Name: s.Name}
@@ -139,10 +139,10 @@ func (w *Window) settleProjects(ctx context.Context, l *live.Look) (homes map[st
 		}
 	}
 	projects = slices.Sorted(maps.Keys(open))
-	all := w.Sessions.Projects(projects)
-	w.Forges.Settle(ctx, w.id, forge.View{Sessions: folders, Projects: all})
-	w.Messages.Settle(w.id, all)
-	return homes, projects, len(all)
+	folders = w.Sessions.Projects(projects)
+	w.Forges.Settle(ctx, w.id, forge.View{Sessions: sessions, Projects: folders})
+	w.Messages.Settle(w.id, folders)
+	return homes, projects, folders
 }
 
 // repos are the addresses of the projects and of the repos in the settings. The page leaves the owner out of their names,

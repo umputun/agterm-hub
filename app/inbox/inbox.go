@@ -50,7 +50,9 @@ type Labels struct {
 	Start   string `json:"start"`   // the button that starts a task: Review
 	Work    string `json:"work"`    // what is started then, for a menu: review
 	Thing   string `json:"thing"`   // what Watched counts: project
+	Item    string `json:"item"`    // what one of its items is called: ticket
 	Kinds   bool   `json:"kinds"`   // its items are of several kinds
+	Places  bool   `json:"places"`  // the user can say which project an item belongs to
 }
 
 // List is one list as the page shows it, such as that of GitHub.

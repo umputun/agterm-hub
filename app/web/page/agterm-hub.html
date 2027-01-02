@@ -213,7 +213,7 @@ div.code { --names:108px; display:grid; grid-template-columns:var(--names) auto 
 .year span { grid-row:8; width:0; margin-top:4px; font:11px/1 var(--mono); color:var(--faint); white-space:nowrap }
 .offers { margin-top:auto }
 .calm [hidden] { display:none }
-.offer { display:grid; grid-template-columns:50px 128px minmax(0,1fr) auto 28px; gap:0 12px; align-items:center; padding:8px 12px; border-radius:8px; background:var(--head); cursor:pointer }
+.offer { display:grid; grid-template-columns:58px 128px minmax(0,1fr) auto 28px; gap:0 12px; align-items:center; padding:8px 12px; border-radius:8px; background:var(--head); cursor:pointer }
 .offer + .offer { margin-top:4px }
 .offer:hover { background:var(--raised) }
 .offer > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -301,7 +301,7 @@ div.code { --names:108px; display:grid; grid-template-columns:var(--names) auto 
 :is(.title, .at-work) .wheel, .title .flag { align-self:center }
 .title .flag { margin:0 -4px 0 -3px }
 .number { flex:none; align-self:center; padding:3px 6px; border-radius:5px; background:color-mix(in srgb, var(--ink) 9%, transparent); font:11px/1 var(--mono); color:var(--dim) }
-.place { flex:none; display:flex; max-width:40%; margin-left:auto; font:700 12px var(--mono); color:var(--project) }
+.place { flex:none; display:flex; max-width:40%; margin-left:auto; font:700 12px var(--mono); color:var(--project, var(--faint)) }
 .place span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:pre }
 .place span + span { flex-shrink:0; max-width:100% }
 .task.focus { --line:color-mix(in srgb, var(--sel) 70%, var(--ink)); --orange:color-mix(in srgb, var(--blocked) 45%, var(--ink)); background:var(--sel) }
@@ -797,6 +797,11 @@ code { font-family:var(--mono); font-size:.92em }
 .by a { color:color-mix(in srgb, var(--blue) 45%, var(--ink)) }
 .thread .post :is(.snippet, table) + p { margin-top:8px }
 .thread .text > :last-child { margin-bottom:0 }
+.thread .text > .text + * { margin-top:8px }
+/* of a chat, what belongs to another request or to none */
+.thread .other { opacity:.5 }
+.thread .files { margin-top:6px; font:12px/1.5 var(--mono); color:var(--dim) }
+.state .tool.to-project { padding:2px 8px; font:700 12px/1.5 var(--mono); color:var(--project, var(--faint)) }
 .happened { padding-left:14px; color:var(--dim); font-size:13px; overflow-wrap:anywhere }
 .happened:not(details)::before, .happened summary::before { content:''; display:inline-block; width:5px; height:5px; margin:0 9px 2px 1px; border-radius:50%; background:var(--faint) }
 .happened + .happened { margin-top:-10px }
@@ -1598,6 +1603,7 @@ code { font-family:var(--mono); font-size:.92em }
   const slots = getComputedStyle(document.documentElement), hues = new Map();
   const COLORS = [...new Map([3, 4, 2, 5, 6, 1].map((n) => [slots.getPropertyValue(`--slot-${n}`), `color-mix(in srgb, var(--slot-${n}) 72%, var(--ink))`])).values()];
   function colored(n, t) {
+    if (!t.project && !t.repo) return n;
     if (!hues.has(t.project)) {
       let at = [...t.name].reduce((sum, c) => sum * 31 + c.codePointAt(0) >>> 0, 7) % COLORS.length;
       for (let i = 0; i < COLORS.length && [...hues.values()].includes(at); i++) at = (at + 1) % COLORS.length;
@@ -2456,7 +2462,7 @@ code { font-family:var(--mono); font-size:.92em }
       ...(spent.size ? [el('h3', 'went', 'Where the time went'), ...drawSplit(spent)] : []), ...drawCode(tasks), ...(state.day.year ? drawYear(state.day.year, 'Tasks by day', (n) => `${n} task${n === 1 ? '' : 's'} done`, (n) => `${n.toLocaleString('en')} done`) : [])];
   }
   function drawCalm() {
-    const all = offers(), from = byName(state.forges).filter((own) => all.some((o) => o.at === own)).map((own) => own.name).join(' and ');
+    const all = offers(), from = new Intl.ListFormat('en-GB').format(byName(state.forges).filter((own) => all.some((o) => o.at === own)).map((own) => own.name));
     return el('div', 'calm', ...withProject(drawDay()), all.length ? el('div', 'offers', el('h3', '', 'Pick one up', el('span', '', `newest from ${from}`)), ...all.map(drawOffer)) : '');
   }
   // the older offers go first, then where the time went, what changed and the year. what still has no room scrolls
@@ -3670,6 +3676,8 @@ code { font-family:var(--mono); font-size:.92em }
   }
   const KINDS = { pr: 'PR', issue: 'Issue', discussion: 'Discussion' };
   const named = (x) => x.about;
+  // the name of a request is that of its sender, and he does something with the message and not with them
+  const itself = (x) => state.attention.places ? `this ${state.attention.item}` : named(x);
   // each list has folds of its own
   const folds = new Set(), foldOf = (part) => `${atList} ${part}`, isOpen = (part) => folds.has(foldOf(part));
   function turnFold(part) { if (!folds.delete(foldOf(part))) folds.add(foldOf(part)); }
@@ -3678,7 +3686,7 @@ code { font-family:var(--mono); font-size:.92em }
   // one with a task is not waiting for him, whatever the forge says
   const partOf = (x) => ['needs', 'waiting'].includes(x.section) && x.task ? 'work' : x.section;
   const workOn = (x) => x.task > 0 && [...state.tasks, ...state.completed, ...state.attention.quiet].find((t) => t.id === x.task);
-  const itemsIn = (part) => (state.attention?.rows || []).filter((x) => partOf(x) === part && (!filters() || has(x.title, named(x), x.tag, x.repo, x.author, x.reason))).reverse();
+  const itemsIn = (part) => (state.attention?.rows || []).filter((x) => partOf(x) === part && (!filters() || has(x.title, named(x), x.tag, x.repo || x.name, x.author, x.reason))).reverse();
   const openItems = () => ['hidden', 'waiting'].filter((part) => isOpen(part) || filters());
   // as they stand on screen
   const itemRows = () => [...[...openItems(), 'gone', 'work'].flatMap(itemsIn), ...(byProject[atList] ? cameIn(itemsIn('needs'), 'group').flat() : itemsIn('needs'))];
@@ -4016,7 +4024,7 @@ code { font-family:var(--mono); font-size:.92em }
     const count = new Map();
     for (const name of waiting.flatMap((x) => x.owes.replace(/\(.*?\)/g, '').split(/,| and /)).map((name) => name.trim()).filter(Boolean)) count.set(name, (count.get(name) || 0) + 1);
     const all = [...count].sort((a, b) => b[1] - a[1]).slice(0, 5);
-    return all.length ? [el('h3', '', 'Who has the next step', el('span', '', 'tickets that wait for others')), ...all.map(([name, n]) => drawMeasure('', el('span', 'who', name), n / all[0][1], el('span', '', `${n} ticket${n === 1 ? '' : 's'}`)))] : [];
+    return all.length ? [el('h3', '', 'Who has the next step', el('span', '', `${state.attention.item}s that wait for others`)), ...all.map(([name, n]) => drawMeasure('', el('span', 'who', name), n / all[0][1], el('span', '', `${n} ${state.attention.item}${n === 1 ? '' : 's'}`)))] : [];
   }
   function drawResting() {
     const { id, checked, month, watched, thing } = state.attention, own = itemsIn('waiting'), done = own.filter((x) => x.action === 'done'), waiting = own.filter((x) => x.action !== 'done');
@@ -4116,8 +4124,25 @@ code { font-family:var(--mono); font-size:.92em }
     n.dataset.id = `${n.children[1].dataset.id} on`;
     return n;
   }
+  const BOX_SECONDS = 600;
+  // what one person wrote in a row stands in one box, unless only some of it belongs to the request
+  function drawTalk({ posts, truncated }) {
+    const boxes = [];
+    for (const post of posts) {
+      const last = boxes.at(-1)?.at(-1);
+      if (last && last.author === post.author && last.mine === post.mine && last.own === post.own && post.at - last.at < BOX_SECONDS) boxes.at(-1).push(post);
+      else boxes.push([post]);
+    }
+    const own = boxes.map((all) => {
+      const [{ id, author, mine, own, at }] = all, text = el('div', 'text', ...all.flatMap((one) => [one.text ? postText(one.text.slice(0, POST_MAX)) : '', one.files.length ? el('p', 'files', one.files.join(', ')) : ''])), n = el('div', `post${mine ? ' own' : ''}${own ? '' : ' other'}`, byLine(mine ? 'you' : author, new Date(at * 1000).toISOString()), text);
+      n.dataset.id = `${read.id} ${id}`;
+      return n;
+    });
+    return [...own, truncated ? el('p', 'happened', 'Some of what was said in between is left out.') : ''].filter(Boolean);
+  }
   function drawThread() {
-    const { thread } = read;
+    const { thread, talk } = read;
+    if (talk) return drawTalk(talk);
     if (!thread) return [el('p', 'happened', 'Its thread comes with a later check.')];
     const posts = [thread.opening, ...thread.events, ...(thread.references || [])].map((e, i) => ({ e, i, at: seconds(e.at) })).sort((a, b) => !!a.i - !!b.i || a.at - b.at);
     const runs = [];
@@ -4140,7 +4165,7 @@ code { font-family:var(--mono); font-size:.92em }
   }
   function toNewest() {
     const at = $('thread');
-    at.scrollTop = lastPlace('.post');
+    at.scrollTop = lastPlace('.post:not(.other)');
     newestAt = at.clientHeight ? at.scrollTop : 0;
   }
   function keepNewest() { if ($('thread').scrollTop === newestAt) toNewest(); }
@@ -4155,20 +4180,20 @@ code { font-family:var(--mono); font-size:.92em }
     $('app').classList.add('with-detail');
     // read before the lines over it are built again, at which webkit can move it
     const at = $('thread').scrollTop;
-    const { opening } = read.thread || {}, hidden = x.section === 'hidden';
+    const first = read.talk?.posts.find((post) => post.own), since = read.talk ? first?.at : seconds(read.thread?.opening.at), hidden = x.section === 'hidden';
     drawnOf.set($('item'), x);
     if ($('item-about').contains(pressed)) drawn = '';
-    else put($('item-about'), [x, workOn(x), state.autopilot, pilotNew(`item:${x.id}`), read.url, !picks.size, opening?.at && took(seconds(opening.at))], () => {
+    else put($('item-about'), [x, workOn(x), state.autopilot, pilotNew(`item:${x.id}`), read.url, read.talk?.chat, canPlace(x), !picks.size, since && took(since)], () => {
       const hide = x.section !== 'gone' && button('tool', () => hideItem(x, hidden), hidden ? 'Show it again' : touch ? 'Hide' : 'Hide until it changes');
       return [el('div', 'top', el('h2', '', x.title), crossButton('Close, Esc', () => openItem(0))),
-        el('div', 'state', colored(el('b', '', x.place), x), el('span', 'number', named(x)), el('span', '', `${x.author}${opening?.at ? ` · opened ${took(seconds(opening.at))}` : ''}`), ...workLabel(x)),
-        el('div', 'acts', workOn(x) ? button('send', () => openWork(x), 'Open task') : x.task ? '' : button('send', () => review(), `${state.attention.start} `, picks.size ? '' : el('kbd', '', '⌃R')), x.task ? '' : reviewPilot(`item:${x.id}`), hide || '', button('tool', () => change('/api/web', { url: read.url }), state.attention.opens)), x.refused ? el('p', 'answer-here', refusal(x)) : ''];
+        el('div', 'state', canPlace(x) ? projectButton(x) : colored(el('b', '', x.place), x), el('span', 'number', read.talk ? CHATS[read.talk.kind] || read.talk.chat : named(x)), el('span', '', `${x.author}${since ? ` · opened ${took(since)}` : ''}`), ...workLabel(x)),
+        el('div', 'acts', workOn(x) ? button('send', () => openWork(x), 'Open task') : x.task ? '' : button('send', () => review(), `${state.attention.start} `, picks.size ? '' : el('kbd', '', '⌃R')), x.task ? '' : reviewPilot(`item:${x.id}`), hide || '', read.url ? button('tool', () => change('/api/web', { url: read.url }), state.attention.opens) : ''), x.refused ? el('p', 'answer-here', refusal(x)) : ''];
     });
     put($('owed'), [x.section, x.reason, read.more], () => [el('b', '', x.section === 'needs' ? 'What it needs from you' : 'Where it stands'), el('p', '', x.reason), read.more && read.more !== x.reason ? el('p', '', read.more) : ''].filter(Boolean));
     const another = $('thread').dataset.of !== String(x.id);
     if (picking($('thread')) || $('thread').contains(pressed)) drawn = '';
     else {
-      const redrawn = put($('thread'), [read.id, read.thread, read.pictures], drawThread);
+      const redrawn = put($('thread'), [read.id, read.thread, read.talk?.posts, read.talk?.truncated, read.pictures], drawThread);
       if (another) {
         $('thread').dataset.of = x.id;
         openedWith = read.changed;
@@ -4198,12 +4223,12 @@ code { font-family:var(--mono); font-size:.92em }
   // the item as it is on the page, and as he saw it: what it opened with, or what came in since once he is at its last line
   let drawnItem = null, openedWith = '', saw = null;
   // a picture that still loads has no height yet, so what is below it only seems to be on screen
-  const atLast = () => [...$('thread').querySelectorAll('img')].every((img) => img.complete) && $('thread').scrollTop >= lastPlace('[data-id]') - 2;
+  const atLast = () => [...$('thread').querySelectorAll('img')].every((img) => img.complete) && $('thread').scrollTop >= lastPlace('[data-id]:not(.other)') - 2;
   function markItem() {
     const x = view === 'attention' && openedItem();
     if (!x || drawnItem?.id !== x.id || $('item').hidden || !looking() || drawnItem.changed !== openedWith && !atLast()) return;
     saw = drawnItem;
-    if (!x.new || !saw.thread || seenItems[x.id] === saw.changed) return;
+    if (!x.new || !(saw.thread || saw.talk) || seenItems[x.id] === saw.changed) return;
     seenItems[x.id] = saw.changed;
     post('/api/seen-item', { item: x.id, changed: saw.changed }).catch(() => { delete seenItems[x.id]; });
   }
@@ -4223,7 +4248,35 @@ code { font-family:var(--mono); font-size:.92em }
   function review(x = openedItem(), pilot = pilotNew(`item:${x?.id}`)) {
     if (!x || x.task) return;
     if (textOf(x).trim()) { say(`Send or clear the text in the box${x.id === boxItem() ? '' : ` of ${named(x)}`} first`, true); return; }
-    change('/api/begin', { item: x.id, text: '', pilot }, 'Not started. ', () => { pilotsNew[`item:${x.id}`] = 0; unhideStatus(); });
+    const start = () => change('/api/begin', { item: x.id, text: '', pilot }, 'Not started. ', () => { pilotsNew[`item:${x.id}`] = 0; unhideStatus(); });
+    if (x.cwd || !canPlace(x)) start(); else offerProjects(x, start);
+  }
+  const CHATS = { direct: 'direct message', group: 'group' };
+  // whose project the judge can only guess
+  const canPlace = (x) => state.attention.places && !x.task && x.section !== 'gone' && state.folders.length > 0;
+  function projectButton(x) {
+    const b = button('tool to-project', () => offerProjects(x), `${x.place} ⌄`);
+    b.setAttribute('aria-haspopup', 'menu');
+    b.setAttribute('aria-label', `Project: ${x.place}`);
+    b.title = 'Press for another project';
+    return colored(b, x);
+  }
+  async function toProject(x, folder, after) {
+    let kept = false;
+    await change('/api/pick-project', { item: x.id, project: folder }, 'Not changed. ', () => { kept = true; });
+    if (kept) after?.();
+  }
+  // a folder is named with the one above it where two have the same name
+  function projectEntries(x, after) {
+    const end = (at, n) => at.split('/').slice(-n).join('/');
+    return state.folders.map((at) => [at === x.cwd ? 'tick' : 'none', end(at, state.folders.some((one) => one !== at && end(one, 1) === end(at, 1)) ? 2 : 1), () => toProject(x, at, after)]);
+  }
+  function offerProjects(x, after) {
+    const at = x.id === item && $('item-about').querySelector('.to-project') || $('item-list').querySelector(`[data-id="${x.id}"]`);
+    if (busy || !at) return;
+    const { left, bottom } = at.getBoundingClientRect();
+    keepField();
+    showMenu([projectEntries(x, after)], left, bottom + 4);
   }
   function reviewPicked(pilot = pilotNew()) {
     // they can leave the list under an open menu, and the box is then another one. With a text in it that was said already
@@ -4310,7 +4363,6 @@ code { font-family:var(--mono); font-size:.92em }
   }
   // the name of each repo that is his, by its address: without the owner, unless two of them have that name
   let repoNames = new Map();
-  // not every list is of repos
   const addressOf = (x) => x.repo && `${new URL(x.url).host}/${x.repo}`;
   function nameRepos(d) {
     const all = new Set([...d.repos, ...[...d.tasks, ...d.completed].map((t) => t.origin), ...d.forges.flatMap((own) => own.rows.map(addressOf))].filter(Boolean));
@@ -4490,7 +4542,7 @@ code { font-family:var(--mono); font-size:.92em }
     $('to').className = pending() || t && (t.moved || t.closed || t.state === 'completed') ? '' : 'plain';
     $('fresh').hidden = view === 'chat' ? !chat : view === 'attention' ? !x || aside : !t && !pending();
     put($('fresh'), view, () => [view === 'chat' ? '+ New chat ' : '+ New task ', el('kbd', '', '⌃N')]);
-    const name = view === 'chat' ? chat ? 'Send to this chat' : 'Start new chat' : answers ? 'Send reply' : t?.closed ? 'Continue this task' : pending() || t && !t.moved ? 'Send to this task' : several > 1 ? `Start ${several} tasks` : x ? `Start on ${named(x)}` : 'Start new task';
+    const name = view === 'chat' ? chat ? 'Send to this chat' : 'Start new chat' : answers ? 'Send reply' : t?.closed ? 'Continue this task' : pending() || t && !t.moved ? 'Send to this task' : several > 1 ? `Start ${several} tasks` : x ? `Start on ${itself(x)}` : 'Start new task';
     // his words go to the open item, as they do to an open task
     $('field').classList.toggle('starts', name.startsWith('Start') && !x);
     const short = answers || several > 1 || x ? name : name.split(' ')[0].replace('Continue', 'Send');
@@ -4502,7 +4554,7 @@ code { font-family:var(--mono); font-size:.92em }
     // the other name leaves the text another width
     if (put($('send-name'), short, () => [short]) && !aside) fit();
     $('send').title = `${name}. Shift+Enter starts a new line`;
-    box.placeholder = view === 'chat' ? chat ? 'Go on with this chat…' : 'Ask about your sessions or projects…' : several ? touch ? 'Say what to do with each…' : `Say what to do with each of them, or press ${state.attention.start}` : x ? touch ? `Say what to do with ${named(x)}…` : `Say what to do with ${named(x)}, or press ${state.attention.start}`
+    box.placeholder = view === 'chat' ? chat ? 'Go on with this chat…' : 'Ask about your sessions or projects…' : several ? touch ? 'Say what to do with each…' : `Say what to do with each of them, or press ${state.attention.start}` : x ? touch ? `Say what to do with ${itself(x)}…` : `Say what to do with ${itself(x)}, or press ${state.attention.start}`
       : inside ? touch ? 'It waits for you in its session' : 'It waits for you in its session: ⌃↵ opens it' : answers ? freely(t) ? 'Write your answer…' : 'Write it in your words…' : t?.closed ? touch ? 'What is next here?' : 'What is next here? Other work becomes a task of its own' : t && !t.moved ? 'Tell this task…' : touch ? 'What should be done? It finds its project by itself…' : 'New task: what should be done?';
     box.setAttribute('aria-label', label);
     const asked = view === 'tasks' && !t && !reopens && !pending() ? state.said : [];
@@ -5422,6 +5474,7 @@ code { font-family:var(--mono); font-size:.92em }
     cross: '<path d="M4 4l8 8M12 4l-8 8"/>', quote: '<path d="M3 4.500v7M6 5.500h7M6 8h7M6 10.500h4.5"/>', plus: '<path d="M8 3v10M3 8h10"/>', search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.200l3.3 3.3"/>',
     code: '<path d="M5.5 4.500L2 8l3.5 3.500M10.5 4.500L14 8l-3.5 3.5"/>', folder: '<path d="M2 4.500A1.2 1.2 0 0 1 3.2 3.300h3l1.5 1.700h5.100A1.2 1.2 0 0 1 14 6.200v5.300a1.2 1.2 0 0 1-1.2 1.200H3.200A1.2 1.2 0 0 1 2 11.500z"/>',
     picture: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><circle cx="5.6" cy="6.3" r="1.1"/><path d="M2.5 12l3.7-3.5 2.3 2 2.3-2.6 2.9 3"/>', eye: '<path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.8"/>',
+    tick: '<path d="M3 8.600l3.200 3.100L13 4.600"/>', none: '',
     hide: '<path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8zM3 13L13 3"/>', check: '<rect x="2.8" y="2.8" width="10.4" height="10.4" rx="2.4"/><path d="M5.4 8.200l1.9 1.8 3.4-3.9"/>',
   };
   const forgeOf = (url) => (({ hostname, host }) => hostname === 'github.com' ? 'GitHub' : settings.gitea.includes(host) ? 'Gitea' : 'GitLab')(new URL(url));
@@ -5557,10 +5610,10 @@ code { font-family:var(--mono); font-size:.92em }
   function itemMenu(x) {
     const hidden = x.section === 'hidden', start = `Start a ${state.attention.work}`, starts = !workOn(x) && x.section !== 'gone' && !x.task;
     return [
-      [workOn(x) && ['page', 'Open task', () => openWork(x)], ['out', state.attention.opens, () => web(x.url)]],
+      [workOn(x) && ['page', 'Open task', () => openWork(x)], x.url && ['out', state.attention.opens, () => web(x.url)], canPlace(x) && ['folder', 'Project', [projectEntries(x)]]],
       starts && [['play', start, () => review(x), x.id === item && !picks.size ? '⌃R' : ''], state.autopilot && ['ask', `${start} that asks you`, () => review(x, -1)],
         ['wheel', `${start} on autopilot`, () => turnPilot(true, () => review(x, 1))], canPick(x) && ['check', picks.has(x.id) ? 'Pick it no more' : 'Pick it', () => pick([x]), '⌘ click']],
-      [['link', 'Copy link', () => copy(x.url)]],
+      [x.url && ['link', 'Copy link', () => copy(x.url)]],
       x.section !== 'gone' && [[hidden ? 'eye' : 'hide', hidden ? 'Show it again' : 'Hide until it changes', () => hideItem(x, hidden)]],
     ];
   }
@@ -5978,9 +6031,10 @@ code { font-family:var(--mono); font-size:.92em }
       d.events ??= [];
       d.forges ??= [];
       d.projects ??= [];
+      d.folders ??= [];
       if (d.day) d.day.code ??= [];
       nameRepos(d);
-      for (const x of d.forges.flatMap((own) => own.rows)) { x.name = x.place = repoNames.get(addressOf(x)) || x.cwd.split('/').at(-1); x.project = x.cwd; x.group = x.repo || x.cwd; }
+      for (const x of d.forges.flatMap((own) => own.rows)) { x.name = x.place = repoNames.get(addressOf(x)) || x.cwd.split('/').at(-1) || 'no project'; x.project = x.cwd; x.group = x.repo || x.cwd; }
       // an answer for the chat he just left takes nothing from the one he opened since
       state = { ...d, tasks: letGo(d.tasks), find, attention: listAt(d.forges), talk: d.talk.chat === chat ? d.talk : state.talk };
       imageDir = d.images;

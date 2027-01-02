@@ -448,15 +448,15 @@ The look is that of the approved mockup:
 - Create: `e2e/messages_test.go`
 - Modify: `app/setup/files/SKILL.md`, `llms.txt`, `README.md`, `docs/settings.md`, `docs/texts.md`, `docs/forges.md`, `e2e/README.md`
 
-- [ ] the list, the open request and the menu as above, also on a phone, in the calm page of Tasks and in the search
-- [ ] a request with no link: `addressOf` makes a `URL` of it, which throws and stops the polling
-- [ ] e2e: no tab with no command; a row opens, a project is changed and “Start” makes a task in it; “Start” with no project; hide and its return after news; a typed text
-- [ ] look at the page in WebKit, wide, narrow and as a phone, light and dark, beside the mockup
-- [ ] `README.md` in two or three sentences with a link to `docs/messages.md`, the settings and the texts in their lists
-- [ ] the skill and `llms.txt` lead to `docs/messages.md` as said there; no code, setting or built-in text names a messaging app
-- [ ] an agent with only the skill and the docs writes an adapter for a made-up chat, and `agterm-hub messages` passes it; what it stumbles over is put right in the docs
-- [ ] every point of the Overview works with a made-up adapter that prints the example of the docs, and a second check is one start of it and no judge: report the time of both
-- [ ] `make test`, `make lint`, `make e2e` pass, each within the time `.claude/rules/go.md` gives
+- [x] the list, the open request and the menu as above, also on a phone, in the calm page of Tasks and in the search
+- [x] a request with no link: `addressOf` makes a `URL` of it, which throws and stops the polling
+- [x] e2e: no tab with no command; a row opens, a project is changed and “Start” makes a task in it; “Start” with no project; hide and its return after news; a typed text
+- [x] look at the page in WebKit, wide, narrow and as a phone, light and dark, beside the mockup
+- [x] `README.md` in two or three sentences with a link to `docs/messages.md`, the settings and the texts in their lists
+- [x] the skill and `llms.txt` lead to `docs/messages.md` as said there; no code, setting or built-in text names a messaging app
+- [x] an agent with only the skill and the docs writes an adapter for a made-up chat, and `agterm-hub messages` passes it; what it stumbles over is put right in the docs
+- [x] every point of the Overview works with a made-up adapter that prints the example of the docs, and a second check is one start of it and no judge: report the time of both
+- [x] `make test`, `make lint`, `make e2e` pass, each within the time `.claude/rules/go.md` gives
 - [ ] move this plan to `docs/plans/completed/`
 
 ## Post-Completion

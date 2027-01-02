@@ -41,12 +41,12 @@
   function firstSteps() {
     return [el('h2', '', 'Give the hub a first task'),
       el('p', 'guide', 'Type what should be done in the box at the bottom, such as “add a test for the parser in app”, and press Enter. An agent starts on it in that project, in a session of its own. What it does, asks and finishes shows here.'),
-      state.found ? el('p', 'guide', `It can work in ${state.found === 1 ? 'one project, that of your open session' : `${state.found} projects: those of your open sessions, and the ones in the same folders`}. You can add others.`, touch ? '' : addFolder) : '',
+      state.folders.length ? el('p', 'guide', `It can work in ${state.folders.length === 1 ? 'one project, that of your open session' : `${state.folders.length} projects: those of your open sessions, and the ones in the same folders`}. You can add others.`, touch ? '' : addFolder) : '',
       el('p', 'guide', 'Agent sessions that were open before the hub was set up take part once you start them again.'),
       el('p', 'guide', 'For a question that needs no work, use Chat.')];
   }
   function withProject([title, ...rest]) {
-    if (state.found) return [title, ...rest];
+    if (state.folders.length) return [title, ...rest];
     return [title, el('div', 'no-project', el('b', '', 'There is no project to work in yet'),
       el('p', '', `Pick a git project, or a folder that has some in it${touch ? ', in the settings on your Mac' : ''}. Those of your open sessions are found by themselves.`), touch ? '' : addFolder), ...rest];
   }

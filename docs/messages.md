@@ -69,7 +69,7 @@ The adapter prints one JSON object and ends with 0:
 | `cursor` | | any text of up to 64 KB, from which the adapter can go on the next time. Left out, the one of the run before stays |
 | `conversations` | required | those with something new, `[]` for none |
 | `id` | required | of the conversation, one of its own among all the adapter brings |
-| `name` | required | the other person in a direct chat, else the name of the group or channel |
+| `name` | required | the other person in a direct chat, else the name of the group or channel. A group without one gets the names of its people |
 | `kind` | required | `direct`, `group` or `channel` |
 | `posts` | | the new and the changed messages |
 
@@ -95,11 +95,16 @@ is left out and named in the log by its place, such as `conversations[0].posts[2
 - **Only JSON on the output.** All else goes to the error output. When it ends with another code than 0, the list shows the
   last of that, so a line such as “the token is over, run chat-login” helps. It must have no token in it.
 - **60 seconds** is its limit, and 16 MB of output.
-- **The first run brings the last days**, a week at most: nothing older becomes a request.
+- **The first run brings the last days**, a week at most, by the time a message was written: nothing older becomes a request.
 - **With a cursor** it prints only what came or changed since. Without one it can print the last days each time: the hub
   compares them with what it has, and the same message again is nothing new. Edits are seen by the text.
 - **A conversation is what belongs together.** A direct chat, a group and a small channel come as a whole. Of a busy channel
-  each thread that concerns you is better one of its own, with an id such as `c7:p40` and the name `#design`.
+  each thread that concerns you is better one of its own, with an id such as `c7:p40` and the name `#design`. It concerns
+  you when you wrote in it or it names you, also a single message with no answer yet. The id is always the same for the same
+  thread. A deleted message goes into the conversation it came with, or into each it may have come with: where the hub
+  does not know it, nothing happens.
+- **Leave out what no person wrote**, such as the lines of a build bot, and channels where nobody asks you for anything.
+  The judge reads each conversation that has something new, which costs a question to your agent every time.
 - **What is needed to understand the news** can come along, such as the start of an old thread.
 - **Names in place of ids.** Some apps have `<@U123>` in their texts. The judge and you want to read the name.
 - **Reading is all it does.** It marks nothing as read and sends nothing.

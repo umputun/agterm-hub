@@ -39,8 +39,8 @@ type state struct {
 	Wish      *wished                `json:"wish"`
 	Style     Style                  `json:"style"`
 	Projects  []string               `json:"projects"`
-	Repos     []string               `json:"repos"` // of the user, as host/owner/repo
-	Found     int                    `json:"found"`
+	Repos     []string               `json:"repos"`   // of the user, as host/owner/repo
+	Folders   []string               `json:"folders"` // those work can start in, the open projects first
 	Autopilot bool                   `json:"autopilot"`
 	Known     bool                   `json:"autopilot_known"` // the user confirmed what it does
 	Completed []*rows.Row            `json:"completed"`
@@ -173,7 +173,7 @@ func (w *Window) State(ctx context.Context, q StateQuery) (any, error) {
 		Style:     last.style,
 		Projects:  append([]string{}, last.projects...),
 		Repos:     append([]string{}, last.repos...),
-		Found:     last.found,
+		Folders:   append([]string{}, last.folders...),
 		Autopilot: on,
 		Known:     known,
 		Given:     []givenText{},

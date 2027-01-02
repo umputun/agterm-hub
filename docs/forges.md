@@ -1,7 +1,8 @@
 # GitHub and GitLab
 
 The hub can list what needs you there, and start a task from an item with one press. It writes nothing to either of
-them. What a task posts there, its agent does, by your rules.
+them. What a task posts there, its agent does, by your rules. A list of what people want from you in chat can stand beside
+them, see [Messages](messages.md).
 
 ## Set it up
 
