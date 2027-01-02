@@ -155,8 +155,9 @@ before each reply: that a task is on autopilot is no answer to that.
   settled or hidden. Removing the file while the hub is stopped forgets all of it, and the requests are numbered from 1
   again. So finish the tasks you started from a message and clear the texts in their boxes before, or they show at the
   new requests with these numbers.
-- The judge reads the messages, so they go to the company whose agent it is. The setting `judge-messages` says which one.
-  As it comes, that is the judge of your private repos, but Claude when that one is `jev` or `rules`: only an agent can read
-  a chat. It has no tools, but for the web search of Antigravity, which cannot be switched off.
+- The judge reads the messages, so they go to the company whose agent it is, or to your own server with `local`, and to the
+  agent of `local-fallback` while that is down. The setting `judge-messages` says which one. As it comes, that is the
+  judge of your private repos, but Claude when that one is `jev` or `rules`, which cannot read a chat. It has no tools, but
+  for the web search of Antigravity, which cannot be switched off.
 - The agent of a task reads the chat around its request.
 - `agterm-hub messages` prints counts and places, and no word of a chat.

@@ -90,10 +90,13 @@ The lists of what needs you there. The hub reads them with gh and glab, so log i
 | `gitea-hosts` | list |  | The Gitea or Forgejo servers you use. There is no list for them, but a task about a PR or issue there shows its title. |
 | `checkout-folders` | list |  | To work on an item of the lists, the hub needs its repo on this Mac. It looks in your open sessions and in these folders, up to 5 levels down, as in ~/code. Tasks you type yourself do not use them, see “More project folders”. |
 | `forge-minutes` | 2 to 1440 m | `10` | How often GitHub and GitLab are asked for news, and the program of “Messages” with them. A press on “Checked” at the list does it at once. |
-| `judge` | `claude`, `codex`, `agy`, `jev`, `rules` | `claude` | Each time a PR, issue or discussion changes, the judge decides whether it needs you or waits for others. “claude”, “codex” and “agy” read it on your own subscription. “rules” only looks at who wrote last and sends nothing anywhere. “jev” sends the text to typesafe.ai, an outside service that needs a key. |
-| `judge-private` | `same`, `claude`, `codex`, `agy`, `jev`, `rules` | `same` | The same for your private repos at GitHub. “same” takes the judge for public repos, but “claude” when that is “jev”: private text goes to typesafe.ai only if you pick “jev” here. |
-| `judge-gitlab` | `same`, `claude`, `codex`, `agy`, `jev`, `rules` | `same` | The same for issues at GitLab. “same” takes the judge for public repos, but “claude” when that is “jev”. |
-| `judge-models` | list | `claude=haiku` | Which model a judge uses, as in claude=haiku. A judge that is not listed uses the model its own program is set to. |
+| `judge` | `claude`, `codex`, `agy`, `local`, `jev`, `rules` | `claude` | Each time a PR, issue or discussion changes, the judge decides whether it needs you or waits for others. “claude”, “codex” and “agy” read it on your own subscription, “local” is a model on a server of yours. “rules” only looks at who wrote last and sends nothing anywhere. “jev” sends the text to typesafe.ai, an outside service that needs a key. |
+| `judge-private` | `same`, `claude`, `codex`, `agy`, `local`, `jev`, `rules` | `same` | The same for your private repos at GitHub. “same” takes the judge for public repos, but “claude” when that is “jev”: private text goes to typesafe.ai only if you pick “jev” here. |
+| `judge-gitlab` | `same`, `claude`, `codex`, `agy`, `local`, `jev`, `rules` | `same` | The same for issues at GitLab. “same” takes the judge for public repos, but “claude” when that is “jev”. |
+| `judge-models` | list | `claude=haiku` | Which model a judge uses, as in claude=haiku. A judge that is not listed uses the model its own program is set to. “local” has to be listed. |
+| `local-url` | text |  | Only for the judge “local”: a server with the API of OpenAI, such as oMLX, LM Studio or llama.cpp, on this Mac or in your network. “local” can be picked once this is set and “Models of the judges” has its model, as in local=qwen. An address with http has to be a number of your own network, such as 10.0.0.5, others need https. “same” at the other judges keeps private text with it. |
+| `local-key-file` | text |  | The path of a file that has the key of that server and nothing else. Empty: it wants none. |
+| `local-fallback` | `none`, `claude`, `codex`, `agy` | `none` | Who judges, chats too, while that server cannot be reached, fails or takes too long. The text then goes to the company of that agent. “none”: what is new stays without a judgment until the server is back. |
 | `jev-key-file` | text |  | Only for the judge “jev”: the path of a file that has your key from typesafe.ai and nothing else. Without it “jev” cannot be picked. |
 | `hidden-folder` | text |  | Only for sharing with another tool: the path of a folder where the hub keeps what you hide in the GitHub list. How the files look: docs/settings.md. Empty: the hub keeps it to itself. |
 
@@ -122,7 +125,7 @@ A list of what people ask you for in chat, beside GitHub and GitLab. A program o
 |---|---|---|---|
 | `messages-command` | text |  | The command of a program that reads your chats and prints what is new. An agent can write it for the messaging app you use. What it has to print: docs/messages.md. “agterm-hub messages” tries it. Empty: no such list. |
 | `messages-wait-minutes` | 0 to 60 m | `5` | The judge tells when more of a request is likely to follow, such as after “I have a question”. Such a one waits this long at most before the list shows it, and a press on “Checked” shows it at once. 0: everything shows as it is found. |
-| `judge-messages` | `same`, `claude`, `codex`, `agy` | `same` | Who reads the chats and finds what people want from you, on your own subscription. “same” takes the judge for private repos, but “claude” when that is “jev” or “rules”. Which model it uses is set under “Models of the judges”. |
+| `judge-messages` | `same`, `claude`, `codex`, `agy`, `local` | `same` | Who reads the chats and finds what people want from you: an agent on your own subscription, or your local model. “same” takes the judge for private repos, but “claude” when that is “jev” or “rules”. Which model it uses is set under “Models of the judges”. |
 
 ### Updates
 

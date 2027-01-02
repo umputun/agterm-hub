@@ -40,11 +40,26 @@ sure of it from the whole thread, or the discussion is under Needs you too. Thes
 | Judge | What it reads, and where that goes |
 |---|---|
 | `claude`, `codex`, `agy` | the thread, on your own subscription, with no tools. Only `agy` can still search the web |
+| `local` | the thread, which goes to a model on a server of yours, see below |
 | `jev` | the thread, which goes to typesafe.ai. It needs a key in a file of its own |
 | `rules` | only who wrote last. Nothing leaves this Mac |
 
 There is one setting for public repos at GitHub, one for private ones and one for GitLab. With jev for the public repos
 the two others stay with Claude until you choose something else there.
+
+**A model of your own.** With `local` the threads stay on your computers. It takes any server with the API of OpenAI that
+can answer by a JSON schema, such as oMLX, LM Studio or llama.cpp:
+
+```ini
+local-url = http://127.0.0.1:8000/v1
+judge-models = claude=haiku, local=NAME-OF-THE-MODEL
+judge-gitlab = local
+```
+
+While the server is down, fails or takes too long, what is new stays without a judgment and the next check tries again.
+With `local-fallback = claude` Claude judges it instead, so then the thread does leave your computers. The requests switch
+off the thinking of the model with `chat_template_kwargs`, which a strict server can refuse. Small models judge worse: try
+yours on a few items first.
 
 `agterm-hub judge LINK` tries your judge on one item, see [texts](texts.md), and changes nothing.
 

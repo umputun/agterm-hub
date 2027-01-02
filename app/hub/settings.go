@@ -18,18 +18,25 @@ type preferences struct {
 	saved func() // called after a text was written or taken away
 }
 
-const jev = "jev" // the judge that needs a key
+// judges that need more than to be picked
+const (
+	jev        = "jev"
+	localJudge = "local"
+)
 
-// Options are all settings. Without a key jev is not among the choices, unless it is chosen already.
+// Options are all settings. Without a key jev is not among the choices, and without an address and a model the local
+// model is not, unless it is chosen already.
 func (p preferences) Options() []config.Option {
-	res := p.Config.Options()
-	if forge.HasKey(p.Settings().JevKeyFile, p.home) {
-		return res
+	res, set := p.Config.Options(), p.Settings()
+	ready := map[string]bool{
+		jev:        forge.HasKey(set.JevKeyFile, p.home),
+		localJudge: set.LocalURL != "" && forge.Settings{Models: set.JudgeModels}.Agent(localJudge).Model != "",
 	}
 	for i, o := range res {
-		if o.Value != jev {
-			res[i].Choices = slices.DeleteFunc(slices.Clone(o.Choices), func(c string) bool { return c == jev })
-		}
+		res[i].Choices = slices.DeleteFunc(slices.Clone(o.Choices), func(c string) bool {
+			can, needs := ready[c]
+			return needs && !can && c != o.Value
+		})
 	}
 	return res
 }

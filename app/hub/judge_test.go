@@ -2,15 +2,72 @@ package hub
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/proc"
 )
+
+func TestJudge_AnotherAgentAnswersOnlyWhileTheLocalModelIsDown(t *testing.T) {
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{\"summary\":\"\",\"action\":\"waiting\",\"owes\":\"\",\"next\":\"Wait\"}"}}]}`)
+	}))
+	defer srv.Close()
+	cfg, err := config.Load(t.TempDir())
+	require.NoError(t, err)
+	for name, value := range map[string]string{"local-url": srv.URL + "/v1", "judge-models": "claude=haiku, local=small", "judge-gitlab": "local"} {
+		require.NoError(t, cfg.Set(name, &value))
+	}
+	p := Params{Folder: t.TempDir(), Home: t.TempDir(), Config: cfg, Run: tickets{}}
+	const link = "https://gitlab.com/group/app/-/issues/5"
+	for _, tc := range []struct {
+		status         int
+		fallback, want string
+	}{
+		{http.StatusOK, "claude", "It waits for others: Wait"},
+		{http.StatusServiceUnavailable, "claude", "It needs you: Fix it"},
+		{http.StatusServiceUnavailable, "none", ""},
+		{http.StatusUnauthorized, "claude", ""},
+	} {
+		status = tc.status
+		require.NoError(t, cfg.Set("local-fallback", &tc.fallback))
+		said, err := Judge(t.Context(), p, link)
+		assert.Equal(t, tc.want == "", err != nil, "%+v", tc)
+		assert.Contains(t, said, tc.want, "%+v", tc)
+	}
+}
+
+// the local model had all the time there was, so a server that hung left none for the other agent
+func TestSpared_LeavesTimeForTheOtherAgent(t *testing.T) {
+	released := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-released }))
+	defer srv.Close()
+	defer close(released)
+	cfg, err := config.Load(t.TempDir())
+	require.NoError(t, err)
+	for name, value := range map[string]string{"local-url": srv.URL + "/v1", "judge-models": "claude=haiku, local=small", "local-fallback": "claude"} {
+		require.NoError(t, cfg.Set(name, &value))
+	}
+	p := Params{Folder: t.TempDir(), Home: t.TempDir(), Config: cfg, Run: tickets{}}
+	ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
+	defer cancel()
+	judge := p.forgeSettings().Agent("local")
+	said, err := judge.Asker.Ask(ctx, agents.Prompt{Text: "the rules", Schema: "{}", Model: judge.Model, Limit: time.Second})
+	require.NoError(t, err)
+	assert.Contains(t, string(said), "Fix it")
+}
 
 // chats is a program that brings no chat, or at its second run what cannot be read.
 type chats struct{ broken, ran bool }
@@ -29,6 +86,8 @@ type tickets struct{}
 func (tickets) Run(_ context.Context, cmd proc.Command) ([]byte, error) {
 	line := strings.Join(cmd.Args, " ")
 	switch {
+	case cmd.Model.Line != "" && !strings.Contains(line, "haiku"):
+		return nil, errors.New("not the model of Claude")
 	case cmd.Model.Line != "" && strings.Contains(line, "all is done"):
 		return []byte(`{"structured_output":{"summary":"","action":"done","owes":"","next":"All is done"}}`), nil
 	case cmd.Model.Line != "":

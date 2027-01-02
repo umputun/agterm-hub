@@ -3,6 +3,7 @@ package hub
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,6 +22,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/agy"
 	"github.com/umputun/agterm-hub/app/agents/claude"
 	"github.com/umputun/agterm-hub/app/agents/codex"
+	"github.com/umputun/agterm-hub/app/agents/local"
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
@@ -219,7 +221,7 @@ func (s *Server) pageSettings() web.Settings {
 
 func (p Params) forgeSettings() forge.Settings {
 	set := p.Config.Settings()
-	return forge.Settings{
+	res := forge.Settings{
 		Repos:           set.GithubRepos,
 		Hosts:           forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts},
 		Minutes:         set.ForgeMinutes,
@@ -237,6 +239,34 @@ func (p Params) forgeSettings() forge.Settings {
 			"agy":    agy.Headless{Run: p.Run, Command: p.model(set.Agy, "")},
 		},
 	}
+	own := local.Headless{URL: set.LocalURL, KeyFile: set.LocalKeyFile, Home: p.Home}
+	res.Agents[localJudge] = own
+	if set.LocalFallback != "none" {
+		res.Agents[localJudge] = spared{Headless: own, spare: res.Agent(set.LocalFallback)}
+	}
+	return res
+}
+
+// spared is the local model with an agent that answers while its server is down.
+type spared struct {
+	local.Headless
+	spare forge.Agent
+}
+
+// Ask gives the answer of the local model, or of the agent, which has a model of its own.
+func (s spared) Ask(ctx context.Context, p agents.Prompt) ([]byte, error) {
+	first := p
+	// a caller that stops by itself, as for a repo, would leave the agent no time
+	if at, ends := ctx.Deadline(); ends {
+		first.Limit = min(p.Limit, time.Until(at)) / 2
+	}
+	said, err := s.Headless.Ask(ctx, first)
+	if !errors.Is(err, local.ErrDown) {
+		return said, err //nolint:wrapcheck // it says who failed
+	}
+	log.Printf("[WARN] %s, so %s is asked", proc.Tail(err), s.spare.Name)
+	p.Model = s.spare.Model
+	return s.spare.Asker.Ask(ctx, p) //nolint:wrapcheck // the same
 }
 
 // messageSettings are those of the list of messages. Its judge is set up like those of the forges.

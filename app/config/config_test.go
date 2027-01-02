@@ -38,7 +38,7 @@ func TestLoad_RefusesWhatItCannotUse(t *testing.T) {
 		{"no switch", "summaries = perhaps", "is either true or false"},
 		{"a section", "[page]\nfile-minutes = 9", "take [page] out"},
 		{"a backtick", "user-name = a`b", "cannot have a backtick"},
-		{"no such choice", "judge = me", "“Judge for public repos” is one of claude, codex, agy, jev, rules"},
+		{"no such choice", "judge = me", "“Judge for public repos” is one of claude, codex, agy, local, jev, rules"},
 		{"an open quote", "claude = claude, claude-work='~/x", `“Claude Code commands”: no shell can start "claude-work='~/x"`},
 		{"no program", "claude = FOO=1", "no shell can start"},
 		{"a folder alone", "claude = =/srv/x", "no shell can start"},
@@ -51,6 +51,12 @@ func TestLoad_RefusesWhatItCannotUse(t *testing.T) {
 		{"a repo without a name", "github-repos = owner/..", "is no owner/name"},
 		{"a host with a port", "gitea-hosts = git.example.com:3000", "is no host"},
 		{"a host with a path", "gitea-hosts = git.example.com/owner", "Gitea servers"},
+		{"a model at a stranger without https", "local-url = http://203.0.113.5:8000/v1", "no http address of this Mac or your own network"},
+		{"a model at a name without https", "local-url = http://models.example.com/v1", "no http address of this Mac or your own network"},
+		{"a model with a login in its address", "local-url = https://me:secret@models.example.com/v1", "is no https address"},
+		{"a model with an open query", "local-url = http://127.0.0.1:8000/v1?", "is no https address"},
+		{"a model at no port", "local-url = http://127.0.0.1:80000/v1", "is no https address"},
+		{"a model without a protocol", "local-url = 127.0.0.1:8000/v1", "is no https address"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -271,6 +277,18 @@ func TestOptions_EachIsComplete(t *testing.T) {
 		cleaned, err := o.clean(o.Default)
 		require.NoError(t, err, o.Name)
 		assert.Equal(t, o.Default, cleaned, o.Name)
+	}
+}
+
+func TestLoad_TakesAModelOfTheUser(t *testing.T) {
+	for _, address := range []string{
+		"http://127.0.0.1:8000/v1", "http://localhost:8000/v1", "http://[::1]:8000/v1", "http://10.0.0.5:8000/v1", "https://models.example.com/v1",
+	} {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, File), []byte("local-url = "+address), 0o600))
+		c, err := Load(dir)
+		require.NoError(t, err)
+		assert.Equal(t, address, c.Settings().LocalURL)
 	}
 }
 

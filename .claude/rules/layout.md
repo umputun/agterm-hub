@@ -32,6 +32,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/agents/claude/plugin` | the setup of Claude Code: its plugin with the hooks, its accounts, and what is wrong with them |
 | `app/agents/codex` | Codex: answers one question without tools |
 | `app/agents/agy` | Antigravity: answers one question, with no tool but its web search, which it has no rule against |
+| `app/agents/local` | a model on a server of the user: answers one question over HTTP, without tools |
 | `app/agents/screen` | dialogs no hook tells of, read from a terminal's screen and answered with keys. The question dialog and the Bash permission of Claude Code are in `dialog.go` and `answer.go`, most else that is about one agent alone is in the file named after it |
 | `app/sessions` | opens, pauses and closes sessions, the supervisor, the page in agterm |
 | `app/images` | pasted and copied pictures |

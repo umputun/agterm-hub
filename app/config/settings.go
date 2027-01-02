@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
+	"net/url"
 	"reflect"
 	"regexp"
 	"slices"
@@ -48,16 +50,19 @@ type Settings struct {
 	GiteaHosts      []string `set:"gitea-hosts" group:"GitHub and GitLab" title:"Gitea servers" example:"gitea.example.com" about:"The Gitea or Forgejo servers you use. There is no list for them, but a task about a PR or issue there shows its title."`
 	CheckoutFolders []string `set:"checkout-folders" group:"GitHub and GitLab" title:"Where your checkouts are" example:"~/code, ~/work" about:"To work on an item of the lists, the hub needs its repo on this Mac. It looks in your open sessions and in these folders, up to 5 levels down, as in ~/code. Tasks you type yourself do not use them, see “More project folders”."`
 	ForgeMinutes    int      `set:"forge-minutes" group:"GitHub and GitLab" title:"Check every" default:"10" min:"2" max:"1440" unit:"m" about:"How often GitHub and GitLab are asked for news, and the program of “Messages” with them. A press on “Checked” at the list does it at once."`
-	Judge           string   `set:"judge" group:"GitHub and GitLab" title:"Judge for public repos" kind:"choice" of:"claude,codex,agy,jev,rules" default:"claude" about:"Each time a PR, issue or discussion changes, the judge decides whether it needs you or waits for others. “claude”, “codex” and “agy” read it on your own subscription. “rules” only looks at who wrote last and sends nothing anywhere. “jev” sends the text to typesafe.ai, an outside service that needs a key."`
-	JudgePrivate    string   `set:"judge-private" group:"GitHub and GitLab" title:"Judge for private repos" kind:"choice" of:"same,claude,codex,agy,jev,rules" default:"same" about:"The same for your private repos at GitHub. “same” takes the judge for public repos, but “claude” when that is “jev”: private text goes to typesafe.ai only if you pick “jev” here."`
-	JudgeGitlab     string   `set:"judge-gitlab" group:"GitHub and GitLab" title:"Judge for GitLab" kind:"choice" of:"same,claude,codex,agy,jev,rules" default:"same" about:"The same for issues at GitLab. “same” takes the judge for public repos, but “claude” when that is “jev”."`
-	JudgeModels     []string `set:"judge-models" group:"GitHub and GitLab" title:"Models of the judges" default:"claude=haiku" example:"claude=haiku" about:"Which model a judge uses, as in claude=haiku. A judge that is not listed uses the model its own program is set to."`
+	Judge           string   `set:"judge" group:"GitHub and GitLab" title:"Judge for public repos" kind:"choice" of:"claude,codex,agy,local,jev,rules" default:"claude" about:"Each time a PR, issue or discussion changes, the judge decides whether it needs you or waits for others. “claude”, “codex” and “agy” read it on your own subscription, “local” is a model on a server of yours. “rules” only looks at who wrote last and sends nothing anywhere. “jev” sends the text to typesafe.ai, an outside service that needs a key."`
+	JudgePrivate    string   `set:"judge-private" group:"GitHub and GitLab" title:"Judge for private repos" kind:"choice" of:"same,claude,codex,agy,local,jev,rules" default:"same" about:"The same for your private repos at GitHub. “same” takes the judge for public repos, but “claude” when that is “jev”: private text goes to typesafe.ai only if you pick “jev” here."`
+	JudgeGitlab     string   `set:"judge-gitlab" group:"GitHub and GitLab" title:"Judge for GitLab" kind:"choice" of:"same,claude,codex,agy,local,jev,rules" default:"same" about:"The same for issues at GitLab. “same” takes the judge for public repos, but “claude” when that is “jev”."`
+	JudgeModels     []string `set:"judge-models" group:"GitHub and GitLab" title:"Models of the judges" default:"claude=haiku" example:"claude=haiku" about:"Which model a judge uses, as in claude=haiku. A judge that is not listed uses the model its own program is set to. “local” has to be listed."`
+	LocalURL        string   `set:"local-url" group:"GitHub and GitLab" title:"Address of your local model" example:"http://127.0.0.1:8000/v1" about:"Only for the judge “local”: a server with the API of OpenAI, such as oMLX, LM Studio or llama.cpp, on this Mac or in your network. “local” can be picked once this is set and “Models of the judges” has its model, as in local=qwen. An address with http has to be a number of your own network, such as 10.0.0.5, others need https. “same” at the other judges keeps private text with it."`
+	LocalKeyFile    string   `set:"local-key-file" group:"GitHub and GitLab" title:"Key file for your local model" example:"~/.config/local.key" about:"The path of a file that has the key of that server and nothing else. Empty: it wants none."`
+	LocalFallback   string   `set:"local-fallback" group:"GitHub and GitLab" title:"When your local model is down" kind:"choice" of:"none,claude,codex,agy" default:"none" about:"Who judges, chats too, while that server cannot be reached, fails or takes too long. The text then goes to the company of that agent. “none”: what is new stays without a judgment until the server is back."`
 	JevKeyFile      string   `set:"jev-key-file" group:"GitHub and GitLab" title:"Key file for jev" example:"~/.config/jev.key" about:"Only for the judge “jev”: the path of a file that has your key from typesafe.ai and nothing else. Without it “jev” cannot be picked."`
 	HiddenFolder    string   `set:"hidden-folder" group:"GitHub and GitLab" title:"Share what you hide" example:"~/.local/state/hidden" about:"Only for sharing with another tool: the path of a folder where the hub keeps what you hide in the GitHub list. How the files look: docs/settings.md. Empty: the hub keeps it to itself."`
 
 	MessagesCommand     string `set:"messages-command" group:"Messages" intro:"A list of what people ask you for in chat, beside GitHub and GitLab. A program of yours brings the messages, and a judge finds the requests in them." title:"Program that reads your chats" example:"~/bin/chats.sh" about:"The command of a program that reads your chats and prints what is new. An agent can write it for the messaging app you use. What it has to print: docs/messages.md. “agterm-hub messages” tries it. Empty: no such list."`
 	MessagesWaitMinutes int    `set:"messages-wait-minutes" group:"Messages" title:"Wait for the rest" default:"5" min:"0" max:"60" unit:"m" about:"The judge tells when more of a request is likely to follow, such as after “I have a question”. Such a one waits this long at most before the list shows it, and a press on “Checked” shows it at once. 0: everything shows as it is found."`
-	JudgeMessages       string `set:"judge-messages" group:"Messages" title:"Judge for messages" kind:"choice" of:"same,claude,codex,agy" default:"same" about:"Who reads the chats and finds what people want from you, on your own subscription. “same” takes the judge for private repos, but “claude” when that is “jev” or “rules”. Which model it uses is set under “Models of the judges”."`
+	JudgeMessages       string `set:"judge-messages" group:"Messages" title:"Judge for messages" kind:"choice" of:"same,claude,codex,agy,local" default:"same" about:"Who reads the chats and finds what people want from you: an agent on your own subscription, or your local model. “same” takes the judge for private repos, but “claude” when that is “jev” or “rules”. Which model it uses is set under “Models of the judges”."`
 
 	LookForUpdates bool `set:"look-for-updates" group:"Updates" title:"Look for a new version" default:"true" about:"Once a day the hub asks GitHub for its latest version. The request says nothing about you or this Mac."`
 
@@ -175,7 +180,7 @@ func (o Option) takes(entry string) error {
 		if line, _ := takeFolder(entry); len(Command(line)) == 0 {
 			return fmt.Errorf("“%s”: no shell can start %q", o.Title, entry)
 		}
-	case "project-folders", "checkout-folders", "jev-key-file", "hidden-folder":
+	case "project-folders", "checkout-folders", "jev-key-file", "local-key-file", "hidden-folder":
 		if !isFolder(entry) {
 			return fmt.Errorf("“%s”: %q does not begin with / or ~/", o.Title, entry)
 		}
@@ -187,8 +192,26 @@ func (o Option) takes(entry string) error {
 		if !hostEntry.MatchString(entry) {
 			return fmt.Errorf("“%s”: %q is no host such as git.example.com", o.Title, entry)
 		}
+	case "local-url":
+		// the address is not quoted, since it can have a password in it and this gets into the log
+		if !o.isOwnServer(entry) {
+			return fmt.Errorf("“%s” is no https address, and no http address of this Mac or your own network", o.Title)
+		}
 	}
 	return nil
+}
+
+// isOwnServer tells whether private text and a key can go to an address: without https only where no stranger listens.
+func (Option) isOwnServer(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(address, "?#") {
+		return false
+	}
+	if port, err := strconv.ParseUint(u.Port(), 10, 16); u.Port() != "" && (err != nil || port == 0) {
+		return false
+	}
+	ip, _ := netip.ParseAddr(u.Hostname())
+	return u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "localhost" || ip.IsLoopback() || ip.IsPrivate())
 }
 
 // settingsOf puts checked values into a Settings.
