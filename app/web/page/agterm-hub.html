@@ -2184,6 +2184,7 @@ code { font-family:var(--mono); font-size:.92em }
   function stopKey(e) {
     // closing on Esc would make a pending stop look cancelled
     if (busy) { e.preventDefault(); return; }
+    if (agterms(e)) return;
     const picks = [...$('stopping').querySelectorAll('.pick')], at = picks.indexOf(document.activeElement), by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     // held down, or with another key, it was meant for what was there before
     const plain = !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
@@ -5711,6 +5712,7 @@ code { font-family:var(--mono); font-size:.92em }
     // agterm has the keys with ⌘
     if (e.metaKey) return;
     e.preventDefault();
+    if (agterms(e)) return;
     const beside = $('beside'), inside = !beside.hidden && beside.querySelector('.at'), all = [...(inside ? beside : $('menu').firstChild).querySelectorAll('button')], at = all.findIndex((b) => b.classList.contains('at')), by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     const into = !inside && all[at]?.getAttribute('aria-haspopup');
     if (by) {
@@ -5788,9 +5790,14 @@ code { font-family:var(--mono); font-size:.92em }
   // with ⌃ held a click is one for a menu
   for (const kind of ['pointerdown', 'mousedown', 'contextmenu']) $('switch').addEventListener(kind, (e) => { e.preventDefault(); e.stopPropagation(); });
   document.addEventListener('keydown', (e) => {
-    if (e.isComposing || agterms(e) || $('large').open || $('prefs').open) return;
+    if (e.isComposing || $('large').open || $('prefs').open) return;
     if ($('stopping').open) { stopKey(e); return; }
     if (menuOpen()) { menuKey(e); return; }
+    if (agterms(e)) {
+      // webkit itself would pick the option beside this one, whatever is held with the arrow
+      if (/^Arrow/.test(e.key) && document.activeElement.type === 'radio') e.preventDefault();
+      return;
+    }
     if (e.code === 'Comma' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && !touch) {
       e.preventDefault();
       if (!e.repeat && !$('stopping').open) openPrefs();

@@ -273,7 +273,7 @@ func TestKey_TheShortcutsOfAgtermAreNotUsedHere(t *testing.T) {
 		{"a task", func() { p.openTask("two") }},
 		{"the search", func() { p.press("Control+f") }},
 		{"a card", func() { p.press("Escape"); p.decides() }},
-		{"an answer of it", func() { p.press("Enter") }},
+		{"an answer of it", func() { p.press("Alt+Digit1", "Enter") }},
 		{"the stop dialog", func() { p.stopping("two") }},
 		{"the settings", func() { p.press("Escape"); p.settings("Tasks") }},
 		{"a setting", func() { p.click(minutes) }},
@@ -293,4 +293,23 @@ func TestKey_TheShortcutsOfAgtermAreNotUsedHere(t *testing.T) {
 		at.goes()
 		assert.Empty(t, p.taken(), at.name)
 	}
+}
+
+// an arrow of agterm ticked the option beside the one that was picked
+func TestKey_TheArrowsOfAgtermPickNoAnswer(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.decides()
+	p.press("Alt+Digit1", "Enter", "ArrowUp", "ArrowUp")
+	require.Equal(t, "radio", p.str("document.activeElement.type"))
+	p.press("Meta+Alt+ArrowUp", "Control+Alt+ArrowUp", "Meta+Alt+ArrowLeft")
+	assert.Equal(t, []string{"Merge with squash", "docs"}, get[[]string](p, tickedAsk))
+}
+
+func TestKey_AnOpenMenuKeepsTheKeysOfTheBoxBehindIt(t *testing.T) {
+	h := newHub(t)
+	p, _, _, _ := h.three()
+	p.menu(".task >> text=one")
+	assert.False(t, p.is(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+  { key: 'Backspace', code: 'Backspace', ctrlKey: true, altKey: true, bubbles: true, cancelable: true }))`))
 }
