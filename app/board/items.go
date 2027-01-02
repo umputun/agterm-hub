@@ -63,10 +63,10 @@ func (w *Window) Image(name string) (Picture, bool) {
 	return Picture{Data: data, Type: kind}, ok
 }
 
-// CheckList has a list read again, by its own name.
-func (w *Window) CheckList(name string) {
+// CheckList has a list read again, by its own name. The user pressed for it, or only opened the list.
+func (w *Window) CheckList(name string, pressed bool) {
 	for _, one := range w.Lists {
-		one.Check(name)
+		one.Check(name, pressed)
 	}
 }
 

@@ -133,7 +133,7 @@ type places interface {
 }
 
 type items interface {
-	CheckList(name string)
+	CheckList(name string, pressed bool)
 	Begin(ctx context.Context, item inbox.ID, text string, pilot int) error
 	// ReviewLink starts a review of what a session named.
 	ReviewLink(ctx context.Context, item board.Linked) error

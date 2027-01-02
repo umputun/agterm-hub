@@ -28,7 +28,7 @@ func TestOpen_TheFileIsForTheUserAloneAndANewerOneIsLeftAlone(t *testing.T) {
 	assert.Equal(t, "second", word)
 	require.NoError(t, db.Close())
 	_, err = Open(t.Context(), path, []string{schema})
-	require.ErrorIs(t, err, ErrNewer)
+	require.ErrorIs(t, err, errNewer)
 }
 
 func TestTx_AWriteThatFailsChangesNothing(t *testing.T) {

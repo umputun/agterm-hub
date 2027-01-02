@@ -390,8 +390,8 @@ func (m *Manager) forges() []string {
 }
 
 // Check has a forge read again with the next Tick, or right after a check that runs already. The first call is the user
-// opening its list, from which on it is read by itself. An unknown forge is ignored.
-func (m *Manager) Check(forge string) {
+// opening its list, from which on it is read by itself. An unknown forge is ignored, and a press is no other check here.
+func (m *Manager) Check(forge string, _ bool) {
 	m.mu.Lock()
 	own := m.clocks[forge]
 	if own == nil {

@@ -3912,7 +3912,7 @@ code { font-family:var(--mono); font-size:.92em }
     return row;
   }
   function checkButton(checking, checked) {
-    const b = button(inBar() ? 'tool' : '', checkItems, checking ? 'Checking…' : checked ? `Checked ${inBar() ? age(checked) : took(checked)}` : 'Not checked yet');
+    const b = button(inBar() ? 'tool' : '', () => checkItems(true), checking ? 'Checking…' : checked ? `Checked ${inBar() ? age(checked) : took(checked)}` : 'Not checked yet');
     b.title = checkTitle();
     return b;
   }
@@ -4253,7 +4253,7 @@ code { font-family:var(--mono); font-size:.92em }
   }
   const CHATS = { direct: 'direct message', group: 'group' };
   // whose project the judge can only guess
-  const canPlace = (x) => state.attention.places && !x.task && x.section !== 'gone' && state.folders.length > 0;
+  const canPlace = (x) => state.attention.places && !x.task && state.folders.length > 0;
   function projectButton(x) {
     const b = button('tool to-project', () => offerProjects(x), `${x.place} ⌄`);
     b.setAttribute('aria-haspopup', 'menu');
@@ -4266,13 +4266,16 @@ code { font-family:var(--mono); font-size:.92em }
     await change('/api/pick-project', { item: x.id, project: folder }, 'Not changed. ', () => { kept = true; });
     if (kept) after?.();
   }
-  // a folder is named with the one above it where two have the same name
-  function projectEntries(x, after) {
-    const end = (at, n) => at.split('/').slice(-n).join('/');
-    return state.folders.map((at) => [at === x.cwd ? 'tick' : 'none', end(at, state.folders.some((one) => one !== at && end(one, 1) === end(at, 1)) ? 2 : 1), () => toProject(x, at, after)]);
+  // a folder is named with those above it where two end the same
+  function folderName(folder, all) {
+    const parts = folder.split('/'), end = (n) => parts.slice(-n).join('/');
+    let n = 1;
+    while (n < parts.length && all.some((one) => one !== folder && one.endsWith(`/${end(n)}`))) n++;
+    return end(n);
   }
+  const projectEntries = (x, after) => state.folders.map((at) => [at === x.cwd ? 'tick' : 'none', folderName(at, state.folders), () => toProject(x, at, after)]);
   function offerProjects(x, after) {
-    const at = x.id === item && $('item-about').querySelector('.to-project') || $('item-list').querySelector(`[data-id="${x.id}"]`);
+    const at = x.id === item && $('item-about').querySelector('.to-project') || $('item-list').querySelector(`[data-id="${x.id}"]`) || $('events').querySelector(`[data-item="${x.id}"]`);
     if (busy || !at) return;
     const { left, bottom } = at.getBoundingClientRect();
     keepField();
@@ -4297,7 +4300,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (workOn(x)?.quiet) await change('/api/show-task', { task: x.task });
     followTask(x.task);
   }
-  const checkItems = () => post('/api/check', { list: atList }).catch((e) => say(e.message, true));
+  const checkItems = (pressed) => post('/api/check', { list: atList, pressed }).catch((e) => say(e.message, true));
   function hideItem(x, hidden) {
     // for what he saw, which can have changed since: of one that is not open, its row
     const changed = x.id !== item ? x.changed : saw?.id === x.id ? saw.changed : '';
@@ -5391,7 +5394,7 @@ code { font-family:var(--mono); font-size:.92em }
     if (view === 'attention' && id === atList) return;
     looksFirst.add(id);
     show('attention', chat, id);
-    if (view === 'attention' && id === atList) checkItems();
+    if (view === 'attention' && id === atList) checkItems(false);
   }
   $('to-tasks').onclick = () => board(false);
   $('to-done').onclick = () => board(true);
@@ -6034,7 +6037,7 @@ code { font-family:var(--mono); font-size:.92em }
       d.folders ??= [];
       if (d.day) d.day.code ??= [];
       nameRepos(d);
-      for (const x of d.forges.flatMap((own) => own.rows)) { x.name = x.place = repoNames.get(addressOf(x)) || x.cwd.split('/').at(-1) || 'no project'; x.project = x.cwd; x.group = x.repo || x.cwd; }
+      for (const x of d.forges.flatMap((own) => own.rows)) { x.name = x.place = repoNames.get(addressOf(x)) || (x.repo ? x.cwd.split('/').at(-1) : folderName(x.cwd, d.folders)) || 'no project'; x.project = x.cwd; x.group = x.repo || x.cwd; }
       // an answer for the chat he just left takes nothing from the one he opened since
       state = { ...d, tasks: letGo(d.tasks), find, attention: listAt(d.forges), talk: d.talk.chat === chat ? d.talk : state.talk };
       imageDir = d.images;

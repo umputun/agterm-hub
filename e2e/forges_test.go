@@ -349,7 +349,7 @@ func TestForge_AListThePageDoesNotKnowHasItsTabAndItsWords(t *testing.T) {
 	h.front.stand("/api/begin", answer(http.StatusOK, map[string]any{"refused": []any{map[string]any{"item": "chats/2", "error": "Not now"}}}))
 	p := h.attention()
 	assert.Equal(t, []string{"to-tasks", "to-done", "to-chats", "to-github", "to-chat"}, get[[]string](p, "[...document.querySelectorAll('.tab:not([hidden])')].map((n) => n.id)"))
-	assert.Equal(t, map[string]any{"list": "chats"}, p.asks("/api/check", func() { p.click("#to-chats") }))
+	assert.Equal(t, map[string]any{"list": "chats", "pressed": false}, p.asks("/api/check", func() { p.click("#to-chats") }))
 	assert.Equal(t, []string{"what is it?", "fix the form"}, p.items())
 	assert.Equal(t, []string{"2", "Search Chats ⌃F", "ted in #design"}, []string{p.text("#chats-count"), p.attr("#query", "placeholder"), p.text("#item-list .item .number")})
 	p.press("Control+s")

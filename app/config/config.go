@@ -110,7 +110,7 @@ func (c *Config) Set(name string, value *string) error {
 }
 
 // Text is the user's own text of that name, else the built-in one. A file of the user that is empty counts as empty,
-// but as none for a summary, which nothing can write without words.
+// but as none for a text that needs words, see wordless.
 func (c *Config) Text(name string) (string, error) {
 	builtin, err := c.Builtin(name)
 	if err != nil {

@@ -98,7 +98,8 @@ type Lists interface {
 	Details(ctx context.Context, id int64) (inbox.Details, error)
 	Look(ctx context.Context, window string, id int64, changed string) error
 	Hide(ctx context.Context, id int64, changed string, hide bool) error
-	Check(list string)
+	// Check has a list read again. The user pressed for it, or only opened the list
+	Check(list string, pressed bool)
 }
 
 // Forges know the projects, and the PRs, issues and discussions that tasks are named by. A window is named by its id.

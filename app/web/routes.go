@@ -408,11 +408,12 @@ func (s *Server) placeRoutes(r *routegroup.Bundle) {
 var repoName = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 
 func (s *Server) itemRoutes(r *routegroup.Bundle) {
-	type forge struct {
-		List string `json:"list"`
+	type check struct {
+		List    string `json:"list"`
+		Pressed bool   `json:"pressed"`
 	}
-	r.HandleFunc("POST /check", act(s, func(_ context.Context, win Window, req forge) error {
-		win.CheckList(req.List)
+	r.HandleFunc("POST /check", act(s, func(_ context.Context, win Window, req check) error {
+		win.CheckList(req.List, req.Pressed)
 		return nil
 	}))
 	r.HandleFunc("POST /begin", post(s, func(ctx context.Context, win Window, req itemArgs) (any, error) {

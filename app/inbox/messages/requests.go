@@ -173,10 +173,11 @@ func (s *sorter) apply(c chat, answer json.RawMessage) ([]change, error) {
 		}
 		next := s.change(one)
 		if one.Number == 0 {
-			// what is settled never comes back by its old messages, nor does the start of an old thread
+			// what is settled never comes back by its old messages, nor does the start of an old thread. An edit can add a
+			// request to a message of one that is open
 			fresh := func(id string) bool {
-				_, belongs := c.owned[id]
-				return !belongs && !given[id].Mine && !given[id].Deleted && given[id].At > s.since
+				open, belongs := c.owned[id]
+				return (!belongs || open && given[id].News) && !given[id].Mine && !given[id].Deleted && given[id].At > s.since
 			}
 			if one.Action == actionDone || !slices.ContainsFunc(one.Posts, fresh) {
 				continue

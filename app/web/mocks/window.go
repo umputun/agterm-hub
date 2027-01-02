@@ -42,7 +42,7 @@ import (
 //			BroughtUpFunc: func(wish int64)  {
 //				panic("mock out the BroughtUp method")
 //			},
-//			CheckListFunc: func(name string)  {
+//			CheckListFunc: func(name string, pressed bool)  {
 //				panic("mock out the CheckList method")
 //			},
 //			ChoosePilotFunc: func(ctx context.Context, task int64, on bool) (bool, error) {
@@ -245,7 +245,7 @@ type WindowMock struct {
 	BroughtUpFunc func(wish int64)
 
 	// CheckListFunc mocks the CheckList method.
-	CheckListFunc func(name string)
+	CheckListFunc func(name string, pressed bool)
 
 	// ChoosePilotFunc mocks the ChoosePilot method.
 	ChoosePilotFunc func(ctx context.Context, task int64, on bool) (bool, error)
@@ -481,6 +481,8 @@ type WindowMock struct {
 		CheckList []struct {
 			// Name is the name argument value.
 			Name string
+			// Pressed is the pressed argument value.
+			Pressed bool
 		}
 		// ChoosePilot holds details about calls to the ChoosePilot method.
 		ChoosePilot []struct {
@@ -1244,19 +1246,21 @@ func (mock *WindowMock) BroughtUpCalls() []struct {
 }
 
 // CheckList calls CheckListFunc.
-func (mock *WindowMock) CheckList(name string) {
+func (mock *WindowMock) CheckList(name string, pressed bool) {
 	if mock.CheckListFunc == nil {
 		panic("WindowMock.CheckListFunc: method is nil but Window.CheckList was just called")
 	}
 	callInfo := struct {
-		Name string
+		Name    string
+		Pressed bool
 	}{
-		Name: name,
+		Name:    name,
+		Pressed: pressed,
 	}
 	mock.lockCheckList.Lock()
 	mock.calls.CheckList = append(mock.calls.CheckList, callInfo)
 	mock.lockCheckList.Unlock()
-	mock.CheckListFunc(name)
+	mock.CheckListFunc(name, pressed)
 }
 
 // CheckListCalls gets all the calls that were made to CheckList.
@@ -1264,10 +1268,12 @@ func (mock *WindowMock) CheckList(name string) {
 //
 //	len(mockedWindow.CheckListCalls())
 func (mock *WindowMock) CheckListCalls() []struct {
-	Name string
+	Name    string
+	Pressed bool
 } {
 	var calls []struct {
-		Name string
+		Name    string
+		Pressed bool
 	}
 	mock.lockCheckList.RLock()
 	calls = mock.calls.CheckList

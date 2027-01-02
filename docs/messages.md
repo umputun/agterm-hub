@@ -19,7 +19,7 @@ With `messages-command` empty the list is gone again. What it had stays in its f
 
 ## What is on the list
 
-A judge, which is an agent of yours without tools, reads each chat with something new and finds the requests in it. They
+A judge, which is an agent of yours, reads each chat with something new and finds the requests in it. They
 are under Needs you when you owe an answer or work, and under Waiting when the next step is somebody else’s.
 
 - A request stays the same one until it is settled. What comes later about it belongs to it, and what comes after it was
@@ -28,6 +28,8 @@ are under Needs you when you owe an answer or work, and under Waiting when the n
 - The judge tells when more of a request is likely to follow, such as after “I have a question”. That one shows once the
   rest is there, after `messages-wait-minutes` at the latest. A press on “Checked” shows it at once.
 - The judge names the project when the chat makes it clear. You can pick another one, and yours stays.
+- Of a chat with a lot of news the judge reads the oldest first, 100 messages at a time, until it has read them all. What is
+  older than a week by then is not read.
 - A chat for which the judge gave no usable answer three times is named under “Not read” until somebody writes there again,
   or you press “Checked”.
 
@@ -150,8 +152,11 @@ before each reply: that a task is on autopilot is no answer to that.
 
 - The messages, the requests and the cursor are in `messages.db` in the folder of the hub, for you alone. Messages older
   than 30 days are deleted unless a request or a thread that goes on needs them, and requests 30 days after they were
-  settled or hidden. Removing the file while the hub is stopped forgets all of it.
+  settled or hidden. Removing the file while the hub is stopped forgets all of it, and the requests are numbered from 1
+  again. So finish the tasks you started from a message and clear the texts in their boxes before, or they show at the
+  new requests with these numbers.
 - The judge reads the messages, so they go to the company whose agent it is. The setting `judge-messages` says which one.
-  As it comes, that is the judge of your private repos.
+  As it comes, that is the judge of your private repos, but Claude when that one is `jev` or `rules`: only an agent can read
+  a chat. It has no tools, but for the web search of Antigravity, which cannot be switched off.
 - The agent of a task reads the chat around its request.
 - `agterm-hub messages` prints counts and places, and no word of a chat.

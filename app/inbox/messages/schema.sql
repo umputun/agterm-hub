@@ -4,6 +4,7 @@ CREATE TABLE feed (
     command TEXT NOT NULL DEFAULT '', -- the one the cursor is from
     cursor  TEXT NOT NULL DEFAULT '',
     user    TEXT NOT NULL DEFAULT '', -- what others call the user there
+    brought REAL NOT NULL DEFAULT 0, -- when the last check began whose messages were kept
     checked REAL NOT NULL DEFAULT 0, -- when the last check that worked began
     error   TEXT NOT NULL DEFAULT '',
     opened  INTEGER NOT NULL DEFAULT 0 -- the user opened the list once

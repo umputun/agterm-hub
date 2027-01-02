@@ -133,7 +133,7 @@ type Task struct {
 	Pilot        int     `db:"pilot"`  // 1 answers by itself, -1 asks the user, 0 follows the switch of the window
 	Origin       string  `db:"origin"` // the source it was added with, which stays when it goes on in a session of the hub
 	Item         string  `db:"item"`   // the id of the item it was started from, "" for none
-	// ItemVersion is that of the item its session knows, "" for an item whose news it is not told of
+	// ItemVersion is that of the item at the start or in the last news the session got, "" for one whose news it is not told of
 	ItemVersion string `db:"item_version"`
 	Flew        int    `db:"flew"` // 1 was on autopilot at some time, 0 never was, -1 nobody can tell
 }

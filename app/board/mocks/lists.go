@@ -16,7 +16,7 @@ import (
 //
 //		// make and configure a mocked board.Lists
 //		mockedLists := &ListsMock{
-//			CheckFunc: func(list string)  {
+//			CheckFunc: func(list string, pressed bool)  {
 //				panic("mock out the Check method")
 //			},
 //			DetailsFunc: func(ctx context.Context, id int64) (inbox.Details, error) {
@@ -45,7 +45,7 @@ import (
 //	}
 type ListsMock struct {
 	// CheckFunc mocks the Check method.
-	CheckFunc func(list string)
+	CheckFunc func(list string, pressed bool)
 
 	// DetailsFunc mocks the Details method.
 	DetailsFunc func(ctx context.Context, id int64) (inbox.Details, error)
@@ -71,6 +71,8 @@ type ListsMock struct {
 		Check []struct {
 			// List is the list argument value.
 			List string
+			// Pressed is the pressed argument value.
+			Pressed bool
 		}
 		// Details holds details about calls to the Details method.
 		Details []struct {
@@ -133,19 +135,21 @@ type ListsMock struct {
 }
 
 // Check calls CheckFunc.
-func (mock *ListsMock) Check(list string) {
+func (mock *ListsMock) Check(list string, pressed bool) {
 	if mock.CheckFunc == nil {
 		panic("ListsMock.CheckFunc: method is nil but Lists.Check was just called")
 	}
 	callInfo := struct {
-		List string
+		List    string
+		Pressed bool
 	}{
-		List: list,
+		List:    list,
+		Pressed: pressed,
 	}
 	mock.lockCheck.Lock()
 	mock.calls.Check = append(mock.calls.Check, callInfo)
 	mock.lockCheck.Unlock()
-	mock.CheckFunc(list)
+	mock.CheckFunc(list, pressed)
 }
 
 // CheckCalls gets all the calls that were made to Check.
@@ -153,10 +157,12 @@ func (mock *ListsMock) Check(list string) {
 //
 //	len(mockedLists.CheckCalls())
 func (mock *ListsMock) CheckCalls() []struct {
-	List string
+	List    string
+	Pressed bool
 } {
 	var calls []struct {
-		List string
+		List    string
+		Pressed bool
 	}
 	mock.lockCheck.RLock()
 	calls = mock.calls.Check

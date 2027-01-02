@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -225,17 +226,17 @@ func TestWindow_ItemsOfTwoListsWithOneNumberStayApart(t *testing.T) {
 			},
 			HideFunc:  func(context.Context, int64, string, bool) error { done = append(done, "hide"); return nil },
 			LookFunc:  func(context.Context, string, int64, string) error { done = append(done, "look"); return nil },
-			CheckFunc: func(name string) { done = append(done, "check "+name) },
+			CheckFunc: func(name string, pressed bool) { done = append(done, fmt.Sprintf("check %s %t", name, pressed)) },
 			StateFunc: state("other", "other/5"),
 		}
 		b.lists.StateFunc = state("forge", "github.com/owner/app#5")
-		b.lists.CheckFunc = func(string) {}
+		b.lists.CheckFunc = func(string, bool) {}
 		b.Lists = append(b.Lists, other)
 
 		require.NoError(t, b.Hide(b.ctx(), "other/5", "v", true))
 		require.NoError(t, b.SeeItem(b.ctx(), "other/5", "v"))
-		b.CheckList("other")
-		assert.Equal(t, []string{"hide", "look", "check other"}, done)
+		b.CheckList("other", true)
+		assert.Equal(t, []string{"hide", "look", "check other true"}, done)
 		for _, id := range []inbox.ID{"", "5", "other/0", "third/5"} {
 			require.ErrorIs(t, b.Hide(b.ctx(), id, "v", true), errNoItem, id)
 			require.ErrorIs(t, b.Begin(b.ctx(), id, "", 0), errNoItem, id)

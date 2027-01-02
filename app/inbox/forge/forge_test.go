@@ -118,8 +118,8 @@ func newManagerTest(t *testing.T) *managerTest {
 		Drafted:  func() ([]int64, error) { return m.drafted, m.noDraft }, Now: func() time.Time { return m.at }})
 	require.NoError(t, err)
 	m.Manager = made
-	made.Check(GitHub)
-	made.Check(GitLab)
+	made.Check(GitHub, false)
+	made.Check(GitLab, false)
 	t.Cleanup(func() { assert.NoError(t, made.Close()) })
 	return m
 }
@@ -203,8 +203,8 @@ func TestManager_AForgeIsCheckedWhenItIsDue(t *testing.T) {
 	}
 	m.tick()
 	assert.Equal(t, 1, asked())
-	m.Check("elsewhere")
-	m.Check(GitHub)
+	m.Check("elsewhere", false)
+	m.Check(GitHub, false)
 	m.tick()
 	assert.Equal(t, 2, asked())
 	m.at = m.at.Add(10 * time.Minute)
@@ -236,7 +236,7 @@ func TestManager_NothingIsReadBeforeTheListWasOpened(t *testing.T) {
 	assert.False(t, m.state()[0].Opened)
 	assert.Zero(t, m.state()[0].Checked)
 
-	m.Check(GitHub)
+	m.Check(GitHub, false)
 	m.tick()
 	assert.NotEmpty(t, m.hub.calls)
 	assert.Empty(t, m.lab.asked)
@@ -271,7 +271,7 @@ func TestManager_ACheckAskedForDuringOneRunsAfterIt(t *testing.T) {
 	m.Settle(t.Context(), "w1", View{Sessions: []string{m.checkout("app", "github.com/owner/app")}})
 	m.clocks[GitHub].running, m.clocks[GitHub].next = true, m.at.Add(time.Hour)
 	assert.True(t, m.state()[0].Checking)
-	m.Check(GitHub)
+	m.Check(GitHub, false)
 	m.checked(GitHub)
 	assert.False(t, m.state()[0].Checking)
 	assert.True(t, m.clocks[GitHub].next.IsZero())
@@ -287,7 +287,7 @@ func TestManager_ACheckThatBrokeShowsUntilAGoodOne(t *testing.T) {
 	assert.Zero(t, m.state()[0].Checked)
 	clear(m.hub.fails)
 	m.noDraft = errors.New("no record")
-	m.Check(GitHub)
+	m.Check(GitHub, false)
 	m.tick()
 	assert.Empty(t, m.state()[0].Error)
 	assert.Len(t, m.state()[0].Rows, 1)
@@ -417,7 +417,7 @@ func TestManager_OneGitLabThatFailsStopsNoOther(t *testing.T) {
 	require.NoError(t, m.checkLabs(t.Context()))
 	assert.Empty(t, m.state()[1].Unread)
 	m.lab.broken = []string{"user"}
-	m.Check(GitLab)
+	m.Check(GitLab, false)
 	m.tick()
 	assert.Equal(t, "GitLab could not be read", m.state()[1].Error)
 	assert.Len(t, m.state()[1].Rows, 1)

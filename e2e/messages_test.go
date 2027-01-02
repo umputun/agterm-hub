@@ -189,3 +189,40 @@ func TestMessages_OfSeveralPickedOnesTheOneWithNoProjectStays(t *testing.T) {
 	p.press("Control+s")
 	assert.Equal(t, 1, p.count(fmt.Sprintf("#item-list section:has-text(%s)", quoted("no project"))))
 }
+
+func TestMessages_ASettledRequestWithATextCanStillGetAProject(t *testing.T) {
+	c := newChats(t)
+	c.bring("carol", "direct", []map[string]any{c.said("p1", "carol", 5, "add bob")}, wants(0, "Add bob", "", "p1"))
+	p := c.messages()
+	p.openItem("Add bob")
+	p.types("only look into it")
+	c.eventually("the text is kept", func() bool { return len(c.itemDrafts()) == 1 })
+	settled := wants(1, "Add bob", "", "p1", "p2")
+	settled["action"] = "done"
+	c.bring("carol", "direct", []map[string]any{c.said("p2", "ann", 0, "done")}, settled)
+	p.asks("/api/check", func() { p.click("#items :is(#folds, .list-ends) button:has-text('Checked')") })
+	p.until("document.querySelectorAll('#thread .post').length === 2")
+	p.click("#item-about .to-project")
+	p.choose("site")
+	p.until("document.querySelector('#item-about .to-project')?.textContent === 'site ⌄'")
+}
+
+func TestMessages_AProjectIsPickedFromWhatCameInByItsFullName(t *testing.T) {
+	c := newChats(t)
+	for id, folder := range map[string]string{"A": "work/src/app", "B": "own/src/app"} {
+		c.session(agtermtest.Session{ID: id, Name: id, Cwd: c.project(folder)})
+	}
+	waiting := wants(0, "Add bob", "", "p2")
+	waiting["action"] = "waiting"
+	c.bring("carol", "direct", []map[string]any{c.said("p1", "carol", 5, "fix the export"), c.said("p2", "carol", 4, "add bob")}, wants(0, "Fix the export", "site", "p1"), waiting)
+	p := c.messages()
+	p.until("!!document.querySelector('#events [data-item]')")
+	p.menu("#events >> text=Add bob")
+	p.click("#menu >> text=Start a task")
+	p.until("!document.getElementById('menu').hidden && document.getElementById('menu').textContent.includes('site')")
+	entries := p.texts("#menu button")
+	assert.Contains(t, entries, "work/src/app")
+	p.choose("own/src/app")
+	c.eventually("the task began", func() bool { return len(c.tasks()) == 1 })
+	assert.True(t, strings.HasSuffix(c.tasks()[0].Project, "/own/src/app"))
+}

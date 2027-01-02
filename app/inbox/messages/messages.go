@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	log "github.com/go-pkgz/lgr"
@@ -31,6 +32,10 @@ const listName = "messages"
 
 // chatsAtOnce is how many chats are read side by side. How many judges run is up to Options.Places.
 const chatsAtOnce = 4
+
+// judgeGivesUp is after how many failures in a row the rest of a check is not asked for: the judge is missing, signed out
+// or down.
+const judgeGivesUp = 3
 
 const (
 	errGone    = store.RefusedError("It is not in the list any more")
@@ -195,15 +200,17 @@ func (m *Manager) Leave(name string) {
 // Name stands in the ids of the requests.
 func (m *Manager) Name() string { return listName }
 
-// Check has the chats read with the next Tick, or right after a check that runs already, and shows what was held back.
-// The first call is the user opening the list, from which on it is read by itself. Another list than this is ignored.
-func (m *Manager) Check(list string) {
+// Check has the chats read with the next Tick, or right after a check that runs already. One the user pressed for shows
+// what was held back too, and tries the chats again that were given up on. The first call is the user opening the list, from
+// which on it is read by itself. Another list than this is ignored.
+func (m *Manager) Check(list string, pressed bool) {
 	if list != listName {
 		return
 	}
 	m.mu.Lock()
 	first := !m.clock.opened
-	m.clock.opened, m.clock.pressed = true, true
+	// a press stays one until its check starts, also when the list is opened again meanwhile
+	m.clock.opened, m.clock.pressed = true, m.clock.pressed || pressed
 	m.clock.next, m.clock.again = time.Time{}, m.clock.running
 	m.mu.Unlock()
 	if first {
@@ -223,7 +230,8 @@ func (m *Manager) Tick() {
 	}
 	at := m.now()
 	prune := !at.Before(m.clock.prune)
-	check := m.set.Command != "" && m.clock.opened && !at.Before(m.clock.next)
+	// with no window there are no projects, and a request is judged once
+	check := m.set.Command != "" && m.clock.opened && len(m.windows) > 0 && !at.Before(m.clock.next)
 	if !prune && !check {
 		return
 	}
@@ -274,12 +282,12 @@ func (m *Manager) prune(at time.Time) {
 // time for none.
 func (m *Manager) checked(set Settings, began time.Time, pressed bool) time.Time {
 	until := began
-	hold := began.Add(time.Duration(set.Wait) * time.Minute)
+	own := round{set: set, at: seconds(began), hold: seconds(began.Add(time.Duration(set.Wait) * time.Minute)), pressed: pressed}
 	if pressed || set.Wait <= 0 {
 		// nothing is held that long
-		until, hold = began.AddDate(1, 0, 0), time.Time{}
+		until, own.hold = began.AddDate(1, 0, 0), 0
 	}
-	err := parallel.Safely(func() error { return m.check(m.ctx, set, began, hold, pressed) })
+	err := parallel.Safely(func() error { return m.check(m.ctx, own) })
 	if m.ctx.Err() != nil {
 		return time.Time{}
 	}
@@ -301,10 +309,17 @@ func (m *Manager) checked(set Settings, began time.Time, pressed bool) time.Time
 	return moment(next)
 }
 
-// check reads what is new and has the judge asked about each chat with news. hold is until when a request that is not
-// complete waits, the zero time for not at all.
-func (m *Manager) check(ctx context.Context, set Settings, began, hold time.Time, pressed bool) error {
-	if pressed {
+// round is what one check goes by.
+type round struct {
+	set     Settings
+	at      float64 // when it began
+	hold    float64 // until when a request that is not complete waits, 0 for not at all
+	pressed bool    // the user asked for it
+}
+
+// check reads what is new and has the judge asked about each chat with news.
+func (m *Manager) check(ctx context.Context, r round) error {
+	if r.pressed {
 		if err := m.book.again(ctx); err != nil {
 			return err
 		}
@@ -314,20 +329,20 @@ func (m *Manager) check(ctx context.Context, set Settings, began, hold time.Time
 		return err
 	}
 	cursor := last.Cursor
-	if last.Command != set.Command {
+	if last.Command != r.set.Command {
 		cursor = ""
 	}
-	got, err := (&feed{run: m.opts.Run, command: set.Command}).read(ctx, cursor)
+	got, err := (&feed{run: m.opts.Run, command: r.set.Command}).read(ctx, cursor)
 	if err != nil {
 		return err
 	}
 	for _, one := range got.refused {
 		log.Printf("[WARN] the program for the chats: %s", one)
 	}
-	if err = m.book.save(ctx, got, seconds(began)); err != nil {
+	if err = m.book.save(ctx, got, r.at); err != nil {
 		return err
 	}
-	due, err := m.book.due(ctx)
+	due, err := m.book.due(ctx, r.at)
 	if err != nil || len(due) == 0 {
 		return err
 	}
@@ -338,59 +353,77 @@ func (m *Manager) check(ctx context.Context, set Settings, began, hold time.Time
 	}
 	own := reader{
 		book:   m.book,
-		judge:  set.Judge,
-		name:   set.JudgeName,
+		round:  r,
 		places: m.opts.Places,
 		sorter: sorter{
 			user:     cmp.Or(got.user, last.User),
 			rules:    rules,
-			model:    set.Model,
+			model:    r.set.Model,
 			projects: m.projects(),
-			since:    seconds(began) - newsFor.Seconds(),
+			since:    r.at - newsFor.Seconds(),
 		},
-		at: seconds(began),
 	}
-	if !hold.IsZero() {
-		own.hold = seconds(hold)
+	if err = parallel.Do(ctx, len(due), chatsAtOnce, func(ctx context.Context, n int) error { return own.read(ctx, due[n]) }); err != nil {
+		return err
 	}
-	return parallel.Do(ctx, len(due), chatsAtOnce, func(ctx context.Context, n int) error { return own.read(ctx, due[n]) })
+	if own.failed.Load() {
+		return shownError(r.set.JudgeName + " could not be asked about the chats")
+	}
+	return nil
 }
 
 // reader has the judge read the chats of one check.
 type reader struct {
+	round
 	book   *book
-	judge  Asker
-	name   string
 	places chan struct{}
 	sorter sorter
-	at     float64
-	hold   float64 // until when a request that is not complete waits, 0 for not at all
+
+	failed atomic.Bool  // the judge gave no answer at least once
+	inRow  atomic.Int32 // how often since its last answer
 }
 
-// read finds the requests of one chat. An error is a judge that cannot be reached, after which none is asked for the
-// rest of the check.
+// read finds the requests of one chat, of its oldest news first. A judge that fails at it is no error, since that can be
+// up to this chat alone.
 func (r *reader) read(ctx context.Context, c chat) error {
-	if err := r.book.fill(ctx, &c, r.at); err != nil {
-		return err
+	for more := true; more; {
+		var err error
+		if more, err = r.part(ctx, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// part has the judge asked once, and tells if the chat has more news than fit into the question.
+func (r *reader) part(ctx context.Context, c chat) (more bool, err error) {
+	if r.inRow.Load() >= judgeGivesUp {
+		return false, nil
+	}
+	if err = r.book.fill(ctx, &c, r.at); err != nil {
+		return false, err
 	}
 	ask, err := r.sorter.question(c)
 	if err != nil {
-		return err
+		return false, err
 	}
 	answer, err := r.ask(ctx, ask)
 	if ctx.Err() != nil {
-		return fmt.Errorf("ask the judge: %w", ctx.Err())
+		return false, fmt.Errorf("ask the judge: %w", ctx.Err())
 	}
 	if err != nil {
 		log.Printf("[WARN] the judge of the messages: %s", proc.Tail(err))
-		return errors.Join(shownError(r.name+" could not be asked about the chats"), r.book.tried(ctx, c.ID, r.at))
+		r.failed.Store(true)
+		r.inRow.Add(1)
+		return false, r.book.tried(ctx, c.ID, r.at)
 	}
+	r.inRow.Store(0)
 	changes, err := r.sorter.apply(c, json.RawMessage(answer))
 	if err != nil {
 		log.Printf("[WARN] an answer about a chat cannot be used: %v", err)
-		return r.book.unusable(ctx, c.ID, r.at)
+		return false, r.book.unusable(ctx, c.ID, r.at)
 	}
-	return r.book.judged(ctx, c, changes, r.at, r.hold)
+	return c.more, r.book.judged(ctx, c, changes, r.round)
 }
 
 // ask gives the place back also when the judge breaks, since the other lists wait for the same ones.
@@ -398,7 +431,7 @@ func (r *reader) ask(ctx context.Context, p agents.Prompt) ([]byte, error) {
 	select {
 	case r.places <- struct{}{}:
 		defer func() { <-r.places }()
-		return r.judge.Ask(ctx, p) //nolint:wrapcheck // read says it
+		return r.set.Judge.Ask(ctx, p) //nolint:wrapcheck // read says it
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -577,12 +610,19 @@ func (m *Manager) Details(ctx context.Context, number int64) (inbox.Details, err
 	if err != nil {
 		return inbox.Details{}, err
 	}
-	posts, own, truncated, err := m.book.talk(ctx, one.request)
+	found, err := m.book.talk(ctx, one.request)
 	if err != nil {
 		return inbox.Details{}, err
 	}
-	talk := &inbox.Talk{Chat: one.Name, Kind: one.Kind, Checked: last.Checked, Posts: []inbox.Said{}, Truncated: truncated}
-	for _, said := range posts {
+	talk := &inbox.Talk{
+		Title:     one.Title,
+		Chat:      one.Name,
+		Kind:      one.Kind,
+		Checked:   last.Brought,
+		Posts:     []inbox.Said{},
+		Truncated: found.truncated,
+	}
+	for _, said := range found.posts {
 		files := []string{}
 		if err = json.Unmarshal([]byte(said.Files), &files); err != nil {
 			return inbox.Details{}, fmt.Errorf("read the files of a message: %w", err)
@@ -596,7 +636,7 @@ func (m *Manager) Details(ctx context.Context, number int64) (inbox.Details, err
 			Files:  files,
 			At:     said.At,
 			Mine:   said.Mine,
-			Own:    own[said.ID],
+			Own:    found.own[said.ID],
 		})
 	}
 	return inbox.Details{

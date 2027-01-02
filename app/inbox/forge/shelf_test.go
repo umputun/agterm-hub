@@ -153,7 +153,7 @@ func TestManager_WhatIsHiddenAtGitHubIsShared(t *testing.T) {
 		return inbox.Item{}
 	}
 	again := func() {
-		m.Check(GitHub)
+		m.Check(GitHub, false)
 		m.tick()
 	}
 	keeps := func(want string) {

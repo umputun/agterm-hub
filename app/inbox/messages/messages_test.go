@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -58,7 +59,7 @@ func newDesk(t *testing.T) *desk {
 	}}
 	d.set = Settings{Command: "chats", Minutes: 10, Wait: 5, Judge: d.judge, JudgeName: "Claude"}
 	d.open(filepath.Join(t.TempDir(), "messages.db"))
-	d.Check(listName)
+	d.Check(listName, false)
 	return d
 }
 
@@ -252,12 +253,15 @@ func TestManager_AHeldRequestShowsOnceItIsCompleteOrTheUserChecksAndNeverOnceSet
 		name   string
 		answer string
 		press  bool
+		opens  bool
 		want   []string
 	}{
 		{name: "complete", answer: wants(1, "respond", "Which color?", "p2"), want: []string{"needs: Which color?"}},
 		{name: "settled", answer: wants(1, "done", "Nothing", "p2"), want: []string{}},
 		{name: "still not complete", answer: unfinished(wants(1, "respond", "A question", "p2")), want: []string{}},
 		{name: "pressed", answer: unfinished(wants(1, "respond", "A question", "p2")), press: true, want: []string{"needs: A question"}},
+		{name: "opened again", answer: unfinished(wants(1, "respond", "A question", "p2")), opens: true, want: []string{}},
+		{name: "pressed and opened again", answer: unfinished(wants(1, "respond", "A question", "p2")), press: true, opens: true, want: []string{"needs: A question"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -269,7 +273,10 @@ func TestManager_AHeldRequestShowsOnceItIsCompleteOrTheUserChecksAndNeverOnceSet
 			d.says("carol", []string{d.said("p2", 11, "carol", "which color?")}, tt.answer)
 			d.Set(d.set)
 			if tt.press {
-				d.Check(listName)
+				d.Check(listName, true)
+			}
+			if tt.opens {
+				d.Check(listName, false)
 			}
 			d.pass(time.Minute)
 			assert.Equal(t, tt.want, d.shown())
@@ -306,17 +313,44 @@ func TestManager_WithNothingNewTheAdapterRunsOnceAndNobodyIsAsked(t *testing.T) 
 	assert.Empty(t, d.State(t.Context(), "w1", nil, nil))
 }
 
-func TestManager_MessagesTheJudgeWasNotGivenHaveItAskedNoSecondTime(t *testing.T) {
+func TestManager_AChatWithALotOfNewsIsReadFromTheOldestToTheNewest(t *testing.T) {
 	d := newDesk(t)
-	posts := make([]string, 120)
+	posts := make([]string, 250)
 	for i := range posts {
-		posts[i] = d.said(fmt.Sprintf("p%d", i), float64(i-200), "carol", "a line")
+		posts[i] = d.said(fmt.Sprintf("p%03d", i), float64(i-300), "carol", "a line")
 	}
 	d.says("carol", posts)
 	d.pass(0)
-	assert.Len(t, d.last().Posts, postsMost)
+	calls := d.judge.AskCalls()
+	parts := make([]string, len(calls))
+	for i, call := range calls {
+		given := d.asked(call.P).Posts
+		assert.Len(t, given, postsMost)
+		parts[i] = given[0].ID + " to " + given[len(given)-1].ID
+	}
+	assert.Equal(t, []string{"p000 to p099", "p100 to p199", "p150 to p249"}, parts)
+	d.pass(10 * time.Minute)
+	assert.Len(t, d.judge.AskCalls(), 3)
+}
+
+func TestManager_NobodyIsAskedForWhatWasTakenBackOrGotTooOld(t *testing.T) {
+	d := newDesk(t)
+	d.says("carol", []string{d.said("p1", -3, "carol", "fix the export"), d.said("p2", -2, "carol", "hello")}, wants(0, "work", "Fix the export", "p1"))
+	d.pass(0)
+	d.says("carol", []string{`{"id":"p2","deleted":true}`})
 	d.pass(10 * time.Minute)
 	assert.Len(t, d.judge.AskCalls(), 1)
+	d.says("carol", []string{`{"id":"p1","deleted":true}`}, wants(1, "done", "Fix the export", "p1"))
+	d.pass(10 * time.Minute)
+	assert.Len(t, d.judge.AskCalls(), 2, "it was part of an open request")
+	assert.Empty(t, d.shown())
+	d.says("bob", []string{d.said("p1", 21, "bob", "fix the form")})
+	d.askErr = errors.New("signed out")
+	d.pass(10 * time.Minute)
+	d.says("bob", nil)
+	d.pass(8 * 24 * time.Hour)
+	d.pass(10 * time.Minute)
+	assert.Len(t, d.judge.AskCalls(), 3)
 }
 
 func TestManager_WhatOnlyTheUserWroteAsksNobodyUnlessSomethingIsOpen(t *testing.T) {
@@ -357,7 +391,7 @@ func TestManager_AJudgeThatIsDownLosesNothingAndABadAnswerIsTriedThreeTimes(t *t
 	assert.Empty(t, d.list().Error)
 	assert.Equal(t, []inbox.Unread{{Repo: "carol", Error: errUnread.Error()}}, d.list().Unread)
 	d.says("carol", nil, wants(0, "work", "Fix the export", "p1"))
-	d.Check(listName)
+	d.Check(listName, true)
 	d.pass(time.Minute)
 	assert.Equal(t, []string{"needs: Fix the export"}, d.shown())
 	assert.Empty(t, d.list().Unread)
@@ -376,13 +410,71 @@ func TestManager_AChatTheJudgeAlwaysFailsAtHoldsUpNoOther(t *testing.T) {
 	d.pass(0)
 	d.says("carol", []string{d.said("p1", 5, "carol", "fix the export")}, wants(0, "work", "Fix the export", "p1"))
 	require.NoError(t, d.book.save(t.Context(), batch{chats: []talk{{id: "id-carol", name: "carol", kind: kindDirect, posts: []post{{Chat: "id-carol", ID: "p1", Author: "carol", At: seconds(d.at), Text: "fix it", Files: "[]"}}}}}, seconds(d.at)))
-	due, err := d.book.due(t.Context())
+	due, err := d.book.due(t.Context(), seconds(d.at))
 	require.NoError(t, err)
 	require.Len(t, due, 2)
 	assert.Equal(t, []string{"carol", "bob"}, []string{due[0].Name, due[1].Name})
 	d.pass(10 * time.Minute)
 	d.pass(10 * time.Minute)
 	assert.Equal(t, []string{"needs: Fix the export"}, d.shown())
+}
+
+func TestManager_AFailureAtOneChatLeavesTheAnswersAboutTheOthers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newDesk(t)
+		answer := d.judge.AskFunc
+		d.judge.AskFunc = func(ctx context.Context, p agents.Prompt) ([]byte, error) {
+			if d.asked(p).Chat.Name == "bob" {
+				return nil, errors.New("it refused")
+			}
+			time.Sleep(time.Second)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return answer(ctx, p)
+		}
+		d.says("carol", nil, wants(0, "work", "Fix the export", "p1"))
+		d.output = `{"conversations":[` + conversation("bob", d.said("p1", -3, "bob", "fix the form")) + "," +
+			conversation("carol", d.said("p1", -3, "carol", "fix the export")) + `]}`
+		d.pass(0)
+		assert.Equal(t, []string{"needs: Fix the export"}, d.shown())
+		assert.Equal(t, "Claude could not be asked about the chats", d.list().Error)
+		got, err := d.Details(t.Context(), 1)
+		require.NoError(t, err)
+		assert.InDelta(t, seconds(d.at), got.Talk.Checked, 0.001, "the chat was read all the same")
+	})
+}
+
+func TestManager_AJudgeThatIsDownIsNotAskedAboutEachChat(t *testing.T) {
+	d := newDesk(t)
+	chats := make([]string, 20)
+	for i := range chats {
+		chats[i] = conversation(fmt.Sprintf("chat %d", i), d.said("p1", -3, "carol", "fix the export"))
+	}
+	d.output = `{"conversations":[` + strings.Join(chats, ",") + `]}`
+	d.askErr = errors.New("signed out")
+	d.pass(0)
+	assert.LessOrEqual(t, len(d.judge.AskCalls()), judgeGivesUp+chatsAtOnce-1)
+}
+
+func TestManager_AnEditCanAddARequestToTheMessageOfAnother(t *testing.T) {
+	d := newDesk(t)
+	d.says("carol", []string{d.said("p1", -3, "carol", "fix the export")}, wants(0, "work", "Fix the export", "p1"))
+	d.pass(0)
+	both := []string{wants(1, "work", "Fix the export", "p1"), wants(0, "work", "Fix the form", "p1")}
+	d.says("carol", []string{d.said("p1", -3, "carol", "fix the export and the form")}, both...)
+	d.pass(10 * time.Minute)
+	assert.Equal(t, []string{"needs: Fix the form", "needs: Fix the export"}, d.shown())
+}
+
+func TestManager_NoChatIsReadWhileNoWindowHasToldItsProjects(t *testing.T) {
+	d := newDesk(t)
+	d.Leave("w1")
+	d.pass(0)
+	assert.Empty(t, d.run.RunCalls())
+	d.Settle("w1", []string{"/home/user/app"})
+	d.pass(time.Second)
+	assert.Len(t, d.run.RunCalls(), 1)
 }
 
 func TestManager_TheOldStartOfAThreadAsksNobodyAndStaysWithItsRequest(t *testing.T) {
@@ -470,10 +562,10 @@ func TestManager_TheListIsThereAfterARestartAndNotReadBeforeItWasOpened(t *testi
 	d.pass(0)
 	assert.Empty(t, d.run.RunCalls())
 	assert.False(t, d.list().Opened)
-	d.Check("github")
+	d.Check("github", false)
 	d.pass(0)
 	assert.Empty(t, d.run.RunCalls())
-	d.Check(listName)
+	d.Check(listName, false)
 	d.pass(0)
 	d.open(path)
 	assert.Equal(t, []string{"needs: Fix it"}, d.shown())

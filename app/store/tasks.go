@@ -182,7 +182,7 @@ func (c *conn) giveTask(t Task, f firstText) {
 	c.mailTask(t, Message{Kind: kind, Text: f.Words, Brief: f.Brief, Log: line})
 }
 
-// Beginning is a task the user starts from an item of a forge.
+// Beginning is a task the user starts from an item of a list.
 type Beginning struct {
 	Task  Task
 	Box   string // the item whose box the text was typed in, "" for the box over the list

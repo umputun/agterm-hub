@@ -22,7 +22,7 @@ const (
 	newsFor  = 7 * 24 * time.Hour
 	keptFor  = 30 * 24 * time.Hour
 	dayAhead = 24 * time.Hour
-	// how many of the newest messages of a chat are given to the judge, and how many are shown
+	// how many messages of a chat are given to the judge at once, and how many are shown
 	postsMost = 100
 	// after so many answers in a row that cannot be used a chat waits for news
 	failedMost = 3
@@ -38,6 +38,7 @@ type state struct {
 	Command string  `db:"command"`
 	Cursor  string  `db:"cursor"`
 	User    string  `db:"user"`
+	Brought float64 `db:"brought"`
 	Checked float64 `db:"checked"`
 	Error   string  `db:"error"`
 	Opened  bool    `db:"opened"`
@@ -49,6 +50,7 @@ type chat struct {
 	Name  string    `db:"name"`
 	Kind  string    `db:"kind"`
 	posts []post    // the oldest first
+	more  bool      // there is more news, later than these
 	open  []request // found earlier and not settled
 	// of each message that belongs to a request, whether one of them is still open
 	owned map[string]bool
@@ -93,7 +95,7 @@ func openBook(ctx context.Context, path string) (*book, error) {
 
 func (b *book) state(ctx context.Context) (state, error) {
 	var res state
-	_, err := b.Get(ctx, "read how the last check went", &res, "SELECT command, cursor, user, checked, error, opened FROM feed")
+	_, err := b.Get(ctx, "read how the last check went", &res, "SELECT command, cursor, user, brought, checked, error, opened FROM feed")
 	return res, err
 }
 
@@ -108,7 +110,7 @@ func (b *book) save(ctx context.Context, got batch, at float64) error {
 	_, err := b.Tx(ctx, "keep the new messages", func(tx *sqlite.Tx) {
 		// an adapter with nothing new can leave its cursor out
 		tx.Exec(`UPDATE feed SET cursor = CASE WHEN ?2 = '' AND command = ?1 THEN cursor ELSE ?2 END, command = ?1,
-			user = ifnull(nullif(?3, ''), user)`, got.command, got.cursor, got.user)
+			user = ifnull(nullif(?3, ''), user), brought = ?4`, got.command, got.cursor, got.user, at)
 		for _, one := range got.chats {
 			b.add(tx, one, at)
 		}
@@ -154,12 +156,17 @@ func (b *book) isOpen(tx *sqlite.Tx, one post) bool {
 	return found
 }
 
-// due are the chats with something new for the judge, the one that was tried longest ago first. News nobody can want
-// anything by is taken as read: what the user wrote, or took back, where no request is open.
-func (b *book) due(ctx context.Context) ([]chat, error) {
-	_, err := b.Exec(ctx, "take messages as read", `UPDATE posts SET news = 0 WHERE news = 1
-		AND chat NOT IN (SELECT chat FROM posts WHERE news = 1 AND mine = 0 AND deleted = 0)
-		AND chat NOT IN (SELECT chat FROM requests WHERE closed = 0)`)
+// due are the chats with something new for the judge, the one that was tried longest ago first. News that fill leaves out is
+// taken as read, which is what was taken back or got too old and is in no open request. So is what only the user wrote
+// where no request is open.
+func (b *book) due(ctx context.Context, at float64) ([]chat, error) {
+	_, err := b.Tx(ctx, "take messages as read", func(tx *sqlite.Tx) {
+		tx.Exec(`UPDATE posts SET news = 0 WHERE news = 1 AND (deleted = 1 OR at <= ?) AND (chat, id) NOT IN
+			(SELECT chat, post FROM request_posts JOIN requests ON number = request WHERE closed = 0)`, at-newsFor.Seconds())
+		tx.Exec(`UPDATE posts SET news = 0 WHERE news = 1
+			AND chat NOT IN (SELECT chat FROM posts WHERE news = 1 AND mine = 0)
+			AND chat NOT IN (SELECT chat FROM requests WHERE closed = 0)`)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -172,15 +179,25 @@ func (b *book) due(ctx context.Context) ([]chat, error) {
 	return res, nil
 }
 
-// fill gives a chat its messages and its open requests, as its judge gets them.
+// fill gives a chat its messages and its open requests, as its judge gets them. Of a lot of news these are the oldest, with
+// nothing that came later, so that no part is judged before what was said ahead of it.
 func (b *book) fill(ctx context.Context, c *chat, at float64) error {
-	// those of open requests and the newest ones, and what these answer
-	err := b.Read.SelectContext(ctx, &c.posts, `
+	since := at - newsFor.Seconds()
+	later := post{At: math.MaxFloat64}
+	var err error
+	c.more, err = b.Get(ctx, "count the news of a chat", &later, `SELECT * FROM posts WHERE chat = ? AND news = 1 AND deleted = 0 AND at > ?
+		ORDER BY at, id LIMIT 1 OFFSET ?`, c.ID, since, postsMost)
+	if err != nil {
+		return err
+	}
+	// those of open requests, the news and the newest ones, and what these answer
+	err = b.Read.SelectContext(ctx, &c.posts, `
 		WITH own AS (SELECT post AS id FROM request_posts JOIN requests ON number = request WHERE chat = ?1 AND closed = 0),
-			recent AS (SELECT id FROM posts WHERE chat = ?1 AND at > ?2 AND deleted = 0 ORDER BY at DESC, id DESC LIMIT ?3),
+			recent AS (SELECT id FROM posts WHERE chat = ?1 AND at > ?2 AND deleted = 0 AND (at, id) < (?4, ?5)
+				ORDER BY news DESC, at DESC, id DESC LIMIT ?3),
 			given AS (SELECT id, thread FROM posts WHERE chat = ?1 AND (id IN (SELECT id FROM own) OR id IN (SELECT id FROM recent)))
 		SELECT * FROM posts WHERE chat = ?1 AND (id IN (SELECT id FROM given) OR id IN (SELECT thread FROM given)) ORDER BY at, id`,
-		c.ID, at-newsFor.Seconds(), postsMost)
+		c.ID, since, postsMost, later.At, later.ID)
 	if err != nil {
 		return fmt.Errorf("read the messages of a chat: %w", err)
 	}
@@ -209,16 +226,23 @@ func (b *book) fill(ctx context.Context, c *chat, at float64) error {
 	return nil
 }
 
-// judged keeps what an answer changes, and that the chat was read: all of it, since also what the judge was not given
-// would else have it asked again at each check.
-func (b *book) judged(ctx context.Context, c chat, changes []change, at, held float64) error {
-	_, err := b.Tx(ctx, "keep the requests of a chat", func(tx *sqlite.Tx) {
-		tx.Exec("UPDATE posts SET news = 0 WHERE chat = ? AND news = 1", c.ID)
-		tx.Exec("UPDATE chats SET failed = 0, tried = ? WHERE id = ?", at, c.ID)
+// judged keeps what an answer changes, and that the messages were read which the judge was given.
+func (b *book) judged(ctx context.Context, c chat, changes []change, r round) error {
+	ids := make([]string, len(c.posts))
+	for i, one := range c.posts {
+		ids[i] = one.ID
+	}
+	given, err := json.Marshal(ids)
+	if err != nil {
+		return fmt.Errorf("keep the requests of a chat: %w", err)
+	}
+	_, err = b.Tx(ctx, "keep the requests of a chat", func(tx *sqlite.Tx) {
+		tx.Exec("UPDATE posts SET news = 0 WHERE chat = ? AND news = 1 AND id IN (SELECT value FROM json_each(?))", c.ID, string(given))
+		tx.Exec("UPDATE chats SET failed = 0, tried = ? WHERE id = ?", r.at, c.ID)
 		for _, one := range changes {
 			number := one.number
 			if number == 0 {
-				until := held
+				until := r.hold
 				if one.complete {
 					until = 0
 				}
@@ -226,7 +250,7 @@ func (b *book) judged(ctx context.Context, c chat, changes []change, at, held fl
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING number`,
 					c.ID, one.title, one.summary, one.next, one.action, one.owes, one.suggested, until)
 			} else {
-				b.update(tx, one, at)
+				b.update(tx, one, r.at)
 			}
 			for _, id := range one.posts {
 				tx.Exec("INSERT OR IGNORE INTO request_posts (request, post) VALUES (?, ?)", number, id)
@@ -364,32 +388,40 @@ func (b *book) versions(ctx context.Context) (map[int64]int64, error) {
 	return res, nil
 }
 
+// around is the part of a chat that is shown for a request.
+type around struct {
+	posts     []post // the oldest first
+	own       map[string]bool
+	truncated bool
+}
+
 // talk is the chat around a request: its own messages, what these answer, and the newest from a day before its first one.
-func (b *book) talk(ctx context.Context, one request) (posts []post, own map[string]bool, truncated bool, err error) {
+func (b *book) talk(ctx context.Context, one request) (around, error) {
+	var res around
 	const mine = "SELECT post FROM request_posts WHERE request = ?2"
 	const since = "(SELECT min(at) FROM posts WHERE chat = ?1 AND id IN (" + mine + ")) - ?3"
 	from := dayAhead.Seconds()
-	err = b.Read.SelectContext(ctx, &posts, `
+	err := b.Read.SelectContext(ctx, &res.posts, `
 		WITH recent AS (SELECT id FROM posts WHERE chat = ?1 AND deleted = 0 AND at >= `+since+` ORDER BY at DESC, id DESC LIMIT ?4)
 		SELECT * FROM posts WHERE chat = ?1 AND deleted = 0 AND (id IN (`+mine+`) OR id IN (SELECT id FROM recent)
 			OR id IN (SELECT thread FROM posts WHERE chat = ?1 AND id IN (`+mine+`))) ORDER BY at, id`, one.Chat, one.Number, from, postsMost)
 	if err != nil {
-		return nil, nil, false, fmt.Errorf("read the messages of a request: %w", err)
+		return around{}, fmt.Errorf("read the messages of a request: %w", err)
 	}
 	var ids []string
 	if err = b.Read.SelectContext(ctx, &ids, "SELECT post FROM request_posts WHERE request = ?", one.Number); err != nil {
-		return nil, nil, false, fmt.Errorf("read which messages belong to a request: %w", err)
+		return around{}, fmt.Errorf("read which messages belong to a request: %w", err)
 	}
 	var count int
 	if _, err = b.Get(ctx, "count the messages of a chat", &count, "SELECT count(*) FROM posts WHERE chat = ?1 AND deleted = 0 AND at >= "+since,
 		one.Chat, one.Number, from); err != nil {
-		return nil, nil, false, err
+		return around{}, err
 	}
-	own = make(map[string]bool, len(ids))
+	res.own, res.truncated = make(map[string]bool, len(ids)), count > postsMost
 	for _, id := range ids {
-		own[id] = true
+		res.own[id] = true
 	}
-	return posts, own, count > postsMost, nil
+	return res, nil
 }
 
 // look keeps the version of a request that was seen in a window.

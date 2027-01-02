@@ -25,8 +25,8 @@ import (
 // lockWait is how long a statement waits for another process, which can only be a reader or a backup.
 const lockWait = 5 * time.Second
 
-// ErrNewer is a database that a later version of the program wrote.
-var ErrNewer = errors.New("it was written by a newer version of agterm-hub")
+// errNewer is a database that a later version of the program wrote.
+var errNewer = errors.New("it was written by a newer version of agterm-hub")
 
 // Create makes the file of a database when there is none, for the user alone. One that is there is left alone: closing a
 // descriptor of it drops the locks this process holds on it.
@@ -146,7 +146,7 @@ func (d *DB) upgrade(ctx context.Context, versions []string) error {
 		var version int
 		tx.Get(&version, "PRAGMA user_version")
 		if version > len(versions) {
-			tx.err = ErrNewer
+			tx.err = errNewer
 			return
 		}
 		for _, script := range versions[version:] {

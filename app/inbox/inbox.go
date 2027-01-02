@@ -76,7 +76,7 @@ type Unread struct {
 	Error string `json:"error" db:"error"`
 }
 
-// Item is a PR, an issue or a discussion in the list. Strangers wrote its title and author, and the reason is about their words.
+// Item is a PR, an issue, a discussion or a request from a chat in the list. Strangers wrote its title and author, and the reason is about their words.
 type Item struct {
 	ID      ID      `json:"id" db:"-"`
 	Row     int64   `json:"-" db:"id"` // its number in the package of the list
@@ -153,9 +153,10 @@ type Reference struct {
 
 // Talk is the part of a chat around a request.
 type Talk struct {
+	Title     string  `json:"title"` // of the request, as the judge calls it
 	Chat      string  `json:"chat"`
 	Kind      string  `json:"kind"`      // direct, group or channel
-	Checked   float64 `json:"checked"`   // when the last check that worked began
+	Checked   float64 `json:"checked"`   // when the chat was last read
 	Posts     []Said  `json:"posts"`     // the oldest first
 	Truncated bool    `json:"truncated"` // some between the request and the newest ones are missing
 }
