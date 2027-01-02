@@ -137,6 +137,7 @@ type Params struct {
 	Images    *images.Images
 	Words     *words.Words
 	Settings  func() config.Settings
+	Home      string // the home folder of the user
 	Now       func() time.Time
 	Since     float64 // when the server began, which the waiting hooks come back to within seconds
 	// Others gives the other windows of the same agterm that have a hub
@@ -242,7 +243,7 @@ func New(p Params) *Window {
 	w.live = live.New(live.Params{Hub: p.Hub, Agterm: p.Agterm, Agents: p.Agents, Dialogs: p.Dialogs, Settings: p.Settings, Now: p.Now,
 		Since: p.Since, Shown: w.shownPrompt})
 	w.maker = rows.New(rows.Params{Window: w.id, Store: p.Store, Live: w.live, Agterm: p.Agterm, Dialogs: p.Dialogs, Forges: p.Forges,
-		Summaries: p.Summaries, Settings: p.Settings, AdvanceStart: w.starting, Answered: w.isAnswered})
+		Summaries: p.Summaries, Settings: p.Settings, Home: p.Home, AdvanceStart: w.starting, Answered: w.isAnswered})
 	w.facts = history.NewFacts(w.id, p.Store, w.live)
 	w.days = history.NewDays(history.DaysParams{Window: w.id, Store: p.Store, Rows: w.maker, Forges: p.Forges, Now: p.Now})
 	w.pilot = newPilot(w)

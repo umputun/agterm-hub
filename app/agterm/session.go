@@ -127,11 +127,6 @@ func (c *Client) Cursor(ctx context.Context, window, session, pane string) (int,
 // whether the program read them.
 func (c *Client) Type(ctx context.Context, in Input) error { return c.write(ctx, "session.type", in) }
 
-// Paste sends text as one paste, so that a program which knows pastes takes line breaks as text.
-func (c *Client) Paste(ctx context.Context, in Input) error {
-	return c.write(ctx, "session.paste.text", in)
-}
-
 func (c *Client) write(ctx context.Context, cmd string, in Input) error {
 	// JSON would put a replacement character there without a word
 	if !utf8.ValidString(in.Text) {
@@ -209,12 +204,6 @@ func (c *Client) HideScratch(ctx context.Context, window, session string) error 
 // Split gives a session its right pane and the keyboard to it. Its shell comes up later.
 func (c *Client) Split(ctx context.Context, window, session string) error {
 	_, err := c.on(ctx, "session.split", window, session, args{Mode: "on"})
-	return err
-}
-
-// RenameSession gives a session another name.
-func (c *Client) RenameSession(ctx context.Context, window, session, name string) error {
-	_, err := c.on(ctx, "session.rename", window, session, args{Name: name})
 	return err
 }
 
@@ -305,11 +294,5 @@ func (c *Client) OpenHUD(ctx context.Context, h HUD) error {
 // CloseHUD takes the message off a session.
 func (c *Client) CloseHUD(ctx context.Context, window, session string) error {
 	_, err := c.on(ctx, "session.hud.close", window, session, args{})
-	return err
-}
-
-// RunKey starts a command of the user's keymap for a session. How that ends is not told.
-func (c *Client) RunKey(ctx context.Context, window, session, name string) error {
-	_, err := c.on(ctx, "keymap.run", window, session, args{Name: name})
 	return err
 }

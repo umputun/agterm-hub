@@ -657,7 +657,6 @@ func (w *Window) TakeOver(task int64) {
 }
 
 // RestartClock gives the question of a task the user opened its full time.
-func (w *Window) RestartClock(_ context.Context, task int64) error {
+func (w *Window) RestartClock(task int64) {
 	w.pilot.clocks.Again(task, w.now())
-	return nil
 }

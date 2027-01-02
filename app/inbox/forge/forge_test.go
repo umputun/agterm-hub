@@ -376,12 +376,12 @@ func TestManager_AHomeFolderWithTheNameOfTheOwnerSaysNothingAboutACopy(t *testin
 
 func TestManager_NoCheckoutsAreLookedForInAllOfTheHomeFolder(t *testing.T) {
 	m := newManagerTest(t)
-	t.Setenv("HOME", filepath.Join(m.root, "home"))
 	m.checkout("home/dev/app", "github.com/owner/app")
 	m.checkout("home/dev/group/app", labHost+"/group/app")
 	require.NoError(t, os.Symlink(filepath.Join(m.root, "home"), filepath.Join(m.root, "all")))
 	require.NoError(t, os.Symlink(filepath.Join(m.root, "home", "dev"), filepath.Join(m.root, "home", "link")))
 	set := m.set
+	set.Home = filepath.Join(m.root, "home")
 	for folder, found := range map[string]bool{"~": false, "~/": false, m.root: false, filepath.Join(m.root, "all"): false, "~/dev": true, "~/link": true} {
 		set.CheckoutFolders = []string{folder}
 		m.Set(set)

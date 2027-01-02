@@ -59,7 +59,6 @@ func (a *App) overlayOpen(c *call, in struct {
 		return nil, err
 	}
 	s.Overlays = append(s.Overlays, o)
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID, "pageID": o.ID}, nil
 }
 
@@ -82,7 +81,6 @@ func (a *App) panelOpen(s *Session, shown string, o Overlay) (out, error) {
 	}
 	o.Kind, o.Source = kindSession, other.ID
 	s.Overlays = append(s.Overlays, o)
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil
 }
 
@@ -161,7 +159,6 @@ func (a *App) closeSlot(s *Session, pane string) bool {
 	}
 	s.Overlays = slices.Delete(s.Overlays, i, i+1)
 	a.showWaiting(s)
-	a.emit("tree.changed", nil, nil)
 	return true
 }
 
@@ -183,6 +180,5 @@ func (a *App) hide(c *call, in paneArgs, hidden bool) (out, error) {
 	if !found {
 		return nil, refuse("no overlay")
 	}
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil
 }

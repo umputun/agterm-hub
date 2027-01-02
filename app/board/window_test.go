@@ -111,7 +111,7 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	b.Window = New(Params{Hub: hub, Store: record, Agterm: agterm.New(app.Socket()), Agents: agents.NewRegistry(b.coder, b.robot),
 		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Lists: b.lists, Forges: b.forges, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
-		Settings: func() config.Settings { return b.set }, Now: time.Now, Finder: func(context.Context, string) error { return nil },
+		Settings: func() config.Settings { return b.set }, Home: filepath.Join(dir, "home"), Now: time.Now, Finder: func(context.Context, string) error { return nil },
 		Others: func() []*Window { return b.others }})
 	return b
 }

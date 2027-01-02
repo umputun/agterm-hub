@@ -34,17 +34,16 @@ func TestHosts_NamedLeavesATitleThatSaysItselfWhatItIsAbout(t *testing.T) {
 		{"Review PR 1350 (draft): status", "", []Named{}},
 		{"Restart the hub after tasks 167, 169 and 170", "", []Named{}},
 	} {
-		assert.Equal(t, tc.want, someHosts.Named(tc.title, tc.words, project, false), tc.title)
+		assert.Equal(t, tc.want, someHosts.Named(Titled{Title: tc.title, Words: tc.words, Project: project, Home: "/home/user"}, false), tc.title)
 	}
-	assert.Equal(t, []Named{{project, "", "pr", "1350"}}, someHosts.Named("Review PR 1350: status", "", project, true))
+	assert.Equal(t, []Named{{project, "", "pr", "1350"}}, someHosts.Named(Titled{Title: "Review PR 1350: status", Project: project}, true))
 }
 
 func TestHosts_NamedLooksIntoNoFolderOfTheHomeFolder(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
 	require.NoError(t, os.MkdirAll(filepath.Join(home, "Desktop", ".git"), 0o700))
 	project := filepath.Join(home, "app")
-	assert.Equal(t, []Named{{project, "", "issue", "1"}}, someHosts.Named("Desktop issue 1", "", project, false))
+	assert.Equal(t, []Named{{project, "", "issue", "1"}}, someHosts.Named(Titled{Title: "Desktop issue 1", Project: project, Home: home}, false))
 }
 
 func TestHosts_AMergeRequestAndAnIssueOfGitLabAreTwoItems(t *testing.T) {
@@ -52,7 +51,7 @@ func TestHosts_AMergeRequestAndAnIssueOfGitLabAreTwoItems(t *testing.T) {
 	for title, want := range map[string]string{
 		"Review MR 5": "git.example.com/a/one!5", "Work on issue 5": "git.example.com/a/two#5", "Review PR 6": "github.com/o/r#6",
 	} {
-		found := someHosts.Named(title, links, "/dev/app", false)
+		found := someHosts.Named(Titled{Title: title, Words: links, Project: "/dev/app"}, false)
 		require.Len(t, found, 1)
 		assert.Equal(t, want, someHosts.Ref(found[0].Repo, found[0].Kind, found[0].Number))
 	}

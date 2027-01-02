@@ -742,7 +742,7 @@ func (m *Manager) Picture(ctx context.Context, id int64, address string) (data [
 func (m *Manager) shelf() shelf {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return shelf{mu: &m.hiding, folder: m.set.HiddenFolder}
+	return shelf{mu: &m.hiding, folder: m.set.HiddenFolder, home: m.set.Home}
 }
 
 // Hide hides an item for as long as it is as the user saw it, or shows it again.

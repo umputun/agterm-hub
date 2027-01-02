@@ -24,9 +24,6 @@ type App struct {
 	windows  []Window
 	sessions []*Session // in the order of the sidebar, over all windows
 	reviews  []*Review  // in the order they were opened
-	run      string
-	seq      uint64
-	events   []event
 	requests []Request
 	faults   []*Fault
 	pid      int
@@ -47,7 +44,7 @@ type Command struct {
 
 // New makes a stand-in with one open window named main, which does not listen yet.
 func New() *App {
-	a := &App{run: newID(), pid: 4000}
+	a := &App{pid: 4000}
 	a.AddWindow(Window{Name: "main"})
 	return a
 }
@@ -212,7 +209,6 @@ func (a *App) ChangeReview(id string, change func(*Review)) {
 	r := must(a.review(id))
 	change(r)
 	r.Revision++
-	a.emitReview("review.changed", r)
 }
 
 // EndReview submits or cancels an open review as the user does on a screen. It panics when that is refused.

@@ -22,19 +22,19 @@ const (
 // its checkout.
 func (m *Manager) search(ctx context.Context) {
 	m.mu.Lock()
-	folders := m.set.CheckoutFolders
+	folders, home := m.set.CheckoutFolders, m.set.Home
 	m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, searchLimit)
 	defer cancel()
 	var res, tops []string
 	strange := map[string]int{}
 	for _, name := range folders {
-		folder, err := filepath.EvalSymlinks(homed(name))
+		folder, err := filepath.EvalSymlinks(homed(name, home))
 		if err != nil {
 			log.Printf("[WARN] no checkouts are looked for: %v", err)
 			continue
 		}
-		if holdsHome(folder) {
+		if holdsHome(folder, home) {
 			log.Printf("[WARN] no checkouts are looked for in %s, since macOS asks for a permission for much of what is there", folder)
 			continue
 		}
@@ -103,8 +103,7 @@ func checkoutsIn(ctx context.Context, folder string) []string {
 }
 
 // holdsHome is whether a folder is the home folder or one above it.
-func holdsHome(folder string) bool {
-	home, _ := os.UserHomeDir()
+func holdsHome(folder, home string) bool {
 	if at, err := filepath.EvalSymlinks(home); err == nil {
 		home = at
 	}

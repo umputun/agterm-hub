@@ -200,11 +200,6 @@ func (t Tree) Session(id string) (Session, bool) {
 	return Session{}, false
 }
 
-// Companions are the sessions under a session.
-func (t Tree) Companions(session string) []Session {
-	return slices.DeleteFunc(t.Sessions(), func(s Session) bool { return session == "" || s.Parent != session })
-}
-
 // ReviewOver is the id of the review that another session has over this one, "" for none.
 func (t Tree) ReviewOver(session string) string {
 	for _, s := range t.Sessions() {
@@ -249,19 +244,18 @@ func (s Session) UnderPanel() bool {
 // TopLevel tells whether it is a terminal of this Mac that stands under no other session.
 func (s Session) TopLevel() bool { return s.Parent == "" && s.Content == "" && s.RemoteHost == "" }
 
-// Surface is the terminal at a place of the session.
-func (s Session) Surface(place string) (Surface, bool) {
+// Surface is the terminal at a place of the session, the zero one for none.
+func (s Session) Surface(place string) Surface {
 	i := slices.IndexFunc(s.Surfaces, func(sf Surface) bool { return sf.Kind == place })
 	if i < 0 {
-		return Surface{}, false
+		return Surface{}
 	}
-	return s.Surfaces[i], true
+	return s.Surfaces[i]
 }
 
 // PaneID is the id of the pane at a place, "" until its terminal exists.
 func (s Session) PaneID(place string) string {
-	sf, _ := s.Surface(place)
-	return sf.PaneID
+	return s.Surface(place).PaneID
 }
 
 // Program is what runs in the left or the right pane, as a list of arguments. It is empty for a shell and while
@@ -323,7 +317,7 @@ func (s Session) Vacant(place string) bool {
 
 // LedElsewhere tells whether a phone or another Mac has the keyboard of a pane, and a page would open there.
 func (s Session) LedElsewhere(place string) bool {
-	sf, _ := s.Surface(place)
+	sf := s.Surface(place)
 	return bool(s.Presented) && sf.Lead == leadFollower
 }
 

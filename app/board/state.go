@@ -562,7 +562,7 @@ func (w *Window) factsOf(ctx context.Context, t store.Task, lines []store.Entry)
 // mergesOf are the links of the pull and merge requests a task is named by.
 func (w *Window) mergesOf(ctx context.Context, t store.Task, typed string) []string {
 	hosts, res := w.maker.Hosts(), []string{}
-	for _, item := range hosts.Named(t.Title, typed, t.Project, true) {
+	for _, item := range w.maker.Named(t, typed, true) {
 		if !item.Merges() {
 			continue
 		}

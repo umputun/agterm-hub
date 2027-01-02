@@ -143,9 +143,6 @@ func (a *App) start(c *call, s Session, in newArgs) *Session {
 	s.Left.Foreground = strings.Fields(in.Command)
 	res := a.add(s, a.Settle)
 	c.about.Session, c.about.Pane = res.ID, res.Left.ID
-	payload := out{}
-	payload.put("parent", res.Parent)
-	a.emit("session.created", res, payload)
 	if !in.NoSelect {
 		a.selectIn(res)
 	}
@@ -153,10 +150,9 @@ func (a *App) start(c *call, s Session, in newArgs) *Session {
 }
 
 func (a *App) selectIn(s *Session) {
-	previous := ""
 	for _, other := range a.sessions {
 		if other.Window == s.Window && other.Selected && other != s {
-			previous, other.Selected = other.ID, false
+			other.Selected = false
 		}
 	}
 	s.Selected = true
@@ -165,7 +161,6 @@ func (a *App) selectIn(s *Session) {
 			woken.SnoozedUntil, woken.SnoozeWake, woken.SnoozeShowing = 0, "", false
 		}
 	}
-	a.emit("session.selected", s, out{"previous": previous})
 }
 
 func (a *App) sessionSelect(c *call, in windowArgs) (out, error) {
@@ -205,7 +200,6 @@ func (a *App) sessionMove(c *call, in struct {
 		return nil, refuse("invalid direction: %s", in.To)
 	}
 	a.sessions = slices.Insert(slices.Delete(a.sessions, places[own], places[own]+1), places[to], s)
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil
 }
 
@@ -218,7 +212,6 @@ func (a *App) sessionRename(c *call, in struct {
 		return nil, err
 	}
 	s.Name = in.Name
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil
 }
 
@@ -306,7 +299,6 @@ func (a *App) closeSession(s *Session) []string {
 			a.home(id)
 		}
 		ids, selected = append(ids, one.ID), selected || one.Selected
-		a.emit("session.closed", one, nil)
 	}
 	a.sessions = slices.DeleteFunc(a.sessions, func(one *Session) bool { return slices.Contains(gone, one) })
 	next := a.session(s.Parent)
@@ -341,11 +333,6 @@ func (a *App) sessionFocus(c *call, in paneArgs) (out, error) {
 		return nil, refuse("invalid pane: %s", in.Pane)
 	}
 	s.SplitHidden = false
-	place := left
-	if s.SplitFocused {
-		place = right
-	}
-	a.emit("pane.focused", s, out{"pane": place, "paneID": s.at(place).ID})
 	return out{"id": s.ID}, nil
 }
 
@@ -368,7 +355,6 @@ func (a *App) sessionScratch(c *call, in modeArgs) (out, error) {
 		a.fill(s.Scratch, 0)
 	}
 	s.ScratchShown = on
-	a.emit("pane.scratch", s, out{"status": in.Mode})
 	return out{"id": s.ID}, nil
 }
 
@@ -386,7 +372,6 @@ func (a *App) sessionSplit(c *call, in modeArgs) (out, error) {
 		a.fill(s.Right, a.Settle)
 	}
 	s.SplitHidden, s.SplitFocused = !on, on
-	a.emit("pane.split", s, out{"status": in.Mode})
 	return out{"id": s.ID}, nil
 }
 
@@ -452,24 +437,10 @@ func (a *App) report(s *Session, place, status string, blink bool) {
 }
 
 func (a *App) showStatus(s *Session, place, status string, blink bool) {
-	previous := s.Status
 	if status == idle {
 		status, place = "", ""
 	}
 	s.Status, s.StatusPane, s.StatusBlink, s.StatusChangedAt = status, place, blink, now()
-	if previous == status || len(a.openReviews(s)) > 0 {
-		return
-	}
-	payload := out{"status": orIdle(status), "previous": orIdle(previous), "blink": blink}
-	payload.put("pane", place)
-	a.emit("status", s, payload)
-}
-
-func orIdle(status string) string {
-	if status == "" {
-		return idle
-	}
-	return status
 }
 
 func (a *App) sessionSnooze(c *call, in struct {
@@ -493,7 +464,6 @@ func (a *App) sessionSnooze(c *call, in struct {
 		s.SnoozedUntil = in.Until
 	}
 	s.SnoozeWake = in.Wake
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil
 }
 
@@ -507,7 +477,6 @@ func (a *App) sessionUnsnooze(c *call, in windowArgs) (out, error) {
 			woken.SnoozedUntil, woken.SnoozeWake, woken.SnoozeShowing = 0, "", false
 		}
 	}
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID}, nil
 }
 
@@ -563,21 +532,6 @@ func (a *App) notify(c *call, in struct {
 	}
 	if in.Body == "" {
 		return nil, refuse("notify requires a body")
-	}
-	a.emit("notify", s, out{"title": in.Title, "body": in.Body})
-	return out{"id": s.ID}, nil
-}
-
-func (a *App) keymapRun(c *call, in struct {
-	Window string `json:"window"`
-	Name   string `json:"name"`
-}) (out, error) {
-	s, err := a.find(c, in.Window)
-	if err != nil {
-		return nil, err
-	}
-	if in.Name == "" {
-		return nil, refuse("keymap.run requires a name")
 	}
 	return out{"id": s.ID}, nil
 }
@@ -654,14 +608,6 @@ type typeArgs struct {
 }
 
 func (a *App) sessionType(c *call, in typeArgs) (out, error) {
-	return a.input(c, in)
-}
-
-func (a *App) sessionPaste(c *call, in typeArgs) (out, error) {
-	return a.input(c, in)
-}
-
-func (a *App) input(c *call, in typeArgs) (out, error) {
 	s, err := a.find(c, in.Window)
 	if err != nil {
 		return nil, err
@@ -721,7 +667,6 @@ func (a *App) sessionRestart(c *call, in struct {
 	if s.Status != "" && s.StatusPane == place || slices.Contains(s.ActivePanes, place) {
 		a.report(s, place, idle, false)
 	}
-	a.emit("tree.changed", nil, nil)
 	return out{"id": s.ID, "pane": place, "text": fmt.Sprintf("restarted %s pane: shell %d -> %d", place, old, p.PID),
 		"restart": out{"paneID": p.ID, "oldPid": old, "newPid": p.PID}}, nil
 }

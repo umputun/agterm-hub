@@ -88,6 +88,7 @@ type Params struct {
 	Forges    Forges
 	Summaries Summaries
 	Settings  func() config.Settings
+	Home      string // the home folder of the user
 	// AdvanceStart takes the start of a task on whose conversation is not known yet. It can bind that conversation, and close
 	// the session when it did not come up
 	AdvanceStart func(ctx context.Context, t store.Task, l *live.Look) (StartState, error)

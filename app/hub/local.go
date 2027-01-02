@@ -59,7 +59,7 @@ func now() time.Time {
 			}
 		}
 	}
-	if zone.at == nil || os.Getenv("TZ") != "" {
+	if zone.at == nil || os.Getenv("TZ") != "" { //nolint:forbidigo // what Go itself goes by
 		return time.Now()
 	}
 	return time.Now().In(zone.at)
@@ -196,7 +196,7 @@ func (s *Server) pageSettings() web.Settings {
 func (p Params) forgeSettings() forge.Settings {
 	set := p.Config.Settings()
 	return forge.Settings{Repos: set.GithubRepos, Hosts: forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts}, Minutes: set.ForgeMinutes, CheckoutFolders: set.CheckoutFolders,
-		Judge: set.Judge, JudgePrivate: set.JudgePrivate, JudgeGitLab: set.JudgeGitlab, Models: set.JudgeModels, JevKeyFile: set.JevKeyFile, HiddenFolder: set.HiddenFolder,
+		Judge: set.Judge, JudgePrivate: set.JudgePrivate, JudgeGitLab: set.JudgeGitlab, Models: set.JudgeModels, JevKeyFile: set.JevKeyFile, Home: p.Home, HiddenFolder: set.HiddenFolder,
 		Agents: map[string]forge.Asker{"claude": claude.Headless{Run: p.Run, Command: p.first()}, "codex": codex.Headless{Run: p.Run, Command: p.model(set.Codex, "")},
 			"agy": agy.Headless{Run: p.Run, Command: p.model(set.Agy, "")}}}
 }

@@ -84,16 +84,6 @@ func resolved(path string) string {
 	return path
 }
 
-// ProjectsOf is the project of each terminal of the window that stands under no other session, but for the hub and the
-// sessions of the workspaces to leave out.
-func ProjectsOf(tree agterm.Tree, hub string, leaveOut []string) map[string]string {
-	res := map[string]string{}
-	for _, node := range topLevel(tree, hub, leaveOut) {
-		res[node.ID] = projectOf(node)
-	}
-	return res
-}
-
 func topLevel(tree agterm.Tree, hub string, leaveOut []string) []agterm.Session {
 	return slices.DeleteFunc(tree.Sessions(), func(n agterm.Session) bool {
 		return n.ID == hub || !n.TopLevel() || slices.Contains(leaveOut, n.Workspace)

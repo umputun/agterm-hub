@@ -43,6 +43,8 @@ One program. It is the server, and with other arguments the command that session
 - **Shared and local.** `store`, `board`, `autopilot`, `review`, `forge`, `summary` and `web` know nothing of this Mac:
   they start no program, read no transcript and do not talk to agterm by themselves. They get that through interfaces
   that they define and the local packages fulfil. `forge` is the exception for `gh`, `glab` and `git`.
+- **The linters hold part of this**: `depguard` in `.golangci.yml` has who may import whom, so a new package that must
+  not know another gets its line there. `iface` reports an interface method its package never calls.
 - **Interfaces stand where they are used**, never beside the type that fulfils them. `agents.Agent` is the
   exception: several packages use it whole, so it has a package of its own. It says what the hub wants and never how an
   agent does it: no config folder, no key of a hook. `Record` gives the path of the log of a conversation, or "" for

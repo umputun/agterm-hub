@@ -20,7 +20,7 @@ func TestNews_NamesTheFilesOfTheUserThatStayAsTheyAre(t *testing.T) {
 		KeepFunc: func() error { edited = nil; return nil }}
 	s := r.server()
 	s.origins = s.Config.Origins(s.path(Origins))
-	prefs := preferences{s.origins, words.New(s.Config, s.Program), s.lookAtMine}
+	prefs := preferences{s.origins, words.New(s.Config, s.Program), s.Home, s.lookAtMine}
 	mine, name := "mine", "texts/read-all.md"
 	require.NoError(t, prefs.SetText(name, &mine))
 	got := news{s}.News("p", false).(newsOf)

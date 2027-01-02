@@ -124,11 +124,6 @@ type args struct {
 	Identity   string   `json:"identity,omitempty"`
 	IDs        []string `json:"ids,omitempty"`
 
-	Run   string   `json:"run,omitempty"`
-	After string   `json:"after,omitempty"`
-	Kinds []string `json:"kinds,omitempty"`
-	Limit int      `json:"limit,omitempty"`
-
 	Review *reviewArgs `json:"review,omitempty"`
 }
 

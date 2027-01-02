@@ -259,9 +259,8 @@ func TestJev_WithoutAKeyNothingIsSent(t *testing.T) {
 
 func TestJev_ItsKeyCanBeInTheHomeFolder(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
 	writeFile(t, filepath.Join(home, "keys", "jev"), "secret\n")
-	key, err := jev{keyFile: "~/keys/jev"}.key()
+	key, err := jev{keyFile: "~/keys/jev", home: home}.key()
 	require.NoError(t, err)
 	assert.Equal(t, "secret", key)
 }

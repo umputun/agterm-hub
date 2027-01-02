@@ -302,14 +302,13 @@ func (w *Window) inFront(ctx context.Context) (bool, error) {
 }
 
 // BroughtUp takes the page's word that the box of the task it was asked for can take a text.
-func (w *Window) BroughtUp(_ context.Context, id int64) error {
+func (w *Window) BroughtUp(id int64) {
 	if asked := w.wish.Load(); asked != nil && asked.id == id {
 		select {
 		case asked.done <- struct{}{}:
 		default:
 		}
 	}
-	return nil
 }
 
 // OpenProject shows the first session of a project, and opens none.

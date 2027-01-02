@@ -44,6 +44,7 @@ const (
 type jev struct {
 	client  Doer
 	keyFile string
+	home    string
 	model   string
 	text    string // the file of the questions
 	sheet   sheet
@@ -144,18 +145,18 @@ func (j jev) answers(ctx context.Context, state view, questions map[string]quest
 }
 
 // HasKey tells whether the setting for the key of jev names a file that can hold one.
-func HasKey(file string) bool {
-	info, err := os.Stat(homed(file))
+func HasKey(file, home string) bool {
+	info, err := os.Stat(homed(file, home))
 	// anything else, such as a pipe or a device, could be read without an end
 	return err == nil && info.Mode().IsRegular() && info.Size() <= keyBytes
 }
 
 // key is what stands in the file of the settings.
 func (j jev) key() (string, error) {
-	if !HasKey(j.keyFile) {
+	if !HasKey(j.keyFile, j.home) {
 		return "", errNoKey
 	}
-	data, err := os.ReadFile(homed(j.keyFile))
+	data, err := os.ReadFile(homed(j.keyFile, j.home))
 	key := strings.TrimSpace(string(data))
 	if err != nil || key == "" {
 		return "", errNoKey

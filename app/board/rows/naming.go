@@ -21,6 +21,11 @@ func (m *Maker) Hosts() forge.Hosts {
 	return forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts}
 }
 
+// Named are the items the title of a task names, those with a colon behind them only with all.
+func (m *Maker) Named(t store.Task, typed string, all bool) []forge.Named {
+	return m.Hosts().Named(forge.Titled{Title: t.Title, Words: typed, Project: t.Project, Home: m.p.Home}, all)
+}
+
 // headingOf is the title the page shows: that of the task, with those of the items it names by a number. A stranger can
 // have written these, so they are never in the title itself, which the supervisor and other sessions read.
 func (m *Maker) headingOf(t store.Task, lines []store.Entry, typed string, older bool) string {
@@ -33,7 +38,7 @@ func (m *Maker) headingOf(t store.Task, lines []store.Entry, typed string, older
 		}
 	}
 	var names []string
-	for _, item := range m.Hosts().Named(t.Title, typed, t.Project, false) {
+	for _, item := range m.Named(t, typed, false) {
 		if name := m.p.Forges.Title(item, older); name != "" {
 			names = append(names, name)
 		}
@@ -48,7 +53,7 @@ func (m *Maker) headingOf(t store.Task, lines []store.Entry, typed string, older
 // repo, "" for a task with neither.
 func (m *Maker) LinkOf(ctx context.Context, t store.Task, typed string) string {
 	hosts := m.Hosts()
-	for _, item := range hosts.Named(t.Title, typed, t.Project, true) {
+	for _, item := range m.Named(t, typed, true) {
 		if link := hosts.Link(m.AddressOf(ctx, item), item.Kind, item.Number); link != "" {
 			return link
 		}
@@ -88,7 +93,7 @@ func (m *Maker) AddressOf(ctx context.Context, item forge.Named) string {
 func (m *Maker) RefsOf(ctx context.Context, t store.Task, typed string) []string {
 	hosts := m.Hosts()
 	res := hosts.Refs(t.PRs)
-	for _, item := range hosts.Named(t.Title, typed, t.Project, true) {
+	for _, item := range m.Named(t, typed, true) {
 		repos := hosts.LinksTo(typed, item.Kind, item.Number)
 		if len(repos) == 0 {
 			repos = []string{m.p.Forges.Address(ctx, item.Project)}

@@ -162,7 +162,7 @@ func Run(ctx context.Context, p Params) (err error) {
 	var parts sync.WaitGroup
 	part := func(run func() error) { parts.Go(func() { ends <- run() }) }
 	part(func() error {
-		return web.New(web.Params{Windows: s.byToken, Page: page, Preferences: preferences{s.origins, s.words, s.lookAtMine}, Updates: news{s}}).Run(ctx, pages)
+		return web.New(web.Params{Windows: s.byToken, Page: page, Preferences: preferences{s.origins, s.words, s.Home, s.lookAtMine}, Updates: news{s}}).Run(ctx, pages)
 	})
 	part(func() error { return ctl.Serve(ctx, socket, s) })
 	part(func() error { return s.watch(ctx) })

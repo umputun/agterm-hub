@@ -35,7 +35,7 @@ import (
 //			BringUpFunc: func(ctx context.Context, task int64, front bool) error {
 //				panic("mock out the BringUp method")
 //			},
-//			BroughtUpFunc: func(ctx context.Context, wish int64) error {
+//			BroughtUpFunc: func(wish int64)  {
 //				panic("mock out the BroughtUp method")
 //			},
 //			CheckForgeFunc: func(forge string)  {
@@ -131,7 +131,7 @@ import (
 //			PutAsideFunc: func(ctx context.Context, req board.OnReview) error {
 //				panic("mock out the PutAside method")
 //			},
-//			RestartClockFunc: func(ctx context.Context, task int64) error {
+//			RestartClockFunc: func(task int64)  {
 //				panic("mock out the RestartClock method")
 //			},
 //			RevealFunc: func(ctx context.Context, path string) error {
@@ -235,7 +235,7 @@ type WindowMock struct {
 	BringUpFunc func(ctx context.Context, task int64, front bool) error
 
 	// BroughtUpFunc mocks the BroughtUp method.
-	BroughtUpFunc func(ctx context.Context, wish int64) error
+	BroughtUpFunc func(wish int64)
 
 	// CheckForgeFunc mocks the CheckForge method.
 	CheckForgeFunc func(forge string)
@@ -331,7 +331,7 @@ type WindowMock struct {
 	PutAsideFunc func(ctx context.Context, req board.OnReview) error
 
 	// RestartClockFunc mocks the RestartClock method.
-	RestartClockFunc func(ctx context.Context, task int64) error
+	RestartClockFunc func(task int64)
 
 	// RevealFunc mocks the Reveal method.
 	RevealFunc func(ctx context.Context, path string) error
@@ -464,8 +464,6 @@ type WindowMock struct {
 		}
 		// BroughtUp holds details about calls to the BroughtUp method.
 		BroughtUp []struct {
-			// Ctx is the ctx argument value.
-			Ctx context.Context
 			// Wish is the wish argument value.
 			Wish int64
 		}
@@ -694,8 +692,6 @@ type WindowMock struct {
 		}
 		// RestartClock holds details about calls to the RestartClock method.
 		RestartClock []struct {
-			// Ctx is the ctx argument value.
-			Ctx context.Context
 			// Task is the task argument value.
 			Task int64
 		}
@@ -1196,21 +1192,19 @@ func (mock *WindowMock) BringUpCalls() []struct {
 }
 
 // BroughtUp calls BroughtUpFunc.
-func (mock *WindowMock) BroughtUp(ctx context.Context, wish int64) error {
+func (mock *WindowMock) BroughtUp(wish int64) {
 	if mock.BroughtUpFunc == nil {
 		panic("WindowMock.BroughtUpFunc: method is nil but Window.BroughtUp was just called")
 	}
 	callInfo := struct {
-		Ctx  context.Context
 		Wish int64
 	}{
-		Ctx:  ctx,
 		Wish: wish,
 	}
 	mock.lockBroughtUp.Lock()
 	mock.calls.BroughtUp = append(mock.calls.BroughtUp, callInfo)
 	mock.lockBroughtUp.Unlock()
-	return mock.BroughtUpFunc(ctx, wish)
+	mock.BroughtUpFunc(wish)
 }
 
 // BroughtUpCalls gets all the calls that were made to BroughtUp.
@@ -1218,11 +1212,9 @@ func (mock *WindowMock) BroughtUp(ctx context.Context, wish int64) error {
 //
 //	len(mockedWindow.BroughtUpCalls())
 func (mock *WindowMock) BroughtUpCalls() []struct {
-	Ctx  context.Context
 	Wish int64
 } {
 	var calls []struct {
-		Ctx  context.Context
 		Wish int64
 	}
 	mock.lockBroughtUp.RLock()
@@ -2360,21 +2352,19 @@ func (mock *WindowMock) PutAsideCalls() []struct {
 }
 
 // RestartClock calls RestartClockFunc.
-func (mock *WindowMock) RestartClock(ctx context.Context, task int64) error {
+func (mock *WindowMock) RestartClock(task int64) {
 	if mock.RestartClockFunc == nil {
 		panic("WindowMock.RestartClockFunc: method is nil but Window.RestartClock was just called")
 	}
 	callInfo := struct {
-		Ctx  context.Context
 		Task int64
 	}{
-		Ctx:  ctx,
 		Task: task,
 	}
 	mock.lockRestartClock.Lock()
 	mock.calls.RestartClock = append(mock.calls.RestartClock, callInfo)
 	mock.lockRestartClock.Unlock()
-	return mock.RestartClockFunc(ctx, task)
+	mock.RestartClockFunc(task)
 }
 
 // RestartClockCalls gets all the calls that were made to RestartClock.
@@ -2382,11 +2372,9 @@ func (mock *WindowMock) RestartClock(ctx context.Context, task int64) error {
 //
 //	len(mockedWindow.RestartClockCalls())
 func (mock *WindowMock) RestartClockCalls() []struct {
-	Ctx  context.Context
 	Task int64
 } {
 	var calls []struct {
-		Ctx  context.Context
 		Task int64
 	}
 	mock.lockRestartClock.RLock()

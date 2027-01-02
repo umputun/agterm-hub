@@ -160,11 +160,6 @@ func (c *Client) SubmitReview(ctx context.Context, id string, answers Answers) (
 	return c.review(ctx, "review.submit", "", reviewArgs{ID: id, Answers: answers.whole()})
 }
 
-// CancelReview ends a review without an answer.
-func (c *Client) CancelReview(ctx context.Context, id string) (Review, error) {
-	return c.review(ctx, "review.cancel", "", reviewArgs{ID: id})
-}
-
 // MoveReview shows a review over another session of its window, which takes the mark of later off it. Its own session
 // brings it home.
 func (c *Client) MoveReview(ctx context.Context, id, session string) (Review, error) {

@@ -334,8 +334,9 @@ func (s *Server) questionRoutes(r *routegroup.Bundle) {
 		}
 		return map[string]bool{"late": late}, nil
 	}))
-	r.HandleFunc("POST /clock", act(s, func(ctx context.Context, win Window, req taskArgs) error {
-		return win.RestartClock(ctx, req.Task)
+	r.HandleFunc("POST /clock", act(s, func(_ context.Context, win Window, req taskArgs) error {
+		win.RestartClock(req.Task)
+		return nil
 	}))
 }
 
@@ -382,7 +383,10 @@ func (s *Server) placeRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /open-task", act(s, func(ctx context.Context, win Window, req wish) error {
 		return win.BringUp(ctx, req.Task, req.Front == nil || *req.Front)
 	}))
-	r.HandleFunc("POST /opened", act(s, func(ctx context.Context, win Window, req wish) error { return win.BroughtUp(ctx, req.Wish) }))
+	r.HandleFunc("POST /opened", act(s, func(_ context.Context, win Window, req wish) error {
+		win.BroughtUp(req.Wish)
+		return nil
+	}))
 }
 
 var repoName = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)

@@ -357,12 +357,12 @@ func TestWindow_TaskIsBroughtUpFromOutside(t *testing.T) {
 		cAsks(b, task, "Now?", "Yes (Recommended)")
 		cPass(b, 6)
 		require.NoError(t, cBrings(b, task.ID, true, func(asked int64) {
-			require.NoError(t, b.BroughtUp(b.ctx(), asked-1))
-			require.NoError(t, b.BroughtUp(b.ctx(), asked))
-			require.NoError(t, b.BroughtUp(b.ctx(), asked))
+			b.BroughtUp(asked - 1)
+			b.BroughtUp(asked)
+			b.BroughtUp(asked)
 		}))
 		assert.Nil(t, b.wish.Load())
-		require.NoError(t, b.BroughtUp(b.ctx(), 1), "nobody waits any more")
+		b.BroughtUp(1)
 		hub, _ := b.app.Session(b.hub)
 		assert.Equal(t, []bool{true, false, false}, []bool{hub.Selected, hub.SplitFocused, hub.Overlays[0].Hidden})
 		cPass(b, 6)
@@ -382,7 +382,7 @@ func TestWindow_TaskThatCannotTakeATextIsNotBroughtUp(t *testing.T) {
 		assert.Nil(t, b.wish.Load())
 		require.ErrorIs(t, cBrings(b, task.ID, false, func(asked int64) {
 			b.app.Select(task.Session)
-			require.NoError(t, b.BroughtUp(b.ctx(), asked))
+			b.BroughtUp(asked)
 		}), errNotInFront, "the user left the page meanwhile")
 
 		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "HIS", Kind: "text"}} })

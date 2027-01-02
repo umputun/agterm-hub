@@ -160,8 +160,7 @@ func (w site) drop(ctx context.Context, id string) {
 }
 
 func leads(node agterm.Session) bool {
-	sf, _ := node.Surface(agterm.Left)
-	return sf.Lead == leader
+	return node.Surface(agterm.Left).Lead == leader
 }
 
 func pause(ctx context.Context) error {

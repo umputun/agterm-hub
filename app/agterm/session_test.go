@@ -72,7 +72,10 @@ func TestClient_OpensSessions(t *testing.T) {
 	assert.Equal(t, "hub", s.Workspace)
 	assert.True(t, s.Selected)
 	assert.Empty(t, s.PaneID(Left), "no terminal yet")
-	require.Len(t, tree.Companions(parent), 2)
+	for _, id := range []string{child, nephew} {
+		under, _ := tree.Session(id)
+		assert.Equal(t, parent, under.Parent)
+	}
 	tree, err = c.Tree(ctx, window)
 	require.NoError(t, err)
 	s, _ = tree.Session(nephew)
@@ -92,7 +95,6 @@ func TestClient_ArrangesSessions(t *testing.T) {
 	c, ctx, window := New(app.Socket()), t.Context(), app.Window()
 	require.NoError(t, c.MoveSession(ctx, window, second, "top"))
 	require.NoError(t, c.SelectSession(ctx, window, second))
-	require.NoError(t, c.RenameSession(ctx, window, second, "fix"))
 	require.NoError(t, c.Split(ctx, window, second))
 	require.NoError(t, c.FocusPane(ctx, window, second, Left))
 	require.NoError(t, c.HideScratch(ctx, window, second))
@@ -103,7 +105,6 @@ func TestClient_ArrangesSessions(t *testing.T) {
 	all := app.Sessions()
 	assert.Equal(t, []string{second, first}, []string{all[0].ID, all[1].ID})
 	assert.True(t, all[0].Selected && !all[1].Selected)
-	assert.Equal(t, "fix", all[0].Name)
 	assert.True(t, all[0].Right != nil && !all[0].SplitFocused)
 	assert.Equal(t, "answer here", all[0].HUD)
 	require.NoError(t, c.CloseHUD(ctx, window, second))
@@ -146,7 +147,7 @@ func TestClient_ClosesSessions(t *testing.T) {
 	require.NoError(t, c.CloseUndoable(ctx, window, other))
 	var refusal *RefusedError
 	require.ErrorAs(t, c.CloseSession(ctx, window, other), &refusal)
-	assert.True(t, refusal.Gone())
+	assert.Equal(t, "no such session: "+other, refusal.Text)
 }
 
 func TestClient_RestartsAPane(t *testing.T) {
@@ -190,6 +191,4 @@ func TestClient_TellsTheUser(t *testing.T) {
 	c, ctx, window := New(app.Socket()), t.Context(), app.Window()
 	require.EqualError(t, c.Notify(ctx, Notice{Window: window, Session: id, Title: "hub"}), "notify requires a body")
 	require.NoError(t, c.Notify(ctx, Notice{Window: window, Session: id, Title: "hub", Body: "it failed"}))
-	require.NoError(t, c.RunKey(ctx, window, id, "agterm-hub"))
-	require.NoError(t, c.Paste(ctx, Input{Window: window, Session: id, Pane: Left, Text: "a\nb"}))
 }

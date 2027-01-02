@@ -35,6 +35,13 @@ type Named struct {
 	Number  string
 }
 
+// Titled is a task whose title can name items.
+type Titled struct {
+	Title, Words string // Words is what the user typed in it
+	Project      string
+	Home         string // the home folder of the user
+}
+
 // Hosts are the hosts beside github.com that a forge is known at.
 type Hosts struct {
 	GitLab []string
@@ -101,19 +108,19 @@ func (h Hosts) LinksTo(words, kind, number string) []string {
 	return res
 }
 
-// Named are the items a title of a task in that project names. The last link with the number in words, which is what the
-// user typed, can name another repo. Those followed by a colon say already what they are about and come with all alone.
-func (h Hosts) Named(title, words, project string, all bool) []Named {
+// Named are the items the title of a task names. The last link with the number in its words can name another repo. Those
+// followed by a colon say already what they are about and come with all alone.
+func (h Hosts) Named(t Titled, all bool) []Named {
 	res := []Named{}
-	for _, at := range itemWords.FindAllStringSubmatchIndex(title, -1) {
-		if !all && strings.Contains(title[at[1]:], ":") {
+	for _, at := range itemWords.FindAllStringSubmatchIndex(t.Title, -1) {
+		if !all && strings.Contains(t.Title[at[1]:], ":") {
 			continue
 		}
-		one := Named{Project: project, Kind: strings.ToLower(title[at[4]:at[5]]), Number: title[at[6]:at[7]]}
+		one := Named{Project: t.Project, Kind: strings.ToLower(t.Title[at[4]:at[5]]), Number: t.Title[at[6]:at[7]]}
 		if at[2] >= 0 {
-			one.Project = beside(project, title[at[2]:at[3]])
+			one.Project = t.beside(t.Title[at[2]:at[3]])
 		}
-		if links := h.LinksTo(words, one.Kind, one.Number); len(links) > 0 {
+		if links := h.LinksTo(t.Words, one.Kind, one.Number); len(links) > 0 {
 			one.Repo = links[len(links)-1]
 		}
 		res = append(res, one)
@@ -122,14 +129,14 @@ func (h Hosts) Named(title, words, project string, all bool) []Named {
 }
 
 // beside is the checkout of that name in the folder of the project, else the project.
-func beside(project, name string) string {
-	folder := filepath.Dir(project)
+func (t Titled) beside(name string) string {
+	folder := filepath.Dir(t.Project)
 	// a look into a folder of the home folder, such as ~/Desktop, can raise a prompt of macOS
-	if home, err := os.UserHomeDir(); err != nil || folder == filepath.Clean(home) {
-		return project
+	if t.Home == "" || folder == filepath.Clean(t.Home) {
+		return t.Project
 	}
 	if _, err := os.Stat(filepath.Join(folder, name, ".git")); err != nil {
-		return project
+		return t.Project
 	}
 	return filepath.Join(folder, name)
 }

@@ -22,6 +22,7 @@ type Settings struct {
 	Models       []string
 	JevKeyFile   string
 	HiddenFolder string // "" to keep what is hidden with the lists
+	Home         string // the home folder of the user, for the paths here that start with ~
 	// Agents can judge, by their names in the settings. One without a command is here too, and refuses each question
 	Agents map[string]Asker
 }
@@ -110,7 +111,7 @@ func (b bench) judge(who, forge, login string) (*judge, error) {
 	if err != nil {
 		return nil, b.unread(textJev, err)
 	}
-	return &judge{items: b.items, name: b.set.called(who), places: b.jevs, model: jev{client: b.client, keyFile: b.set.JevKeyFile, model: cmp.Or(b.set.model(judgeJev), jevModel),
+	return &judge{items: b.items, name: b.set.called(who), places: b.jevs, model: jev{client: b.client, keyFile: b.set.JevKeyFile, home: b.set.Home, model: cmp.Or(b.set.model(judgeJev), jevModel),
 		text: text, sheet: questions, gitlab: forge == GitLab}}, nil
 }
 

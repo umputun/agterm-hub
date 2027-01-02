@@ -114,7 +114,7 @@ type questions interface {
 	ConfirmPilot(ctx context.Context) error
 	ChoosePilot(ctx context.Context, task int64, on bool) (late bool, err error)
 	ChoosePilots(ctx context.Context, tasks []int64, on bool) []board.Refusal
-	RestartClock(ctx context.Context, task int64) error
+	RestartClock(task int64)
 }
 
 type places interface {
@@ -125,7 +125,7 @@ type places interface {
 	OpenWeb(ctx context.Context, url string) error
 	OpenRevmux(ctx context.Context, url string) error
 	BringUp(ctx context.Context, task int64, front bool) error
-	BroughtUp(ctx context.Context, wish int64) error
+	BroughtUp(wish int64)
 }
 
 type items interface {

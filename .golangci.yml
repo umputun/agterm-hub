@@ -1,5 +1,6 @@
 version: "2"
 run:
+  relative-path-mode: gomod
   concurrency: 4
   build-tags:
     - e2e # the tests of the page
@@ -10,6 +11,7 @@ linters:
     - bidichk
     - bodyclose
     - copyloopvar
+    - depguard
     - dupl
     - durationcheck
     - errcheck
@@ -17,12 +19,14 @@ linters:
     - errorlint
     - exhaustive
     - fatcontext
+    - forbidigo
     - gochecknoinits
     - gocritic
     - gocyclo
     - godoclint
     - gosec
     - govet
+    - iface
     - ineffassign
     - intrange
     - makezero
@@ -31,6 +35,7 @@ linters:
     - nakedret
     - nestif
     - nilerr
+    - nilnesserr
     - nilnil
     - noctx
     - nolintlint
@@ -52,8 +57,78 @@ linters:
     - wrapcheck
 
   settings:
+    # who may import whom: .claude/rules/layout.md
+    depguard:
+      rules:
+        everywhere:
+          deny:
+            - pkg: log$
+              desc: use go-pkgz/lgr
+            - pkg: log/slog
+              desc: use go-pkgz/lgr
+            - pkg: github.com/stretchr/testify/mock
+              desc: make it with moq
+        outside-of-tests:
+          files: [$all, "!$test", "!**/agtermtest/**"]
+          deny:
+            - pkg: github.com/umputun/agterm-hub/app/agterm/agtermtest
+              desc: it is for tests
+        agents:
+          files: ["**/app/**", "!**/app/hub/**", "!**/app/agents/**"]
+          deny:
+            - pkg: github.com/umputun/agterm-hub/app/agents/claude$
+              desc: go through agents.Agent, only app/hub knows which agents there are
+            - pkg: github.com/umputun/agterm-hub/app/agents/codex
+              desc: go through agents.Agent, only app/hub knows which agents there are
+            - pkg: github.com/umputun/agterm-hub/app/agents/agy
+              desc: go through agents.Agent, only app/hub knows which agents there are
+        shared:
+          files:
+            - "!$test"
+            - "**/app/store/**"
+            - "**/app/board/**"
+            - "**/app/autopilot/**"
+            - "**/app/review/**"
+            - "**/app/summary/**"
+            - "**/app/web/**"
+          deny:
+            - pkg: os/exec
+              desc: it starts no program, define an interface
+            - pkg: github.com/umputun/agterm-hub/app/proc
+              desc: it starts no program, define an interface
+            - pkg: github.com/umputun/agterm-hub/app/setup
+              desc: it knows nothing of this Mac, define an interface
+            - pkg: github.com/umputun/agterm-hub/app/ctl
+              desc: it knows nothing of this Mac, define an interface
+            - pkg: github.com/umputun/agterm-hub/app/hub
+              desc: it knows nothing of this Mac, define an interface
+        parts-of-the-board:
+          files: ["**/app/board/*/**"]
+          deny:
+            - pkg: github.com/umputun/agterm-hub/app/board$
+              desc: a part never knows the board
     exhaustive:
       default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^os\.(Getenv|LookupEnv|UserHomeDir)$
+          msg: it is read at the start of the program and passed on
+        - pattern: ^http\.(DefaultClient|Get|Head|Post|PostForm)$
+          msg: it has no time limit
+    godoclint:
+      enable:
+        - require-doc
+        - require-pkg-doc
+      options:
+        require-doc:
+          ignore-unexported: true
+    iface:
+      enable:
+        - identical
+        - opaque
+        - unused
+        - unusedmethod
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -73,13 +148,17 @@ linters:
       min-complexity: 20
     govet:
       enable:
+        - nilness
         - shadow
+        - unusedwrite
     lll:
       line-length: 140
     misspell:
       locale: US
       ignore-rules:
         - dialogue # an id of the page
+    unparam:
+      check-exported: true
     wrapcheck:
       extra-ignore-sigs:
         - store.RefusedError # words for the user, which nothing may stand before
@@ -101,9 +180,27 @@ linters:
         - name: unreachable-code
         - name: empty-block
         - name: redefines-builtin-id
+        - name: unused-parameter
   exclusions:
     generated: lax
     rules:
+      - linters:
+          - forbidigo
+        path: _test\.go$|^e2e/|^app/agterm-hub/
+      - linters:
+          - godoclint
+        path: _test\.go$|^e2e/
+        text: should have a godoc
+      - linters:
+          - godoclint
+        text: should have a godoc \("(Error|Unwrap|String)"\)
+      - linters:
+          - iface
+        path: ^app/agents/agents\.go$|^app/hub/hub\.go$ # what all agents have, and what the hub only passes on
+        text: unusedmethod
+      - linters:
+          - unparam
+        text: UnmarshalJSON # its form is given
       - linters:
           - golint
         text: should have a package comment, unless it's in another file for this package
@@ -168,6 +265,9 @@ linters:
       - builtin$
       - examples$
 formatters:
+  enable:
+    - gofmt
+    - goimports
   exclusions:
     generated: lax
     paths:

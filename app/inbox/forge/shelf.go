@@ -31,6 +31,7 @@ var errMoved = errors.New("somebody else writes to it")
 type shelf struct {
 	mu     *sync.Mutex // held from a look at a file until the list has it too
 	folder string      // "" for none
+	home   string
 }
 
 type hiddenAt struct {
@@ -38,9 +39,8 @@ type hiddenAt struct {
 }
 
 // homed is a path of the settings with the home folder for its ~.
-func homed(path string) string {
+func homed(path, home string) string {
 	if rest, ok := strings.CutPrefix(path, "~"); ok && (rest == "" || rest[0] == '/') {
-		home, _ := os.UserHomeDir()
 		return filepath.Join(home, rest)
 	}
 	return path
@@ -50,7 +50,7 @@ func homed(path string) string {
 func shelved(one entry) string { return one.Kind + ":" + strconv.Itoa(one.Number) }
 
 func (s shelf) path(repo string) (string, error) {
-	folder := homed(s.folder)
+	folder := homed(s.folder, s.home)
 	if !filepath.IsAbs(folder) {
 		return "", fmt.Errorf("hidden-folder is no full path: %q", s.folder)
 	}

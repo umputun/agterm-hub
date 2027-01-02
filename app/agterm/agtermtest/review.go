@@ -107,7 +107,6 @@ func (a *App) home(r *Review) {
 	r.ShownOver = ""
 	a.takeDown(r)
 	a.showWaiting(must(a.session(r.Session)))
-	a.emit("tree.changed", nil, nil)
 }
 
 func (a *App) reviewNodes(s *Session) []out {
@@ -134,11 +133,6 @@ func (r *Review) unanswered() []Card {
 // deferred tells whether a note on the whole file says why a question stays open.
 func (r *Review) deferred(c Card) bool {
 	return slices.ContainsFunc(r.Notes, func(n Note) bool { return n.Anchor.Lines == nil && n.Anchor.Path == c.Anchor.Path })
-}
-
-func (a *App) emitReview(kind string, r *Review) {
-	a.emit(kind, a.session(r.Session), out{"review": r.ID, "revision": r.Revision, "title": r.Title, "pane": r.Pane,
-		"outcome": map[bool]string{true: "", false: r.State}[r.State == reviewOpen], "by": r.By})
 }
 
 // open puts a review over its session.
@@ -188,7 +182,6 @@ func (a *App) open(r Review, percent int) (*Review, error) {
 		over := must(a.session(r.ShownOver))
 		over.Overlays = append(over.Overlays, Overlay{ID: newID(), Kind: "review", Source: r.ID, State: "loaded", SizePercent: visitPercent})
 	}
-	a.emitReview("review.opened", &r)
 	return &r, nil
 }
 
@@ -327,7 +320,6 @@ func (a *App) reviewNote(c *call, in reviewArgs) (out, error) {
 	}
 	if text != "" || len(r.Notes) != before {
 		r.Revision++
-		a.emitReview("review.changed", r)
 	}
 	return a.describe(r, false), nil
 }
@@ -398,12 +390,8 @@ func (a *App) reviewAnswer(c *call, in reviewArgs) (out, error) {
 	if err := r.ended(); err != nil {
 		return nil, err
 	}
-	before := r.Revision
 	if err := r.put(*in.Review.Answers); err != nil {
 		return nil, err
-	}
-	if r.Revision != before {
-		a.emitReview("review.changed", r)
 	}
 	return a.describe(r, false), nil
 }
@@ -436,7 +424,6 @@ func (a *App) end(r *Review, submit bool, by string, answers *reviewAnswers) err
 	r.State = map[bool]string{true: reviewSubmitted, false: reviewCancelled}[submit]
 	r.By, r.EndedAt, r.ShownOver, r.Later = by, now(), "", 0
 	a.takeDown(r)
-	a.emitReview("review.ended", r)
 	a.forgetReviews()
 	return nil
 }
@@ -520,7 +507,6 @@ func (a *App) reviewMove(c *call, in reviewArgs) (out, error) {
 	r.ShownOver, r.Later = over.ID, 0
 	a.takeDown(r)
 	over.Overlays = append(over.Overlays, Overlay{ID: newID(), Kind: "review", Source: r.ID, State: "loaded", SizePercent: visitPercent})
-	a.emit("tree.changed", nil, nil)
 	return a.describe(r, false), nil
 }
 
@@ -536,7 +522,6 @@ func (a *App) reviewLater(c *call, in reviewArgs) (out, error) {
 	if r.ShownOver != "" {
 		a.home(r)
 	}
-	a.emitReview("review.later", r)
 	return a.describe(r, false), nil
 }
 

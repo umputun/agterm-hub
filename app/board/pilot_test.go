@@ -409,7 +409,7 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 		{"words in the session", need, func(b *bench, t store.Task) {
 			b.turns[b.talks[t.Pane]].Typed = []agents.Text{{Text: "no", At: b.now()}}
 		}},
-		{"the task is opened", need, func(b *bench, t store.Task) { require.NoError(b.t, b.RestartClock(b.ctx(), t.ID)) }},
+		{"the task is opened", need, func(b *bench, t store.Task) { b.RestartClock(t.ID) }},
 		{"the task asks the user again", need, func(b *bench, t store.Task) {
 			asks := -1
 			require.NoError(b.t, b.Store.ChangeTask(b.ctx(), t.ID, store.Change{Pilot: &asks}))
@@ -618,7 +618,7 @@ func TestPilot_TimeStartsAgain(t *testing.T) {
 			require.NoError(b.t, b.SwitchPilot(b.ctx(), false))
 			require.NoError(b.t, b.SwitchPilot(b.ctx(), true))
 		}},
-		{"the task was opened", func(b *bench, id int64) { require.NoError(b.t, b.RestartClock(b.ctx(), id)) }},
+		{"the task was opened", func(b *bench, id int64) { b.RestartClock(id) }},
 		{"the user wrote something", func(b *bench, id int64) { cWrote(b, id, "and the docs") }},
 		{"no round for a while", func(_ *bench, _ int64) { time.Sleep(time.Minute) }},
 	}
@@ -651,7 +651,7 @@ func TestPilot_ShownClockFollowsTheUserAtOnce(t *testing.T) {
 		shown := func() *rows.Clock { return b.shows(StateQuery{}).Tasks[0].Clock }
 		before := shown()
 		require.NotNil(t, before)
-		require.NoError(t, b.RestartClock(b.ctx(), task.ID))
+		b.RestartClock(task.ID)
 		assert.InDelta(t, before.Until+5, shown().Until, 0.1)
 		b.TakeOver(task.ID)
 		assert.Nil(t, shown())
