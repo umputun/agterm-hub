@@ -218,15 +218,36 @@ type viewChange struct {
 func (s sheet) events(all []judged, login string) []viewEvent {
 	res := make([]viewEvent, 0, len(all))
 	for i, one := range all {
-		res = append(res, viewEvent{ID: one.ID, Author: one.Author, At: one.At, ByMaintainer: one.Author == login, Automated: isBot(one.Author),
-			Kind: one.Kind, Review: one.State, Text: s.text(one.Body, i, len(all))})
+		res = append(res, viewEvent{
+			ID:           one.ID,
+			Author:       one.Author,
+			At:           one.At,
+			ByMaintainer: one.Author == login,
+			Automated:    isBot(one.Author),
+			Kind:         one.Kind,
+			Review:       one.State,
+			Text:         s.text(one.Body, i, len(all)),
+		})
 	}
 	return res
 }
 
 func (s sheet) view(c candidate) view {
-	res := view{Maintainer: c.Login, Events: s.events(c.Events, c.Login), References: map[string]string{}, Linked: []viewChange{}, Commits: append([]commit{}, c.Commits...),
-		Thread: viewThread{Kind: c.Kind, Title: c.Title, OpenedBy: c.Author, Role: c.role(), OpenedAt: c.CreatedAt, Opening: s.cut(c.Body, s.Limits.Opening)}}
+	res := view{
+		Maintainer: c.Login,
+		Events:     s.events(c.Events, c.Login),
+		References: map[string]string{},
+		Linked:     []viewChange{},
+		Commits:    append([]commit{}, c.Commits...),
+		Thread: viewThread{
+			Kind:     c.Kind,
+			Title:    c.Title,
+			OpenedBy: c.Author,
+			Role:     c.role(),
+			OpenedAt: c.CreatedAt,
+			Opening:  s.cut(c.Body, s.Limits.Opening),
+		},
+	}
 	for token, own := range c.References {
 		res.References[token] = own.Kind + " " + own.Status
 		// a stranger can name an item of a private repo, whose title is none of the service's business
@@ -235,8 +256,14 @@ func (s sheet) view(c candidate) view {
 		}
 	}
 	for _, one := range c.Linked {
-		res.Linked = append(res.Linked, viewChange{Number: one.Number, State: statusOpen, Title: one.Title, Review: one.ReviewState,
-			Interacted: len(one.Entries) > 0, Entries: s.events(one.numbered(), c.Login)})
+		res.Linked = append(res.Linked, viewChange{
+			Number:     one.Number,
+			State:      statusOpen,
+			Title:      one.Title,
+			Review:     one.ReviewState,
+			Interacted: len(one.Entries) > 0,
+			Entries:    s.events(one.numbered(), c.Login),
+		})
 	}
 	wrote := ""
 	for _, one := range c.Events {

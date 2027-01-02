@@ -99,7 +99,12 @@ func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot
 		return store.RefusedError("There is no checkout of " + item.Repo + " that the hub knows. Open a session in one, or name a folder that holds it in the settings")
 	}
 	title, prompt, brief := w.workOn(item, text)
-	b := store.Beginning{Task: store.Task{Window: w.id, Project: item.Cwd, Agent: w.Settings().WorkerAgent, Title: title, Pilot: pilot}, Item: box, Words: prompt, Brief: brief}
+	b := store.Beginning{
+		Task:  store.Task{Window: w.id, Project: item.Cwd, Agent: w.Settings().WorkerAgent, Title: title, Pilot: pilot},
+		Item:  box,
+		Words: prompt,
+		Brief: brief,
+	}
 
 	// the repo of a project is read from its checkout, which the write must not wait for
 	if b.There, err = w.taskOf(ctx, item.Ref); err != nil {

@@ -212,7 +212,11 @@ func (c *Config) write(name string, data []byte) error {
 
 func parse(data []byte) ([]Option, error) {
 	// a value stands in its line as it is: its quotes are for a shell, and a backslash at its end takes no other line in
-	file, err := ini.LoadSources(ini.LoadOptions{IgnoreInlineComment: true, IgnoreContinuation: true, PreserveSurroundedQuote: true}, data)
+	file, err := ini.LoadSources(ini.LoadOptions{
+		IgnoreInlineComment:     true,
+		IgnoreContinuation:      true,
+		PreserveSurroundedQuote: true,
+	}, data)
 	if err != nil {
 		return nil, fmt.Errorf("parse: %w", err)
 	}

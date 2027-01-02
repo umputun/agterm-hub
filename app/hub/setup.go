@@ -140,7 +140,11 @@ func planned(ctx context.Context, with Setup, home string) (setupPlan, error) {
 		if c.State == setup.OK || c.Name == serverCheck || len(c.Steps()) == 0 {
 			continue
 		}
-		step := setupStep{Name: short.Replace(c.Name), Found: short.Replace(c.Found), Do: strings.Join(c.Steps(), "\n\n")}
+		step := setupStep{
+			Name:  short.Replace(c.Name),
+			Found: short.Replace(c.Found),
+			Do:    strings.Join(c.Steps(), "\n\n"),
+		}
 		if c.State == setup.Fail {
 			res.Missing = append(res.Missing, step)
 		} else {

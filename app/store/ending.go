@@ -122,8 +122,22 @@ func (s *Store) Restart(ctx context.Context, a Again) error {
 		had := t.Session + " " + t.HadLast(lines)
 		c.vacate(&t, first.ID)
 		c.saveTask(t)
-		line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindText, Text: TextRestarted, Task: t.ID, Context: had})
-		m := Message{Kind: MailUser, Text: first.Text, Brief: a.Words(since(lines, first), joined(about, brief)), Log: line, Need: t.Asked}
+		line := c.addEntry(Entry{
+			Window:  t.Window,
+			View:    ViewTasks,
+			Author:  AuthorServer,
+			Kind:    KindText,
+			Text:    TextRestarted,
+			Task:    t.ID,
+			Context: had,
+		})
+		m := Message{
+			Kind:  MailUser,
+			Text:  first.Text,
+			Brief: a.Words(since(lines, first), joined(about, brief)),
+			Log:   line,
+			Need:  t.Asked,
+		}
 		if first.Author == AuthorProgram {
 			// with a question it would be an answer, which goes only while that waits
 			m.Kind, m.Need = MailProgram, 0
@@ -252,7 +266,15 @@ func (c *conn) goOn(t *Task, text string) {
 			break
 		}
 	}
-	c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindContinued, Text: textContinued, Task: t.ID, Context: how})
+	c.addEntry(Entry{
+		Window:  t.Window,
+		View:    ViewTasks,
+		Author:  AuthorServer,
+		Kind:    KindContinued,
+		Text:    textContinued,
+		Task:    t.ID,
+		Context: how,
+	})
 	t.Conversation, t.Stage = "", ""
 	c.wake(t)
 	c.mailTask(*t, Message{Kind: MailJob, Text: text})

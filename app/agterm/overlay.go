@@ -36,10 +36,25 @@ type Overlay struct {
 // says nothing about whether it loads, which only the tree tells.
 func (c *Client) OpenOverlay(ctx context.Context, o Overlay) (string, error) {
 	const cmd = "session.overlay.open"
-	raw, err := c.on(ctx, cmd, o.Window, o.Session, args{Pane: o.Pane, URL: o.URL, MarkdownFile: o.Markdown, PDF: o.PDF,
-		Image: o.Image, TextFile: o.Text, Folder: o.Folder, SizePercent: o.SizePercent, FollowFile: o.Follow, Chromeless: o.Chromeless,
-		JavaScript: o.JavaScript, CtrlTab: o.CtrlTab, Navigation: o.Navigation, Browse: o.Browse, Persistent: o.Persistent,
-		Session: o.Shown, TitleBar: o.TitleBar})
+	raw, err := c.on(ctx, cmd, o.Window, o.Session, args{
+		Pane:         o.Pane,
+		URL:          o.URL,
+		MarkdownFile: o.Markdown,
+		PDF:          o.PDF,
+		Image:        o.Image,
+		TextFile:     o.Text,
+		Folder:       o.Folder,
+		SizePercent:  o.SizePercent,
+		FollowFile:   o.Follow,
+		Chromeless:   o.Chromeless,
+		JavaScript:   o.JavaScript,
+		CtrlTab:      o.CtrlTab,
+		Navigation:   o.Navigation,
+		Browse:       o.Browse,
+		Persistent:   o.Persistent,
+		Session:      o.Shown,
+		TitleBar:     o.TitleBar,
+	})
 	res, err := decode[struct {
 		PageID string `json:"pageID"`
 	}](cmd, raw, err)

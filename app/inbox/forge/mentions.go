@@ -57,7 +57,13 @@ func references(threads []glThread, host string) [][]inbox.Reference {
 			}
 			for _, one := range source.texts() {
 				if mentions(one.Body, source.issue.project(), target.issue, host) {
-					res[t] = append(res[t], inbox.Reference{Source: source.issue.References.Full, URL: source.issue.url(host), At: one.At, Author: one.Author, Body: one.Body})
+					res[t] = append(res[t], inbox.Reference{
+						Source: source.issue.References.Full,
+						URL:    source.issue.url(host),
+						At:     one.At,
+						Author: one.Author,
+						Body:   one.Body,
+					})
 				}
 			}
 		}

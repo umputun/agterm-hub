@@ -89,8 +89,18 @@ func options() []Option {
 	t := reflect.TypeFor[Settings]()
 	res := make([]Option, 0, t.NumField())
 	for f := range t.Fields() {
-		o := Option{Name: f.Tag.Get("set"), Group: f.Tag.Get("group"), Intro: f.Tag.Get("intro"), Title: f.Tag.Get("title"), About: f.Tag.Get("about"), Example: f.Tag.Get("example"),
-			Kind: f.Tag.Get("kind"), Unit: f.Tag.Get("unit"), Default: f.Tag.Get("default"), Choices: split(f.Tag.Get("of"))}
+		o := Option{
+			Name:    f.Tag.Get("set"),
+			Group:   f.Tag.Get("group"),
+			Intro:   f.Tag.Get("intro"),
+			Title:   f.Tag.Get("title"),
+			About:   f.Tag.Get("about"),
+			Example: f.Tag.Get("example"),
+			Kind:    f.Tag.Get("kind"),
+			Unit:    f.Tag.Get("unit"),
+			Default: f.Tag.Get("default"),
+			Choices: split(f.Tag.Get("of")),
+		}
 		if o.Kind == "" {
 			o.Kind = map[reflect.Kind]string{reflect.Int: "number", reflect.Bool: "switch", reflect.Slice: "list"}[f.Type.Kind()]
 		}

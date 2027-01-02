@@ -283,7 +283,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 // state answers a page that has this very state only with that: it asks every second.
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	query := board.StateQuery{Chat: number(r, "chat"), Find: q.Get("find"), Whole: number(r, "whole"), Every: q.Get("every") == "1", Task: number(r, "task")}
+	query := board.StateQuery{
+		Chat:  number(r, "chat"),
+		Find:  q.Get("find"),
+		Whole: number(r, "whole"),
+		Every: q.Get("every") == "1",
+		Task:  number(r, "task"),
+	}
 	state, err := window(r).State(r.Context(), query)
 	if err != nil {
 		s.refuse(w, r, err)

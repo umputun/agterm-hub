@@ -51,7 +51,12 @@ func dayIn(days []float64, at float64) int {
 }
 
 func yearOf(now time.Time, done []int, repos []string) *inbox.Year {
-	return &inbox.Year{First: YearStart(now).Format(time.DateOnly), Done: done, Start: float64(YearStart(now).Unix()), Repos: repos}
+	return &inbox.Year{
+		First: YearStart(now).Format(time.DateOnly),
+		Done:  done,
+		Start: float64(YearStart(now).Unix()),
+		Repos: repos,
+	}
 }
 
 // knownDays is what the last count says of the days before the last 30, from the first of the year on. It has none of

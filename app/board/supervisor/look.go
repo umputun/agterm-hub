@@ -127,7 +127,12 @@ func (sc *scene) seeTasks(ctx context.Context, res *overview) error {
 	res.Finished = []taskSeen{}
 	for _, t := range filed {
 		if t.Result > 0 && t.Stage != store.StageMoved && len(res.Finished) < recentMax {
-			res.Finished = append(res.Finished, taskSeen{Task: t.ID, Title: t.Title, Project: t.Project, Result: &t.Line})
+			res.Finished = append(res.Finished, taskSeen{
+				Task:    t.ID,
+				Title:   t.Title,
+				Project: t.Project,
+				Result:  &t.Line,
+			})
 		}
 	}
 	l, taken := sc.p.Board.Look(), map[string]bool{}
@@ -143,8 +148,15 @@ func (sc *scene) seeTasks(ctx context.Context, res *overview) error {
 		if !ok {
 			continue
 		}
-		seen := sessionSeen{Session: s.ID, Name: s.Name, About: other.Title, Project: other.Project, Status: cmp.Or(s.Status, agterm.StatusIdle),
-			HasTask: taken[s.ID], LastReply: words.LastRunes(other.Reply, tasks.ReplyMax)}
+		seen := sessionSeen{
+			Session:   s.ID,
+			Name:      s.Name,
+			About:     other.Title,
+			Project:   other.Project,
+			Status:    cmp.Or(s.Status, agterm.StatusIdle),
+			HasTask:   taken[s.ID],
+			LastReply: words.LastRunes(other.Reply, tasks.ReplyMax),
+		}
 		if named, ok := f.named[s.ID]; ok {
 			seen.About = named
 		}
@@ -216,7 +228,15 @@ func (sc *scene) other(s *agterm.Session) (store.Task, bool) {
 	if conversation == "" {
 		return store.Task{}, false
 	}
-	res := store.Task{Window: sc.p.Hub.Window, Session: s.ID, Pane: s.PaneID(agterm.Left), Conversation: conversation, Agent: a.Name(), Project: sc.p.Rows.ProjectOf(s.Cwd), Title: s.Context}
+	res := store.Task{
+		Window:       sc.p.Hub.Window,
+		Session:      s.ID,
+		Pane:         s.PaneID(agterm.Left),
+		Conversation: conversation,
+		Agent:        a.Name(),
+		Project:      sc.p.Rows.ProjectOf(s.Cwd),
+		Title:        s.Context,
+	}
 	// a conversation that cannot be read leaves out what stands in it
 	turn, err := sc.p.Live.Turn(a, conversation, res.Title == "")
 	if err == nil {
@@ -242,7 +262,10 @@ func (sc *scene) seeTalk(ctx context.Context, res *overview) error {
 	for i, c := range chats {
 		shown[c.ID] = true
 		if i < recentMax {
-			res.Chats = append(res.Chats, chatSeen{Chat: c.ID, Talk: talkSeen(c.Lines[max(0, len(c.Lines)-toldLines):])})
+			res.Chats = append(res.Chats, chatSeen{
+				Chat: c.ID,
+				Talk: talkSeen(c.Lines[max(0, len(c.Lines)-toldLines):]),
+			})
 		}
 	}
 	waits := store.Filter{

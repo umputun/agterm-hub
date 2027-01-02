@@ -72,7 +72,13 @@ func (a agent) goesBy() string {
 }
 
 func (a agent) ask(ctx context.Context, payload []byte) (json.RawMessage, error) {
-	said, err := a.asker.Ask(ctx, agents.Prompt{Text: a.prompt, Input: payload, Schema: a.schema, Model: a.model, Limit: agentLimit})
+	said, err := a.asker.Ask(ctx, agents.Prompt{
+		Text:   a.prompt,
+		Input:  payload,
+		Schema: a.schema,
+		Model:  a.model,
+		Limit:  agentLimit,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("ask %s: %w", a.name, err)
 	}
@@ -124,7 +130,12 @@ func (j *judge) assess(ctx context.Context, item string, payload any, valid func
 		}
 		return res, nil
 	}
-	return answer{JSON: said}, j.items.keepVerdict(ctx, kept{Item: item, Text: text, Rules: rules, Verdict: string(said)})
+	return answer{JSON: said}, j.items.keepVerdict(ctx, kept{
+		Item:    item,
+		Text:    text,
+		Rules:   rules,
+		Verdict: string(said),
+	})
 }
 
 func (j *judge) asked(ctx context.Context, data []byte, valid func(json.RawMessage) error) (json.RawMessage, error) {

@@ -107,7 +107,12 @@ type paneOf struct {
 
 // Text is what is on its screen.
 func (p paneOf) Text(ctx context.Context) (string, error) {
-	res, err := p.site.Text(ctx, agterm.TextRequest{Window: p.window, Session: p.session, Pane: agterm.Left, Lines: p.lines})
+	res, err := p.site.Text(ctx, agterm.TextRequest{
+		Window:  p.window,
+		Session: p.session,
+		Pane:    agterm.Left,
+		Lines:   p.lines,
+	})
 	if err != nil {
 		return "", fmt.Errorf("read the screen of the session: %w", err)
 	}

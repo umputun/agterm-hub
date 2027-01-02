@@ -134,8 +134,19 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Manager{opts: opts, items: db, now: opts.Now, agents: make(chan struct{}, agentsAtOnce), jevs: make(chan struct{}, jevAtOnce), set: opts.Settings,
-		windows: map[string]*window{}, addresses: map[string]string{}, homeless: map[string]time.Time{}, clocks: map[string]*clock{GitHub: {}, GitLab: {}}, tools: map[string]tool{}}
+	m := &Manager{
+		opts:      opts,
+		items:     db,
+		now:       opts.Now,
+		agents:    make(chan struct{}, agentsAtOnce),
+		jevs:      make(chan struct{}, jevAtOnce),
+		set:       opts.Settings,
+		windows:   map[string]*window{},
+		addresses: map[string]string{},
+		homeless:  map[string]time.Time{},
+		clocks:    map[string]*clock{GitHub: {}, GitLab: {}},
+		tools:     map[string]tool{},
+	}
 	opened, err := db.opened(ctx)
 	if err != nil {
 		return nil, errors.Join(err, db.close())
@@ -146,8 +157,16 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 		}
 	}
 	m.ctx, m.cancel = context.WithCancel(context.WithoutCancel(ctx))
-	m.titles = &titles{run: opts.Run, client: opts.Client, hosts: m.hosts, address: m.Address, now: func() time.Time { return m.now() },
-		known: map[Named]string{}, wait: map[Named]time.Duration{}, again: map[Named]time.Time{}}
+	m.titles = &titles{
+		run:     opts.Run,
+		client:  opts.Client,
+		hosts:   m.hosts,
+		address: m.Address,
+		now:     func() time.Time { return m.now() },
+		known:   map[Named]string{},
+		wait:    map[Named]time.Duration{},
+		again:   map[Named]time.Time{},
+	}
 	return m, nil
 }
 
@@ -186,7 +205,10 @@ func (m *Manager) Settle(ctx context.Context, name string, view View) {
 	own := m.windows[name]
 	first := own == nil
 	if first {
-		own = &window{boards: map[string]board{}, code: &activity.Changes{Run: m.opts.Run, Checkout: Checkout, Now: func() time.Time { return m.now() }}}
+		own = &window{
+			boards: map[string]board{},
+			code:   &activity.Changes{Run: m.opts.Run, Checkout: Checkout, Now: func() time.Time { return m.now() }},
+		}
 		m.windows[name] = own
 	}
 	settled := own.view.equal(view) && m.now().Before(own.settled.Add(settleAgain))
@@ -409,8 +431,14 @@ func (m *Manager) bench() bench {
 // github are the repos to watch: those of the settings, else those of the sessions of all windows.
 func (m *Manager) github() *gitHub {
 	seats, known := m.bench(), m.known()
-	res := &gitHub{run: m.opts.Run, items: m.items, bench: seats, shelf: m.shelf(), own: len(seats.set.Repos) > 0,
-		folder: func(repo string) string { return known.at[strings.ToLower(githubHost+"/"+repo)] }}
+	res := &gitHub{
+		run:    m.opts.Run,
+		items:  m.items,
+		bench:  seats,
+		shelf:  m.shelf(),
+		own:    len(seats.set.Repos) > 0,
+		folder: func(repo string) string { return known.at[strings.ToLower(githubHost+"/"+repo)] },
+	}
 	repos := seats.set.Repos
 	if !res.own {
 		for _, address := range known.open {
@@ -439,8 +467,14 @@ func (m *Manager) labs() []*lab {
 		if !slices.ContainsFunc(known.open, func(address string) bool { return strings.HasPrefix(address, host+"/") }) {
 			continue
 		}
-		res = append(res, &lab{run: m.opts.Run, items: m.items, host: host, bench: seats, uploads: uploads{dir: m.opts.Pictures},
-			folder: func(project string) string { return known.start(host, project) }})
+		res = append(res, &lab{
+			run:     m.opts.Run,
+			items:   m.items,
+			host:    host,
+			bench:   seats,
+			uploads: uploads{dir: m.opts.Pictures},
+			folder:  func(project string) string { return known.start(host, project) },
+		})
 	}
 	return res
 }
@@ -646,7 +680,12 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 			if err != nil {
 				// the tasks must show all the same
 				log.Printf("[WARN] %v", err)
-				res = append(res, inbox.List{Forge: forge, Error: errNoList.Error(), Unread: []inbox.Unread{}, Rows: []inbox.Item{}})
+				res = append(res, inbox.List{
+					Forge:  forge,
+					Error:  errNoList.Error(),
+					Unread: []inbox.Unread{},
+					Rows:   []inbox.Item{},
+				})
 				continue
 			}
 			for i := range list.Rows {
@@ -674,8 +713,23 @@ func (m *Manager) Item(ctx context.Context, id int64) (inbox.Item, error) {
 	if err != nil {
 		return inbox.Item{}, err
 	}
-	res := inbox.Item{ID: one.ID, Kind: one.Kind, Number: one.Number, Title: one.Title, Author: one.Author, Reason: one.Reason, URL: one.URL, Repo: one.Repo,
-		Host: one.Host, Cwd: one.Cwd, Action: one.Action, Owes: one.Owes, At: one.At, Changed: one.Changed, Section: one.Section}
+	res := inbox.Item{
+		ID:      one.ID,
+		Kind:    one.Kind,
+		Number:  one.Number,
+		Title:   one.Title,
+		Author:  one.Author,
+		Reason:  one.Reason,
+		URL:     one.URL,
+		Repo:    one.Repo,
+		Host:    one.Host,
+		Cwd:     one.Cwd,
+		Action:  one.Action,
+		Owes:    one.Owes,
+		At:      one.At,
+		Changed: one.Changed,
+		Section: one.Section,
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.name(&res, one.Forge)
@@ -699,7 +753,13 @@ func (m *Manager) Details(ctx context.Context, id int64) (inbox.Details, error) 
 	if err != nil {
 		return inbox.Details{}, err
 	}
-	res := inbox.Details{ID: one.ID, Changed: one.Changed, URL: one.URL, More: one.More, Pictures: append([]string{}, sorted(copies)...)}
+	res := inbox.Details{
+		ID:       one.ID,
+		Changed:  one.Changed,
+		URL:      one.URL,
+		More:     one.More,
+		Pictures: append([]string{}, sorted(copies)...),
+	}
 	if one.Thread != "" {
 		if err = json.Unmarshal([]byte(one.Thread), &res.Thread); err != nil {
 			return inbox.Details{}, fmt.Errorf("read a thread: %w", err)

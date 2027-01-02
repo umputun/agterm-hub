@@ -59,7 +59,13 @@ func (p *pane) asks(e Event, in payload, now float64) {
 		return
 	}
 	p.Commands = slices.DeleteFunc(p.Commands, func(c recorded) bool { return c.At < now-keepSeconds })
-	p.Commands = slices.Insert(p.Commands, 0, recorded{ID: rand.Text(), Agent: in.Agent, Text: text, Folder: in.Folder, At: e.At})
+	p.Commands = slices.Insert(p.Commands, 0, recorded{
+		ID:     rand.Text(),
+		Agent:  in.Agent,
+		Text:   text,
+		Folder: in.Folder,
+		At:     e.At,
+	})
 	slices.SortStableFunc(p.Commands, func(x, y recorded) int { return cmp.Compare(y.At, x.At) })
 	p.Commands = p.Commands[:min(len(p.Commands), commandsMax)]
 }

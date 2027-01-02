@@ -49,8 +49,13 @@ func newMarks(l Labels, reported *regexp.Regexp) marks {
 		line, _, _ := strings.Cut(strings.TrimSpace(label), "\n")
 		return strings.TrimSpace(line)
 	}
-	m := marks{user: first(l.User), brief: first(l.Brief), notice: first(l.Notice), reported: reported,
-		mail: []string{"← ", "→ "}}
+	m := marks{
+		user:     first(l.User),
+		brief:    first(l.Brief),
+		notice:   first(l.Notice),
+		reported: reported,
+		mail:     []string{"← ", "→ "},
+	}
 	for _, label := range slices.Concat([]string{l.User}, l.Forward, l.Other) {
 		if label = first(label); label != "" {
 			m.mail = append(m.mail, label)

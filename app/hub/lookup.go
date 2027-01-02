@@ -65,8 +65,22 @@ func Look(ctx context.Context, p Params, by store.Caller, name string, args []st
 	}
 	texts, set := words.New(p.Config, p.Program), p.Config.Settings
 	sessions := live.New(live.Params{Hub: h, Agents: agents.NewRegistry(p.coder(nil)), Settings: set, Now: now})
-	records := history.Records{Window: h.Window, Session: by.Session, Store: st, Live: sessions, Words: texts, Now: now,
-		Rows: rows.New(rows.Params{Window: h.Window, Store: st, Live: sessions, Forges: origins{run: p.Run}, Settings: set, Home: p.Home})}
+	records := history.Records{
+		Window:  h.Window,
+		Session: by.Session,
+		Store:   st,
+		Live:    sessions,
+		Words:   texts,
+		Now:     now,
+		Rows: rows.New(rows.Params{
+			Window:   h.Window,
+			Store:    st,
+			Live:     sessions,
+			Forges:   origins{run: p.Run},
+			Settings: set,
+			Home:     p.Home,
+		}),
+	}
 	if name == "tasks" {
 		return records.Tasks(ctx, strings.Join(args, " "))
 	}

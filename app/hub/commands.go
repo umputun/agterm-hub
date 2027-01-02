@@ -98,7 +98,14 @@ func (s *Server) add(ctx context.Context, r ctl.Request) (string, error) {
 	if err != nil {
 		return "", store.RefusedError(err.Error())
 	}
-	a := tasks.Adding{Title: opts.Args.Title, Source: opts.Source, Session: opts.Session, Handoff: opts.Handoff, Caller: r.Caller, Agent: r.Agent}
+	a := tasks.Adding{
+		Title:   opts.Args.Title,
+		Source:  opts.Source,
+		Session: opts.Session,
+		Handoff: opts.Handoff,
+		Caller:  r.Caller,
+		Agent:   r.Agent,
+	}
 	if err = a.Check(); err != nil {
 		return "", err
 	}

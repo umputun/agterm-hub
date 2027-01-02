@@ -18,8 +18,13 @@ import (
 const logExt = ".jsonl"
 
 // labels tell the mail of the hub from what the user typed in a session.
-var labels = transcript.Labels{User: words.LabelTyped, Forward: []string{words.LabelForwarded, words.LabelForwardedOnce},
-	Brief: words.LabelAdded, Notice: words.LabelNotice, Other: []string{words.LabelHub, words.LabelAsk, words.LabelAskOnce, words.LabelProgram}}
+var labels = transcript.Labels{
+	User:    words.LabelTyped,
+	Forward: []string{words.LabelForwarded, words.LabelForwardedOnce},
+	Brief:   words.LabelAdded,
+	Notice:  words.LabelNotice,
+	Other:   []string{words.LabelHub, words.LabelAsk, words.LabelAskOnce, words.LabelProgram},
+}
 
 // Params are what an Agent works with.
 type Params struct {
@@ -40,7 +45,14 @@ type Agent struct {
 func New(p Params) *Agent {
 	a := &Agent{p: p, logs: transcript.New(labels, p.Reported)}
 	if l := p.Live; l != nil {
-		a.broker = hooks.New(hooks.Params{Store: l.Store, Words: l.Words(a), Path: l.Path, Serves: l.Serves, Now: l.Now, After: l.After})
+		a.broker = hooks.New(hooks.Params{
+			Store:  l.Store,
+			Words:  l.Words(a),
+			Path:   l.Path,
+			Serves: l.Serves,
+			Now:    l.Now,
+			After:  l.After,
+		})
 	}
 	return a
 }
@@ -87,11 +99,22 @@ func (a *Agent) Skills(conversations ...string) ([]agents.Skill, error) {
 
 // Facts reads the logs of these conversations on all accounts.
 func (a *Agent) Facts(ctx context.Context, conversations []string, spans []agents.Span) (agents.Facts, bool, error) {
-	found, ok, err := transcript.ReadFacts(ctx, transcript.Work{Folders: a.folders(), Conversations: conversations, Spans: spans})
+	found, ok, err := transcript.ReadFacts(ctx, transcript.Work{
+		Folders:       a.folders(),
+		Conversations: conversations,
+		Spans:         spans,
+	})
 	if err != nil {
 		return agents.Facts{}, false, err //nolint:wrapcheck // it says what it did
 	}
-	res := agents.Facts{Answered: found.Answered, Rounds: found.Rounds, PRs: found.PRs, Models: found.Models, Efforts: found.Efforts, Tokens: found.Tokens}
+	res := agents.Facts{
+		Answered: found.Answered,
+		Rounds:   found.Rounds,
+		PRs:      found.PRs,
+		Models:   found.Models,
+		Efforts:  found.Efforts,
+		Tokens:   found.Tokens,
+	}
 	for _, folder := range found.Folders {
 		if name := a.account(folder); name != "" {
 			res.Accounts = append(res.Accounts, name)

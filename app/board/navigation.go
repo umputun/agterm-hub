@@ -396,7 +396,13 @@ func (w *Window) OpenWeb(ctx context.Context, url string) error {
 	if !webPage.MatchString(url) {
 		return fmt.Errorf("%w: not a web address", tasks.ErrValue)
 	}
-	err := w.Center.OpenView(ctx, agterm.Overlay{URL: url, Browse: true, JavaScript: true, Navigation: true, Persistent: true})
+	err := w.Center.OpenView(ctx, agterm.Overlay{
+		URL:        url,
+		Browse:     true,
+		JavaScript: true,
+		Navigation: true,
+		Persistent: true,
+	})
 	if err != nil {
 		log.Printf("[WARN] open a web page: %v", err)
 		return store.RefusedError("The link cannot open here, something else may be open over this page")

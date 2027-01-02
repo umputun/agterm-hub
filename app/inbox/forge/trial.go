@@ -57,7 +57,14 @@ func Try(ctx context.Context, opts Options, link string) (Trial, error) {
 		return Trial{}, err
 	}
 	defer func() { _ = db.close() }()
-	seats := bench{items: db, client: opts.Client, text: opts.Text, set: opts.Settings, agents: make(chan struct{}, 1), jevs: make(chan struct{}, 1)}
+	seats := bench{
+		items:  db,
+		client: opts.Client,
+		text:   opts.Text,
+		set:    opts.Settings,
+		agents: make(chan struct{}, 1),
+		jevs:   make(chan struct{}, 1),
+	}
 	var res Trial
 	if forge == GitHub {
 		res, err = (&gitHub{run: opts.Run, items: db, repos: []string{repo}, bench: seats}).try(ctx, repo, number)
@@ -106,7 +113,12 @@ func (g *gitHub) try(ctx context.Context, repo string, number int) (Trial, error
 	}
 	own := said[places[at].key()]
 	row, dropped := places[at].row(own)
-	res := Trial{Needs: row.Section == sectionNeeds, Waiting: row.Section == sectionWaiting, Reason: row.Reason, More: row.More}
+	res := Trial{
+		Needs:   row.Section == sectionNeeds,
+		Waiting: row.Section == sectionWaiting,
+		Reason:  row.Reason,
+		More:    row.More,
+	}
 	if own != nil {
 		res.Judge = g.judge(one).name
 	}
@@ -143,7 +155,13 @@ func (l *lab) try(ctx context.Context, project string, number int) (Trial, error
 			return Trial{}, err
 		}
 	}
-	return Trial{Judge: l.judge.name, Needs: said.section() == sectionNeeds, Waiting: said.Action == actWaiting, Reason: cmp.Or(said.Next, "Nothing is open"), More: said.Summary}, nil
+	return Trial{
+		Judge:   l.judge.name,
+		Needs:   said.section() == sectionNeeds,
+		Waiting: said.Action == actWaiting,
+		Reason:  cmp.Or(said.Next, "Nothing is open"),
+		More:    said.Summary,
+	}, nil
 }
 
 // plain is a text without what a terminal would follow, since the words can come from a stranger.

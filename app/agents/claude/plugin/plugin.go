@@ -183,7 +183,12 @@ func (p *Plugin) Removal(ctx context.Context) setup.Removal {
 
 // run is a command about plugins in one config folder.
 func (p *Plugin) run(l look, about string, args ...string) setup.Change {
-	return setup.Change{Kind: setup.Start, Path: p.path(l.dir), About: about, Command: command(l.program, l.dir, append([]string{"plugin"}, args...)...)}
+	return setup.Change{
+		Kind:    setup.Start,
+		Path:    p.path(l.dir),
+		About:   about,
+		Command: command(l.program, l.dir, append([]string{"plugin"}, args...)...),
+	}
 }
 
 // command runs Claude Code with a config folder, "" for the one it takes by itself. That goes without the variable, also
@@ -299,7 +304,13 @@ func (p *Plugin) changes() ([]setup.Change, string, error) {
 			return nil, "", err
 		}
 		p.note(f, text)
-		res = append(res, setup.Change{Kind: setup.Write, Path: f.path, Text: text, About: aboutPlugin, Always: f.versioned()})
+		res = append(res, setup.Change{
+			Kind:   setup.Write,
+			Path:   f.path,
+			Text:   text,
+			About:  aboutPlugin,
+			Always: f.versioned(),
+		})
 	}
 	return res, version, nil
 }

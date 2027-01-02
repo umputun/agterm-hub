@@ -134,8 +134,15 @@ func (a *App) companionNew(c *call, in newArgs) (out, error) {
 		// there is one level only
 		parent = must(a.session(parent.Parent))
 	}
-	s := a.start(c, Session{Window: parent.Window, Workspace: parent.Workspace, Parent: parent.ID, Name: in.Name,
-		Cwd: in.Cwd, Tint: in.Tint, TintOn: in.TintOn}, in)
+	s := a.start(c, Session{
+		Window:    parent.Window,
+		Workspace: parent.Workspace,
+		Parent:    parent.ID,
+		Name:      in.Name,
+		Cwd:       in.Cwd,
+		Tint:      in.Tint,
+		TintOn:    in.TintOn,
+	}, in)
 	return out{"id": s.ID, "parent": parent.ID}, nil
 }
 
@@ -667,6 +674,10 @@ func (a *App) sessionRestart(c *call, in struct {
 	if s.Status != "" && s.StatusPane == place || slices.Contains(s.ActivePanes, place) {
 		a.report(s, place, idle, false)
 	}
-	return out{"id": s.ID, "pane": place, "text": fmt.Sprintf("restarted %s pane: shell %d -> %d", place, old, p.PID),
-		"restart": out{"paneID": p.ID, "oldPid": old, "newPid": p.PID}}, nil
+	return out{
+		"id":      s.ID,
+		"pane":    place,
+		"text":    fmt.Sprintf("restarted %s pane: shell %d -> %d", place, old, p.PID),
+		"restart": out{"paneID": p.ID, "oldPid": old, "newPid": p.PID},
+	}, nil
 }

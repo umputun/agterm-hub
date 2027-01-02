@@ -171,7 +171,15 @@ func (s *Store) KeepSaid(ctx context.Context, t Task, text string, at float64) e
 	}
 	return s.tx(ctx, "keep what a session said", func(c *conn) error {
 		if !c.passed(t.ID, at) {
-			c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorSession, Kind: KindSaid, Text: text, Task: t.ID, Created: at})
+			c.addEntry(Entry{
+				Window:  t.Window,
+				View:    ViewTasks,
+				Author:  AuthorSession,
+				Kind:    KindSaid,
+				Text:    text,
+				Task:    t.ID,
+				Created: at,
+			})
 		}
 		return nil
 	})
@@ -208,8 +216,16 @@ func (s *Store) KeepDone(ctx context.Context, task, result int64) error {
 		if end == 0 {
 			end = t.Reported
 		}
-		c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindDone, Text: "Done", Task: task, Context: steps,
-			Reason: strconv.Itoa(int(end - t.Created - t.Idle))})
+		c.addEntry(Entry{
+			Window:  t.Window,
+			View:    ViewTasks,
+			Author:  AuthorServer,
+			Kind:    KindDone,
+			Text:    "Done",
+			Task:    task,
+			Context: steps,
+			Reason:  strconv.Itoa(int(end - t.Created - t.Idle)),
+		})
 		return nil
 	})
 }

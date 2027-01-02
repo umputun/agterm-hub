@@ -101,7 +101,12 @@ func (p *Plugin) checks(ctx context.Context) (files, accounts []setup.Check, err
 		all, files = own[0], append(files, own[1:]...)
 	}
 	for _, dir := range p.folders() {
-		accounts = append(accounts, p.checkPlugin(ctx, look{program: program, dir: dir, version: version, renewed: writes(changes)}))
+		accounts = append(accounts, p.checkPlugin(ctx, look{
+			program: program,
+			dir:     dir,
+			version: version,
+			renewed: writes(changes),
+		}))
 	}
 	return append([]setup.Check{all}, files...), accounts, nil
 }
@@ -124,8 +129,12 @@ func (p *Plugin) checkPlugin(ctx context.Context, l look) setup.Check {
 		return fail(title, "Claude Code does not say which plugins it has: "+err.Error(), "Update Claude Code with `claude update`.")
 	}
 	if p.foreign(has) {
-		return fail(title, "not installed").With(setup.Change{Kind: setup.Leave, Path: p.path(l.dir), About: "Another plugin marketplace named " + name +
-			" is there, from " + cmp.Or(has.folder, has.source) + ". Take it out of Claude Code, then run setup again."})
+		return fail(title, "not installed").With(setup.Change{
+			Kind: setup.Leave,
+			Path: p.path(l.dir),
+			About: "Another plugin marketplace named " + name +
+				" is there, from " + cmp.Or(has.folder, has.source) + ". Take it out of Claude Code, then run setup again.",
+		})
 	}
 	p.Config(l.dir)
 	res := ok(title, has.version)

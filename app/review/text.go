@@ -87,7 +87,13 @@ func (c Card) check() error {
 func asksOn(source string, questions []Card) []Ask {
 	res := make([]Ask, 0, len(questions))
 	for _, q := range questions {
-		ask := Ask{ID: q.ID, Text: q.Text, About: contextOf(source, q.Anchor.Lines), Multi: q.Multi, Options: make([]Choice, 0, len(q.Options))}
+		ask := Ask{
+			ID:      q.ID,
+			Text:    q.Text,
+			About:   contextOf(source, q.Anchor.Lines),
+			Multi:   q.Multi,
+			Options: make([]Choice, 0, len(q.Options)),
+		}
 		for _, o := range q.Options {
 			ask.Options = append(ask.Options, Choice{Text: o.Label, Note: o.Description, Best: o.Recommended})
 		}

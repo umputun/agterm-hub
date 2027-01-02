@@ -98,6 +98,13 @@ func New(p Params) *Questions {
 	sw := &Switch{p: p, clocks: startClocks(seconds)}
 	cards := &Cards{p: p, sw: sw, answered: map[int64]int{}, given: map[string]string{}}
 	reviews := &Reviews{p: p, sw: sw}
-	pilot := &Pilot{p: p, sw: sw, cards: cards, reviews: reviews, going: map[int64]question{}, refused: map[string]bool{}}
+	pilot := &Pilot{
+		p:       p,
+		sw:      sw,
+		cards:   cards,
+		reviews: reviews,
+		going:   map[int64]question{},
+		refused: map[string]bool{},
+	}
 	return &Questions{Cards: cards, Reviews: reviews, Switch: sw, Pilot: pilot}
 }

@@ -180,7 +180,12 @@ func (s *Setup) reload(tool, path string) Change {
 	if filepath.Base(path) == hooksFile {
 		what = "hooks"
 	}
-	return Change{Kind: Start, Path: path, Command: s.control(tool, what, "reload"), About: "Has agterm read the file again."}
+	return Change{
+		Kind:    Start,
+		Path:    path,
+		Command: s.control(tool, what, "reload"),
+		About:   "Has agterm read the file again.",
+	}
 }
 
 // bound looks whether agterm took the key, since it drops one that clashes without an error.

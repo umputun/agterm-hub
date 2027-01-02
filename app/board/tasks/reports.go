@@ -326,8 +326,14 @@ func (rp *Reports) tellTask(ctx context.Context, c Call) (string, error) {
 	if _, ok := rp.p.Live.Find(to, l); !ok {
 		return "", store.Refuse("The session of task %d is not at work, so nothing was sent", id)
 	}
-	m := store.Message{Task: &to.ID, Kind: store.MailTell, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation,
-		Text: rp.p.Words(to.Agent).Tell(words.From{Task: from.ID, Title: from.Title, Text: text})}
+	m := store.Message{
+		Task:         &to.ID,
+		Kind:         store.MailTell,
+		Session:      to.Session,
+		Pane:         to.Pane,
+		Conversation: to.Conversation,
+		Text:         rp.p.Words(to.Agent).Tell(words.From{Task: from.ID, Title: from.Title, Text: text}),
+	}
 	if _, err := rp.p.Store.Post(ctx, m); err != nil {
 		return "", fmt.Errorf("send it to task %d: %w", id, err)
 	}

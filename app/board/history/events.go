@@ -35,7 +35,14 @@ func NewestEvents(tasks []store.Task, lines map[int64][]store.Entry, now float64
 			if e.Kind == store.KindResult && corrected(lines[t.ID][i+1:]) {
 				continue
 			}
-			event := Event{ID: e.ID, Task: t.ID, Kind: e.Kind, At: e.Created, Text: words.CutAtSpace(e.Text, eventMax), New: i > 0 && e.ID > t.Seen}
+			event := Event{
+				ID:   e.ID,
+				Task: t.ID,
+				Kind: e.Kind,
+				At:   e.Created,
+				Text: words.CutAtSpace(e.Text, eventMax),
+				New:  i > 0 && e.ID > t.Seen,
+			}
 			switch {
 			case i == 0:
 				event.Kind, event.Text = "start", ""

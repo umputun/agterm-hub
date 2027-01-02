@@ -47,5 +47,8 @@ func codexCard(rows []string) *Card {
 		command = append(command, strings.TrimPrefix(ln, "  "))
 	}
 	parts := prose(rows[ask+1:run], "")
-	return &Card{Ask: codexRuns, Parts: append(parts, CardPart{Kind: "command", Head: commandHead, Text: strings.Join(command, "\n")})}
+	return &Card{
+		Ask:   codexRuns,
+		Parts: append(parts, CardPart{Kind: "command", Head: commandHead, Text: strings.Join(command, "\n")}),
+	}
 }

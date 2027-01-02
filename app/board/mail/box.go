@@ -181,7 +181,12 @@ func (b *Box) replyMoved(ctx context.Context, t store.Task, req Send) (int64, er
 	}
 	about := fmt.Sprintf("It follows task %d, %s in %s, which is not done: another session took it over. The one that had it said:\n%s",
 		t.ID, t.Title, t.Project, words.Quoted(t.Line))
-	return b.ToSupervisor(ctx, store.Entry{View: store.ViewTasks, Text: req.Text, Context: about, Pilot: req.Pilot}, req.Draft)
+	return b.ToSupervisor(ctx, store.Entry{
+		View:    store.ViewTasks,
+		Text:    req.Text,
+		Context: about,
+		Pilot:   req.Pilot,
+	}, req.Draft)
 }
 
 // replyClosed has the supervisor place a text at a finished task whose session closed. What it says decides whether it

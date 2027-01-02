@@ -68,7 +68,11 @@ func (t glThread) comments() []inbox.Event {
 
 func (t glThread) texts() []inbox.Post {
 	comments := t.comments()
-	res := append(make([]inbox.Post, 0, 1+len(comments)), inbox.Post{Author: t.issue.Author.Username, At: t.issue.CreatedAt, Body: t.issue.Description})
+	res := append(make([]inbox.Post, 0, 1+len(comments)), inbox.Post{
+		Author: t.issue.Author.Username,
+		At:     t.issue.CreatedAt,
+		Body:   t.issue.Description,
+	})
 	for _, one := range comments {
 		res = append(res, inbox.Post{Author: one.Author, At: one.At, Body: one.Body})
 	}
@@ -146,7 +150,10 @@ func (l *lab) viewer(ctx context.Context) (string, error) {
 
 // api calls the API of the host; without --hostname glab would take that of the current folder.
 func (l *lab) api(ctx context.Context, path string) ([]byte, error) {
-	out, err := l.run.Run(ctx, proc.Command{Args: []string{"glab", "api", "--hostname", l.host, path}, Limit: glabLimit})
+	out, err := l.run.Run(ctx, proc.Command{
+		Args:  []string{"glab", "api", "--hostname", l.host, path},
+		Limit: glabLimit,
+	})
 	if err != nil {
 		return nil, told(l.host+": "+path, err, errGitLab)
 	}
@@ -195,9 +202,18 @@ func (l *lab) thread(ctx context.Context, issue glIssue) (glThread, error) {
 		return glThread{}, fmt.Errorf("read a thread: %w", ctx.Err())
 	}
 	if err != nil {
-		return glThread{issue: issue, events: kept, until: until, failed: true}, nil //nolint:nilerr // the item says that it could not be read
+		return glThread{
+			issue:  issue,
+			events: kept,
+			until:  until,
+			failed: true,
+		}, nil //nolint:nilerr // the item says that it could not be read
 	}
-	return glThread{issue: issue, events: events, until: issue.UpdatedAt}, l.items.keepThread(ctx, l.key(issue), issue.UpdatedAt, events)
+	return glThread{
+		issue:  issue,
+		events: events,
+		until:  issue.UpdatedAt,
+	}, l.items.keepThread(ctx, l.key(issue), issue.UpdatedAt, events)
 }
 
 // events are the notes and the changes of labels as one list by time.
@@ -237,7 +253,12 @@ func (l *lab) events(ctx context.Context, issue glIssue) ([]inbox.Event, error) 
 	for _, one := range labels {
 		// a label that was deleted has no name any more
 		if one.Label != nil {
-			res = append(res, inbox.Event{Kind: "label", Author: one.User.Username, At: one.CreatedAt, Body: one.Action + " label " + one.Label.Name})
+			res = append(res, inbox.Event{
+				Kind:   "label",
+				Author: one.User.Username,
+				At:     one.CreatedAt,
+				Body:   one.Action + " label " + one.Label.Name,
+			})
 		}
 	}
 	slices.SortStableFunc(res, func(a, b inbox.Event) int { return byStamp(a.At, b.At) })
@@ -258,8 +279,19 @@ func (l *lab) item(ctx context.Context, t glThread, refs []inbox.Reference, view
 	for i := range events {
 		events[i].IsViewer = events[i].Author == viewer
 	}
-	res := entry{Forge: GitLab, Host: l.host, Repo: issue.project(), Kind: kindIssue, Number: issue.IID, Cwd: l.folder(issue.project()),
-		Title: issue.Title, URL: issue.url(l.host), Author: issue.Author.Username, Section: sectionNeeds, Reason: errThread.Error()}
+	res := entry{
+		Forge:   GitLab,
+		Host:    l.host,
+		Repo:    issue.project(),
+		Kind:    kindIssue,
+		Number:  issue.IID,
+		Cwd:     l.folder(issue.project()),
+		Title:   issue.Title,
+		URL:     issue.url(l.host),
+		Author:  issue.Author.Username,
+		Section: sectionNeeds,
+		Reason:  errThread.Error(),
+	}
 	if !t.failed {
 		said, reason, err := l.judged(ctx, t, refs, viewer)
 		if err != nil {
@@ -282,7 +314,11 @@ func (l *lab) item(ctx context.Context, t glThread, refs []inbox.Reference, view
 		return entry{}, err
 	}
 	own := issue.Author.Username
-	thread, threadErr := json.Marshal(inbox.Thread{Opening: inbox.Post{Author: own, At: issue.CreatedAt, Body: issue.Description, IsViewer: own == viewer}, Events: events, References: refs})
+	thread, threadErr := json.Marshal(inbox.Thread{
+		Opening:    inbox.Post{Author: own, At: issue.CreatedAt, Body: issue.Description, IsViewer: own == viewer},
+		Events:     events,
+		References: refs,
+	})
 	copies, copiesErr := json.Marshal(l.uploads.fetch(ctx, texts, l.host, issue.ProjectID, l.api))
 	if err = cmp.Or(threadErr, copiesErr); err != nil {
 		return entry{}, fmt.Errorf("keep an issue: %w", err)
@@ -314,8 +350,18 @@ func (l *lab) version(ctx context.Context, item entry, t glThread, refs []inbox.
 // text is an issue as its judge gets it.
 func (t glThread) text(refs []inbox.Reference, viewer string) ticketText {
 	issue := t.issue
-	text := ticketText{Login: viewer, Ref: issue.References.Full, Title: issue.Title, Author: issue.Author.Username, Labels: append([]string{}, issue.Labels...),
-		Created: issue.CreatedAt, Assignees: []string{}, Description: issue.Description, Events: []ticketEntry{}, References: []ticketEntry{}}
+	text := ticketText{
+		Login:       viewer,
+		Ref:         issue.References.Full,
+		Title:       issue.Title,
+		Author:      issue.Author.Username,
+		Labels:      append([]string{}, issue.Labels...),
+		Created:     issue.CreatedAt,
+		Assignees:   []string{},
+		Description: issue.Description,
+		Events:      []ticketEntry{},
+		References:  []ticketEntry{},
+	}
 	for _, one := range issue.Assignees {
 		text.Assignees = append(text.Assignees, one.Username)
 	}
@@ -323,7 +369,12 @@ func (t glThread) text(refs []inbox.Reference, viewer string) ticketText {
 		text.Events = append(text.Events, ticketEntry{At: one.At, Author: one.Author, Kind: one.Kind, Body: one.Body})
 	}
 	for _, one := range refs {
-		text.References = append(text.References, ticketEntry{Source: one.Source, At: one.At, Author: one.Author, Body: one.Body})
+		text.References = append(text.References, ticketEntry{
+			Source: one.Source,
+			At:     one.At,
+			Author: one.Author,
+			Body:   one.Body,
+		})
 	}
 	return text
 }

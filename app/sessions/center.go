@@ -44,8 +44,15 @@ type Center struct {
 
 // Center is the hub of a window. Stale is the address of the page an earlier server left there, "" for none.
 func (s *Sessions) Center(h store.Hub, url, stale string) *Center {
-	return &Center{w: s.at(Place{Window: h.Window, Socket: h.Socket}), sessions: s, hub: h, url: url, stale: stale,
-		placing: newGate(), viewing: newGate()}
+	return &Center{
+		w:        s.at(Place{Window: h.Window, Socket: h.Socket}),
+		sessions: s,
+		hub:      h,
+		url:      url,
+		stale:    stale,
+		placing:  newGate(),
+		viewing:  newGate(),
+	}
 }
 
 // Showing tells whether Show is at work, which can take minutes when the agent asks whether to trust its folder.
@@ -187,8 +194,15 @@ func (c *Center) unhide(ctx context.Context, pane string) error {
 }
 
 func (c *Center) openPage(ctx context.Context) error {
-	_, err := c.w.OpenOverlay(ctx, agterm.Overlay{Window: c.w.window, Session: c.hub.Session, Pane: agterm.Left, URL: c.url,
-		Chromeless: true, JavaScript: true, CtrlTab: true})
+	_, err := c.w.OpenOverlay(ctx, agterm.Overlay{
+		Window:     c.w.window,
+		Session:    c.hub.Session,
+		Pane:       agterm.Left,
+		URL:        c.url,
+		Chromeless: true,
+		JavaScript: true,
+		CtrlTab:    true,
+	})
 	if err != nil {
 		return fmt.Errorf("open the page: %w", err)
 	}

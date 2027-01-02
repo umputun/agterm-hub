@@ -48,8 +48,13 @@ type part struct {
 // event reads a row. The second result is false for one that says nothing at all.
 func (m marks) event(r *row, off int64) (event, bool) {
 	p := m.prompt(r)
-	e := event{off: off, at: float64(r.Timestamp), starts: p.starts, claude: r.Type == rowAssistant || r.Type == rowCallStarted,
-		ended: r.Type == rowSystem && r.Subtype == turnDuration}
+	e := event{
+		off:    off,
+		at:     float64(r.Timestamp),
+		starts: p.starts,
+		claude: r.Type == rowAssistant || r.Type == rowCallStarted,
+		ended:  r.Type == rowSystem && r.Subtype == turnDuration,
+	}
 	if p.typed {
 		e.typed = &agents.Text{Text: p.text, At: e.at, Page: p.page}
 	}

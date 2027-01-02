@@ -94,7 +94,12 @@ func (d *Days) Of(ctx context.Context, e Ended, beside []store.Task, l *live.Loo
 	filed := slices.DeleteFunc(slices.Clone(e.Ran), func(t store.Task) bool {
 		return slices.ContainsFunc(beside, func(b store.Task) bool { return b.ID == t.ID })
 	})
-	res := &Day{Runs: []Run{}, Rows: d.p.Rows.FiledRows(ctx, filed, e.Lines, l, true), Code: []activity.Code{}, Year: daysOf(e.All, d.p.Now())}
+	res := &Day{
+		Runs: []Run{},
+		Rows: d.p.Rows.FiledRows(ctx, filed, e.Lines, l, true),
+		Code: []activity.Code{},
+		Year: daysOf(e.All, d.p.Now()),
+	}
 	for _, t := range e.Ran {
 		res.Runs = append(res.Runs, runOf(t, e.Lines[t.ID], pauses[t.ID]))
 	}
@@ -127,8 +132,11 @@ func (d *Days) codeOf(ran []store.Task) (code []activity.Code, due bool) {
 		newest = math.Max(newest, t.Reported)
 	}
 	y, m, n := time.Unix(0, int64(newest*1e9)).In(d.p.Now().Location()).Date()
-	day := activity.Day{Start: seconds(time.Date(y, m, n, 0, 0, 0, 0, d.p.Now().Location())),
-		End: seconds(time.Date(y, m, n+1, 0, 0, 0, 0, d.p.Now().Location())), Newest: newest}
+	day := activity.Day{
+		Start:  seconds(time.Date(y, m, n, 0, 0, 0, 0, d.p.Now().Location())),
+		End:    seconds(time.Date(y, m, n+1, 0, 0, 0, 0, d.p.Now().Location())),
+		Newest: newest,
+	}
 	for _, t := range ran {
 		if t.Reported >= day.Start && !slices.Contains(day.Projects, t.Project) {
 			day.Projects = append(day.Projects, t.Project)

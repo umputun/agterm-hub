@@ -128,12 +128,23 @@ func placeFrom(agent string, env func(string) string) (place, error) {
 		}
 		return ""
 	}
-	p := place{home: home, config: env("AGTERM_HUB_CONFIG"), state: env("AGTERM_HUB_STATE"), program: setup.Program(executable),
-		slot: env("AGTERM_PANE"), entrypoint: entrypoint, agent: agent,
+	p := place{
+		home:       home,
+		config:     env("AGTERM_HUB_CONFIG"),
+		state:      env("AGTERM_HUB_STATE"),
+		program:    setup.Program(executable),
+		slot:       env("AGTERM_PANE"),
+		entrypoint: entrypoint,
+		agent:      agent,
 		// agterm gives a session one name of each, and what a key or a hook of its own runs the other
 		socket: either("AGT_SOCKET", "AGTERM_SOCKET"),
-		caller: store.Caller{Window: either("AGT_WINDOW_ID", "AGTERM_WINDOW_ID"), Session: either("AGT_SESSION_ID", "AGTERM_SESSION_ID"),
-			Pane: env("AGTERM_PANE_ID"), Conversation: conversation}}
+		caller: store.Caller{
+			Window:       either("AGT_WINDOW_ID", "AGTERM_WINDOW_ID"),
+			Session:      either("AGT_SESSION_ID", "AGTERM_SESSION_ID"),
+			Pane:         env("AGTERM_PANE_ID"),
+			Conversation: conversation,
+		},
+	}
 	p.folder, _ = os.Getwd() // without one only the full folder of a project is taken
 	if p.config == "" {
 		p.config = filepath.Join(home, ".config", "agterm-hub")
@@ -183,9 +194,19 @@ func (p place) params() (hub.Params, error) {
 		return hub.Params{}, err //nolint:wrapcheck // it says what it did
 	}
 	machine, _ := os.Hostname()
-	return hub.Params{Folder: p.state, Home: p.home, Machine: machine, Program: p.program, Version: revision, Config: cfg, Run: proc.Exec{},
-		Client: &http.Client{Timeout: 30 * time.Second}, Pick: hub.PickFolder, Installed: p.setupWith(cfg, "", p.socket),
-		Setup: func(key, socket string) hub.Setup { return p.setupWith(cfg, key, socket) }}, nil
+	return hub.Params{
+		Folder:    p.state,
+		Home:      p.home,
+		Machine:   machine,
+		Program:   p.program,
+		Version:   revision,
+		Config:    cfg,
+		Run:       proc.Exec{},
+		Client:    &http.Client{Timeout: 30 * time.Second},
+		Pick:      hub.PickFolder,
+		Installed: p.setupWith(cfg, "", p.socket),
+		Setup:     func(key, socket string) hub.Setup { return p.setupWith(cfg, key, socket) },
+	}, nil
 }
 
 func main() {
@@ -214,8 +235,16 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		at, err = placeFrom(name, os.Getenv)
 	}
 	if err == nil && len(args) == 2 && args[0] == "hook" {
-		return hub.RunHook(ctx, at.state, hub.Hook{Hook: args[1], Entrypoint: at.entrypoint, Window: at.caller.Window,
-			Session: at.caller.Session, PaneID: at.caller.Pane, Slot: at.slot, Program: at.program, Parent: os.Getppid},
+		return hub.RunHook(ctx, at.state, hub.Hook{
+			Hook:       args[1],
+			Entrypoint: at.entrypoint,
+			Window:     at.caller.Window,
+			Session:    at.caller.Session,
+			PaneID:     at.caller.Pane,
+			Slot:       at.slot,
+			Program:    at.program,
+			Parent:     os.Getppid,
+		},
 			hub.Streams{In: stdin, Out: stdout, Err: stderr})
 	}
 	if err == nil && len(args) > 0 && args[0] == ctl.Control {
@@ -313,7 +342,14 @@ func (p place) ask(ctx context.Context, name string, args ...string) (string, er
 
 // send has the server run a command, and waits for one that takes over from another right now.
 func (p place) send(ctx context.Context, name string, args ...string) (string, error) {
-	request := ctl.Request{Name: name, Args: args, Caller: p.caller, Agent: p.agent, Entrypoint: p.entrypoint, Socket: p.socket}
+	request := ctl.Request{
+		Name:       name,
+		Args:       args,
+		Caller:     p.caller,
+		Agent:      p.agent,
+		Entrypoint: p.entrypoint,
+		Socket:     p.socket,
+	}
 	said, err := ctl.Run(ctx, hub.Socket(p.state), request)
 	absent := errors.Is(err, ctl.ErrNoServer)
 	waits := !slices.Contains([]string{ctl.Asks, ctl.Add, ctl.Control}, name) || hub.Held(p.state)

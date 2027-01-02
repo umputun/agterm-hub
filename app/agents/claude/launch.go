@@ -175,8 +175,11 @@ func (a *Agent) Supervisor(had string, b agents.Brief) (agents.Supervisor, error
 	if err != nil {
 		return agents.Supervisor{}, fmt.Errorf("make the settings of the supervisor: %w", err)
 	}
-	return agents.Supervisor{Command: a.supervise(line), Files: map[string]string{"CLAUDE.md": b.Rules, ".claude/agents/chat.md": a.definition(b.Chats),
-		".claude/settings.json": string(settings) + "\n"}}, nil
+	return agents.Supervisor{
+		Command: a.supervise(line),
+		Files: map[string]string{"CLAUDE.md": b.Rules, ".claude/agents/chat.md": a.definition(b.Chats),
+			".claude/settings.json": string(settings) + "\n"},
+	}, nil
 }
 
 func (a *Agent) supervise(line string) string {

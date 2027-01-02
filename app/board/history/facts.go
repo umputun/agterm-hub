@@ -224,8 +224,14 @@ func lastBefore(lines []store.Entry, at float64) string {
 }
 
 func loggedIn(found agents.Facts, lines []store.Entry, pauses []store.Pause) *logged {
-	res := &logged{Rounds: found.Rounds, Models: append([]string{}, found.Models...), Efforts: append([]string{}, found.Efforts...),
-		Accounts: append([]string{}, found.Accounts...), Tokens: found.Tokens, Yours: repliesIn(lines, pauses)}
+	res := &logged{
+		Rounds:   found.Rounds,
+		Models:   append([]string{}, found.Models...),
+		Efforts:  append([]string{}, found.Efforts...),
+		Accounts: append([]string{}, found.Accounts...),
+		Tokens:   found.Tokens,
+		Yours:    repliesIn(lines, pauses),
+	}
 	itself := map[string]bool{}
 	for _, e := range lines {
 		if answeredItself(e) {

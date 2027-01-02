@@ -127,7 +127,14 @@ func (r *Reader) TopLevel(l *Look) []*agterm.Session {
 
 // Supervisor is the hub's own agent in the shape of a task.
 func (r *Reader) Supervisor() store.Task {
-	return store.Task{Window: r.p.Hub.Window, Session: r.p.Hub.Session, Pane: r.p.Hub.Pane, Conversation: r.Boss().Conversation(r.p.Hub.Pane), Agent: r.p.Hub.Agent, Title: "agterm-hub"}
+	return store.Task{
+		Window:       r.p.Hub.Window,
+		Session:      r.p.Hub.Session,
+		Pane:         r.p.Hub.Pane,
+		Conversation: r.Boss().Conversation(r.p.Hub.Pane),
+		Agent:        r.p.Hub.Agent,
+		Title:        "agterm-hub",
+	}
 }
 
 // Boss is the agent that supervises this window.

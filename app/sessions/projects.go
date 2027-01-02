@@ -196,8 +196,12 @@ func (s *Sessions) parent(ctx context.Context, w site, o Opening) (agterm.Sessio
 	if node, ok := firstOf(nodes, func(n agterm.Session) bool { return projectOf(n) == o.Project }); ok {
 		return node, nil
 	}
-	id, err := w.NewSession(ctx, agterm.NewSession{Window: w.window, Workspace: set.NewProjects, Cwd: o.Project,
-		Name: filepath.Base(o.Project)})
+	id, err := w.NewSession(ctx, agterm.NewSession{
+		Window:    w.window,
+		Workspace: set.NewProjects,
+		Cwd:       o.Project,
+		Name:      filepath.Base(o.Project),
+	})
 	if err != nil {
 		return agterm.Session{}, fmt.Errorf("open a session for the project: %w", err)
 	}

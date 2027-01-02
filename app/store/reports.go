@@ -128,8 +128,16 @@ func (s *Store) Plan(ctx context.Context, by Caller, steps Steps, minutes int) (
 		now, last := c.now(), t.Plan()
 		if len(last.Items) >= steps.Done && slices.Equal(last.Items[:steps.Done], steps.Items[:steps.Done]) {
 			for i := last.Done; i < steps.Done; i++ {
-				c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorSession, Kind: KindStep, Text: steps.Items[i], Task: t.ID,
-					Context: fmt.Sprintf("%d of %d", i+1, len(steps.Items)), Created: now})
+				c.addEntry(Entry{
+					Window:  t.Window,
+					View:    ViewTasks,
+					Author:  AuthorSession,
+					Kind:    KindStep,
+					Text:    steps.Items[i],
+					Task:    t.ID,
+					Context: fmt.Sprintf("%d of %d", i+1, len(steps.Items)),
+					Created: now,
+				})
 			}
 		}
 		left := minutes
@@ -204,8 +212,17 @@ func (s *Store) EndTurn(ctx context.Context, e Turn) error {
 		}
 		c.closeTurns(t.ID)
 		// a report made for it later counts from that end, or the session would look at work since
-		c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindTurn, Text: text, Task: t.ID, State: StateOpen,
-			Context: strconv.FormatFloat(e.Ended, 'f', -1, 64), Reason: e.Reason})
+		c.addEntry(Entry{
+			Window:  t.Window,
+			View:    ViewTasks,
+			Author:  AuthorServer,
+			Kind:    KindTurn,
+			Text:    text,
+			Task:    t.ID,
+			State:   StateOpen,
+			Context: strconv.FormatFloat(e.Ended, 'f', -1, 64),
+			Reason:  e.Reason,
+		})
 		return nil
 	})
 }
@@ -247,8 +264,16 @@ func (s *Store) SettleTurn(ctx context.Context, window string, turn int64, r Rep
 				when = textBeforeProgram
 			}
 			// it went on since, so this says where it stood then: the stage it has is of the newer work
-			c.addEntry(Entry{Window: window, View: ViewTasks, Author: AuthorSupervisor, Kind: KindStage, Text: when + " " + r.Text, Task: t.ID,
-				Reason: e.Reason, Created: ended})
+			c.addEntry(Entry{
+				Window:  window,
+				View:    ViewTasks,
+				Author:  AuthorSupervisor,
+				Kind:    KindStage,
+				Text:    when + " " + r.Text,
+				Task:    t.ID,
+				Reason:  e.Reason,
+				Created: ended,
+			})
 			c.closeTurns(t.ID)
 			return nil
 		}
@@ -329,8 +354,17 @@ func (c *conn) report(t *Task, r said) error {
 		at = c.now()
 	}
 	// said when that turn ended, so a remark delivered since then is newer than it
-	line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: r.author, Kind: r.Kind, Text: r.Text, Task: t.ID, Context: r.Context,
-		Reason: r.Reason, Created: at})
+	line := c.addEntry(Entry{
+		Window:  t.Window,
+		View:    ViewTasks,
+		Author:  r.author,
+		Kind:    r.Kind,
+		Text:    r.Text,
+		Task:    t.ID,
+		Context: r.Context,
+		Reason:  r.Reason,
+		Created: at,
+	})
 	stays := r.Kind == KindStage && c.wentOn(t.ID, question)
 	switch r.Kind {
 	case KindStage:

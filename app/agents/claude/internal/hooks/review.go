@@ -23,7 +23,12 @@ var (
 // beside denies a command that opens a review while the task of its session has a question open, so that the user finds a
 // choice in one place. Only the session knows whether the review asks the same, so the next try goes through.
 func (b *Broker) beside(ctx context.Context, e Event, in payload) Reply {
-	t, err := b.Store.Waiting(ctx, store.Caller{Window: e.Window, Session: e.Session, Pane: e.PaneID, Conversation: in.Conversation})
+	t, err := b.Store.Waiting(ctx, store.Caller{
+		Window:       e.Window,
+		Session:      e.Session,
+		Pane:         e.PaneID,
+		Conversation: in.Conversation,
+	})
 	if err != nil || !b.stops(e.PaneID, t.Need) {
 		return Reply{}
 	}

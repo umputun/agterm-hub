@@ -69,7 +69,8 @@ type review struct {
 // New makes a Writer that does nothing before Run. The settings are read for every text.
 func New(texts Texts, settings func() Settings) *Writer {
 	a := author{texts: texts}
-	return &Writer{settings: settings,
+	return &Writer{
+		settings: settings,
 		reviews: newWorker[string]("review", func(ctx context.Context, input any) (string, error) {
 			return a.ask(ctx, settings(), ReviewText, input, reviewMax)
 		}),

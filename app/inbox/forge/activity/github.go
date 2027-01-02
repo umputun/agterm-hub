@@ -265,8 +265,11 @@ func (m GitHub) Repos(ctx context.Context, at time.Time) (inbox.GitHubMonth, err
 			continue
 		}
 		if own.broken() {
-			res.Failed = append(res.Failed, inbox.Failed{Repo: repo, Cwd: m.Folders[repo],
-				URL: fmt.Sprintf("https://github.com/%s/actions?%s", repo, url.Values{"query": {"branch:" + own.Branch.Name}}.Encode())})
+			res.Failed = append(res.Failed, inbox.Failed{
+				Repo: repo,
+				Cwd:  m.Folders[repo],
+				URL:  fmt.Sprintf("https://github.com/%s/actions?%s", repo, url.Values{"query": {"branch:" + own.Branch.Name}}.Encode()),
+			})
 		}
 		if own.Release != nil && float64(at.Unix())-seconds(own.Release.At) < releasedDays*24*3600 {
 			asks[repo] = fmt.Sprintf("ref(qualifiedName: %q) { compare(headRef: %q) { aheadBy } }", "refs/tags/"+own.Release.Tag, own.Branch.Name)
@@ -288,8 +291,14 @@ func (m GitHub) Repos(ctx context.Context, at time.Time) (inbox.GitHubMonth, err
 		if ref == nil || ref.Compare == nil || ref.Compare.By == 0 {
 			continue
 		}
-		res.Releases = append(res.Releases, inbox.Release{Repo: repo, Cwd: m.Folders[repo], Commits: ref.Compare.By, Tag: own.Release.Tag, At: seconds(own.Release.At),
-			URL: fmt.Sprintf("https://github.com/%s/compare/%s...%s", repo, url.PathEscape(own.Release.Tag), url.PathEscape(own.Branch.Name))})
+		res.Releases = append(res.Releases, inbox.Release{
+			Repo:    repo,
+			Cwd:     m.Folders[repo],
+			Commits: ref.Compare.By,
+			Tag:     own.Release.Tag,
+			At:      seconds(own.Release.At),
+			URL:     fmt.Sprintf("https://github.com/%s/compare/%s...%s", repo, url.PathEscape(own.Release.Tag), url.PathEscape(own.Branch.Name)),
+		})
 	}
 	slices.SortStableFunc(res.Releases, func(a, b inbox.Release) int { return b.Commits - a.Commits })
 	res.Releases = res.Releases[:min(mostReleases, len(res.Releases))]

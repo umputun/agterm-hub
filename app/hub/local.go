@@ -166,7 +166,12 @@ func (s *Server) drafted() ([]int64, error) {
 // coder is Claude Code, so far the one agent that works and supervises. live is nil without a server. Another agent has to
 // be named here, in Server.open and Look, which put the agents together, in CallerOf and SessionEnv, and in SetupAgents.
 func (p Params) coder(live *claude.Live) *claude.Agent {
-	return claude.New(claude.Params{Settings: p.Config.Settings, Home: p.Home, Reported: reported(p.Program), Live: live})
+	return claude.New(claude.Params{
+		Settings: p.Config.Settings,
+		Home:     p.Home,
+		Reported: reported(p.Program),
+		Live:     live,
+	})
 }
 
 // CallerOf is what the environment of a command says of the agent of this name that runs it.
@@ -196,21 +201,48 @@ func RunHook(ctx context.Context, state string, h Hook, std Streams) int {
 func (s *Server) pageSettings() web.Settings {
 	set := s.Config.Settings()
 	_, err := exec.LookPath("revmux")
-	return web.Settings{Gitea: set.GiteaHosts, Clock: set.AutopilotSeconds, Limits: set.LimitsCommand != "", Revmux: err == nil,
-		Terminal: set.TerminalButton, Files: set.FilesButton, Switch: set.SwitchTasks, Opens: set.OpenNewTask, Setup: !s.ready(s.life)}
+	return web.Settings{
+		Gitea:    set.GiteaHosts,
+		Clock:    set.AutopilotSeconds,
+		Limits:   set.LimitsCommand != "",
+		Revmux:   err == nil,
+		Terminal: set.TerminalButton,
+		Files:    set.FilesButton,
+		Switch:   set.SwitchTasks,
+		Opens:    set.OpenNewTask,
+		Setup:    !s.ready(s.life),
+	}
 }
 
 func (p Params) forgeSettings() forge.Settings {
 	set := p.Config.Settings()
-	return forge.Settings{Repos: set.GithubRepos, Hosts: forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts}, Minutes: set.ForgeMinutes, CheckoutFolders: set.CheckoutFolders,
-		Judge: set.Judge, JudgePrivate: set.JudgePrivate, JudgeGitLab: set.JudgeGitlab, Models: set.JudgeModels, JevKeyFile: set.JevKeyFile, Home: p.Home, HiddenFolder: set.HiddenFolder,
-		Agents: map[string]forge.Asker{"claude": claude.Headless{Run: p.Run, Command: p.first()}, "codex": codex.Headless{Run: p.Run, Command: p.model(set.Codex, "")},
-			"agy": agy.Headless{Run: p.Run, Command: p.model(set.Agy, "")}}}
+	return forge.Settings{
+		Repos:           set.GithubRepos,
+		Hosts:           forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts},
+		Minutes:         set.ForgeMinutes,
+		CheckoutFolders: set.CheckoutFolders,
+		Judge:           set.Judge,
+		JudgePrivate:    set.JudgePrivate,
+		JudgeGitLab:     set.JudgeGitlab,
+		Models:          set.JudgeModels,
+		JevKeyFile:      set.JevKeyFile,
+		Home:            p.Home,
+		HiddenFolder:    set.HiddenFolder,
+		Agents: map[string]forge.Asker{
+			"claude": claude.Headless{Run: p.Run, Command: p.first()},
+			"codex":  codex.Headless{Run: p.Run, Command: p.model(set.Codex, "")},
+			"agy":    agy.Headless{Run: p.Run, Command: p.model(set.Agy, "")},
+		},
+	}
 }
 
 func (s *Server) summarySettings() summary.Settings {
 	set := s.Config.Settings()
-	return summary.Settings{On: set.Summaries, Model: set.SummaryModel, Asker: claude.Headless{Run: s.Run, Command: s.first()}}
+	return summary.Settings{
+		On:    set.Summaries,
+		Model: set.SummaryModel,
+		Asker: claude.Headless{Run: s.Run, Command: s.first()},
+	}
 }
 
 // first is the account of Claude Code that does small work for the hub itself.

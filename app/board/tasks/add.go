@@ -97,8 +97,17 @@ func (st *Starts) joining(ctx context.Context, a Adding, s *agterm.Session, l *l
 		name = with.Name()
 	}
 	early := slices.Contains(st.p.Settings().ShownSources, a.Source)
-	t := store.Task{Window: st.p.Hub.Window, Session: s.ID, Pane: pane, Conversation: conversation, Agent: name, Project: st.p.Rows.ProjectOf(s.Cwd), Title: a.Title,
-		Source: a.Source, Quiet: a.Source != "" && !early}
+	t := store.Task{
+		Window:       st.p.Hub.Window,
+		Session:      s.ID,
+		Pane:         pane,
+		Conversation: conversation,
+		Agent:        name,
+		Project:      st.p.Rows.ProjectOf(s.Cwd),
+		Title:        a.Title,
+		Source:       a.Source,
+		Quiet:        a.Source != "" && !early,
+	}
 	if a.Source == "" {
 		t.Source = rows.SourceSession
 	}

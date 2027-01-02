@@ -132,8 +132,22 @@ func (h hub) roles(ctx context.Context, all []candidate) {
 
 func (h hub) candidate(p place, all map[string]item) candidate {
 	entries := h.entries(p, all)
-	c := candidate{Kind: p.Kind, Number: p.Number, Bucket: p.Bucket, Login: h.viewer, Title: p.Title, Author: p.Author, CreatedAt: p.CreatedAt, Body: p.Body,
-		Events: make([]judged, 0, len(entries)), Commits: p.Commits, Truncated: p.Truncated, References: map[string]state{}, Linked: []change{}, AllowedDrops: []string{}}
+	c := candidate{
+		Kind:         p.Kind,
+		Number:       p.Number,
+		Bucket:       p.Bucket,
+		Login:        h.viewer,
+		Title:        p.Title,
+		Author:       p.Author,
+		CreatedAt:    p.CreatedAt,
+		Body:         p.Body,
+		Events:       make([]judged, 0, len(entries)),
+		Commits:      p.Commits,
+		Truncated:    p.Truncated,
+		References:   map[string]state{},
+		Linked:       []change{},
+		AllowedDrops: []string{},
+	}
 	for n, one := range entries {
 		c.Events = append(c.Events, one.judged("e"+strconv.Itoa(n+1)))
 	}
@@ -308,7 +322,11 @@ func (h hub) reference(ctx context.Context, token string, awaiting map[int]bool)
 	}
 	number, err := strconv.ParseInt(digits, 10, 32)
 	if err != nil {
-		return state{Kind: statusUnknown, Repo: repo, Status: statusUnknown}, nil //nolint:nilerr // GitHub fails for a longer number, which names nothing
+		return state{
+			Kind:   statusUnknown,
+			Repo:   repo,
+			Status: statusUnknown,
+		}, nil //nolint:nilerr // GitHub fails for a longer number, which names nothing
 	}
 	res := state{Kind: kindIssue, Repo: repo, Number: int(number), Status: statusOpen}
 	var found struct {

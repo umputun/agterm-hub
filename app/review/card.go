@@ -48,7 +48,13 @@ func (o Open) Decisions() *Decisions {
 	if o.Text == nil || o.Draft() || len(o.Text.asks) == 0 {
 		return nil
 	}
-	res := &Decisions{Asks: make([]Ask, 0, len(o.Text.asks)), Others: o.Text.cards - len(o.Text.asks), Notes: o.Noted, Saved: o.Seen(), Begun: o.Did > 0}
+	res := &Decisions{
+		Asks:   make([]Ask, 0, len(o.Text.asks)),
+		Others: o.Text.cards - len(o.Text.asks),
+		Notes:  o.Noted,
+		Saved:  o.Seen(),
+		Begun:  o.Did > 0,
+	}
 	for _, ask := range o.Text.asks {
 		reply := o.replies[ask.ID]
 		ask.Picks, ask.Own, ask.None = append([]string{}, reply.Picks...), reply.Text, reply.None

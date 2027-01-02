@@ -29,9 +29,13 @@ func (r *Reader) TurnNow(t store.Task, typed bool) (agents.Turn, error) {
 
 // Dialog is what the driver of the screens has to know of a task's agent.
 func (r *Reader) Dialog(t store.Task, s Found, turn agents.Turn) screen.Status {
-	res := screen.Status{Look: r.LookAt(t, s.Session, agterm.Left, s.Conversation), Turn: ScreenTurn(s.Conversation, turn),
-		Blocked: s.Status == agterm.StatusBlocked && r.owner(s.Session) == agterm.Left, Works: Runs(s.Session),
-		Reported: t.Need > 0 || t.Result > 0 || t.Session == r.p.Hub.Session}
+	res := screen.Status{
+		Look:     r.LookAt(t, s.Session, agterm.Left, s.Conversation),
+		Turn:     ScreenTurn(s.Conversation, turn),
+		Blocked:  s.Status == agterm.StatusBlocked && r.owner(s.Session) == agterm.Left,
+		Works:    Runs(s.Session),
+		Reported: t.Need > 0 || t.Result > 0 || t.Session == r.p.Hub.Session,
+	}
 	if at := s.Agent.Prompted(s.Conversation); at > 0 && res.Blocked {
 		res.WentOn = turn.WentOn(at)
 	}
@@ -46,7 +50,14 @@ func (r *Reader) LookAt(t store.Task, s *agterm.Session, slot, conversation stri
 		// the page lies over the supervisor, whose screen can be read under it
 		covered = false
 	}
-	return screen.Look{Task: t.ID, Pane: r.Pane(s, slot), Agent: r.Agent(s, slot), Conversation: conversation, Folder: s.Cwd, Covered: covered}
+	return screen.Look{
+		Task:         t.ID,
+		Pane:         r.Pane(s, slot),
+		Agent:        r.Agent(s, slot),
+		Conversation: conversation,
+		Folder:       s.Cwd,
+		Covered:      covered,
+	}
 }
 
 // ScreenTurn is a turn as the driver of the screens knows one.

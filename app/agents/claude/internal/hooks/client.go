@@ -71,7 +71,15 @@ func Run(ctx context.Context, socket string, env Env, std Streams) int {
 	at := float64(time.Now().UnixMicro()) / 1e6
 	// a closed pipe has to be an error of the write, or the server could not be told
 	signal.Ignore(syscall.SIGPIPE)
-	c := &client{Env: env, Streams: std, socket: socket, parent: env.Parent(), pause: 250 * time.Millisecond, look: time.Second, next: nextTime}
+	c := &client{
+		Env:     env,
+		Streams: std,
+		socket:  socket,
+		parent:  env.Parent(),
+		pause:   250 * time.Millisecond,
+		look:    time.Second,
+		next:    nextTime,
+	}
 	return c.run(ctx, at)
 }
 
@@ -91,8 +99,15 @@ func (c *client) run(ctx context.Context, at float64) int {
 			return 0
 		}
 	}
-	request, err := json.Marshal(map[string]Event{"hook": {Hook: c.Hook, Window: c.Window, Session: c.Session, PaneID: c.PaneID, Slot: c.Slot, At: at,
-		Payload: c.needed(data, in)}})
+	request, err := json.Marshal(map[string]Event{"hook": {
+		Hook:    c.Hook,
+		Window:  c.Window,
+		Session: c.Session,
+		PaneID:  c.PaneID,
+		Slot:    c.Slot,
+		At:      at,
+		Payload: c.needed(data, in),
+	}})
 	if err != nil {
 		return 0
 	}

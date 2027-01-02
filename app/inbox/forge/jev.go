@@ -392,11 +392,21 @@ func (s sheet) verdict(c candidate, r replies) verdict {
 		}
 		return verdict{Verdict: "drop", Reason: basis, DropBasis: basis, Evidence: evidence}
 	case onHold:
-		return verdict{Verdict: "keep", OwedBy: byContributor, Action: "merge once the wait is over", Reason: "you put it on hold: merge once the wait is over"}
+		return verdict{
+			Verdict: "keep",
+			OwedBy:  byContributor,
+			Action:  "merge once the wait is over",
+			Reason:  "you put it on hold: merge once the wait is over",
+		}
 	case byMaintainer:
 		act = steps[r.choice("act_maintainer")]
 		if c.Bucket == reviewedCommits {
-			return verdict{Verdict: "keep", OwedBy: owner, Action: "review", Reason: "review new commits since your last comment or review"}
+			return verdict{
+				Verdict: "keep",
+				OwedBy:  owner,
+				Action:  "review",
+				Reason:  "review new commits since your last comment or review",
+			}
 		}
 		// to finish an own PR is what is left when nothing else is
 		if c.Bucket == ownPRs && act == "" {

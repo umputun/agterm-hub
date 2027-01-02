@@ -98,7 +98,13 @@ func (a *App) takeDown(r *Review) {
 func (a *App) showWaiting(s *Session) {
 	for _, r := range a.openReviews(s) {
 		if r.ShownOver == "" && a.shownAt(r) == nil && s.overlay(r.Pane) < 0 {
-			s.Overlays = append(s.Overlays, Overlay{ID: newID(), Pane: r.Pane, Kind: "review", Source: r.ID, State: "loaded"})
+			s.Overlays = append(s.Overlays, Overlay{
+				ID:     newID(),
+				Pane:   r.Pane,
+				Kind:   "review",
+				Source: r.ID,
+				State:  "loaded",
+			})
 		}
 	}
 }
@@ -177,10 +183,23 @@ func (a *App) open(r Review, percent int) (*Review, error) {
 	r.State = reviewOpen
 	a.reviews = append(a.reviews, &r)
 	if r.ShownOver == "" {
-		s.Overlays = append(s.Overlays, Overlay{ID: newID(), Pane: r.Pane, Kind: "review", Source: r.ID, State: "loaded", SizePercent: percent})
+		s.Overlays = append(s.Overlays, Overlay{
+			ID:          newID(),
+			Pane:        r.Pane,
+			Kind:        "review",
+			Source:      r.ID,
+			State:       "loaded",
+			SizePercent: percent,
+		})
 	} else {
 		over := must(a.session(r.ShownOver))
-		over.Overlays = append(over.Overlays, Overlay{ID: newID(), Kind: "review", Source: r.ID, State: "loaded", SizePercent: visitPercent})
+		over.Overlays = append(over.Overlays, Overlay{
+			ID:          newID(),
+			Kind:        "review",
+			Source:      r.ID,
+			State:       "loaded",
+			SizePercent: visitPercent,
+		})
 	}
 	return &r, nil
 }
@@ -215,7 +234,15 @@ func (a *App) reviewOpen(c *call, in struct {
 	if err != nil {
 		return nil, refuse(cmd+": %v", err)
 	}
-	r := Review{Session: s.ID, Pane: in.Pane, Kind: given.Kind, Title: given.Title, Path: given.Path, Tag: given.Tag, Content: string(text)}
+	r := Review{
+		Session: s.ID,
+		Pane:    in.Pane,
+		Kind:    given.Kind,
+		Title:   given.Title,
+		Path:    given.Path,
+		Tag:     given.Tag,
+		Content: string(text),
+	}
 	if given.Cards != "" {
 		if r.Cards, err = readCards(given.Cards); err != nil {
 			return nil, refuse(cmd+": %v", err)
@@ -252,7 +279,13 @@ func readCards(path string) ([]Card, error) {
 	}
 	res := []Card{}
 	for _, it := range items {
-		card := Card{Kind: it.Kind, Text: it.Text, Multi: it.Multi, Options: it.Options, Anchor: Anchor{Path: it.Path, Side: it.Side}}
+		card := Card{
+			Kind:    it.Kind,
+			Text:    it.Text,
+			Multi:   it.Multi,
+			Options: it.Options,
+			Anchor:  Anchor{Path: it.Path, Side: it.Side},
+		}
 		if it.Lines != nil {
 			first, last, ranged := strings.Cut(*it.Lines, "-")
 			if !ranged {
@@ -506,7 +539,13 @@ func (a *App) reviewMove(c *call, in reviewArgs) (out, error) {
 	}
 	r.ShownOver, r.Later = over.ID, 0
 	a.takeDown(r)
-	over.Overlays = append(over.Overlays, Overlay{ID: newID(), Kind: "review", Source: r.ID, State: "loaded", SizePercent: visitPercent})
+	over.Overlays = append(over.Overlays, Overlay{
+		ID:          newID(),
+		Kind:        "review",
+		Source:      r.ID,
+		State:       "loaded",
+		SizePercent: visitPercent,
+	})
 	return a.describe(r, false), nil
 }
 
@@ -552,8 +591,17 @@ func (a *App) describe(r *Review, content bool) out {
 
 func (r *Review) answer() out {
 	notes, replies := []out{}, []out{}
-	res := out{"id": r.ID, "title": r.Title, "path": r.Path, "outcome": r.State, "by": r.By, "revision": r.Revision,
-		"hasCards": len(r.Cards) > 0, "records": "", "endedAt": r.EndedAt - appleEpoch}
+	res := out{
+		"id":       r.ID,
+		"title":    r.Title,
+		"path":     r.Path,
+		"outcome":  r.State,
+		"by":       r.By,
+		"revision": r.Revision,
+		"hasCards": len(r.Cards) > 0,
+		"records":  "",
+		"endedAt":  r.EndedAt - appleEpoch,
+	}
 	res.put("tag", r.Tag)
 	// a review without a submit gives nothing of what the user wrote
 	if r.State == reviewSubmitted {

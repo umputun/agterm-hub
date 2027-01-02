@@ -52,7 +52,13 @@ type Facts struct {
 // ReadFacts reads the logs of a task as a stream, however long they are. The second result is false when none of its
 // conversations left a row in the spans.
 func ReadFacts(ctx context.Context, w Work) (Facts, bool, error) {
-	c := counter{asks: map[string]bool{}, answered: map[string]bool{}, creates: map[string]bool{}, rounds: map[[2]string]bool{}, tokens: map[string]int{}}
+	c := counter{
+		asks:     map[string]bool{},
+		answered: map[string]bool{},
+		creates:  map[string]bool{},
+		rounds:   map[[2]string]bool{},
+		tokens:   map[string]int{},
+	}
 	found := false
 	for _, conversation := range w.Conversations {
 		for _, folder := range w.Folders {

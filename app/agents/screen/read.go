@@ -70,7 +70,12 @@ func (d *Driver) form(ctx context.Context, look Look) (Prompt, error) {
 		if _, err = d.checkQuestion(ctx, asking{look, turn}, turn.Questions[0]); err != nil {
 			return refusedPrompt(err)
 		}
-		return Prompt{Ask: &Ask{Kind: "ask", Key: turn.questionKey(look.Pane), Questions: turn.shown(), Context: tailOf(turn.Context, contextMax)}}, nil
+		return Prompt{Ask: &Ask{
+			Kind:      "ask",
+			Key:       turn.questionKey(look.Pane),
+			Questions: turn.shown(),
+			Context:   tailOf(turn.Context, contextMax),
+		}}, nil
 	}
 	bash, ok := turn.onlyShell()
 	if !ok {
@@ -84,8 +89,13 @@ func (d *Driver) form(ctx context.Context, look Look) (Prompt, error) {
 	if len(labels) == 0 {
 		return Prompt{Error: "The session is not showing this prompt right now. Open it to answer."}, nil
 	}
-	return Prompt{Permission: &Permission{Kind: "permission", Command: bash.Command, Note: region.permissionNote(), Options: labels,
-		Key: turn.permissionKey(look.Pane, bash, labels)}}, nil
+	return Prompt{Permission: &Permission{
+		Kind:    "permission",
+		Command: bash.Command,
+		Note:    region.permissionNote(),
+		Options: labels,
+		Key:     turn.permissionKey(look.Pane, bash, labels),
+	}}, nil
 }
 
 // refusedPrompt is a refusal as the page shows it in place of a form.

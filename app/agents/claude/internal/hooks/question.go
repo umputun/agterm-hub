@@ -102,7 +102,14 @@ func (b *Broker) holding(id string) *pane {
 // an answer in the terminal, only the next event of the session does.
 func (b *Broker) hold(ctx context.Context, e Event, in payload) (reply Reply, settle func(got bool)) {
 	questions := transcript.Questions(in.Input)
-	h := &held{At: e.At, Questions: questions, input: in.Input, answer: make(chan picked, 1), over: make(chan struct{}), left: make(chan struct{})}
+	h := &held{
+		At:        e.At,
+		Questions: questions,
+		input:     in.Input,
+		answer:    make(chan picked, 1),
+		over:      make(chan struct{}),
+		left:      make(chan struct{}),
+	}
 	if len(in.Input) > textMax || !answerable(questions) {
 		return Reply{}, nil
 	}

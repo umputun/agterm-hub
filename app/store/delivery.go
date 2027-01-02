@@ -188,8 +188,14 @@ func (b *batch) missed(task int64) *Missed {
 	}
 	b.brought[start.ID] = true
 	first := began(lines)
-	return &Missed{Text: first.Text, Program: first.Author == AuthorProgram, Again: start.ID != first.ID, Later: since(lines, first),
-		Brief: joined(first.given()), line: start.ID}
+	return &Missed{
+		Text:    first.Text,
+		Program: first.Author == AuthorProgram,
+		Again:   start.ID != first.ID,
+		Later:   since(lines, first),
+		Brief:   joined(first.given()),
+		line:    start.ID,
+	}
 }
 
 func (c *conn) deliver(l Letter) {
@@ -213,7 +219,14 @@ func (c *conn) deliver(l Letter) {
 	if l.byUser() && t.Result != 0 && t.Stage != StageMoved {
 		t.Result, t.Archived, t.Stage, t.Steps = 0, 0, "", ""
 		// no context: it left no session
-		c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindRenewed, Task: t.ID, ReplyTo: l.Log})
+		c.addEntry(Entry{
+			Window:  t.Window,
+			View:    ViewTasks,
+			Author:  AuthorServer,
+			Kind:    KindRenewed,
+			Task:    t.ID,
+			ReplyTo: l.Log,
+		})
 	}
 	if slices.Contains([]string{MailUser, MailPilot, MailProgram}, l.Kind) && l.Need != 0 && t.Need == l.Need {
 		t.Need = 0

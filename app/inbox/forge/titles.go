@@ -173,7 +173,10 @@ func (t *titles) gitea(ctx context.Context, host, path string) (string, error) {
 // tea is the name of its login for a host, "" for none and without the program. tea sends a request to the host of the
 // login it is given, so one of another host must not be taken.
 func (t *titles) tea(ctx context.Context, host string) string {
-	out, err := t.run.Run(ctx, proc.Command{Args: []string{"tea", "logins", "list", "--output", "json"}, Limit: titleLimit})
+	out, err := t.run.Run(ctx, proc.Command{
+		Args:  []string{"tea", "logins", "list", "--output", "json"},
+		Limit: titleLimit,
+	})
 	if err != nil {
 		return ""
 	}

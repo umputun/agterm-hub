@@ -16,7 +16,12 @@ func (a *App) version(_ *call, _ noArgs) (out, error) {
 }
 
 func (a *App) restoreMode(_ *call, _ noArgs) (out, error) {
-	return out{"restore": out{"active": "live", "configured": "live", "requestedAtLaunch": "live", "restartRequired": false}}, nil
+	return out{"restore": out{
+		"active":            "live",
+		"configured":        "live",
+		"requestedAtLaunch": "live",
+		"restartRequired":   false,
+	}}, nil
 }
 
 func appInfo() out { return out{"version": "0.50.0", "commit": "abababa"} }
@@ -128,9 +133,18 @@ func (a *App) nodes(window, workspace string) []out {
 }
 
 func (a *App) node(s *Session) out {
-	res := out{"id": s.ID, "name": s.Name, "cwd": s.Cwd, "active": s.Selected, "split": s.Right != nil && !s.SplitHidden,
-		"overlay": s.overlay("") >= 0 && !s.panelElsewhere(), "scratch": s.ScratchShown, "flagged": s.Flagged, "realized": s.Left.Settles == 0,
-		"activePanes": append([]string{}, s.ActivePanes...)}
+	res := out{
+		"id":          s.ID,
+		"name":        s.Name,
+		"cwd":         s.Cwd,
+		"active":      s.Selected,
+		"split":       s.Right != nil && !s.SplitHidden,
+		"overlay":     s.overlay("") >= 0 && !s.panelElsewhere(),
+		"scratch":     s.ScratchShown,
+		"flagged":     s.Flagged,
+		"realized":    s.Left.Settles == 0,
+		"activePanes": append([]string{}, s.ActivePanes...),
+	}
 	res.put("parent", s.Parent)
 	res.put("context", s.Context)
 	res.put("content", s.Content)
@@ -184,8 +198,13 @@ func (a *App) putPanes(res out, s *Session) {
 		if p == nil {
 			continue
 		}
-		node := out{"id": "surface:" + s.ID + ":" + place, "kind": place, "active": place == s.focused(),
-			"visible": true, "backedByZmx": true}
+		node := out{
+			"id":          "surface:" + s.ID + ":" + place,
+			"kind":        place,
+			"active":      place == s.focused(),
+			"visible":     true,
+			"backedByZmx": true,
+		}
 		if p.Settles == 0 {
 			node["paneID"], node["lead"] = p.ID, p.Lead
 			node.put("device", p.Device)
@@ -240,8 +259,17 @@ func putOverlays(res out, s *Session) {
 		if o.Kind == "text" {
 			source = out{"file": o.Source}
 		}
-		page := out{"id": o.ID, o.Kind: source, "state": o.State, "javascript": o.JavaScript, "chromeless": o.Chromeless,
-			"persistent": o.Persistent, "browse": o.Browse, "acceptFiles": false, "fileDrops": 0}
+		page := out{
+			"id":          o.ID,
+			o.Kind:        source,
+			"state":       o.State,
+			"javascript":  o.JavaScript,
+			"chromeless":  o.Chromeless,
+			"persistent":  o.Persistent,
+			"browse":      o.Browse,
+			"acceptFiles": false,
+			"fileDrops":   0,
+		}
 		page.put("pane", o.Pane)
 		page.put("error", o.Error)
 		page.put("remote", o.Remote)

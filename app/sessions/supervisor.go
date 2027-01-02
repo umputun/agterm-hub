@@ -93,7 +93,12 @@ func (c *Center) replace(ctx context.Context, node agterm.Session) error {
 	c.mu.Lock()
 	c.oldRules = ""
 	c.mu.Unlock()
-	return c.w.ready(ctx, starting{session: c.hub.Session, command: with.Command, agent: c.agent(), awaited: c.showing.Load()})
+	return c.w.ready(ctx, starting{
+		session: c.hub.Session,
+		command: with.Command,
+		agent:   c.agent(),
+		awaited: c.showing.Load(),
+	})
 }
 
 // keep lets the page open over a supervisor that could not be replaced and still runs. It tells the user once for each
@@ -187,5 +192,12 @@ func (s *Sessions) NewCenter(ctx context.Context, window, socket string, pressed
 	if err := w.MoveSession(ctx, window, id, "top"); err != nil {
 		log.Printf("[WARN] move the session of the hub to the top: %v", err)
 	}
-	return store.Hub{Window: window, Socket: socket, Session: id, Pane: node.PaneID(agterm.Left), Launcher: launcher, Agent: with.Name()}, nil
+	return store.Hub{
+		Window:   window,
+		Socket:   socket,
+		Session:  id,
+		Pane:     node.PaneID(agterm.Left),
+		Launcher: launcher,
+		Agent:    with.Name(),
+	}, nil
 }

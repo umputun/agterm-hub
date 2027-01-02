@@ -235,7 +235,13 @@ func New(p Params) *Window {
 		Answered: answered,
 	})
 	w.facts = history.NewFacts(w.id, p.Store, w.live)
-	w.days = history.NewDays(history.DaysParams{Window: w.id, Store: p.Store, Rows: w.maker, Forges: p.Forges, Now: p.Now})
+	w.days = history.NewDays(history.DaysParams{
+		Window: w.id,
+		Store:  p.Store,
+		Rows:   w.maker,
+		Forges: p.Forges,
+		Now:    p.Now,
+	})
 	parts := shared{w}
 	w.talks = mail.NewTalk(w.id, p.Store)
 	w.delivery = mail.NewDelivery(mail.DeliveryParams{

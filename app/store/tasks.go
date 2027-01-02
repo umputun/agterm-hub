@@ -165,8 +165,16 @@ type firstText struct {
 
 // giveTask writes the text a task begins with and the message that brings it to the session.
 func (c *conn) giveTask(t Task, f firstText) {
-	line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: f.author, Kind: KindText, Text: f.Words, Task: t.ID,
-		ReplyTo: f.entry, Context: f.Brief})
+	line := c.addEntry(Entry{
+		Window:  t.Window,
+		View:    ViewTasks,
+		Author:  f.author,
+		Kind:    KindText,
+		Text:    f.Words,
+		Task:    t.ID,
+		ReplyTo: f.entry,
+		Context: f.Brief,
+	})
 	kind := MailUser
 	if f.author == AuthorProgram {
 		kind = MailProgram
@@ -262,7 +270,14 @@ func (s *Store) Join(ctx context.Context, j Joining) (task Task, isNew bool, err
 			t.Window, t.Session, StageHalted, t.Conversation, t.Conversation)
 		t.Origin = t.Source
 		task = c.addTask(t)
-		c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindText, Text: j.About, Task: task.ID})
+		c.addEntry(Entry{
+			Window: t.Window,
+			View:   ViewTasks,
+			Author: AuthorServer,
+			Kind:   KindText,
+			Text:   j.About,
+			Task:   task.ID,
+		})
 		if j.Brief != "" {
 			c.mailTask(task, Message{Kind: MailJob, Text: j.Brief})
 		}

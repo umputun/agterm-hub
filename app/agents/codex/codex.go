@@ -71,7 +71,13 @@ func (h Headless) Ask(ctx context.Context, p agents.Prompt) ([]byte, error) {
 	if p.Model != "" {
 		args = append(args, "-m", p.Model)
 	}
-	out, err := h.Run.Run(ctx, proc.Command{Model: h.Command, Args: append(args, p.Text), Dir: folder, Input: p.Input, Limit: p.Limit})
+	out, err := h.Run.Run(ctx, proc.Command{
+		Model: h.Command,
+		Args:  append(args, p.Text),
+		Dir:   folder,
+		Input: p.Input,
+		Limit: p.Limit,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("run codex: %w", err)
 	}

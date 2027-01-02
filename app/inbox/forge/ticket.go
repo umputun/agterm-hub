@@ -85,11 +85,30 @@ func (t ticketText) ruled() ticket {
 }
 
 func (s sheet) ticketView(t ticketText) view {
-	res := view{Maintainer: t.Login, References: map[string]string{}, Linked: []viewChange{}, Commits: []commit{}, Events: s.events(t.judged(), t.Login),
-		Thread: viewThread{Kind: kindIssue, Title: t.Title, OpenedBy: t.Author, Role: roleTeam, OpenedAt: t.Created, Opening: s.cut(t.Description, s.Limits.Opening)}}
+	res := view{
+		Maintainer: t.Login,
+		References: map[string]string{},
+		Linked:     []viewChange{},
+		Commits:    []commit{},
+		Events:     s.events(t.judged(), t.Login),
+		Thread: viewThread{
+			Kind:     kindIssue,
+			Title:    t.Title,
+			OpenedBy: t.Author,
+			Role:     roleTeam,
+			OpenedAt: t.Created,
+			Opening:  s.cut(t.Description, s.Limits.Opening),
+		},
+	}
 	about := make([]judged, 0, len(t.References))
 	for i, one := range t.References {
-		about = append(about, judged{ID: "r" + strconv.Itoa(i+1), Kind: "on " + one.Source, Author: one.Author, At: one.At, Body: one.Body})
+		about = append(about, judged{
+			ID:     "r" + strconv.Itoa(i+1),
+			Kind:   "on " + one.Source,
+			Author: one.Author,
+			At:     one.At,
+			Body:   one.Body,
+		})
 	}
 	res.Mentions = s.events(about, t.Login)
 	return res
@@ -98,7 +117,13 @@ func (s sheet) ticketView(t ticketText) view {
 func (t ticketText) judged() []judged {
 	res := make([]judged, 0, len(t.Events))
 	for i, one := range t.Events {
-		res = append(res, judged{ID: "e" + strconv.Itoa(i+1), Kind: one.Kind, Author: one.Author, At: one.At, Body: one.Body})
+		res = append(res, judged{
+			ID:     "e" + strconv.Itoa(i+1),
+			Kind:   one.Kind,
+			Author: one.Author,
+			At:     one.At,
+			Body:   one.Body,
+		})
 	}
 	return res
 }

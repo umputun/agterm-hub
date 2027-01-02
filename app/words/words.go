@@ -311,9 +311,19 @@ func (w *Words) samples() map[string]any {
 	c := w.common()
 	it := itemText{c, Item{Link: "https://example.com/owner/app/pull/5", About: "app PR 5"}}
 	res := map[string]any{
-		"review-item": it, "work-item": it, "typed-item": it,
-		"tell": fromText{c, From{Task: 2, Title: "fix the build", Text: "I merge now"}}, "handed": fromText{c, From{Task: 2, Title: "fix the build"}},
-		"neighbor": neighborText{c, Neighbor{Joins: true, Project: "app", Title: "fix the build", Task: 2, Session: "S2", Own: 1}},
+		"review-item": it,
+		"work-item":   it,
+		"typed-item":  it,
+		"tell":        fromText{c, From{Task: 2, Title: "fix the build", Text: "I merge now"}},
+		"handed":      fromText{c, From{Task: 2, Title: "fix the build"}},
+		"neighbor": neighborText{c, Neighbor{
+			Joins:   true,
+			Project: "app",
+			Title:   "fix the build",
+			Task:    2,
+			Session: "S2",
+			Own:     1,
+		}},
 	}
 	for _, name := range []string{"supervisor", "chat", "report", "joined", "followed", "program", "continues", "passed-on", "resumed",
 		"past", "read-all", "neighbor-again", "decide", "autopilot-on", "autopilot-off", "forwarded", "answer-first", "own-task", "skill",

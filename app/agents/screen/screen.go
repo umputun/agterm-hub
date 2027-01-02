@@ -175,9 +175,18 @@ type commandUse struct {
 // New makes a Driver. claims is a folder for the marks of answered dialogs, which may be emptied at any time: they keep
 // one from being answered twice, also after a restart in the middle of an answer.
 func New(term Terminal, turns Turns, claims string) *Driver {
-	return &Driver{term: term, turns: turns, claims: claims, panes: map[string]*sync.Mutex{}, pressed: map[string]int{},
-		blocks: map[string]time.Time{}, clear: map[string]float64{}, taken: map[string]commandUse{}, midway: map[string]string{},
-		allowed: map[string]bool{}}
+	return &Driver{
+		term:    term,
+		turns:   turns,
+		claims:  claims,
+		panes:   map[string]*sync.Mutex{},
+		pressed: map[string]int{},
+		blocks:  map[string]time.Time{},
+		clear:   map[string]float64{},
+		taken:   map[string]commandUse{},
+		midway:  map[string]string{},
+		allowed: map[string]bool{},
+	}
 }
 
 // hold keeps all other answers out of a pane until its result is called.

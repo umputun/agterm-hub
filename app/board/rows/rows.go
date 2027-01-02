@@ -106,7 +106,12 @@ type Maker struct {
 
 // New makes a Maker that knows no project yet.
 func New(p Params) *Maker {
-	m := &Maker{p: p, reviewClosed: map[string]float64{}, texts: map[string]*review.Text{}, forgotten: map[string]Holder{}}
+	m := &Maker{
+		p:            p,
+		reviewClosed: map[string]float64{},
+		texts:        map[string]*review.Text{},
+		forgotten:    map[string]Holder{},
+	}
 	m.known.Store(&known{})
 	return m
 }

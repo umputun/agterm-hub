@@ -306,8 +306,18 @@ func (w *Window) TaskInfos() []TaskInfo {
 }
 
 func (w *Window) infoOf(r *rows.Row) TaskInfo {
-	res := TaskInfo{Task: r.ID, Title: r.Title, Project: r.Project, Window: w.id, State: r.Public(), Line: r.Report, Link: r.Link,
-		Created: r.Created, Reported: r.Reported, Snoozed: r.Snoozed}
+	res := TaskInfo{
+		Task:     r.ID,
+		Title:    r.Title,
+		Project:  r.Project,
+		Window:   w.id,
+		State:    r.Public(),
+		Line:     r.Report,
+		Link:     r.Link,
+		Created:  r.Created,
+		Reported: r.Reported,
+		Snoozed:  r.Snoozed,
+	}
 	if store.IsStage(r.Stage) {
 		res.Stage = r.Stage
 	}
@@ -339,7 +349,12 @@ func (w *Window) TaskDetails(ctx context.Context, id int64) (TaskDetails, error)
 			return TaskDetails{}, fmt.Errorf("read the plan of task %d: %w", id, err)
 		}
 	}
-	res := TaskDetails{TaskInfo: w.infoOf(r), Hidden: t.Quiet, Steps: append([]string{}, steps.Items...), StepsDone: steps.Done}
+	res := TaskDetails{
+		TaskInfo:  w.infoOf(r),
+		Hidden:    t.Quiet,
+		Steps:     append([]string{}, steps.Items...),
+		StepsDone: steps.Done,
+	}
 	dropped := t.Archived > 0 && t.Result == 0
 	if dropped {
 		// its record keeps what it did last

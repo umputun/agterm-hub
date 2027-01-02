@@ -35,6 +35,10 @@ func (s *Sessions) Reopen(node agterm.Session, task store.Task) (store.Reopen, e
 	if err != nil {
 		return store.Reopen{}, fmt.Errorf("find the folder of the conversation: %w", err)
 	}
-	return store.Reopen{Conversation: task.Conversation, Launcher: run, Peer: s.peer(node),
-		Cwd: topOf(cmp.Or(cwd, node.Cwd, task.Project), task.Project)}, nil
+	return store.Reopen{
+		Conversation: task.Conversation,
+		Launcher:     run,
+		Peer:         s.peer(node),
+		Cwd:          topOf(cmp.Or(cwd, node.Cwd, task.Project), task.Project),
+	}, nil
 }

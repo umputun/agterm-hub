@@ -205,8 +205,19 @@ func (h hub) listed(ctx context.Context, kind, fields string) ([]item, error) {
 	named := func(who ghWho) bool { return who.Login == h.viewer }
 	res := make([]item, 0, len(found))
 	for _, one := range found {
-		res = append(res, item{Kind: kind, Number: one.Number, Title: one.Title, Author: one.Author.Login, CreatedAt: one.CreatedAt, UpdatedAt: one.UpdatedAt,
-			URL: one.URL, Body: one.Body, Draft: one.IsDraft, ReviewRequested: slices.ContainsFunc(one.ReviewRequests, named), Assigned: slices.ContainsFunc(one.Assignees, named)})
+		res = append(res, item{
+			Kind:            kind,
+			Number:          one.Number,
+			Title:           one.Title,
+			Author:          one.Author.Login,
+			CreatedAt:       one.CreatedAt,
+			UpdatedAt:       one.UpdatedAt,
+			URL:             one.URL,
+			Body:            one.Body,
+			Draft:           one.IsDraft,
+			ReviewRequested: slices.ContainsFunc(one.ReviewRequests, named),
+			Assigned:        slices.ContainsFunc(one.Assignees, named),
+		})
 	}
 	return res, nil
 }
@@ -243,7 +254,13 @@ func (h hub) pull(ctx context.Context, number int) (title string, all []said, co
 	}
 	all = found.said()
 	for _, one := range inline {
-		all = append(all, said{Kind: saidInline, Author: one.User.Login, At: one.CreatedAt, Body: one.Body, URL: one.URL})
+		all = append(all, said{
+			Kind:   saidInline,
+			Author: one.User.Login,
+			At:     one.CreatedAt,
+			Body:   one.Body,
+			URL:    one.URL,
+		})
 	}
 	byTime(all)
 	for _, one := range found.Commits {
@@ -262,7 +279,13 @@ func (t ghThread) said() []said {
 		res = append(res, one.said(saidComment))
 	}
 	for _, one := range t.Reviews {
-		res = append(res, said{Kind: saidReview, Author: one.Author.Login, At: one.SubmittedAt, Body: one.Body, State: one.State})
+		res = append(res, said{
+			Kind:   saidReview,
+			Author: one.Author.Login,
+			At:     one.SubmittedAt,
+			Body:   one.Body,
+			State:  one.State,
+		})
 	}
 	byTime(res)
 	return res
@@ -297,8 +320,17 @@ func (h hub) discussions(ctx context.Context) ([]item, error) {
 	}
 	var res []item
 	for _, one := range found.Data.Repository.Discussions.Nodes {
-		own := item{Kind: kindDiscussion, Number: one.Number, Title: one.Title, Author: one.Author.Login, CreatedAt: one.CreatedAt, UpdatedAt: one.UpdatedAt,
-			URL: one.URL, Body: one.Body, Truncated: one.Comments.PageInfo.More}
+		own := item{
+			Kind:      kindDiscussion,
+			Number:    one.Number,
+			Title:     one.Title,
+			Author:    one.Author.Login,
+			CreatedAt: one.CreatedAt,
+			UpdatedAt: one.UpdatedAt,
+			URL:       one.URL,
+			Body:      one.Body,
+			Truncated: one.Comments.PageInfo.More,
+		}
 		for _, comment := range one.Comments.Nodes {
 			own.Said = append(own.Said, comment.said(saidComment))
 			for _, reply := range comment.Replies.Nodes {

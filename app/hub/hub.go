@@ -123,8 +123,18 @@ func Socket(folder string) string { return filepath.Join(folder, "hub.sock") }
 func Run(ctx context.Context, p Params) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s := &Server{Params: p, life: ctx, stop: cancel, windows: map[string]*window{}, waiting: map[string]store.Hub{}, taken: make(chan struct{}), since: time.Now(), began: store.Now(),
-		next: &successor{Params: p}, gate: gate{begun: map[string]time.Time{}}}
+	s := &Server{
+		Params:  p,
+		life:    ctx,
+		stop:    cancel,
+		windows: map[string]*window{},
+		waiting: map[string]store.Hub{},
+		taken:   make(chan struct{}),
+		since:   time.Now(),
+		began:   store.Now(),
+		next:    &successor{Params: p},
+		gate:    gate{begun: map[string]time.Time{}},
+	}
 	if err = s.open(ctx); err != nil {
 		return err
 	}

@@ -27,8 +27,17 @@ func (p place) installer(key string) (*setup.Setup, *config.Config, error) {
 }
 
 func (p place) setupWith(cfg *config.Config, key, socket string) *setup.Setup {
-	return setup.New(setup.Params{Folder: p.state, Home: p.home, Version: updates.Release(revision), Program: p.program, Key: key, Socket: socket,
-		Settings: cfg.Settings, Agterm: agterm.New(socket), Agents: hub.SetupAgents()})
+	return setup.New(setup.Params{
+		Folder:   p.state,
+		Home:     p.home,
+		Version:  updates.Release(revision),
+		Program:  p.program,
+		Key:      key,
+		Socket:   socket,
+		Settings: cfg.Settings,
+		Agterm:   agterm.New(socket),
+		Agents:   hub.SetupAgents(),
+	})
 }
 
 // setup shows what changes, asks, and then does it.
@@ -112,7 +121,11 @@ func ownTexts(o *config.Origins) []setup.Check {
 		if !t.Own {
 			continue
 		}
-		c := setup.Check{Name: "Your " + t.Name, State: setup.OK, Found: "your own one, and the built-in one has not changed since"}
+		c := setup.Check{
+			Name:  "Your " + t.Name,
+			State: setup.OK,
+			Found: "your own one, and the built-in one has not changed since",
+		}
 		if d, ok := drifts[t.Name]; ok {
 			c.State = setup.Warn
 			c.Found = "your own one, and the built-in one has changed since " + time.Unix(int64(d.Since), 0).Format("2 January 2006")
@@ -160,8 +173,12 @@ func (p place) lists(ctx context.Context) ([]setup.Check, error) {
 	}
 	var res []setup.Check
 	for _, gap := range hub.NoLists(ctx, params, agterm.New(p.socket), p.caller.Window) {
-		res = append(res, setup.Check{Name: "List of " + gap.Host, State: setup.Warn, Found: gap.Why,
-			Changes: byHand("The page has no tab for it without that.")})
+		res = append(res, setup.Check{
+			Name:    "List of " + gap.Host,
+			State:   setup.Warn,
+			Found:   gap.Why,
+			Changes: byHand("The page has no tab for it without that."),
+		})
 	}
 	return res, nil
 }

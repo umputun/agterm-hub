@@ -93,7 +93,12 @@ func (f *Filing) Old(ctx context.Context) (bool, error) {
 		if f.awake()-since < float64(f.p.Settings().FileMinutes)*60 {
 			continue
 		}
-		done, err := f.p.Store.Archive(ctx, store.Filing{Window: f.p.Window, Task: at.task, Result: at.result, Unread: true})
+		done, err := f.p.Store.Archive(ctx, store.Filing{
+			Window: f.p.Window,
+			Task:   at.task,
+			Result: at.result,
+			Unread: true,
+		})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("file task %d: %w", at.task, err))
 		}

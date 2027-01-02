@@ -18,7 +18,15 @@ func Listed(s *agterm.Session) []review.Listed {
 	}
 	res := make([]review.Listed, len(s.Reviews))
 	for i, r := range s.Reviews {
-		res[i] = review.Listed{ID: r.ID, Title: r.Title, Tag: r.Tag, Pane: r.Pane, Later: r.Later, Notes: r.Notes, ShownOver: r.ShownOver}
+		res[i] = review.Listed{
+			ID:        r.ID,
+			Title:     r.Title,
+			Tag:       r.Tag,
+			Pane:      r.Pane,
+			Later:     r.Later,
+			Notes:     r.Notes,
+			ShownOver: r.ShownOver,
+		}
 	}
 	return res
 }

@@ -338,7 +338,10 @@ func (tl *Telling) around(ctx context.Context, e store.Entry) (where, known stri
 			}
 			where += ". Its subagent: " + cmp.Or(subagent, "none yet")
 		}
-		before, bad := tl.p.Store.Newest(ctx, tl.p.Hub.Window, toldLines, store.Filter{Chats: []int64{e.Chat}, Before: e.ID})
+		before, bad := tl.p.Store.Newest(ctx, tl.p.Hub.Window, toldLines, store.Filter{
+			Chats:  []int64{e.Chat},
+			Before: e.ID,
+		})
 		if bad != nil {
 			return "", "", fmt.Errorf("read chat %d: %w", e.Chat, bad)
 		}
@@ -460,7 +463,11 @@ func (tl *Telling) woke(ctx context.Context, r *rows.Row, ended float64) (bool, 
 	if err != nil {
 		return false, fmt.Errorf("read what task %d got: %w", t.ID, err)
 	}
-	asks, err := tl.p.Store.AsksDelivered(ctx, store.Address{Session: t.Session, Pane: t.Pane, Conversation: t.Conversation})
+	asks, err := tl.p.Store.AsksDelivered(ctx, store.Address{
+		Session:      t.Session,
+		Pane:         t.Pane,
+		Conversation: t.Conversation,
+	})
 	if err != nil {
 		return false, fmt.Errorf("read what task %d was asked: %w", t.ID, err)
 	}

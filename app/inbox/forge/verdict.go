@@ -108,7 +108,12 @@ func (v verdict) orClose(c candidate) verdict {
 	if v.Verdict != "drop" || c.Kind == kindDiscussion || !c.othersLast() {
 		return v
 	}
-	return verdict{Verdict: "keep", OwedBy: byMaintainer, Action: toClose, Reason: "nobody has the next step: " + toClose}
+	return verdict{
+		Verdict: "keep",
+		OwedBy:  byMaintainer,
+		Action:  toClose,
+		Reason:  "nobody has the next step: " + toClose,
+	}
 }
 
 // next is the step that is owed, for the open item, "" when the reason says it already.

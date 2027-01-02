@@ -40,7 +40,11 @@ func (m *Maker) lastWork(ctx context.Context, t store.Task) (users, all float64,
 
 // onlyAnswers tells whether a turn began with a question of the supervisor.
 func (m *Maker) onlyAnswers(ctx context.Context, t store.Task, turn agents.Turn, delivered float64) (bool, error) {
-	asks, err := m.p.Store.AsksDelivered(ctx, store.Address{Session: t.Session, Pane: t.Pane, Conversation: t.Conversation})
+	asks, err := m.p.Store.AsksDelivered(ctx, store.Address{
+		Session:      t.Session,
+		Pane:         t.Pane,
+		Conversation: t.Conversation,
+	})
 	if err != nil {
 		return false, fmt.Errorf("read what the session of task %d was asked: %w", t.ID, err)
 	}

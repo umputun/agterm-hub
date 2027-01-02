@@ -161,9 +161,25 @@ func (w *Window) State(ctx context.Context, q StateQuery) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read whether autopilot was confirmed: %w", err)
 	}
-	res := &state{Tasks: []*rows.Row{}, Events: append([]history.Event{}, last.events...), Day: last.day, Light: last.light, Window: last.name, Images: w.Images.Dir(),
-		Ready: last.ready, OldRules: last.oldRules, Style: last.style, Projects: append([]string{}, last.projects...), Repos: append([]string{}, last.repos...), Found: last.found, Autopilot: on, Known: known,
-		Given: []givenText{}, Said: []saidText{}, Drafts: map[string]store.Draft{}}
+	res := &state{
+		Tasks:     []*rows.Row{},
+		Events:    append([]history.Event{}, last.events...),
+		Day:       last.day,
+		Light:     last.light,
+		Window:    last.name,
+		Images:    w.Images.Dir(),
+		Ready:     last.ready,
+		OldRules:  last.oldRules,
+		Style:     last.style,
+		Projects:  append([]string{}, last.projects...),
+		Repos:     append([]string{}, last.repos...),
+		Found:     last.found,
+		Autopilot: on,
+		Known:     known,
+		Given:     []givenText{},
+		Said:      []saidText{},
+		Drafts:    map[string]store.Draft{},
+	}
 	kept := map[int64]bool{q.Task: true}
 	if asked != nil {
 		res.Wish = &wished{ID: asked.id, Task: asked.task}
@@ -201,7 +217,13 @@ func (w *Window) State(ctx context.Context, q StateQuery) (any, error) {
 func (w *Window) spoken(res *state, given, said []store.Entry) {
 	for _, e := range given {
 		if e.State != store.StateSettled && e.View == store.ViewTasks {
-			res.Given = append(res.Given, givenText{ID: e.ID, Text: e.Text, State: e.State, Reason: e.Reason, At: e.Created})
+			res.Given = append(res.Given, givenText{
+				ID:     e.ID,
+				Text:   e.Text,
+				State:  e.State,
+				Reason: e.Reason,
+				At:     e.Created,
+			})
 		}
 	}
 	for _, e := range said {
@@ -289,7 +311,10 @@ func (w *Window) olderRows(ctx context.Context, last *snapshot, tasks []store.Ta
 
 // chatRows puts the list of chats into the state, with the newest line of each that has the words to find.
 func (w *Window) chatRows(ctx context.Context, res *state, last *snapshot, chats []mail.Chat, find string) error {
-	asks, err := w.Store.Entries(ctx, w.id, store.Filter{Kinds: []string{store.KindAsk}, States: []string{store.StateOpen}})
+	asks, err := w.Store.Entries(ctx, w.id, store.Filter{
+		Kinds:  []string{store.KindAsk},
+		States: []string{store.StateOpen},
+	})
 	if err != nil {
 		return fmt.Errorf("read the open questions: %w", err)
 	}
@@ -297,7 +322,15 @@ func (w *Window) chatRows(ctx context.Context, res *state, last *snapshot, chats
 	res.Chats = make([]chatRow, len(chats))
 	for i, c := range chats {
 		newest := c.Lines[len(c.Lines)-1]
-		row := chatRow{ID: c.ID, Title: c.Lines[0].Text, Last: newest.Text, At: newest.Created, Asked: []string{}, Answer: w.answerIn(c), Found: w.found(c.Lines, words)}
+		row := chatRow{
+			ID:     c.ID,
+			Title:  c.Lines[0].Text,
+			Last:   newest.Text,
+			At:     newest.Created,
+			Asked:  []string{},
+			Answer: w.answerIn(c),
+			Found:  w.found(c.Lines, words),
+		}
 		if first := slices.IndexFunc(c.Lines, func(e store.Entry) bool { return e.Author == store.AuthorUser }); first >= 0 {
 			row.Title = c.Lines[first].Text
 		}
@@ -402,7 +435,16 @@ func (w *Window) talkOf(ctx context.Context, last *snapshot, chats []mail.Chat, 
 		if i < begin && e.State != store.StateFailed {
 			continue
 		}
-		line := talkLine{ID: e.ID, Who: e.Author, Text: e.Text, Pictures: w.Images.Copies(e.ID), State: e.State, Reason: e.Reason, At: e.Created, Tasks: []startedBy{}}
+		line := talkLine{
+			ID:       e.ID,
+			Who:      e.Author,
+			Text:     e.Text,
+			Pictures: w.Images.Copies(e.ID),
+			State:    e.State,
+			Reason:   e.Reason,
+			At:       e.Created,
+			Tasks:    []startedBy{},
+		}
 		for _, p := range parts[e.ID] {
 			line.Tasks = append(line.Tasks, startedBy{ID: p.Task.ID, Title: p.Task.Title, Off: p.Task.Archived > 0})
 			named[p.Task.ID] = true
@@ -465,7 +507,13 @@ func (w *Window) Details(ctx context.Context, task int64) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := details{ID: t.ID, Steps: store.Object(t.Steps), Seen: t.Seen, Result: t.Result, Lines: make([]line, len(lines))}
+	res := details{
+		ID:     t.ID,
+		Steps:  store.Object(t.Steps),
+		Seen:   t.Seen,
+		Result: t.Result,
+		Lines:  make([]line, len(lines)),
+	}
 	for i, e := range lines {
 		res.Lines[i] = w.lineOf(e)
 		res.Lines[i].Facts = told[e.ID]
@@ -493,7 +541,16 @@ func (w *Window) Details(ctx context.Context, task int64) (any, error) {
 }
 
 func (w *Window) lineOf(e store.Entry) line {
-	res := line{ID: e.ID, Who: e.Author, Kind: e.Kind, Choices: append([]string{}, e.Choices()...), Text: e.Text, Pictures: w.Images.Copies(e.ID), At: e.Created, State: e.State}
+	res := line{
+		ID:       e.ID,
+		Who:      e.Author,
+		Kind:     e.Kind,
+		Choices:  append([]string{}, e.Choices()...),
+		Text:     e.Text,
+		Pictures: w.Images.Copies(e.ID),
+		At:       e.Created,
+		State:    e.State,
+	}
 	if e.ReplyTo == 0 {
 		res.About = e.About().Asked
 	}
@@ -662,7 +719,11 @@ func styleIn(file string) Style {
 		}
 		return res
 	}
-	return Style{Active: of(agterm.StatusActive, "#DBD9E6"), Blocked: of(agterm.StatusBlocked, "#FF9F0A"), Completed: of(agterm.StatusCompleted, "#32D74B")}
+	return Style{
+		Active:    of(agterm.StatusActive, "#DBD9E6"),
+		Blocked:   of(agterm.StatusBlocked, "#FF9F0A"),
+		Completed: of(agterm.StatusCompleted, "#32D74B"),
+	}
 }
 
 // worksOn is the task that works on an item, 0 for none. checked is when its list was read last.

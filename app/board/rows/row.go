@@ -173,11 +173,38 @@ func stands(t store.Task) string {
 
 // RowOf is the row of a task without a look at its session.
 func (m *Maker) RowOf(ctx context.Context, t store.Task, lines []store.Entry, older bool) *Row {
-	res := &Row{ID: t.ID, Session: t.Session, Title: t.Title, Project: t.Project, Name: m.NameOf(t.Project), Place: m.PlaceOf(t.Project),
-		Conversation: t.BoundTo(lines), Origin: m.p.Forges.Address(ctx, t.Project), State: stands(t), Stage: t.Stage, Flew: t.Flew > 0,
-		Added: t.Source != "", Quiet: t.Quiet, Line: t.Line, Report: t.Line, Steps: store.Object(t.Steps), Pace: store.Object(t.Pace), Need: t.Need,
-		Question: t.Need, Asked: t.Asked, Result: t.Result, There: t.Session != "", Moved: t.Moved(), Reported: t.Reported, Created: t.Created,
-		Idle: t.Idle, IdleSince: t.IdleSince, Pilot: t.Pilot, Told: m.known.Load().told[t.Result], Unsent: []Unsent{}}
+	res := &Row{
+		ID:           t.ID,
+		Session:      t.Session,
+		Title:        t.Title,
+		Project:      t.Project,
+		Name:         m.NameOf(t.Project),
+		Place:        m.PlaceOf(t.Project),
+		Conversation: t.BoundTo(lines),
+		Origin:       m.p.Forges.Address(ctx, t.Project),
+		State:        stands(t),
+		Stage:        t.Stage,
+		Flew:         t.Flew > 0,
+		Added:        t.Source != "",
+		Quiet:        t.Quiet,
+		Line:         t.Line,
+		Report:       t.Line,
+		Steps:        store.Object(t.Steps),
+		Pace:         store.Object(t.Pace),
+		Need:         t.Need,
+		Question:     t.Need,
+		Asked:        t.Asked,
+		Result:       t.Result,
+		There:        t.Session != "",
+		Moved:        t.Moved(),
+		Reported:     t.Reported,
+		Created:      t.Created,
+		Idle:         t.Idle,
+		IdleSince:    t.IdleSince,
+		Pilot:        t.Pilot,
+		Told:         m.known.Load().told[t.Result],
+		Unsent:       []Unsent{},
+	}
 	typed := store.Typed(lines)
 	res.Heading = m.headingOf(t, lines, typed, older)
 	res.Link = m.LinkOf(ctx, t, typed)
@@ -232,7 +259,14 @@ func isReport(e store.Entry) bool {
 }
 
 func unsent(t store.Task, e store.Entry, lines []store.Entry) Unsent {
-	res := Unsent{ID: e.ID, Text: e.Text, Reason: e.Reason, To: e.ReplyTo, Offered: e.Reason == store.ReasonOffered, Picked: e.Context == store.ContextPick}
+	res := Unsent{
+		ID:      e.ID,
+		Text:    e.Text,
+		Reason:  e.Reason,
+		To:      e.ReplyTo,
+		Offered: e.Reason == store.ReasonOffered,
+		Picked:  e.Context == store.ContextPick,
+	}
 	if res.Offered {
 		res.Conversation, _ = e.Offered()
 		if t.Fits(res.Conversation, lines) {
@@ -420,7 +454,12 @@ func (m *Maker) liveRow(ctx context.Context, t store.Task, s live.Found, l *live
 		}
 		return r, nil
 	}
-	return r, m.settleRow(ctx, t, s, turn, l, lines, r, rowEnd{now: now, began: began, waitsSince: waitsSince, sending: sending})
+	return r, m.settleRow(ctx, t, s, turn, l, lines, r, rowEnd{
+		now:        now,
+		began:      began,
+		waitsSince: waitsSince,
+		sending:    sending,
+	})
 }
 
 // waitedSince is when the task said that it waits for something outside, 0 for one that does not.

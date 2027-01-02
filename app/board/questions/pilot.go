@@ -257,7 +257,13 @@ func (p *Pilot) ofNeed(r *rows.Row, lines []store.Entry) *question {
 		return nil
 	}
 	take, choice := pick(need.Choices(), false)
-	return &question{kind: askedNeed, id: strconv.FormatInt(need.ID, 10), title: need.Text, choice: choice, itself: len(take) == 0}
+	return &question{
+		kind:   askedNeed,
+		id:     strconv.FormatInt(need.ID, 10),
+		title:  need.Text,
+		choice: choice,
+		itself: len(take) == 0,
+	}
 }
 
 // pick is the options to take, none when the session decides by itself, and the same in words.

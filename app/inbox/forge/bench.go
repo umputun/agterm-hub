@@ -98,7 +98,12 @@ func (b bench) judge(who, forge, login string) (*judge, error) {
 		if err != nil {
 			return nil, b.unread(name, err)
 		}
-		return &judge{items: b.items, name: b.set.called(who), places: b.agents, model: agent{asker: asker, name: who, model: b.set.model(who), prompt: text, schema: schema}}, nil
+		return &judge{
+			items:  b.items,
+			name:   b.set.called(who),
+			places: b.agents,
+			model:  agent{asker: asker, name: who, model: b.set.model(who), prompt: text, schema: schema},
+		}, nil
 	}
 	if who != judgeJev {
 		return &judge{items: b.items, name: b.set.called(who)}, nil
@@ -111,8 +116,20 @@ func (b bench) judge(who, forge, login string) (*judge, error) {
 	if err != nil {
 		return nil, b.unread(textJev, err)
 	}
-	return &judge{items: b.items, name: b.set.called(who), places: b.jevs, model: jev{client: b.client, keyFile: b.set.JevKeyFile, home: b.set.Home, model: cmp.Or(b.set.model(judgeJev), jevModel),
-		text: text, sheet: questions, gitlab: forge == GitLab}}, nil
+	return &judge{
+		items:  b.items,
+		name:   b.set.called(who),
+		places: b.jevs,
+		model: jev{
+			client:  b.client,
+			keyFile: b.set.JevKeyFile,
+			home:    b.set.Home,
+			model:   cmp.Or(b.set.model(judgeJev), jevModel),
+			text:    text,
+			sheet:   questions,
+			gitlab:  forge == GitLab,
+		},
+	}, nil
 }
 
 func (bench) unread(name string, err error) error {

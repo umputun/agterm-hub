@@ -105,7 +105,11 @@ func (g *gitHub) check(ctx context.Context) error {
 		if !ok {
 			name := g.called(last, found, asked)
 			watched = append(watched, name)
-			if err = g.items.fail(ctx, report{Forge: GitHub, Repo: name, Cwd: g.folder(asked)}, errNothing.Error()); err != nil {
+			if err = g.items.fail(ctx, report{
+				Forge: GitHub,
+				Repo:  name,
+				Cwd:   g.folder(asked),
+			}, errNothing.Error()); err != nil {
 				return err
 			}
 			continue
@@ -138,7 +142,10 @@ func (g *gitHub) limited(ctx context.Context, err error) error {
 	if !errors.Is(err, errLimit) {
 		return err
 	}
-	out, asked := g.run.Run(ctx, proc.Command{Args: []string{"gh", "api", "graphql", "-i", "-f", "query={ viewer { login } }"}, Limit: ghLimit})
+	out, asked := g.run.Run(ctx, proc.Command{
+		Args:  []string{"gh", "api", "graphql", "-i", "-f", "query={ viewer { login } }"},
+		Limit: ghLimit,
+	})
 	if exit, ok := errors.AsType[*proc.ExitError](asked); ok {
 		out = exit.Output
 	}
@@ -435,7 +442,16 @@ func weigh(ctx context.Context, j *judge, repo string, c candidate) (said *verdi
 
 // row is a place as the page shows it, by its verdict if it has one.
 func (p place) row(said *verdict) (res entry, dropped bool) {
-	res = entry{Kind: p.Kind, Number: p.Number, Title: p.Title, URL: p.URL, Author: p.Author, Section: sectionNeeds, Reason: capital(p.Reason), Changed: p.UpdatedAt}
+	res = entry{
+		Kind:    p.Kind,
+		Number:  p.Number,
+		Title:   p.Title,
+		URL:     p.URL,
+		Author:  p.Author,
+		Section: sectionNeeds,
+		Reason:  capital(p.Reason),
+		Changed: p.UpdatedAt,
+	}
 	if p.waits() {
 		res.Section = sectionWaiting
 	}
@@ -465,13 +481,29 @@ func (h hub) spoken(p place, all map[string]item) string {
 
 // thread is the whole conversation on an item for the page, with the pushes.
 func (h hub) thread(p place, all map[string]item) (string, error) {
-	res := inbox.Thread{Opening: inbox.Post{Author: p.Author, At: p.CreatedAt, Body: p.Body, IsViewer: p.Author == h.viewer}, Events: []inbox.Event{}, Truncated: p.Truncated}
+	res := inbox.Thread{
+		Opening:   inbox.Post{Author: p.Author, At: p.CreatedAt, Body: p.Body, IsViewer: p.Author == h.viewer},
+		Events:    []inbox.Event{},
+		Truncated: p.Truncated,
+	}
 	for _, one := range h.entries(p, all) {
-		res.Events = append(res.Events, inbox.Event{Kind: one.Kind, Author: one.Author, At: one.At, Body: one.Body, URL: one.URL, IsViewer: one.Author == h.viewer})
+		res.Events = append(res.Events, inbox.Event{
+			Kind:     one.Kind,
+			Author:   one.Author,
+			At:       one.At,
+			Body:     one.Body,
+			URL:      one.URL,
+			IsViewer: one.Author == h.viewer,
+		})
 	}
 	for _, one := range p.Commits {
-		res.Events = append(res.Events, inbox.Event{Kind: saidCommit, Author: one.Author, At: one.At, Body: one.SHA[:min(8, len(one.SHA))] + " " + one.Headline,
-			IsViewer: one.Author == h.viewer})
+		res.Events = append(res.Events, inbox.Event{
+			Kind:     saidCommit,
+			Author:   one.Author,
+			At:       one.At,
+			Body:     one.SHA[:min(8, len(one.SHA))] + " " + one.Headline,
+			IsViewer: one.Author == h.viewer,
+		})
 	}
 	slices.SortStableFunc(res.Events, func(a, b inbox.Event) int { return strings.Compare(a.At, b.At) })
 	data, err := json.Marshal(res)

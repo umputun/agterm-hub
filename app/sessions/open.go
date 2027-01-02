@@ -50,8 +50,14 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 	if err != nil {
 		return Opened{}, err
 	}
-	id, err := w.NewCompanion(ctx, agterm.NewCompanion{Window: w.window, Parent: parent.ID, Cwd: run.cwd, Name: o.Title,
-		Tint: tint, TintOn: []string{"icon", "name"}})
+	id, err := w.NewCompanion(ctx, agterm.NewCompanion{
+		Window: w.window,
+		Parent: parent.ID,
+		Cwd:    run.cwd,
+		Name:   o.Title,
+		Tint:   tint,
+		TintOn: []string{"icon", "name"},
+	})
 	if err != nil {
 		return Opened{}, fmt.Errorf("open the session: %w", err)
 	}
@@ -72,7 +78,11 @@ type commands struct {
 func (s *Sessions) commands(ctx context.Context, with agents.Agent, parent agterm.Session, o Opening) (commands, error) {
 	if o.How != nil {
 		// its log is with its account, so it cannot move to one with more room
-		res := commands{left: with.Command(agents.Launch{Launcher: o.How.Launcher, ConversationID: o.How.Conversation}), right: o.How.Peer, cwd: o.How.Cwd}
+		res := commands{
+			left:  with.Command(agents.Launch{Launcher: o.How.Launcher, ConversationID: o.How.Conversation}),
+			right: o.How.Peer,
+			cwd:   o.How.Cwd,
+		}
 		if !isDir(res.cwd) {
 			// a worktree can be gone by then, and the conversation is found from any folder
 			res.cwd = o.Project

@@ -51,9 +51,22 @@ func (w *Window) refresh(ctx context.Context) error {
 	w.working = w.maker.Holders(ctx, slices.Concat(tasks, sorted.done), lines, now)
 
 	shown := slices.DeleteFunc(slices.Clone(tasks), func(t store.Task) bool { return t.Quiet })
-	next := &snapshot{look: l, rows: w.rows, done: w.maker.FiledRows(ctx, sorted.done, lines, l, false), older: sorted.older,
-		events: history.NewestEvents(slices.Concat(shown, sorted.done), lines, now), working: w.working, light: w.lit.lit, projects: projects, repos: w.repos(ctx, projects), found: found,
-		name: w.last.Load().name, oldRules: w.Center.OldRules(), style: styleIn(w.AgtermSettings), ready: true}
+	next := &snapshot{
+		look:     l,
+		rows:     w.rows,
+		done:     w.maker.FiledRows(ctx, sorted.done, lines, l, false),
+		older:    sorted.older,
+		events:   history.NewestEvents(slices.Concat(shown, sorted.done), lines, now),
+		working:  w.working,
+		light:    w.lit.lit,
+		projects: projects,
+		repos:    w.repos(ctx, projects),
+		found:    found,
+		name:     w.last.Load().name,
+		oldRules: w.Center.OldRules(),
+		style:    styleIn(w.AgtermSettings),
+		ready:    true,
+	}
 	if len(shown) > 0 {
 		w.days.Skip()
 	} else {
