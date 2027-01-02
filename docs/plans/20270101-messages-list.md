@@ -11,7 +11,8 @@ People ask the user for things in chat: a question, a bug, a request. The hub sh
 
 ## Context (from discovery)
 
-- It builds on PR 25, “Move Claude Code behind a common agent interface”, which is not merged yet and changes `app/board`, `app/words`, `app/hub` and the record. Names and versions below are those after it. The branch is rebased onto master with it before task 1.
+- It builds on the common agent interface of PR 25: a text for a session is filled for its agent, with `wordsFor`.
+- `docs/backlog/list-from-a-tracker-script.md` wants a list from a script for other trackers. Nothing here is made for it, but the page no longer counts on two lists after task 4, which that one waits for.
 - `app/forge`: `judge.go`, `bench.go`, `agents.go` have the headless judges; `items.go` shows how a list is kept in a database of its own.
 - `app/board`: `items.go` starts a task from an item, `naming.go` says which task works on which item, `state.go` gives the page its lists.
 - `app/sessions/limits.go` and `docs/limits.md`: how the hub runs a script of the user and describes what it prints.
@@ -117,7 +118,7 @@ any messaging app <-> adapter of the user  <- cursor in, JSON out ->  app/messag
 
 ### The exchange format
 
-`messages-command` is a line for `/bin/sh`, run through `program.Exec` with a limit of 60 seconds. An error ends the check, and the list shows the end of what the adapter wrote to its error output.
+`messages-command` is a line for `/bin/sh`, run through `program.Exec` with a limit of 60 seconds and of 16 MB of output, which `program.Command` gets as `Most`: a program that prints without end must not fill the memory of the server. An error ends the check, and the list shows the end of what the adapter wrote to its error output.
 
 Input, with an empty cursor at the first run and after the setting changed:
 
@@ -154,7 +155,7 @@ Output:
 - `mine` is true on what the user wrote, and an adapter must set it: without it the user's own replies count as those of others. The hub compares no names; `user` is how others call the user there, for the judge alone. Text is plain or Markdown, with the names of people in place of the ids some apps have there.
 - The cursor is optional as well. An adapter that gives none brings the last days each time; the hub compares them with what it has, and the same posts again count as nothing new. What changed is seen by comparing text, files and deletion with what is kept, so an app needs no time of an edit.
 - Fields the hub does not know are left alone, so the format can grow.
-- Ids are texts of 1 to 200 characters. A link is a full `http` or `https` address of up to 500 characters with no space or control character, since it goes into the prompt of a task; a post with any other one is kept without a link. A conversation with a wrong id or kind is refused and named in the log by its place in the output, never by its text.
+- Ids are texts of 1 to 200 characters. A link is a full `https` address of up to 500 characters with no space or control character, since it goes into the prompt of a task and opens with the saved logins of the user; a post with any other one is kept without a link. A conversation with a wrong id or kind is refused and named in the log by its place in the output, never by its text.
 
 ### A check for who writes an adapter
 
@@ -282,6 +283,7 @@ Exports (justification per item: who outside the package calls this?):
 - `Words.WorkMessage`, `Words.TypedMessage`, `Words.MessageNews`: `app/board`
 
 - [ ] split the making of a headless agent out of `bench.judge` and use it in both; the judges of the forges behave as before
+- [ ] `program.Command.Most`, 0 for no limit, with a test: what runs over it is ended and is an error
 - [ ] settings in a group “Messages”: `messages-command` (empty), `messages-wait-minutes` (5, from 0 to 60) and `judge-messages` (`same`, `claude`, `codex`, `agy`; built in `same`, which is the judge for private repos, and Claude when that is `jev` or `rules`); `forge-minutes` says that it is the clock of Messages too
 - [ ] the five texts, in `texts.go` with their group and title, and filled by `Words`
 - [ ] tests: which judge `same` leads to; a question runs the right program with prompt, schema and payload and shares the limit of four; no judge command set; every new text fills, with a link and without, also `parts/message.md` of the user with the link in it
