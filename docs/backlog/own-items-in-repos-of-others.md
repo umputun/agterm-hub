@@ -1,6 +1,6 @@
 ---
 worth: yes
-where: app/forge/github.go:check
+where: app/inbox/forge/github.go:check
 added: 2027-01-01
 ---
 # the GitHub list does not show what the user opened in repos of others

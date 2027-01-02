@@ -18,13 +18,15 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/agy"
 	"github.com/umputun/agterm-hub/app/agents/claude"
+	"github.com/umputun/agterm-hub/app/agents/codex"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/proc"
-	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
 	"github.com/umputun/agterm-hub/app/web"
@@ -195,12 +197,13 @@ func (p Params) forgeSettings() forge.Settings {
 	set := p.Config.Settings()
 	return forge.Settings{Repos: set.GithubRepos, Hosts: forge.Hosts{GitLab: set.GitlabHosts, Gitea: set.GiteaHosts}, Minutes: set.ForgeMinutes, CheckoutFolders: set.CheckoutFolders,
 		Judge: set.Judge, JudgePrivate: set.JudgePrivate, JudgeGitLab: set.JudgeGitlab, Models: set.JudgeModels, JevKeyFile: set.JevKeyFile, HiddenFolder: set.HiddenFolder,
-		Claude: p.first(), Codex: p.model(set.Codex, ""), Agy: p.model(set.Agy, "")}
+		Agents: map[string]forge.Asker{"claude": claude.Headless{Run: p.Run, Command: p.first()}, "codex": codex.Headless{Run: p.Run, Command: p.model(set.Codex, "")},
+			"agy": agy.Headless{Run: p.Run, Command: p.model(set.Agy, "")}}}
 }
 
 func (s *Server) summarySettings() summary.Settings {
 	set := s.Config.Settings()
-	return summary.Settings{On: set.Summaries, Model: set.SummaryModel, Claude: s.first()}
+	return summary.Settings{On: set.Summaries, Model: set.SummaryModel, Asker: claude.Headless{Run: s.Run, Command: s.first()}}
 }
 
 // first is the account of Claude Code that does small work for the hub itself.

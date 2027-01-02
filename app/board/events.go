@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge/activity"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -35,10 +35,10 @@ type Event struct {
 
 // Day is what an empty list of tasks shows about the newest day with a result.
 type Day struct {
-	Runs []Run        `json:"runs"`
-	Rows []*Row       `json:"rows"`
-	Code []forge.Code `json:"code"`
-	Year DaysOf       `json:"year"`
+	Runs []Run           `json:"runs"`
+	Rows []*Row          `json:"rows"`
+	Code []activity.Code `json:"code"`
+	Year DaysOf          `json:"year"`
 }
 
 // Run is when a completed task ran.
@@ -111,7 +111,7 @@ func (w *Window) dayOf(ctx context.Context, ls lists, lines map[int64][]store.En
 	filed := slices.DeleteFunc(slices.Clone(ls.ran), func(t store.Task) bool {
 		return slices.ContainsFunc(ls.done, func(d store.Task) bool { return d.ID == t.ID })
 	})
-	res := &Day{Runs: []Run{}, Rows: w.filedRows(ctx, filed, lines, l, true), Code: []forge.Code{}, Year: daysOf(ls.finished, w.Now())}
+	res := &Day{Runs: []Run{}, Rows: w.filedRows(ctx, filed, lines, l, true), Code: []activity.Code{}, Year: daysOf(ls.finished, w.Now())}
 	for _, t := range ls.ran {
 		res.Runs = append(res.Runs, runOf(t, lines[t.ID], pauses[t.ID]))
 	}
@@ -131,7 +131,7 @@ func (w *Window) dayOf(ctx context.Context, ls lists, lines map[int64][]store.En
 }
 
 // codeOf is what changed on the newest day with a result, in the projects of the tasks that ended then.
-func (w *Window) codeOf(ran []store.Task) (rows []forge.Code, due bool) {
+func (w *Window) codeOf(ran []store.Task) (rows []activity.Code, due bool) {
 	if len(ran) == 0 {
 		return nil, false
 	}
@@ -140,7 +140,7 @@ func (w *Window) codeOf(ran []store.Task) (rows []forge.Code, due bool) {
 		newest = math.Max(newest, t.Reported)
 	}
 	y, m, d := w.at(newest).Date()
-	day := forge.Day{Start: seconds(time.Date(y, m, d, 0, 0, 0, 0, w.Now().Location())),
+	day := activity.Day{Start: seconds(time.Date(y, m, d, 0, 0, 0, 0, w.Now().Location())),
 		End: seconds(time.Date(y, m, d+1, 0, 0, 0, 0, w.Now().Location())), Newest: newest}
 	for _, t := range ran {
 		if t.Reported >= day.Start && !slices.Contains(day.Projects, t.Project) {
@@ -148,7 +148,7 @@ func (w *Window) codeOf(ran []store.Task) (rows []forge.Code, due bool) {
 		}
 	}
 	slices.Sort(day.Projects)
-	return w.Items.Code(w.id, day)
+	return w.Forges.Code(w.id, day)
 }
 
 func seconds(t time.Time) float64 { return float64(t.UnixNano()) / 1e9 }
@@ -158,7 +158,7 @@ func (w *Window) at(epoch float64) time.Time {
 }
 
 func daysOf(finished []store.Task, now time.Time) DaysOf {
-	first := forge.YearStart(now)
+	first := activity.YearStart(now)
 	count := map[string]int{}
 	for _, t := range finished {
 		count[time.Unix(0, int64(t.Reported*1e9)).In(now.Location()).Format(time.DateOnly)]++

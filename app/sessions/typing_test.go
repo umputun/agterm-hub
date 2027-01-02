@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/screen"
 )
 
 func TestSessions_Trust(t *testing.T) {

@@ -85,6 +85,7 @@ linters:
         - store.RefusedError # words for the user, which nothing may stand before
         - context.Context).Err()
         - context.Cause(
+        - parallel.Do( # the error of the caller itself
     revive:
       rules:
         - name: early-return

@@ -11,7 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 )
 
 const (
@@ -36,7 +37,7 @@ type item struct {
 	owes    string
 	at      float64
 	changed string // version
-	thread  forge.Thread
+	thread  inbox.Thread
 	uploads map[string]string
 	bare    bool // without a thread
 }
@@ -94,7 +95,7 @@ thread = excluded.thread, uploads = excluded.uploads RETURNING id`, i.forge, hos
 }
 
 // month is what the page tells about the last 30 days at a forge when nothing there needs the user. It gets its days here.
-func (h *hub) month(at string, m forge.Month) {
+func (h *hub) month(at string, m inbox.Month) {
 	h.t.Helper()
 	y, month, day := time.Now().Date()
 	for n := 29; n >= 0; n-- {
@@ -167,27 +168,27 @@ func (h *hub) hidden(id int64) string {
 }
 
 // thread is the talk on an item: an opening of alice, and these comments of bob.
-func thread(comments ...string) forge.Thread {
-	res := forge.Thread{Opening: forge.Post{Author: "alice", At: "2026-12-01T10:00:00Z", Body: "please look"}, Events: []forge.Event{}}
+func thread(comments ...string) inbox.Thread {
+	res := inbox.Thread{Opening: inbox.Post{Author: "alice", At: "2026-12-01T10:00:00Z", Body: "please look"}, Events: []inbox.Event{}}
 	for n, one := range comments {
 		res.Events = append(res.Events, comment(fmt.Sprintf("2026-12-02T10:%02d:00Z", n), one))
 	}
 	return res
 }
 
-func opening(body string, t forge.Thread) forge.Thread { t.Opening.Body = body; return t }
+func opening(body string, t inbox.Thread) inbox.Thread { t.Opening.Body = body; return t }
 
-func comment(at, body string) forge.Event {
-	return forge.Event{Kind: "comment", Author: "bob", At: at, Body: body}
+func comment(at, body string) inbox.Event {
+	return inbox.Event{Kind: "comment", Author: "bob", At: at, Body: body}
 }
 
 // system is a line of a thread about what bob did.
-func system(kind, at, body string) forge.Event {
-	return forge.Event{Kind: kind, Author: "bob", At: at, Body: body}
+func system(kind, at, body string) inbox.Event {
+	return inbox.Event{Kind: kind, Author: "bob", At: at, Body: body}
 }
 
-func with(t forge.Thread, more ...forge.Event) forge.Thread {
-	t.Events = append(append([]forge.Event{}, t.Events...), more...)
+func with(t inbox.Thread, more ...inbox.Event) inbox.Thread {
+	t.Events = append(append([]inbox.Event{}, t.Events...), more...)
 	return t
 }
 

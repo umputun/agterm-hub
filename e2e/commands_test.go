@@ -23,7 +23,7 @@ const (
 // recordedScreen is a made-up screen of the tests that read them, by its name.
 func (h *hub) recordedScreen(name string) string {
 	h.t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "app", "screen", "internal", "screens", "text", name+".txt"))
+	data, err := os.ReadFile(filepath.Join("..", "app", "agents", "screen", "internal", "screens", "text", name+".txt"))
 	require.NoError(h.t, err)
 	return string(data)
 }

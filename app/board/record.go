@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/umputun/agterm-hub/app/agents"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )

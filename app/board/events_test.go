@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge/activity"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -123,9 +123,9 @@ func TestDaysOf(t *testing.T) {
 
 func TestWindow_ThePageAboutTheDayComesWithTheFirstCount(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		var asked forge.Day
-		code, due := []forge.Code(nil), true
-		b.items.CodeFunc = func(_ string, day forge.Day) ([]forge.Code, bool) {
+		var asked activity.Day
+		code, due := []activity.Code(nil), true
+		b.forges.CodeFunc = func(_ string, day activity.Day) ([]activity.Code, bool) {
 			asked = day
 			return code, due
 		}
@@ -144,7 +144,7 @@ func TestWindow_ThePageAboutTheDayComesWithTheFirstCount(t *testing.T) {
 		assert.Empty(t, day.Code)
 		require.Len(t, day.Runs, 1)
 		assert.Equal(t, task.ID, day.Runs[0].Task)
-		code, due = []forge.Code{{}}, false
+		code, due = []activity.Code{{}}, false
 		b.round()
 		assert.Len(t, b.shows(StateQuery{}).Day.Code, 1)
 

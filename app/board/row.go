@@ -14,9 +14,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/review"
-	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -169,7 +169,7 @@ func stands(t store.Task) string {
 // rowOf is the row of a task without a look at its session.
 func (w *Window) rowOf(ctx context.Context, t store.Task, lines []store.Entry, older bool) *Row {
 	res := &Row{ID: t.ID, Session: t.Session, Title: t.Title, Project: t.Project, Name: w.nameOf(t.Project), Place: w.placeOf(t.Project),
-		Conversation: t.BoundTo(lines), Origin: w.Items.Address(ctx, t.Project), State: stands(t), Stage: t.Stage, Flew: t.Flew > 0,
+		Conversation: t.BoundTo(lines), Origin: w.Forges.Address(ctx, t.Project), State: stands(t), Stage: t.Stage, Flew: t.Flew > 0,
 		Added: t.Source != "", Quiet: t.Quiet, Line: t.Line, Report: t.Line, Steps: object(t.Steps), Pace: object(t.Pace), Need: t.Need,
 		Question: t.Need, Asked: t.Asked, Result: t.Result, There: t.Session != "", Moved: moved(t), Reported: t.Reported, Created: t.Created,
 		Idle: t.Idle, IdleSince: t.IdleSince, Pilot: t.Pilot, Told: w.known.Load().told[t.Result], Unsent: []Unsent{}}

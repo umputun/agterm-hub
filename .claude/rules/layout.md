@@ -11,8 +11,10 @@ One program. It is the server, and with other arguments the command that session
 | `app/board` | the tasks of each window: the round, the rows, what the user, the sessions and programs do to a task |
 | `app/autopilot` | the clock that gives the recommended answer |
 | `app/review` | what an agterm review says, and which of its questions a card can take |
-| `app/forge` | GitHub, GitLab and Gitea: what needs the user there |
-| `app/summary` | short texts a headless Claude writes for a card |
+| `app/inbox` | the types of a list of what needs the user elsewhere. Each place with such a list has a package under it |
+| `app/inbox/forge` | GitHub, GitLab and Gitea: what needs the user there, and the names of the items a task is about |
+| `app/inbox/forge/activity` | counts what was done: the month and the year of a forge, and the code of a day |
+| `app/summary` | short texts an agent writes for a card |
 | `app/web` | the HTTP server, the page |
 | `app/agterm` | the client of agterm's control socket; `agtermtest` is the stand-in for tests |
 | `app/agents` | what the hub wants of a coding agent, whichever it is: the `Agent` interface, its types, and the `Registry` that looks up the agents. No logic of a particular agent. Each agent has a package under it |
@@ -20,7 +22,9 @@ One program. It is the server, and with other arguments the command that session
 | `app/agents/claude/internal/transcript` | reads the logs Claude Code writes |
 | `app/agents/claude/internal/hooks` | what the hooks of its sessions report, mail to a session, questions held for the page, reviews stopped beside a question |
 | `app/agents/claude/plugin` | the setup of Claude Code: its plugin with the hooks, its accounts, and what is wrong with them |
-| `app/screen` | dialogs no hook tells of, read from a terminal's screen and answered with keys |
+| `app/agents/codex` | Codex: answers one question without tools |
+| `app/agents/agy` | Antigravity: answers one question, with no tool but its web search, which it has no rule against |
+| `app/agents/screen` | dialogs no hook tells of, read from a terminal's screen and answered with keys. What is about one agent alone is in the file named after it |
 | `app/sessions` | opens, pauses and closes sessions, the supervisor, the page in agterm |
 | `app/images` | pasted and copied pictures |
 | `app/proc` | runs a program to its end with a time limit. Knows no program by name |
@@ -42,6 +46,9 @@ One program. It is the server, and with other arguments the command that session
   none, and how that is found is known to the agent alone. `app/hub` puts the agents together. Beside it only
   `app/agents/claude/plugin` imports `app/agents/claude`, for its name. What is under `app/agents/claude/internal` stays
   inside `app/agents/claude`.
+- **A question an agent answers once** is its `Headless`, with its tools off as far as it lets them be. Only its package
+  knows how it is asked. `forge` and `summary` ask through an interface of their own, and `app/hub` decides which agent is
+  behind it.
 - **The types of the record** (`store.Task`, `store.Entry` and so on) are used everywhere. No package has a copy of them.
 - **No call to agterm, a program or the network inside a write transaction.**
 - **agterm's tree is read once a round.** One read holds the thread that draws its windows for about 50 ms.

@@ -17,9 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -89,8 +90,8 @@ func TestWindow_StateBeforeTheFirstRoundSaysThatItIsNotReady(t *testing.T) {
 
 func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.items.StateFunc = func(_ context.Context, _ string, _ []int64, _ func(string, float64) int64) []forge.List {
-			return []forge.List{{Forge: forge.GitHub, Unread: []forge.Unread{}, Rows: []forge.Item{{ID: 5, Kind: "pr"}}}}
+		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, _ func(string, float64) int64) []inbox.List {
+			return []inbox.List{{Forge: forge.GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{{ID: 5, Kind: "pr"}}}}
 		}
 		b.bGone("fix the parser", "done")
 		b.after(6 * time.Minute)
@@ -256,7 +257,7 @@ func TestWindow_EachBoxKeepsItsDraft(t *testing.T) {
 		for at, d := range b.shows(StateQuery{}).Drafts {
 			assert.Equal(t, want[at], d.Text, at)
 		}
-		calls := b.items.StateCalls()
+		calls := b.lists.StateCalls()
 		assert.Equal(t, []int64{5}, calls[len(calls)-1].Drafted)
 	})
 }
@@ -420,8 +421,8 @@ func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 		b.task("fix the lexer")
 		yes := true
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), quiet.ID, store.Change{Quiet: &yes}))
-		b.items.StateFunc = func(_ context.Context, _ string, _ []int64, worksOn func(string, float64) int64) []forge.List {
-			return []forge.List{{Forge: forge.GitHub, Rows: []forge.Item{{ID: 5, Task: worksOn("github.com/owner/app#5", 0)}}}, {Forge: forge.GitLab}}
+		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, worksOn func(string, float64) int64) []inbox.List {
+			return []inbox.List{{Forge: forge.GitHub, Rows: []inbox.Item{{ID: 5, Task: worksOn("github.com/owner/app#5", 0)}}}, {Forge: forge.GitLab}}
 		}
 		b.round()
 		shown := b.shows(StateQuery{})

@@ -6,10 +6,9 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -19,7 +18,7 @@ const errHasTask = store.RefusedError("A task works on it already. Open it to se
 
 // Item is what the open item shows beside its row.
 func (w *Window) Item(ctx context.Context, id int64) (any, error) {
-	res, err := w.Items.Details(ctx, id)
+	res, err := w.Lists.Details(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("read the item: %w", err)
 	}
@@ -28,7 +27,7 @@ func (w *Window) Item(ctx context.Context, id int64) (any, error) {
 
 // ItemPicture is a picture in the thread of an item, by its address there.
 func (w *Window) ItemPicture(ctx context.Context, id int64, address string) (Picture, error) {
-	data, kind, err := w.Items.Picture(ctx, id, address)
+	data, kind, err := w.Forges.Picture(ctx, id, address)
 	if err != nil {
 		return Picture{}, fmt.Errorf("read a picture of the item: %w", err)
 	}
@@ -42,11 +41,11 @@ func (w *Window) Image(name string) (Picture, bool) {
 }
 
 // CheckForge has the list of a forge read again.
-func (w *Window) CheckForge(name string) { w.Items.Check(name) }
+func (w *Window) CheckForge(name string) { w.Lists.Check(name) }
 
 // Hide hides an item for as long as it is as the user saw it, or shows it again.
 func (w *Window) Hide(ctx context.Context, item int64, changed string, hide bool) error {
-	if err := w.Items.Hide(ctx, item, changed, hide); err != nil {
+	if err := w.Lists.Hide(ctx, item, changed, hide); err != nil {
 		return fmt.Errorf("hide the item: %w", err)
 	}
 	return nil
@@ -54,7 +53,7 @@ func (w *Window) Hide(ctx context.Context, item int64, changed string, hide bool
 
 // SeeItem keeps the version of an item the user has read.
 func (w *Window) SeeItem(ctx context.Context, item int64, changed string) error {
-	if err := w.Items.Look(ctx, w.id, item, changed); err != nil {
+	if err := w.Lists.Look(ctx, w.id, item, changed); err != nil {
 		return fmt.Errorf("keep that the item was read: %w", err)
 	}
 	return nil
@@ -90,7 +89,7 @@ func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot
 			return err
 		}
 	}
-	item, err := w.Items.Item(ctx, id)
+	item, err := w.Lists.Item(ctx, id)
 	if err != nil {
 		return err //nolint:wrapcheck // words for the user
 	}
@@ -101,8 +100,7 @@ func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot
 	b := store.Beginning{Task: store.Task{Window: w.id, Project: item.Cwd, Agent: w.Settings().WorkerAgent, Title: title, Pilot: pilot}, Item: box, Words: prompt, Brief: brief}
 
 	// the repo of a project is read from its checkout, which the write must not wait for
-	ref := w.hosts().Ref(item.Host+"/"+item.Repo, item.Kind, strconv.Itoa(item.Number))
-	if b.There, err = w.taskOf(ctx, ref); err != nil {
+	if b.There, err = w.taskOf(ctx, item.Ref); err != nil {
 		return err
 	}
 	_, isNew, err := w.Store.Begin(ctx, b)
@@ -137,7 +135,7 @@ func (w *Window) taskOf(ctx context.Context, ref string) (int64, error) {
 
 // workOn is the title, the first text and the instructions of a task about an item. The title has only what no stranger
 // can write, since the supervisor and other sessions read it.
-func (w *Window) workOn(item forge.Item, text string) (title, first, brief string) {
+func (w *Window) workOn(item inbox.Item, text string) (title, first, brief string) {
 	kind := item.Kind
 	if kind == "pr" {
 		kind = "PR"
@@ -157,10 +155,10 @@ func (w *Window) workOn(item forge.Item, text string) (title, first, brief strin
 			parts = append(parts, w.Images.Dir()+"/"+name)
 		}
 		return it.About, strings.Join(parts, "\n"), own.TypedItem(it)
-	case item.Forge == forge.GitLab:
-		return "Work on " + it.About, own.WorkItem(it), own.Report()
+	case item.Review:
+		return "Review " + it.About, own.ReviewItem(it), own.Report()
 	}
-	return "Review " + it.About, own.ReviewItem(it), own.Report()
+	return "Work on " + it.About, own.WorkItem(it), own.Report()
 }
 
 // ReviewLink starts a review of an item at GitHub that a session named by its link.

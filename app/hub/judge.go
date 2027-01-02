@@ -3,7 +3,7 @@ package hub
 import (
 	"context"
 
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 )
 
 // Judge tries the rules of the user on one item and says what a check would make of it. It needs no server and changes

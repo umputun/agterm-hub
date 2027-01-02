@@ -15,7 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -326,8 +327,8 @@ func (h *hub) stagedItems() {
 	h.t.Helper()
 	now := store.Now()
 	h.found(item{number: 44, title: "Say which setting is wrong", author: "bob", reason: "Review requested", at: now - 40*60, changed: later,
-		thread: forge.Thread{Opening: forge.Post{Author: "bob", At: time.Unix(int64(now)-40*60, 0).UTC().Format(time.RFC3339), Body: "An error in the settings file said only `invalid value`. It has the name of the setting and its line now:\n\n" +
-			"```\nconfig:12: page-size: \"large\" is not a number\n```\n\nThe text comes from one place, so every setting has it."}, Events: []forge.Event{}}})
+		thread: inbox.Thread{Opening: inbox.Post{Author: "bob", At: time.Unix(int64(now)-40*60, 0).UTC().Format(time.RFC3339), Body: "An error in the settings file said only `invalid value`. It has the name of the setting and its line now:\n\n" +
+			"```\nconfig:12: page-size: \"large\" is not a number\n```\n\nThe text comes from one place, so every setting has it."}, Events: []inbox.Event{}}})
 	h.found(item{number: 43, title: "Import notes from a folder", author: "alice", reason: "The author answered your question", at: now - 3*3600})
 	h.found(item{number: 53, title: "A note with a colon in its title does not open", repo: "owner/app", kind: "issue", author: "carol", reason: "A new issue with nobody on it", at: now - 5*3600})
 	h.found(item{number: 19, title: "How do I link to a heading?", repo: "owner/site", kind: "discussion", author: "dave", reason: "A question for you", at: now - 7*3600})

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -160,7 +160,7 @@ func (w *Window) settleProjects(ctx context.Context, l *look) (homes map[string]
 	}
 	projects = slices.Sorted(maps.Keys(open))
 	all := w.Sessions.Projects(projects)
-	w.Items.Settle(ctx, w.id, forge.View{Sessions: folders, Projects: all})
+	w.Forges.Settle(ctx, w.id, forge.View{Sessions: folders, Projects: all})
 	return homes, projects, len(all)
 }
 
@@ -169,7 +169,7 @@ func (w *Window) settleProjects(ctx context.Context, l *look) (homes map[string]
 func (w *Window) repos(ctx context.Context, projects []string) []string {
 	var res []string
 	for _, project := range projects {
-		if at := w.Items.Address(ctx, project); at != "" {
+		if at := w.Forges.Address(ctx, project); at != "" {
 			res = append(res, at)
 		}
 	}

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/screen"
 )
 
 // Trust tells whether the agent of a session, by its name, asks whether to trust its folder.

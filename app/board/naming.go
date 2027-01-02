@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -33,7 +33,7 @@ func (w *Window) headingOf(t store.Task, lines []store.Entry, typed string, olde
 	}
 	var names []string
 	for _, item := range w.hosts().Named(t.Title, typed, t.Project, false) {
-		if name := w.Items.Title(item, older); name != "" {
+		if name := w.Forges.Title(item, older); name != "" {
 			names = append(names, name)
 		}
 	}
@@ -56,7 +56,7 @@ func (w *Window) linkOf(ctx context.Context, t store.Task, typed string) string 
 	if len(prs) == 0 {
 		return ""
 	}
-	home := "https://" + w.Items.Address(ctx, t.Project) + "/"
+	home := "https://" + w.Forges.Address(ctx, t.Project) + "/"
 	rank := func(link string) (own bool, number int) {
 		number, _ = strconv.Atoi(link[strings.LastIndex(link, "/")+1:])
 		return strings.HasPrefix(link, home), number
@@ -79,7 +79,7 @@ func (w *Window) addressOf(ctx context.Context, item forge.Named) string {
 	if item.Repo != "" {
 		return item.Repo
 	}
-	return w.Items.Address(ctx, item.Project)
+	return w.Forges.Address(ctx, item.Project)
 }
 
 // refsOf are the items a task is about and the PRs its sessions wrote to. typed is all the user wrote in it, where a later
@@ -90,7 +90,7 @@ func (w *Window) refsOf(ctx context.Context, t store.Task, typed string) []strin
 	for _, item := range hosts.Named(t.Title, typed, t.Project, true) {
 		repos := hosts.LinksTo(typed, item.Kind, item.Number)
 		if len(repos) == 0 {
-			repos = []string{w.Items.Address(ctx, item.Project)}
+			repos = []string{w.Forges.Address(ctx, item.Project)}
 		}
 		for _, repo := range repos {
 			res = append(res, hosts.Ref(repo, item.Kind, item.Number))

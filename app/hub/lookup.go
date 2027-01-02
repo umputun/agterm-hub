@@ -14,7 +14,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/board"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -60,7 +60,7 @@ func Look(ctx context.Context, p Params, by store.Caller, name string, args []st
 	if err != nil {
 		return "", err //nolint:wrapcheck // it says what it did
 	}
-	records := board.Records{Session: by.Session, Window: board.New(board.Params{Hub: h, Store: st, Items: origins{run: p.Run},
+	records := board.Records{Session: by.Session, Window: board.New(board.Params{Hub: h, Store: st, Forges: origins{run: p.Run},
 		Words: words.New(p.Config, p.Program), Settings: p.Config.Settings, Now: now,
 		Agents: agents.NewRegistry(p.coder(nil))})}
 	if name == "tasks" {
@@ -105,7 +105,7 @@ func approval(ctx context.Context, st *store.Store, args []string) (string, erro
 
 // origins are the addresses of the projects, which is all of the forges that a lookup needs.
 type origins struct {
-	board.Items
+	board.Forges
 	run forge.Runner
 }
 

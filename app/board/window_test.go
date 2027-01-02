@@ -16,13 +16,15 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	agentmocks "github.com/umputun/agterm-hub/app/agents/mocks"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/mocks"
 	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/images"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge/activity"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -62,7 +64,8 @@ type bench struct {
 	dialogs  *mocks.DialogsMock
 	sessions *mocks.SessionsMock
 	center   *mocks.CenterMock
-	items    *mocks.ItemsMock
+	lists    *mocks.ListsMock
+	forges   *mocks.ForgesMock
 	sums     *mocks.SummariesMock
 }
 
@@ -105,7 +108,7 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	require.NoError(t, record.SaveHub(t.Context(), hub))
 	b.stub()
 	b.Window = New(Params{Hub: hub, Store: record, Agterm: agterm.New(app.Socket()), Agents: agents.NewRegistry(b.coder, b.robot),
-		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Items: b.items, Summaries: b.sums,
+		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Lists: b.lists, Forges: b.forges, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
 		Settings: func() config.Settings { return b.set }, Now: time.Now, Finder: func(context.Context, string) error { return nil },
 		Others: func() []*Window { return b.others }})
@@ -228,14 +231,12 @@ func (b *bench) stub() {
 		OpenViewFunc:  func(context.Context, agterm.Overlay) error { return nil },
 		CloseViewFunc: func(context.Context, agterm.Session) error { return nil },
 	}
-	b.items = &mocks.ItemsMock{
+	b.lists = &mocks.ListsMock{StateFunc: func(context.Context, string, []int64, func(string, float64) int64) []inbox.List { return nil }}
+	b.forges = &mocks.ForgesMock{
 		SettleFunc:  func(context.Context, string, forge.View) {},
 		AddressFunc: func(_ context.Context, project string) string { return "github.com/owner/" + filepath.Base(project) },
 		TitleFunc:   func(forge.Named, bool) string { return "" },
-		CodeFunc:    func(string, forge.Day) ([]forge.Code, bool) { return nil, false },
-		StateFunc: func(context.Context, string, []int64, func(string, float64) int64) []forge.List {
-			return nil
-		},
+		CodeFunc:    func(string, activity.Day) ([]activity.Code, bool) { return nil, false },
 	}
 	none := ""
 	b.sums = &mocks.SummariesMock{

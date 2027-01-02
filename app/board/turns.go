@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/umputun/agterm-hub/app/agents"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 )
 
 // Turns reads the turns of the panes for the driver of their dialogs.

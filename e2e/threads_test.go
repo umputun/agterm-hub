@@ -13,7 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 )
 
 func posts(count int) string {
@@ -129,8 +130,8 @@ func TestThread_ANewPostUnderPicturesThatStillLoadIsNotRead(t *testing.T) {
 
 func TestThread_OwnEntriesStandOutAndTheLinesAboutCommitsAreOne(t *testing.T) {
 	h := newHub(t)
-	own := func(minute int, kind, body string) forge.Event {
-		return forge.Event{Kind: kind, Author: "user", At: fmt.Sprintf("2026-12-03T10:%02d:00Z", minute), Body: body, IsViewer: true}
+	own := func(minute int, kind, body string) inbox.Event {
+		return inbox.Event{Kind: kind, Author: "user", At: fmt.Sprintf("2026-12-03T10:%02d:00Z", minute), Body: body, IsViewer: true}
 	}
 	h.found(item{number: 5, thread: with(thread("a question"), own(1, "comment", "the answer"), own(2, "system", "mentioned in commit aaa"),
 		own(3, "system", "mentioned in merge request !77"), own(4, "system", "mentioned in commit bbb"), own(5, "label", "add label resolved"),
@@ -155,9 +156,9 @@ func TestThread_APartTheUserOpenedStaysOpenAndIsReadToItsEnd(t *testing.T) {
 	day := func(n int) string { return fmt.Sprintf("2026-12-0%dT00:00:00Z", n) }
 	const fold = "<details>\n<summary>The log</summary>\n\nin\n\n</details>"
 	talk := opening(fold, thread(long))
-	other := forge.Reference{Source: "owner/other#7", URL: "https://localhost:1/7", At: "2026-12-01T11:00:00Z", Author: "bob", Body: fold}
-	talk.References = []forge.Reference{other, other}
-	var named []forge.Event
+	other := inbox.Reference{Source: "owner/other#7", URL: "https://localhost:1/7", At: "2026-12-01T11:00:00Z", Author: "bob", Body: fold}
+	talk.References = []inbox.Reference{other, other}
+	var named []inbox.Event
 	for n := range 60 {
 		named = append(named, system("system", day(3), fmt.Sprintf("mentioned in commit %d", n)))
 	}
@@ -212,7 +213,7 @@ func TestThread_AnIssueAtGitLabHasItsPicturesAndIsHiddenAndShownAgain(t *testing
 	require.NoError(t, os.MkdirAll(folder, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "s.png"), png, 0o600))
 	talk := thread("![the screen](/uploads/a/my%20shot.png) and <img src=\"/uploads/a/my%20shot.png\" width=\"20\"> and ![lost](/uploads/a/lost.png)")
-	talk.References = []forge.Reference{{Source: "owner/other#7", URL: "https://gitlab.com/owner/other/-/issues/7", At: "2026-12-01T11:00:00Z", Author: "carol", Body: "see app#5"}}
+	talk.References = []inbox.Reference{{Source: "owner/other#7", URL: "https://gitlab.com/owner/other/-/issues/7", At: "2026-12-01T11:00:00Z", Author: "carol", Body: "see app#5"}}
 	h.found(item{number: 5, forge: forge.GitLab, kind: "issue", uploads: map[string]string{"/uploads/a/my shot.png": "s.png"}, thread: talk})
 	h.atForge(gitlabHost)
 	p := h.open()

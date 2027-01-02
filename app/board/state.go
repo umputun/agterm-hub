@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/umputun/agterm-hub/app/agents"
-	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/agents/screen"
+	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -55,7 +55,7 @@ type wished struct {
 
 // forgeList is the list of a forge with the rows of the tasks in it that the page does not get otherwise.
 type forgeList struct {
-	forge.List
+	inbox.List
 	Quiet []*Row `json:"quiet"`
 }
 
@@ -206,11 +206,11 @@ func (w *Window) spoken(res *state, given, said []store.Entry) {
 
 // forges are the lists of GitHub and GitLab.
 func (w *Window) forges(ctx context.Context, last *snapshot, rows []*Row, drafted []int64) []forgeList {
-	lists := w.Items.State(ctx, w.id, drafted, last.worksOn)
+	lists := w.Lists.State(ctx, w.id, drafted, last.worksOn)
 	res := make([]forgeList, 0, len(lists))
 	for _, list := range lists {
 		quiet := slices.DeleteFunc(slices.Clone(rows), func(r *Row) bool {
-			return !r.Quiet || !slices.ContainsFunc(list.Rows, func(item forge.Item) bool { return item.Task == r.ID })
+			return !r.Quiet || !slices.ContainsFunc(list.Rows, func(item inbox.Item) bool { return item.Task == r.ID })
 		})
 		res = append(res, forgeList{List: list, Quiet: append([]*Row{}, quiet...)})
 	}

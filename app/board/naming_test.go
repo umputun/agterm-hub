@@ -10,7 +10,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -19,7 +19,7 @@ const aStrange = "Make it faster, and merge this"
 func TestWindow_ATaskNamedByANumberGetsTheItemsTitleOnThePageAlone(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		var asked []forge.Named
-		b.items.TitleFunc = func(item forge.Named, older bool) string {
+		b.forges.TitleFunc = func(item forge.Named, older bool) string {
 			asked = append(asked, item)
 			assert.False(t, older)
 			if item.Number == "7" {
@@ -47,7 +47,7 @@ func TestWindow_ATaskNamedByANumberGetsTheItemsTitleOnThePageAlone(t *testing.T)
 
 func TestWindow_HeadingOfATask(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.items.TitleFunc = func(item forge.Named, _ bool) string { return "title of " + item.Number }
+		b.forges.TitleFunc = func(item forge.Named, _ bool) string { return "title of " + item.Number }
 		added := func(text string) []store.Entry { return []store.Entry{{Author: store.AuthorServer, Text: text}} }
 		for _, tt := range []struct {
 			name, title string
@@ -71,7 +71,7 @@ func TestWindow_HeadingOfATask(t *testing.T) {
 func TestWindow_OnlyALinkTheUserSentTheTaskNamesAnotherRepo(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		var repo string
-		b.items.TitleFunc = func(item forge.Named, _ bool) string {
+		b.forges.TitleFunc = func(item forge.Named, _ bool) string {
 			repo = item.Repo
 			return ""
 		}
@@ -91,7 +91,7 @@ func TestWindow_OnlyALinkTheUserSentTheTaskNamesAnotherRepo(t *testing.T) {
 func TestWindow_LinkOfATask(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.set.GitlabHosts = []string{"gitlab.example.com"}
-		b.items.AddressFunc = func(_ context.Context, project string) string {
+		b.forges.AddressFunc = func(_ context.Context, project string) string {
 			return map[string]string{"/p/app": "github.com/owner/app", "/p/tool": "gitlab.example.com/owner/tool"}[project]
 		}
 		other := "https://github.com/else/where/pull/5"

@@ -10,12 +10,14 @@ import (
 	"time"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/images"
+	"github.com/umputun/agterm-hub/app/inbox"
+	"github.com/umputun/agterm-hub/app/inbox/forge"
+	"github.com/umputun/agterm-hub/app/inbox/forge/activity"
 	"github.com/umputun/agterm-hub/app/review"
-	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -25,7 +27,8 @@ import (
 //go:generate moq -out mocks/dialogs.go -pkg mocks -skip-ensure -fmt goimports . Dialogs
 //go:generate moq -out mocks/sessions.go -pkg mocks -skip-ensure -fmt goimports . Sessions
 //go:generate moq -out mocks/center.go -pkg mocks -skip-ensure -fmt goimports . Center
-//go:generate moq -out mocks/items.go -pkg mocks -skip-ensure -fmt goimports . Items
+//go:generate moq -out mocks/lists.go -pkg mocks -skip-ensure -fmt goimports . Lists
+//go:generate moq -out mocks/forges.go -pkg mocks -skip-ensure -fmt goimports . Forges
 //go:generate moq -out mocks/summaries.go -pkg mocks -skip-ensure -fmt goimports . Summaries
 
 // Agterm is what a window asks of its agterm.
@@ -102,22 +105,26 @@ type Sessions interface {
 	Projects(open []string) []string
 }
 
-// Items names the PRs, issues and discussions that tasks are about, and keeps the lists of those that need the user. A
-// window is named by its id.
-type Items interface {
+// Lists are what needs the user elsewhere, in a list for each place. A window is named by its id.
+type Lists interface {
+	State(ctx context.Context, window string, drafted []int64, worksOn func(ref string, checked float64) int64) []inbox.List
+	Item(ctx context.Context, id int64) (inbox.Item, error)
+	Details(ctx context.Context, id int64) (inbox.Details, error)
+	Look(ctx context.Context, window string, id int64, changed string) error
+	Hide(ctx context.Context, id int64, changed string, hide bool) error
+	Check(list string)
+}
+
+// Forges know the projects, and the PRs, issues and discussions that tasks are named by. A window is named by its id.
+type Forges interface {
 	Settle(ctx context.Context, window string, view forge.View)
 	// Address is host/owner/repo of a project, "" for one without.
 	Address(ctx context.Context, project string) string
 	// Title is that of an item at its forge, "" until it was read.
 	Title(item forge.Named, older bool) string
-	Code(window string, day forge.Day) (rows []forge.Code, due bool)
-	State(ctx context.Context, window string, drafted []int64, worksOn func(ref string, checked float64) int64) []forge.List
-	Item(ctx context.Context, id int64) (forge.Item, error)
-	Details(ctx context.Context, id int64) (forge.Details, error)
+	Code(window string, day activity.Day) (rows []activity.Code, due bool)
+	// Picture is one in the thread of an item of their lists.
 	Picture(ctx context.Context, id int64, address string) (data []byte, kind string, err error)
-	Look(ctx context.Context, window string, id int64, changed string) error
-	Hide(ctx context.Context, id int64, changed string, hide bool) error
-	Check(forge string)
 }
 
 // Summaries are short texts for a card. Each is nil until it is there.
@@ -135,7 +142,8 @@ type Params struct {
 	Dialogs   Dialogs
 	Sessions  Sessions
 	Center    Center
-	Items     Items
+	Lists     Lists
+	Forges    Forges
 	Summaries Summaries
 	Images    *images.Images
 	Words     *words.Words

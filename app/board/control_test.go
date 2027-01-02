@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agents"
+	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/autopilot"
-	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -141,10 +141,10 @@ func TestWindow_ControlSaysWhyATaskDoesNotFit(t *testing.T) {
 func TestWindow_ControlGoesOnBesideARefusedTaskWithOneRound(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		one, added, two := b.task("one"), b.aAdded("PR 5", false), b.task("two")
-		rounds := len(b.items.SettleCalls())
+		rounds := len(b.forges.SettleCalls())
 		assert.Equal(t, map[int64]string{added.ID: errNotToClose.Error(), 99: errNotListed.Error()}, eDoes(b, CtlStop, one.ID, added.ID, 99, two.ID))
 		assert.Equal(t, []bool{false, true, false}, []bool{cOpen(b, one.Session), cOpen(b, added.Session), cOpen(b, two.Session)})
-		assert.Len(t, b.items.SettleCalls(), rounds+1)
+		assert.Len(t, b.forges.SettleCalls(), rounds+1)
 
 		done := b.bGone("three", "done")
 		assert.Empty(t, eDoes(b, CtlRemove, one.ID, done.ID, added.ID))

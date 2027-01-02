@@ -1,4 +1,4 @@
-// Package summary has a headless Claude write the short texts of a card: what a review is about and what a long command
+// Package summary has an agent write the short texts of a card: what a review is about and what a long command
 // does. Nobody waits for one: it is nil until it is there. A stranger can have written what they are about, so they are
 // for the page alone, never for a row, a mail or autopilot.
 package summary
@@ -8,11 +8,9 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
-
-	"github.com/umputun/agterm-hub/app/proc"
 )
 
-// names of the texts that tell Claude what to write
+// names of the texts that tell the agent what to write
 const (
 	ReviewText  = "texts/summary-review.md"
 	CommandText = "texts/summary-command.md"
@@ -20,7 +18,7 @@ const (
 
 const (
 	keptFor   = time.Hour // how long a text stays that nobody looks at
-	readMax   = 20_000    // how much of a text Claude gets
+	readMax   = 20_000    // how much of a text the agent gets
 	reviewMax = 300
 	// a sentence cut short could lose the part that matters, so this is far over the words it is asked for
 	commandMax = 600
@@ -28,9 +26,9 @@ const (
 
 // Settings are those of the user about these texts.
 type Settings struct {
-	On     bool
-	Claude proc.Model
-	Model  string
+	On    bool
+	Asker Asker // writes them
+	Model string
 }
 
 // Texts gives a text the user can replace, by its name.
@@ -59,14 +57,14 @@ type review struct {
 }
 
 // New makes a Writer that does nothing before Run. The settings are read for every text.
-func New(runner Runner, texts Texts, settings func() Settings) *Writer {
-	c := claude{runner: runner, texts: texts}
+func New(texts Texts, settings func() Settings) *Writer {
+	a := author{texts: texts}
 	return &Writer{settings: settings,
 		reviews: newWorker[string]("review", func(ctx context.Context, input any) (string, error) {
-			return c.ask(ctx, settings(), ReviewText, input, reviewMax)
+			return a.ask(ctx, settings(), ReviewText, input, reviewMax)
 		}),
 		commands: newWorker[command]("command", func(ctx context.Context, input any) (string, error) {
-			return c.ask(ctx, settings(), CommandText, input, commandMax)
+			return a.ask(ctx, settings(), CommandText, input, commandMax)
 		}),
 	}
 }
