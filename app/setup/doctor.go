@@ -152,7 +152,7 @@ func (s *Setup) planOf(checks []Check, r receipt) []Change {
 			Kind:  Finish,
 			Path:  s.receiptPath(),
 			Text:  r.text(),
-			About: "Notes that setup got through. Without it the hub does not count as set up.",
+			About: "Notes that setup has finished. Without it the hub does not count as set up.",
 		})
 	}
 	return res
@@ -168,7 +168,7 @@ func (s *Setup) Doctor(ctx context.Context) []Check {
 		}
 	}
 	if s.receipt().Begun {
-		res = append(res, fail("Setup", "it did not get through", "Run `agterm-hub setup` again."))
+		res = append(res, fail("Setup", "it did not finish", "Run `agterm-hub setup` again."))
 	}
 	if err != nil {
 		res = append(res, fail("Setup", "it cannot plan its changes: "+err.Error()))
