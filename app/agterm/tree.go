@@ -303,14 +303,12 @@ func (s Session) OpenProgram() (place string, ok bool) {
 	return "", false
 }
 
-// PageOver is the place of a page that lies in sight over the session, no review and no program. One that covers this pane
-// comes before one over the other pane.
+// PageOver is the place of a web page that lies in sight over a pane, or over the whole session. A viewer is none, since it
+// takes no answer, and one that another device shows leaves the pane free here.
 func (s Session) PageOver(pane string) (place string, ok bool) {
-	seen := func(p Page) bool { return p.Review == "" && !p.Hidden }
-	i := slices.IndexFunc(s.Pages, func(p Page) bool { return seen(p) && (p.Pane == Whole || p.Pane == pane) })
-	if i < 0 {
-		i = slices.IndexFunc(s.Pages, seen)
-	}
+	i := slices.IndexFunc(s.Pages, func(p Page) bool {
+		return (p.URL != "" || p.File != "") && p.Review == "" && !p.Hidden && !p.Remote && (p.Pane == Whole || p.Pane == pane)
+	})
 	if i < 0 {
 		return "", false
 	}

@@ -62,7 +62,7 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 	if _, open := w.panelOf(s); open {
 		// agterm leaves what lies over a session out of a panel that shows it
 		if away {
-			if _, page := w.pageOf(s); page {
+			if _, program := s.OpenProgram(); !program {
 				return errPageThere
 			}
 			return errPanelThere
@@ -134,20 +134,17 @@ func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *l
 	return s, l, nil
 }
 
-// panelOf is the place of the page that waits for the user over a session, else of a program in sight there.
+// panelOf is the place of the page under which a pane of a session is blocked, else of a program in sight there.
 func (w *Window) panelOf(s *agterm.Session) (place string, ok bool) {
-	if place, ok = w.pageOf(s); ok {
-		return place, true
+	for _, r := range w.rows {
+		if r.Session != s.ID || !r.page {
+			continue
+		}
+		if place, ok = s.PageOver(r.Dialog); ok {
+			return place, true
+		}
 	}
 	return s.OpenProgram()
-}
-
-// pageOf is the place of the page that the row of a session says waits for the user.
-func (w *Window) pageOf(s *agterm.Session) (place string, ok bool) {
-	if !slices.ContainsFunc(w.rows, func(r *Row) bool { return r.Session == s.ID && r.page }) {
-		return "", false
-	}
-	return s.PageOver(w.owner(s))
 }
 
 // dialogOf is the pane of a task that asks something, "" for none.
@@ -166,7 +163,7 @@ func (w *Window) jump(ctx context.Context, task int64, s *agterm.Session) error 
 	}
 	open, dialog := w.firstReview(ctx, s), w.dialogOf(task)
 	at := cmp.Or(dialog, left)
-	place, panel := w.panelOf(s)
+	place, panel := s.OpenProgram()
 	if open != nil {
 		if dialog == "" {
 			at = open.Pane

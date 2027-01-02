@@ -19,9 +19,6 @@ import (
 //			AnswerFunc: func(ctx context.Context, look screen.Look, key string, picks []screen.Pick) (screen.Result, error) {
 //				panic("mock out the Answer method")
 //			},
-//			AsksFunc: func(ctx context.Context, p screen.Pane) bool {
-//				panic("mock out the Asks method")
-//			},
 //			BegunFunc: func(ctx context.Context, st screen.Status) (bool, error) {
 //				panic("mock out the Begun method")
 //			},
@@ -70,9 +67,6 @@ import (
 type DialogsMock struct {
 	// AnswerFunc mocks the Answer method.
 	AnswerFunc func(ctx context.Context, look screen.Look, key string, picks []screen.Pick) (screen.Result, error)
-
-	// AsksFunc mocks the Asks method.
-	AsksFunc func(ctx context.Context, p screen.Pane) bool
 
 	// BegunFunc mocks the Begun method.
 	BegunFunc func(ctx context.Context, st screen.Status) (bool, error)
@@ -125,13 +119,6 @@ type DialogsMock struct {
 			Key string
 			// Picks is the picks argument value.
 			Picks []screen.Pick
-		}
-		// Asks holds details about calls to the Asks method.
-		Asks []struct {
-			// Ctx is the ctx argument value.
-			Ctx context.Context
-			// P is the p argument value.
-			P screen.Pane
 		}
 		// Begun holds details about calls to the Begun method.
 		Begun []struct {
@@ -240,7 +227,6 @@ type DialogsMock struct {
 		}
 	}
 	lockAnswer    sync.RWMutex
-	lockAsks      sync.RWMutex
 	lockBegun     sync.RWMutex
 	lockClose     sync.RWMutex
 	lockDrawn     sync.RWMutex
@@ -297,42 +283,6 @@ func (mock *DialogsMock) AnswerCalls() []struct {
 	mock.lockAnswer.RLock()
 	calls = mock.calls.Answer
 	mock.lockAnswer.RUnlock()
-	return calls
-}
-
-// Asks calls AsksFunc.
-func (mock *DialogsMock) Asks(ctx context.Context, p screen.Pane) bool {
-	if mock.AsksFunc == nil {
-		panic("DialogsMock.AsksFunc: method is nil but Dialogs.Asks was just called")
-	}
-	callInfo := struct {
-		Ctx context.Context
-		P   screen.Pane
-	}{
-		Ctx: ctx,
-		P:   p,
-	}
-	mock.lockAsks.Lock()
-	mock.calls.Asks = append(mock.calls.Asks, callInfo)
-	mock.lockAsks.Unlock()
-	return mock.AsksFunc(ctx, p)
-}
-
-// AsksCalls gets all the calls that were made to Asks.
-// Check the length with:
-//
-//	len(mockedDialogs.AsksCalls())
-func (mock *DialogsMock) AsksCalls() []struct {
-	Ctx context.Context
-	P   screen.Pane
-} {
-	var calls []struct {
-		Ctx context.Context
-		P   screen.Pane
-	}
-	mock.lockAsks.RLock()
-	calls = mock.calls.Asks
-	mock.lockAsks.RUnlock()
 	return calls
 }
 

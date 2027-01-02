@@ -163,52 +163,39 @@ func TestWindow_APageOverABlockedSessionNeedsTheUser(t *testing.T) {
 		cSplit(b, task)
 		shown := func() []any {
 			r := b.aRow(task)
-			return []any{r.State, r.Panel, r.Dialog, r.Prompt, r.Line}
+			return []any{r.State, r.Dialog, r.Prompt, r.Line}
 		}
-		over := func(page, asks string) {
+		over := func(page, blocked string) {
 			b.aSession(task, func(s *agtermtest.Session) {
 				s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: page, Kind: "url", Source: "file:///tmp/plan/page.html"}}
-				s.Status, s.StatusPane = statusBlocked, asks
+				s.Status, s.StatusPane = statusBlocked, blocked
 			})
 		}
-		waits := []any{rowNeeds, true, "", "", "A page open in its session waits for you"}
-		permission := []any{rowNeeds, false, left, "", screen.PermissionLine}
+		waits := func(blocked string) []any {
+			return []any{rowNeeds, blocked, "", "It waits for you in its session"}
+		}
 
 		over("", left)
-		assert.Equal(t, waits, shown())
+		assert.Equal(t, waits(left), shown())
 		b.aTurn(task).Calls = []transcript.Call{{ID: "c", Name: "Bash", Input: map[string]any{"command": "./ask plan.md"}}}
-		assert.Equal(t, waits, shown(), "the command that opened it still runs")
+		assert.Equal(t, waits(left), shown(), "the command that opened it still runs")
+		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "is it stuck?")), errWaitsThere)
+		over(right, left)
+		assert.Equal(t, []any{rowNeeds, left, "c", "It wants to run: ./ask plan.md"}, shown(), "the page lies beside the blocked pane")
 		b.aTurn(task).Calls = nil
 		over(right, right)
-		assert.Equal(t, waits, shown())
-		over(right, left)
-		assert.Equal(t, waits, shown(), "a script can open its page over the other pane")
+		assert.Equal(t, waits(right), shown())
 
-		asks := left
-		b.dialogs.AsksFunc = func(_ context.Context, p screen.Pane) bool { return p.Slot == asks }
-		assert.Equal(t, permission, shown(), "a prompt is on the screen beside the page")
 		over("", left)
-		assert.Equal(t, permission, shown(), "a prompt is on the screen under the page")
-		asks = right
-		over("", right)
-		assert.Equal(t, []any{rowNeeds, false, right, "", "Its other agent waits for you"}, shown())
-		b.dialogs.AsksFunc = func(context.Context, screen.Pane) bool { return false }
-
 		b.aAsks(task, "Which size?")
-		assert.Equal(t, []any{rowNeeds, false, left, "q", "Which size?"}, shown(), "the question can be answered here")
+		assert.Equal(t, []any{rowNeeds, left, "q", "Which size?"}, shown(), "the log tells what it asks")
 		b.aTurn(task).Ask = nil
 
 		b.ends(task, "answer on the page")
 		over("", left)
-		assert.Equal(t, waits, shown(), "a script in the background still waits")
-		require.NoError(t, b.bSend(b.bDraft(task.ID, "is it stuck?")))
-		b.aTurn(task).State = transcript.Running
-		b.aNeeds(task, "commit it?")
-		assert.Equal(t, waits, shown())
-		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "yes")), errWaitsThere)
-
+		assert.Equal(t, waits(left), shown(), "a script in the background still waits")
 		b.aSession(task, func(s *agtermtest.Session) { s.Status, s.StatusPane = "", "" })
-		assert.Equal(t, "commit it?", b.aRow(task).Line, "a page that nobody waits for is only there to read")
+		assert.NotEqual(t, rowNeeds, b.aRow(task).State, "a page that nobody waits for is only there to read")
 	})
 }
 

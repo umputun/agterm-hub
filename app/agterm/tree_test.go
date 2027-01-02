@@ -247,8 +247,8 @@ func TestSession_PageOver(t *testing.T) {
 	page := func(pane string) agtermtest.Overlay {
 		return agtermtest.Overlay{ID: "P" + pane, Pane: pane, Kind: "url", Source: "http://127.0.0.1:1/"}
 	}
-	hidden := page(Whole)
-	hidden.Hidden = true
+	hidden, remote := page(Whole), page(Whole)
+	hidden.Hidden, remote.Remote = true, true
 	tbl := []struct {
 		name  string
 		over  []agtermtest.Overlay
@@ -258,10 +258,13 @@ func TestSession_PageOver(t *testing.T) {
 		{"nothing", nil, "", false},
 		{"over the session", []agtermtest.Overlay{page(Whole)}, Whole, true},
 		{"over the pane", []agtermtest.Overlay{page(Left), page(Right)}, Right, true},
-		{"over the other pane", []agtermtest.Overlay{page(Left)}, Left, true},
+		{"over the other pane", []agtermtest.Overlay{page(Left)}, "", false},
 		{"out of sight", []agtermtest.Overlay{hidden}, "", false},
+		{"on another device", []agtermtest.Overlay{remote}, "", false},
 		{"a review", []agtermtest.Overlay{{ID: "P1", Kind: "review", Source: "R1"}}, "", false},
 		{"a program", []agtermtest.Overlay{{ID: "O1"}}, "", false},
+		{"a file of its own", []agtermtest.Overlay{{ID: "P1", Kind: "file", Source: "/home/user/app/plan.html"}}, Whole, true},
+		{"a viewer", []agtermtest.Overlay{{ID: "P1", Kind: "pdf", Source: "/home/user/app/plan.pdf"}}, "", false},
 	}
 	for _, tt := range tbl {
 		t.Run(tt.name, func(t *testing.T) {

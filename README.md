@@ -87,8 +87,8 @@ too, and take the terminal button off the list.
 pictures when there is something to see. Pick one or write your own. Permissions, question dialogs and plans of Claude
 Code show in the same way, and your answer goes into the real dialog of the session. A panel open over a session at work,
 such as a script that asks for a password, turns the row orange too once it is out of your sight for 5 seconds, also when
-you opened it yourself. A web page over a session that a script marked as blocked turns the row orange at once. “Answer
-in its session” takes you there. “2 need you” in the bar leads from one to the next.
+you opened it yourself. A web page does so at once, when the script that opened it marked the pane under it as blocked.
+“Answer in its session” takes you there. “2 need you” in the bar leads from one to the next.
 
 ![An open task that asks how the sign-in error should look, with a picture of before and after and three answers](docs/images/question.png)
 

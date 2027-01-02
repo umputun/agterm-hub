@@ -75,9 +75,9 @@ type Row struct {
 	Result       int64           `json:"result"`
 	Dialog       string          `json:"dialog"` // the pane that asks
 	Prompt       string          `json:"prompt"` // names what it asks
-	Panel        bool            `json:"panel"`  // a program or a page lies over its session and can wait for the user there
-	page         bool            // it is a page
+	Panel        bool            `json:"panel"`  // a program lies over its session and can wait for input there
 	Review       string          `json:"review"`
+	page         bool
 
 	Decisions *review.Decisions `json:"decisions"`
 	Preview   *review.Preview   `json:"preview"`
@@ -579,23 +579,22 @@ func (w *Window) keepSeen(ctx context.Context, t store.Task, turn transcript.Tur
 	return nil
 }
 
-// waits puts into the row what the session itself shows the user and waits for: its first review, a panel, a page or a
-// dialog.
+// waits puts into the row what the session itself shows the user and waits for: its first review, a panel or a dialog.
 func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn transcript.Turn, first *review.Open) bool {
 	status, _ := w.stands(s.Session, turn)
 	other := status != statusBlocked && s.Status == statusBlocked && s.StatusPane == right
 	asks := other || turn.State != transcript.Stopped && (status == statusBlocked || s.Status == statusBlocked) &&
 		!w.Dialogs.LeftOver(ctx, w.dialog(t, s, turn))
 	// before a blocked status, which can be left over from the command that opened the panel
-	over := w.overWaits(ctx, s, turn, asks)
+	panel := w.panelWaits(s, turn, asks)
 	// with the reply of the user on its way, a review put aside is what the session waits for again
-	if first != nil && (!first.Aside() || !asks && over == "" && (r.Need == 0 || r.Answered)) {
+	if first != nil && (!first.Aside() || !asks && !panel && (r.Need == 0 || r.Answered)) {
 		w.reviewRow(r, *first)
 		r.Blink = !r.Aside
 		return true
 	}
-	if over != "" {
-		r.State, r.Need, r.Panel, r.page, r.Line = rowNeeds, 0, true, over == pageLine, over
+	if panel {
+		r.State, r.Need, r.Panel, r.Line = rowNeeds, 0, true, "A panel open in its session waits for you"
 		return true
 	}
 	if !asks {
@@ -620,20 +619,16 @@ func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn 
 			r.Prompt, r.Line = id, "It wants to run: "+screen.Visible(command)
 		}
 	}
+	underPage(r, s, turn)
 	return true
 }
 
-const pageLine = "A page open in its session waits for you"
-
-// overWaits is what a row says of a program or a page over its session that waits for the user, "" for none.
-func (w *Window) overWaits(ctx context.Context, s found, turn transcript.Turn, asks bool) string {
-	if w.panelWaits(s, turn, asks) {
-		return "A panel open in its session waits for you"
+// underPage has the row of a pane that is blocked under a page say only that. The status does not tell whether the page
+// set it or an agent that asks under it.
+func underPage(r *Row, s found, turn transcript.Turn) {
+	if _, open := s.PageOver(r.Dialog); open && turn.Ask == nil {
+		r.page, r.Prompt, r.Line = true, "", "It waits for you in its session"
 	}
-	if asks && w.pageWaits(ctx, s, turn) {
-		return pageLine
-	}
-	return ""
 }
 
 // seePanel keeps when a program came up over a session that the user does not look at. agterm does not tell who opened it.
@@ -660,15 +655,6 @@ func (w *Window) panelWaits(s found, turn transcript.Turn, asks bool) bool {
 	}
 	at, seen := w.panelSince[s.ID]
 	return seen && w.now() >= at+panelSeconds && (turn.State == transcript.Running || runs(s.Session))
-}
-
-// pageWaits tells whether a blocked session waits for what the user does on a page over it. What an agent asks under the
-// page comes first, and the page of the hub asks nothing for the session it lies over.
-func (w *Window) pageWaits(ctx context.Context, s found, turn transcript.Turn) bool {
-	at := w.owner(s.Session)
-	_, open := s.PageOver(at)
-	return open && turn.Ask == nil && s.ID != w.Hub.Session &&
-		!w.Dialogs.Asks(ctx, pane(w.id, s.Session, at))
 }
 
 // askedRow has the row say what a prompt asks that the log does not tell for sure.

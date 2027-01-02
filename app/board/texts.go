@@ -229,7 +229,7 @@ func (w *Window) uncovered(ctx context.Context, t store.Task, l *look) error {
 	panel := false
 	if s != nil {
 		// the row is from the last round, and the panel can have closed since
-		_, open := w.panelOf(s)
+		_, open := s.OpenProgram()
 		panel = open && slices.ContainsFunc(w.rows, func(r *Row) bool { return r.ID == t.ID && r.Panel })
 	}
 	if first := w.firstReview(ctx, s); first != nil && (t.Need == 0 && !panel || !first.Aside()) {
@@ -239,9 +239,6 @@ func (w *Window) uncovered(ctx context.Context, t store.Task, l *look) error {
 		return errOtherAgent
 	}
 	if t.Need > 0 && panel {
-		if _, page := w.pageOf(s); page {
-			return errWaitsThere
-		}
 		return errPanelOpen
 	}
 	return nil
