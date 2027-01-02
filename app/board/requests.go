@@ -84,7 +84,7 @@ type Refusal struct {
 	Error string `json:"error"`
 }
 
-// Skill is one the open task's Claude can run.
+// Skill is one the open task's agent can run.
 type Skill struct {
 	Name  string `json:"name"`
 	About string `json:"about"`

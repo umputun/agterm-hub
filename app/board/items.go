@@ -98,7 +98,7 @@ func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot
 		return store.RefusedError("There is no checkout of " + item.Repo + " that the hub knows. Open a session in one, or name a folder that holds it in the settings")
 	}
 	title, prompt, brief := w.workOn(item, text)
-	b := store.Beginning{Task: store.Task{Window: w.id, Project: item.Cwd, Title: title, Pilot: pilot}, Item: box, Words: prompt, Brief: brief}
+	b := store.Beginning{Task: store.Task{Window: w.id, Project: item.Cwd, Agent: w.Settings().WorkerAgent, Title: title, Pilot: pilot}, Item: box, Words: prompt, Brief: brief}
 
 	// the repo of a project is read from its checkout, which the write must not wait for
 	ref := w.hosts().Ref(item.Host+"/"+item.Repo, item.Kind, strconv.Itoa(item.Number))
@@ -142,24 +142,25 @@ func (w *Window) workOn(item forge.Item, text string) (title, first, brief strin
 	if kind == "pr" {
 		kind = "PR"
 	}
+	own := w.wordsFor(w.Settings().WorkerAgent)
 	it := words.Item{Link: item.URL, About: fmt.Sprintf("%s %s %d", path.Base(item.Repo), kind, item.Number)}
-	own, names := w.Images.Split(text)
+	typed, names := w.Images.Split(text)
 	switch {
-	case strings.TrimSpace(own) != "" || len(names) > 0:
+	case strings.TrimSpace(typed) != "" || len(names) > 0:
 		// a link in the user's own words would leave it open which of them it is about, so the item comes on its own line
 		var parts []string
-		if own != "" {
-			parts = append(parts, own)
+		if typed != "" {
+			parts = append(parts, typed)
 		}
 		parts = append(parts, item.URL)
 		for _, name := range names {
 			parts = append(parts, w.Images.Dir()+"/"+name)
 		}
-		return it.About, strings.Join(parts, "\n"), w.Words.TypedItem(it)
+		return it.About, strings.Join(parts, "\n"), own.TypedItem(it)
 	case item.Forge == forge.GitLab:
-		return "Work on " + it.About, w.Words.WorkItem(it), w.Words.Report()
+		return "Work on " + it.About, own.WorkItem(it), own.Report()
 	}
-	return "Review " + it.About, w.Words.ReviewItem(it), w.Words.Report()
+	return "Review " + it.About, own.ReviewItem(it), own.Report()
 }
 
 // ReviewLink starts a review of an item at GitHub that a session named by its link.

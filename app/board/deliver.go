@@ -7,8 +7,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // openAsks finds the questions of the supervisor that a session still owes an answer.
@@ -42,16 +42,36 @@ func (w *Window) deliverOne(ctx context.Context, m store.Message, l *look) error
 			return fmt.Errorf("let out a message: %w", err)
 		}
 	}
+	to, err := w.receiver(ctx, m)
+	if err != nil {
+		return err
+	}
 	wake := false
 	if typed {
 		// only for words the user typed to a task, or an Esc would be followed by the work it stopped
-		var err error
-		if wake, err = w.cutOff(ctx, m); err != nil {
+		if wake, err = w.cutOff(ctx, m, to); err != nil {
 			return err
 		}
 	}
-	w.Hooks.Deliver(m.Pane, wake)
+	w.worker(to).Notify(m.Pane, wake)
 	return nil
+}
+
+// receiver is where a message goes, in the shape of a task. One to a session that has none on the page goes to whichever
+// agent has the conversation.
+func (w *Window) receiver(ctx context.Context, m store.Message) (store.Task, error) {
+	to := store.Task{Window: w.id, Session: m.Session, Pane: m.Pane, Conversation: m.Conversation}
+	switch {
+	case m.Session == w.Hub.Session:
+		to.Agent = w.Hub.Agent
+	case m.Task != nil:
+		t, err := w.Store.Task(ctx, w.id, *m.Task)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return to, fmt.Errorf("read task %d: %w", *m.Task, err)
+		}
+		to.Agent = t.Agent
+	}
+	return to, nil
 }
 
 // ready tells whether a message can go to its session, once what the turn before it ended with is recorded, and gives up
@@ -73,14 +93,17 @@ func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, err
 	if m.Conversation == "" {
 		return false, w.giveUpUnstarted(ctx, m, l)
 	}
-	to := store.Task{Window: w.id, Session: m.Session, Pane: m.Pane, Conversation: m.Conversation}
+	to, err := w.receiver(ctx, m)
+	if err != nil {
+		return false, err
+	}
 	if _, ok := w.live(to, l); !ok {
 		if m.Conversation == store.NeverStarted {
 			return false, w.giveUp(ctx, m, store.RefusedError(store.ReasonUnstarted))
 		}
 		if w.unheard(to, l) {
 			if w.now() <= max(m.Created+startSeconds, w.Since+waiterBackSeconds) {
-				// a Claude that starts again is told of within seconds
+				// an agent that starts again is told of within seconds
 				return false, nil
 			}
 			return false, w.giveUp(ctx, m, errUnheard)
@@ -104,16 +127,17 @@ func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, err
 }
 
 // cutOff tells whether only the mark of a turn that was cut off before a text was typed holds it back.
-func (w *Window) cutOff(ctx context.Context, m store.Message) (bool, error) {
+func (w *Window) cutOff(ctx context.Context, m store.Message, to store.Task) (bool, error) {
 	typed, err := w.Store.TypedAt(ctx, m)
 	if err != nil {
 		return false, fmt.Errorf("read when a text was typed: %w", err)
 	}
-	turn, err := w.turn(w.Hooks.Log(m.Pane), false)
+	a := w.worker(to)
+	turn, err := w.turn(a, a.Conversation(m.Pane), false)
 	if err != nil {
 		return false, err
 	}
-	return w.Hooks.CutOff(m.Pane, turn, typed), nil
+	return a.CutOff(m.Pane, turn, typed), nil
 }
 
 // bothAlive tells whether both companions of a note are still at work.
@@ -137,7 +161,7 @@ func (w *Window) bothAlive(ctx context.Context, m store.Message, l *look) (bool,
 	return true, nil
 }
 
-// giveUpUnstarted ends a message whose Claude will not start. The text a task began with stays for a new start.
+// giveUpUnstarted ends a message whose agent will not start. The text a task began with stays for a new start.
 func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *look) error {
 	if m.Task == nil {
 		if m.Kind == store.MailJob {
@@ -296,11 +320,11 @@ func (w *Window) leftUnanswered(ctx context.Context, ask store.Entry, l *look) (
 		return nil, nil //nolint:nilnil // nothing to say about it yet
 	}
 	came := *mail[0].Delivered
-	turn, err := w.turn(s.log, false)
+	turn, err := w.turn(s.agent, s.conversation, false)
 	if err != nil || !workEnded(turn) || turn.Ended < came {
 		return nil, err
 	}
-	if turn.State == transcript.Stopped {
+	if turn.State == agent.Stopped {
 		return nil, w.answerFor(ctx, ask, "(its turn was cut off before it answered)")
 	}
 	res := &unanswered{ask: ask, since: came}

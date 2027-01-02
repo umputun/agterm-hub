@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"time"
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 const (
@@ -48,15 +49,9 @@ func (s *Sessions) Limits(ctx context.Context) (Limits, error) {
 		return res, nil
 	}
 	res.Full = float64(set.AccountFull)
-	own, err := s.launchers()
-	if err != nil {
-		return res, nil //nolint:nilerr // the numbers can be shown without a command for Claude Code
-	}
-	used := usedNow(rows)
-	for _, l := range own.claude {
-		if other := own.withRoom(l, used, res.Full); other.Name != l.Name {
-			res.Instead[l.Name] = other.Name
-		}
+	l := agent.Limits{Used: usedNow(rows), Full: res.Full}
+	for _, a := range s.p.Agents.All() {
+		maps.Copy(res.Instead, a.Instead(l))
 	}
 	return res, nil
 }
@@ -94,34 +89,6 @@ func (s *Sessions) readLimits(ctx context.Context, command string) ([]Limit, err
 		}
 	}
 	return res, nil
-}
-
-// withRoom is the command a new session starts with: that of its project, or the first one with room once the week of
-// that account is full.
-func (s *Sessions) withRoom(ctx context.Context, all launchers, own config.Account) config.Account {
-	set := s.p.Settings()
-	if set.AccountFull == 0 || set.LimitsCommand == "" || len(all.claude) == 1 {
-		return own
-	}
-	rows, err := s.readLimits(ctx, set.LimitsCommand)
-	if err != nil {
-		log.Printf("[WARN] the limits cannot be read, a new session stays on %s: %v", own.Name, err)
-		return own
-	}
-	return all.withRoom(own, usedNow(rows), float64(set.AccountFull))
-}
-
-// withRoom goes by what is known. An account without a number counts as one with room, and is never switched to.
-func (l launchers) withRoom(own config.Account, used map[string]float64, full float64) config.Account {
-	if used[own.Name] < full {
-		return own
-	}
-	for _, other := range l.claude {
-		if percent, ok := used[other.Name]; ok && percent < full {
-			return other
-		}
-	}
-	return own
 }
 
 // usedNow is the used percent of each account with a number. A week that is over has used nothing.

@@ -7,10 +7,10 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const lightIdle = statusIdle
@@ -240,7 +240,7 @@ func (w *Window) cleared(ctx context.Context, entry int64) (bool, error) {
 func (w *Window) supervisorState(ctx context.Context) (string, error) {
 	boss, l := w.supervisor(), w.last.Load().look
 	if boss.Conversation == "" {
-		asks, err := w.Sessions.Trust(ctx, w.place(), boss.Session)
+		asks, err := w.Sessions.Trust(ctx, w.place(), boss.Agent, boss.Session)
 		if err != nil {
 			return "", fmt.Errorf("look at the supervisor: %w", err)
 		}
@@ -253,7 +253,7 @@ func (w *Window) supervisorState(ctx context.Context) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	turn, err := w.turn(s.log, false)
+	turn, err := w.turn(s.agent, s.conversation, false)
 	if err != nil {
 		return "", err
 	}
@@ -285,7 +285,7 @@ func (w *Window) succeeded(ctx context.Context, at work) (bool, error) {
 	if err != nil || e.State != store.StateSettled {
 		return false, err
 	}
-	answers, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: at.id, Authors: []string{store.AuthorClaude}, Context: store.KindAnswer})
+	answers, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: at.id, Authors: []string{store.AuthorSupervisor}, Context: store.KindAnswer})
 	if err != nil {
 		return false, fmt.Errorf("read the answers to a text: %w", err)
 	}
@@ -316,7 +316,7 @@ func (w *Window) looseEnds(ctx context.Context, rows []*Row) (bool, error) {
 			}
 		}
 		for _, e := range c.lines {
-			if e.View == store.ViewChat && e.Author == store.AuthorClaude && e.ID > newest {
+			if e.View == store.ViewChat && e.Author == store.AuthorSupervisor && e.ID > newest {
 				latest = append(latest, e)
 			}
 		}
@@ -326,6 +326,6 @@ func (w *Window) looseEnds(ctx context.Context, rows []*Row) (bool, error) {
 }
 
 // workEnded tells whether the last turn of a session is over.
-func workEnded(t transcript.Turn) bool {
-	return t.State == transcript.Ended || t.State == transcript.Stopped
+func workEnded(t agent.Turn) bool {
+	return t.State == agent.Ended || t.State == agent.Stopped
 }

@@ -223,10 +223,15 @@ type Companions struct {
 type Joining struct {
 	Task       Task
 	About      string // what stands as its first line
-	Brief      string // is mailed to its Claude, "" for nothing
+	Brief      string // is mailed to its agent, "" for nothing
 	Rename     bool   // gives a task that is there the new title, since the work of a session changes
+	Rebrief    Rebrief
 	Companions Companions
 }
+
+// Rebrief is a Brief that still waits, written anew for the agent that turned out to be there. The task still has the one
+// it was written for. It runs inside a write, like Companions.
+type Rebrief func(t Task, agent, waiting string) string
 
 // Join records a session that was already there as a task, and tells whether it is new. A session has one unfinished
 // task, so adding it again gives that one, shown when Task.Quiet is not set.
@@ -235,16 +240,7 @@ func (s *Store) Join(ctx context.Context, j Joining) (task Task, isNew bool, err
 		t := j.Task
 		if isNew = !c.one(&task, `SELECT * FROM tasks WHERE window = ? AND session = ? AND pane IN (?, '') AND conversation IN (?, '')
 				AND archived = 0 AND result = 0`, t.Window, t.Session, t.Pane, t.Conversation); !isNew {
-			if !t.Quiet {
-				task.Quiet = false
-				if j.Rename {
-					task.Title = t.Title
-				}
-				c.saveTask(task)
-			}
-			if t.Conversation != "" {
-				c.bind(&task, t.Conversation, t.Pane, j.Companions)
-			}
+			c.joinAgain(&task, j)
 			return nil
 		}
 		// what it reports from now on is about this task
@@ -262,6 +258,26 @@ func (s *Store) Join(ctx context.Context, j Joining) (task Task, isNew bool, err
 		return nil
 	})
 	return task.clone(), isNew, err
+}
+
+// joinAgain takes up what is new about a session that is a task already.
+func (c *conn) joinAgain(task *Task, j Joining) {
+	t := j.Task
+	// a task that goes on waits for its own agent, and another one there is not on it
+	stranger := task.Conversation == "" && task.Agent != "" && t.Agent != "" && t.Agent != task.Agent && !c.guessed(*task)
+	if t.Conversation != "" && task.Conversation == "" && t.Agent != "" && !stranger {
+		c.meets(task, t.Agent, j.Rebrief)
+	}
+	if !t.Quiet {
+		task.Quiet = false
+		if j.Rename {
+			task.Title = t.Title
+		}
+	}
+	c.saveTask(*task)
+	if t.Conversation != "" && !stranger {
+		c.bind(task, t.Conversation, t.Pane, j.Companions)
+	}
 }
 
 // Forget removes a task that never needed the user with all that is recorded about it, unless he wrote for it, and tells
@@ -311,7 +327,9 @@ func (s *Store) BindSession(ctx context.Context, task int64, o Opened) error {
 // Bound is the conversation that started in the session of a task.
 type Bound struct {
 	Conversation string
+	Agent        string // the name of the one it is with, "" for that of the task
 	Pane         string // for a task whose pane was not known
+	Rebrief      Rebrief
 	Companions   Companions
 }
 
@@ -322,9 +340,57 @@ func (s *Store) BindConversation(ctx context.Context, task int64, b Bound) error
 		if !ok {
 			return ErrNotFound
 		}
+		if b.Agent != "" && t.Conversation == "" {
+			c.meets(&t, b.Agent, b.Rebrief)
+		}
 		c.bind(&t, b.Conversation, b.Pane, b.Companions)
 		return nil
 	})
+}
+
+// meets gives a task the agent that is there, which nobody can say for sure before its conversation is known. The caller
+// saves the task.
+func (c *conn) meets(t *Task, agent string, rebrief Rebrief) {
+	if t.Agent == agent {
+		return
+	}
+	var brief Message
+	if rebrief != nil && c.guessed(*t) && c.one(&brief, `SELECT * FROM messages WHERE task = ? AND kind = ? AND log = 0
+			AND conversation = '' AND delivered IS NULL`, t.ID, MailJob) {
+		// in its place, since it has to be read before what was written to the task since
+		c.exec("UPDATE messages SET text = ? WHERE id = ?", rebrief(*t, agent, brief.Text), brief.ID)
+	}
+	t.Agent = agent
+}
+
+// guessed tells whether the agent of a task is only the one that was expected in a session somebody added. A task that
+// goes on, or was started again, has its own.
+func (c *conn) guessed(t Task) bool {
+	if t.Source == "" || t.Conversation != "" {
+		return false
+	}
+	lines := c.lines(t.ID)
+	_, again := ReopenOf(lines)
+	return !again && len(starts(lines)) <= 1
+}
+
+// WithAnother tells whether a caller is where a task is, in its conversation, and that task is known to be with another
+// agent than the one named.
+func (s *Store) WithAnother(ctx context.Context, by Caller, agent string) (bool, error) {
+	if by.Session == "" {
+		return false, nil
+	}
+	var res bool
+	err := s.view(ctx, "read the agent of a session", func(c *conn) error {
+		found := []Task{}
+		// a filed task without a conversation says nothing of who is there now
+		c.all(&found, `SELECT * FROM tasks WHERE window = ? AND session = ? AND pane IN (?, '') AND agent NOT IN (?, '')
+			AND (conversation = '' AND archived = 0 OR conversation != '' AND conversation = ?)`,
+			by.Window, by.Session, by.Pane, agent, by.Conversation)
+		res = slices.ContainsFunc(found, func(t Task) bool { return !c.guessed(t) })
+		return nil
+	})
+	return res, err
 }
 
 func (c *conn) bind(t *Task, conversation, pane string, with Companions) {

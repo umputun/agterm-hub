@@ -4,25 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/config"
 )
 
 const (
 	readyWait = 30 * time.Second
 	askWait   = 10 * time.Minute // the answer is the user's
 	boxLines  = 40
-	boxColumn = 2 // of the caret in an empty input box
-	askNote   = "Claude is not ready yet. Answer what it asks, and trust the folder of the hub. The page opens after that"
+	askNote   = "The supervisor is not ready yet. Answer what it asks, and trust the folder of the hub. The page opens after that"
 )
 
 var (
-	marked   = regexp.MustCompile(`(?m)^[ \t]*❯`)
 	notFound = regexp.MustCompile(`(?i)not found|unknown command|no such file`)
 )
 
@@ -30,14 +31,14 @@ var (
 type starting struct {
 	session string
 	command string
-	runs    func(program string) bool // whether a program is Claude Code
+	agent   agent.Agent
 
 	awaited  bool // the user opened the hub, so its session may come to the front
-	asked    bool // the user was told to answer Claude
+	asked    bool // the user was told to answer the agent
 	deadline time.Time
 }
 
-// ready waits for the input box of a Claude that was just started. Its program alone says nothing: a script around it
+// ready waits for the input box of an agent that was just started. Its program alone says nothing: a script around it
 // runs before anything is drawn.
 func (w site) ready(ctx context.Context, s starting) error {
 	s.deadline = time.Now().Add(readyWait)
@@ -59,10 +60,10 @@ func (w site) ready(ctx context.Context, s starting) error {
 			return err
 		}
 		if !time.Now().Before(s.deadline) {
-			if s.asked || !s.awaited || !s.runs(program(node.Program(agterm.Left))) {
+			if s.asked || !s.awaited || !s.agent.Runs(node.Program(agterm.Left)) {
 				return s.late(node)
 			}
-			// a Claude that never ran asks for more than the folder, such as a login
+			// an agent that never ran asks for more than the folder, such as a login
 			if err := w.ask(ctx, &s); err != nil {
 				return err
 			}
@@ -74,33 +75,54 @@ func (w site) ready(ctx context.Context, s starting) error {
 }
 
 func (w site) look(ctx context.Context, s *starting, node agterm.Session) (bool, error) {
-	runs := s.runs(program(node.Program(agterm.Left)))
+	runs := s.agent.Runs(node.Program(agterm.Left))
 	if s.asked && !runs {
-		return false, errors.New("the supervisor ended before it was ready. Open the hub again, answer what Claude asks, and trust the folder of the hub")
+		return false, errors.New("the supervisor ended before it was ready. Open the hub again, answer what it asks, and trust the folder of the hub")
 	}
-	text, err := w.Text(ctx, agterm.TextRequest{Window: w.window, Session: s.session, Pane: agterm.Left, Lines: boxLines})
-	if err != nil {
-		return false, fmt.Errorf("read the screen of the supervisor: %w", err)
-	}
+	box := paneOf{site: w, session: s.session, lines: boxLines}
 	if !runs {
+		text, err := box.Text(ctx)
+		if err != nil {
+			return false, err
+		}
 		return false, s.missing(node, text)
 	}
-	// its answers have the mark of an input box, so it comes first
-	if strings.Contains(text, trusts) {
+	is, err := s.agent.Readiness(ctx, box)
+	if err != nil {
+		return false, fmt.Errorf("look whether the supervisor is ready: %w", err)
+	}
+	if is == agent.AsksTrust {
 		return false, w.ask(ctx, s)
 	}
-	// the picked row of a menu holds the caret in the column of an empty input box, but it is indented
-	if rows := marked.FindAllString(text, -1); len(rows) == 0 || rows[len(rows)-1] != "❯" {
-		return false, nil
-	}
-	column, err := w.Cursor(ctx, w.window, s.session, agterm.Left)
-	if err != nil {
-		return false, fmt.Errorf("read the caret of the supervisor: %w", err)
-	}
-	return column == boxColumn, nil
+	return is == agent.Ready, nil
 }
 
-// ask brings a Claude that asks something in front of the user, once.
+// paneOf is the left pane of a session, as its agent looks at it.
+type paneOf struct {
+	site
+	session string
+	lines   int // 0 for the whole screen
+}
+
+// Text is what is on its screen.
+func (p paneOf) Text(ctx context.Context) (string, error) {
+	res, err := p.site.Text(ctx, agterm.TextRequest{Window: p.window, Session: p.session, Pane: agterm.Left, Lines: p.lines})
+	if err != nil {
+		return "", fmt.Errorf("read the screen of the session: %w", err)
+	}
+	return res, nil
+}
+
+// Caret is the column of its caret.
+func (p paneOf) Caret(ctx context.Context) (int, error) {
+	res, err := p.Cursor(ctx, p.window, p.session, agterm.Left)
+	if err != nil {
+		return 0, fmt.Errorf("read the caret of the session: %w", err)
+	}
+	return res, nil
+}
+
+// ask brings an agent that asks something in front of the user, once.
 func (w site) ask(ctx context.Context, s *starting) error {
 	if s.asked {
 		return nil
@@ -129,13 +151,14 @@ func (s *starting) missing(node agterm.Session, text string) error {
 	if node.Shell(agterm.Left) == "" {
 		return nil
 	}
-	name := nameOf(s.command)
-	if name == "" {
+	words := config.Command(s.command)
+	if len(words) == 0 {
 		return nil
 	}
+	name := filepath.Base(words[0])
 	for line := range strings.Lines(text) {
 		if strings.Contains(line, name) && notFound.MatchString(line) {
-			return fmt.Errorf("there is no command %s in your shell. Install Claude Code, or name the command that starts it in the settings of the hub", name)
+			return fmt.Errorf("there is no command %s in your shell. Install the agent, or name the command that starts it in the settings of the hub", name)
 		}
 	}
 	return nil

@@ -12,8 +12,8 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const (
@@ -92,9 +92,9 @@ func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
 	if t.Conversation != "" && !slices.Contains(conversations, t.Conversation) {
 		conversations = append(conversations, t.Conversation)
 	}
-	found, there, err := w.ReadFacts(ctx, conversations, spansOf(t, lines[at], lines))
+	found, there, err := w.worker(t).Facts(ctx, conversations, spansOf(t, lines[at], lines))
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // it says what it did
 	}
 	res := factsOf(t, lines[at], lines, pauses[t.ID])
 	if there {
@@ -114,8 +114,8 @@ func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
 
 // spansOf is when a task was worked on up to a result: after an earlier one its session can have had other work until the
 // task went on.
-func spansOf(t store.Task, result store.Entry, lines []store.Entry) []transcript.Span {
-	res := []transcript.Span{{Since: t.Created, Until: result.Created}}
+func spansOf(t store.Task, result store.Entry, lines []store.Entry) []agent.Span {
+	res := []agent.Span{{Since: t.Created, Until: result.Created}}
 	for i, e := range lines {
 		if e.Kind != store.KindResult || e.ID >= result.ID {
 			continue
@@ -133,7 +133,7 @@ func spansOf(t store.Task, result store.Entry, lines []store.Entry) []transcript
 			// with nothing said before the next result nobody can tell when that work began
 			since = e.Created
 		}
-		res = append(res, transcript.Span{Since: since, Until: result.Created})
+		res = append(res, agent.Span{Since: since, Until: result.Created})
 	}
 	return res
 }
@@ -207,14 +207,9 @@ func lastBefore(lines []store.Entry, at float64) string {
 	return kind
 }
 
-func (w *Window) loggedIn(found transcript.Facts, lines []store.Entry, pauses []store.Pause) *logged {
+func (w *Window) loggedIn(found agent.Facts, lines []store.Entry, pauses []store.Pause) *logged {
 	res := &logged{Rounds: found.Rounds, Models: append([]string{}, found.Models...), Efforts: append([]string{}, found.Efforts...),
-		Accounts: []string{}, Tokens: found.Tokens, Yours: repliesIn(lines, pauses)}
-	for _, folder := range found.Folders {
-		if name := w.Account(folder); name != "" {
-			res.Accounts = append(res.Accounts, name)
-		}
-	}
+		Accounts: append([]string{}, found.Accounts...), Tokens: found.Tokens, Yours: repliesIn(lines, pauses)}
 	itself := map[string]bool{}
 	for _, e := range lines {
 		if answeredItself(e) {

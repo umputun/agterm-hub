@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/forge/program"
-	"github.com/umputun/agterm-hub/app/hooks"
 )
 
 const (
@@ -93,7 +92,7 @@ func TestCommand_ALongOneSaysWhatItDoesAndOpensWithAPress(t *testing.T) {
 	assert.Equal(t, cutNotice, p.text("#ask .cut"))
 	assert.Equal(t, "The end of the command, 11 lines", p.text("#ask .whole summary"))
 
-	c.hook(hooks.Permission, row{"tool_name": "Bash", "tool_input": row{"command": strings.Join(lines, "\n")}})
+	c.hook(hookPermission, row{"tool_name": "Bash", "tool_input": row{"command": strings.Join(lines, "\n")}})
 	p.until("document.querySelector('#ask .does.coming') !== null")
 	assert.Equal(t, "The whole command, 48 lines", p.text("#ask .whole summary"))
 	assert.Zero(t, p.count("#ask .cut"))

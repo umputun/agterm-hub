@@ -7,6 +7,7 @@ package screen
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -40,6 +41,7 @@ type Pane struct {
 	Session string
 	Slot    string // left or right
 	ID      string
+	Agent   string // the name of the agent there that works on tasks, "" for none and for one that is not known
 }
 
 // Agent is what runs in a pane, by the name the page shows for it.
@@ -51,6 +53,17 @@ const (
 	Codex  Agent = "Codex"
 	Agy    Agent = "agy"
 )
+
+// Named is the agent by the name that the record and the settings have for it. The dialogs of one that is none of the
+// above are not read.
+func Named(name string) Agent {
+	for _, a := range []Agent{Claude, Codex, Agy} {
+		if strings.EqualFold(string(a), name) {
+			return a
+		}
+	}
+	return Agent(name)
+}
 
 func (a Agent) claude() bool { return a == Claude }
 
@@ -65,23 +78,24 @@ const (
 	Unknown TurnState = "unknown"
 )
 
-// Turn is what a transcript says of the current or last turn.
+// Turn is what a conversation says of the current or last turn.
 type Turn struct {
-	Log       string // the transcript it is from
-	State     TurnState
-	Ended     float64
-	AskID     string // the call of the open question dialog, "" for none
-	Questions []Question
-	Context   string                 // what was said before that question
-	Calls     []Call                 // the other calls with no result yet
-	Answered  func(call string) bool // whether a call has its result
+	Conversation string // the id of the one it is from
+	State        TurnState
+	Ended        float64
+	AskID        string // the call of the open question dialog, "" for none
+	Questions    []Question
+	Context      string                 // what was said before that question
+	Calls        []Call                 // the other calls with no result yet
+	Answered     func(call string) bool // whether a call has its result
 }
 
-// Call is a call of a tool. Command is that of a Bash one.
+// Call is a call of a tool.
 type Call struct {
 	ID      string
-	Name    string
-	Command string
+	Command string // of a shell call, "" for any other
+	About   string // what a prompt about this call asks when its screen does not tell, "" for nothing
+	Asks    string // the only question About belongs to, "" for any
 }
 
 // Question is one question of a dialog. Notes are the descriptions of its options, as many as those or none.
@@ -106,9 +120,9 @@ type Look struct {
 	Task  int64
 	Pane  Pane
 	Agent Agent // "" for a pane with none
-	// Log is the transcript the left pane has to run, "" for a Claude before its first turn. For the right one it only
-	// tells one conversation from the next.
-	Log string
+	// Conversation is the id of the one the left pane has to run, "" for a Claude before its first turn. For the right
+	// one it only tells one conversation from the next.
+	Conversation string
 	// Folder is where the session is: before its first turn a Claude can only be asked whether to trust that.
 	Folder string
 	// Covered is whether a program, a dialog of agterm or the scratch hides the pane from the user. The page over the

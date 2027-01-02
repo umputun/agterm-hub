@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -65,7 +64,7 @@ func (p *page) hidesTheBox(how, session string) (over func()) {
 		gone = func() {
 			c.shows(idleScreen, false)
 			c.adds(returned("ASK1"))
-			c.hook(hooks.ToolDone, row{"tool_name": "AskUserQuestion", "tool_use_id": "ASK1"})
+			c.hook(hookToolDone, row{"tool_name": "AskUserQuestion", "tool_use_id": "ASK1"})
 		}
 	}
 	p.until(formOpen)

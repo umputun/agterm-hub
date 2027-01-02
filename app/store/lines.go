@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// NeverStarted is the conversation of a task whose Claude did not start.
+// NeverStarted is the conversation of a task whose agent did not start.
 const NeverStarted = "never started"
 
 // starting stands, with the line of that start, where a text keeps its conversation as long as the task has none.

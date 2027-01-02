@@ -309,20 +309,16 @@ func TestWindow_OpenSessionEndsItsSnooze(t *testing.T) {
 func TestWindow_OpenFilesShowsTheFolderOfTheTask(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		var logs []string
-		b.sessions.WorkFolderFunc = func(node agterm.Session, log string, of store.Task) string {
-			assert.Equal(t, []any{task.Session, task.ID}, []any{node.ID, of.ID})
-			logs = append(logs, log)
+		b.sessions.WorkFolderFunc = func(node agterm.Session, of store.Task) string {
+			assert.Equal(t, []any{task.Session, task.ID, task.Conversation}, []any{node.ID, of.ID, of.Conversation})
 			return "/home/user/app/.claude/worktrees/fix"
 		}
 		require.NoError(t, b.OpenFiles(b.ctx(), task.ID))
 		calls := b.center.OpenViewCalls()
 		require.Len(t, calls, 1)
 		assert.Equal(t, agterm.Overlay{Folder: "/home/user/app/.claude/worktrees/fix"}, calls[0].O)
-		own := b.log(task.Pane)
 		b.runs(task.Session, "another")
-		require.NoError(t, b.OpenFiles(b.ctx(), task.ID))
-		assert.Equal(t, []string{own, "/logs/" + task.Conversation + ".jsonl"}, logs)
+		require.NoError(t, b.OpenFiles(b.ctx(), task.ID), "its pane is on another conversation")
 
 		b.center.OpenViewFunc = func(context.Context, agterm.Overlay) error {
 			return fmt.Errorf("open it over the page: %w", &agterm.RefusedError{Text: "no such folder"})

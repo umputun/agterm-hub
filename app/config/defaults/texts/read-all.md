@@ -1,1 +1,1 @@
-This record is long. When Claude Code shows only its start here and names the file it saved all of it to, open that file yourself with the Read tool, from its first line to its last, before anything else: not only its end, and no search in place of it. You are taken to know all that was said here.
+This record is long. When only its start is shown here, with the name of a file that has all of it, read that file yourself, from its first line to its last, before anything else: not only its end, and no search in place of it. You are taken to know all that was said here.

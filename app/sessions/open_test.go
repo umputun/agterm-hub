@@ -13,22 +13,22 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-func TestSessions_OpenStartsClaudeUnderTheProject(t *testing.T) {
+func TestSessions_OpenStartsTheAgentUnderTheProject(t *testing.T) {
 	r := newRig(t)
 	app := r.repo(t, "app")
-	r.set.Claude, r.set.PermissionMode = []string{"claude", "claude2=~/.claude2"}, "auto"
+	r.set.Claude = []string{"claude", "claude2=~/.claude2"}
 	hub := r.app.AddSession(agtermtest.Session{Cwd: app, Selected: true})
 	r.app.AddSession(agtermtest.Session{Cwd: app, Workspace: "hub"})
 	parent := r.app.AddSession(agtermtest.Session{Cwd: app, Left: agtermtest.Pane{Foreground: []string{"claude2", "--resume", "x"}},
 		Right: &agtermtest.Pane{Foreground: []string{"codex"}}})
-	got, err := r.Open(t.Context(), Opening{Place: r.at(), Hub: hub, Project: app, Title: "Fix the parser"})
+	got, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Hub: hub, Project: app, Title: "Fix the parser"})
 	require.NoError(t, err)
 	assert.Equal(t, parent, got.Parent)
 	s, ok := r.app.Session(got.Session)
 	require.True(t, ok)
 	assert.Equal(t, []any{"Fix the parser", app, parent, "gray", []string{"icon", "name"}, false, got.PaneID},
 		[]any{s.Name, s.Cwd, s.Parent, s.Tint, s.TintOn, s.Selected, s.Left.ID})
-	assert.Equal(t, []string{"claude2", "--permission-mode", "auto"}, s.Left.Foreground)
+	assert.Equal(t, []string{"claude2"}, s.Left.Foreground)
 	assert.Nil(t, s.Right, "the second agent is off")
 	assert.Equal(t, []string{"session.companion.new", "session.restart"}, r.did())
 }
@@ -38,7 +38,7 @@ func TestSessions_OpenStartsTheSecondAgentInASplit(t *testing.T) {
 	app := r.repo(t, "app")
 	r.set.PeerAgent = true
 	r.app.AddSession(agtermtest.Session{Cwd: app, Right: &agtermtest.Pane{Foreground: []string{"codex", "resume"}}})
-	got, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Fix"})
+	got, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: app, Title: "Fix"})
 	require.NoError(t, err)
 	s, _ := r.app.Session(got.Session)
 	require.NotNil(t, s.Right)
@@ -52,9 +52,9 @@ func TestSessions_ProjectWithoutASessionGetsOne(t *testing.T) {
 	app := r.repo(t, "app")
 	r.set.SkipWorkspaces = []string{"reviews"}
 	r.app.AddSession(agtermtest.Session{Cwd: app, Workspace: "reviews"})
-	first, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "One"})
+	first, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: app, Title: "One"})
 	require.NoError(t, err)
-	second, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Two"})
+	second, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: app, Title: "Two"})
 	require.NoError(t, err)
 	assert.Equal(t, first.Parent, second.Parent)
 	s, _ := r.app.Session(first.Parent)
@@ -68,7 +68,7 @@ func TestSessions_OpenLeavesNothingBehindWhenItFails(t *testing.T) {
 	}{
 		{"session.new", "open a session for the project: no room"},
 		{"session.companion.new", "open the session: no room"},
-		{"session.restart", "start Claude in the session: no room"},
+		{"session.restart", "start the agent in the session: no room"},
 		{"session.split", "split the session: no room"},
 		{"session.focus", "go back to the left pane: no room"},
 	} {
@@ -81,7 +81,7 @@ func TestSessions_OpenLeavesNothingBehindWhenItFails(t *testing.T) {
 			}
 			before := len(r.app.Sessions())
 			r.app.Fail(agtermtest.Fault{Cmd: tt.cmd, Refuse: "no room"})
-			_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Fix"})
+			_, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: app, Title: "Fix"})
 			require.EqualError(t, err, tt.want)
 			assert.Len(t, r.app.Sessions(), before)
 		})
@@ -94,7 +94,7 @@ func TestSessions_OpenClosesItsSessionAlsoWhenNobodyWaitsAnyMore(t *testing.T) {
 	r.app.AddSession(agtermtest.Session{Cwd: app})
 	ctx, cancel := context.WithCancel(t.Context())
 	r.onRun = func(string, string, string) { cancel() }
-	_, err := r.Open(ctx, Opening{Place: r.at(), Project: app, Title: "Fix"})
+	_, err := r.Open(ctx, Opening{Place: r.at(), Agent: "claude", Project: app, Title: "Fix"})
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Len(t, r.app.Sessions(), 1)
 }
@@ -102,8 +102,8 @@ func TestSessions_OpenClosesItsSessionAlsoWhenNobodyWaitsAnyMore(t *testing.T) {
 func TestSessions_OpenSaysThatNoCommandIsSet(t *testing.T) {
 	r := newRig(t)
 	r.set.Claude = nil
-	_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: "/tmp/app"})
-	require.EqualError(t, err, "no command for Claude Code is set. Name the one that starts it in the settings of the hub, such as claude")
+	_, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: "/tmp/app"})
+	require.EqualError(t, err, errNoCommand.Error())
 	assert.Empty(t, r.app.Requests())
 }
 
@@ -114,7 +114,7 @@ func TestSessions_PausedTaskGoesOnAsItWas(t *testing.T) {
 	r.app.AddSession(agtermtest.Session{Cwd: app})
 	for cwd, want := range map[string]string{tree: tree, "/tmp/gone/tree": app} {
 		how := &store.Reopen{Conversation: "abab-1", Launcher: "claude2", Peer: "agy", Cwd: cwd}
-		got, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Fix", How: how})
+		got, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: app, Title: "Fix", How: how})
 		require.NoError(t, err)
 		s, _ := r.app.Session(got.Session)
 		assert.Equal(t, want, s.Cwd)

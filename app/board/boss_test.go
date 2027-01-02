@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // types has the user type a text to the supervisor.
@@ -53,7 +53,7 @@ func TestWindow_TheSupervisorStartsWork(t *testing.T) {
 		lines, err := b.Store.Lines(b.ctx(), b.id, 1)
 		require.NoError(t, err)
 		assert.Equal(t, "it’s slow: fix the lexer", lines[0].Text)
-		assert.Equal(t, "it follows task 7\n\n"+b.Words.Report(), lines[0].Context)
+		assert.Equal(t, "it follows task 7\n\n"+b.wordsFor("claude").Report(), lines[0].Context)
 	})
 }
 
@@ -63,7 +63,7 @@ func TestWindow_TheSupervisorSeesTheSessions(t *testing.T) {
 		other := b.app.AddSession(agtermtest.Session{Name: "side", Workspace: "work", Cwd: b.project, Context: "looks at the parser",
 			Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 		b.runs(other, "talk")
-		b.turns[b.log(b.pane(other))] = &transcript.Turn{State: transcript.Ended, Reply: "All read."}
+		b.turns[b.talk(b.pane(other))] = &agent.Turn{State: agent.Ended, Reply: "All read."}
 
 		seen := b.looks()
 		require.Len(t, seen.Sessions, 2)
@@ -136,7 +136,7 @@ func TestWindow_TheSupervisorSaysAndNotes(t *testing.T) {
 		e := b.types(store.ViewTasks, "fix it")
 		assert.Equal(t, "ok", b.boss("say", num(e.ID), "Which project?"))
 		assert.Equal(t, "ok", b.boss("note", num(e.ID), "Started."))
-		lines, err := b.Store.Entries(b.ctx(), b.id, store.Filter{ReplyTo: e.ID, Authors: []string{store.AuthorClaude}})
+		lines, err := b.Store.Entries(b.ctx(), b.id, store.Filter{ReplyTo: e.ID, Authors: []string{store.AuthorSupervisor}})
 		require.NoError(t, err)
 		require.Len(t, lines, 2)
 		assert.Equal(t, [2]string{store.KindOpen, store.KindNote}, [2]string{lines[0].Context, lines[1].Context})
@@ -159,10 +159,10 @@ func TestWindow_TheSupervisorForwards(t *testing.T) {
 		assert.Contains(t, b.boss("forward", num(e.ID), num(task.ID)), "is not open")
 
 		gone := b.types(store.ViewTasks, "one more thing")
-		log := b.logs[task.Pane]
-		b.logs[task.Pane] = ""
+		log := b.talks[task.Pane]
+		b.talks[task.Pane] = ""
 		assert.Equal(t, "refused: "+errUnheard.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
-		b.logs[task.Pane] = log
+		b.talks[task.Pane] = log
 		b.app.Close(task.Session)
 		assert.Equal(t, "refused: "+errGone.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
 	})
@@ -216,7 +216,7 @@ func TestWindow_AForwardContinuesAClosedTask(t *testing.T) {
 		mail, err := b.Store.Undelivered(b.ctx(), b.id)
 		require.NoError(t, err)
 		require.Len(t, mail, 1)
-		assert.Equal(t, "“it” is the PR\n\n"+b.Words.PassedOn(), mail[0].Brief)
+		assert.Equal(t, "“it” is the PR\n\n"+b.wordsFor("claude").PassedOn(), mail[0].Brief)
 		assert.Contains(t, b.says(again, "history"), "\n> merge it\n> (added by agterm-hub, not by the user: “it” is the PR)\n")
 	})
 }

@@ -1,7 +1,9 @@
 package hub
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"strconv"
@@ -10,8 +12,8 @@ import (
 
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/store"
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 // The commands of a request beside those of the sessions, which board.Commands lists.
@@ -20,6 +22,8 @@ const (
 	Restore = "restore" // puts the pages back after a start of agterm
 	Add     = "add"     // puts a session on the page
 	Asks    = "asks"    // the question that is open in the calling session
+	// Usual is the agent of a command that names none
+	Usual   = words.Usual
 	version = "version" // that of the server
 	stop    = "stop"    // ends the server
 	retire  = "retire"  // ends the server unless something is on its way there, and tells whether it does
@@ -38,12 +42,14 @@ type Adding struct {
 }
 
 // Serve answers a hook of a session.
-func (s *Server) Serve(ctx context.Context, conn net.Conn, e hooks.Event) {
-	s.broker.Serve(ctx, conn, e)
+func (s *Server) Serve(ctx context.Context, conn net.Conn, event json.RawMessage) {
+	s.claude.Serve(ctx, conn, event)
 }
 
 // Command runs what a terminal asks for.
 func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
+	// a session that was told its commands before they had the name of its agent
+	r.Agent = cmp.Or(r.Agent, Usual)
 	switch r.Name {
 	case version:
 		return s.Version, nil
@@ -81,7 +87,7 @@ func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
 		if w == nil {
 			return "", nil
 		}
-		return w.Asks(ctx, r.Caller) //nolint:wrapcheck // it says what it did
+		return w.Asks(ctx, r.Agent, r.Caller) //nolint:wrapcheck // it says what it did
 	}
 	w := s.at(r.Caller.Window)
 	if w == nil && s.serves(r.Caller.Window) {
@@ -90,7 +96,7 @@ func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
 	if w == nil {
 		return "", errNoHub
 	}
-	return w.Command(ctx, board.Call{Name: r.Name, Args: r.Args, Caller: r.Caller, Entrypoint: r.Entrypoint}) //nolint:wrapcheck // for the caller
+	return w.Command(ctx, board.Call{Name: r.Name, Args: r.Args, Caller: r.Caller, Agent: r.Agent, Entrypoint: r.Entrypoint}) //nolint:wrapcheck // for the caller
 }
 
 // ParseAdding reads the command line of add. A call for help is a flags.Error with the usage in it.
@@ -116,7 +122,7 @@ func (s *Server) add(ctx context.Context, r ctl.Request) (string, error) {
 	if err != nil {
 		return "", store.RefusedError(err.Error())
 	}
-	a := board.Adding{Title: opts.Args.Title, Source: opts.Source, Session: opts.Session, Handoff: opts.Handoff, Caller: r.Caller}
+	a := board.Adding{Title: opts.Args.Title, Source: opts.Source, Session: opts.Session, Handoff: opts.Handoff, Caller: r.Caller, Agent: r.Agent}
 	if err = a.Check(); err != nil {
 		return "", err //nolint:wrapcheck // for the caller
 	}

@@ -14,28 +14,32 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
+	agentmocks "github.com/umputun/agterm-hub/app/agent/mocks"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/mocks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/images"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
+
+const seen = "seen" // how an agent that somebody can see says it was started
 
 // bench is a window whose record and agterm are real, or as good as that, and whose other neighbors are stubs with the
 // answers below. Its clock is that of the bubble the test runs in.
 type bench struct {
 	*Window
-	t   *testing.T
-	app *agtermtest.App
-	set config.Settings
-	dir string
+	t     testing.TB
+	app   *agtermtest.App
+	set   config.Settings
+	coder *agentmocks.AgentMock // plays Claude Code
+	robot *agentmocks.AgentMock // another agent, which has nothing in common with that
+	dir   string
 
 	running context.Context // for what a test leaves running
 	stop    context.CancelFunc
@@ -45,16 +49,16 @@ type bench struct {
 	home    string // the session there, which gets the companions
 	others  []*Window
 
-	mu      sync.Mutex                  // for logs, since a session opens beside a round
-	logs    map[string]string           // the transcript of the Claude in each pane
-	turns   map[string]*transcript.Turn // by transcript
-	deaf    map[string]bool             // the panes that take no mail
-	asked   map[string]*transcript.Asked
-	rung    []string // the panes told of mail
+	mu      sync.Mutex             // for talks, since a session opens beside a round
+	talks   map[string]string      // the conversation of the Claude in each pane
+	robots  map[string]string      // that of the robot in each pane
+	turns   map[string]*agent.Turn // by conversation
+	skills  map[string][]agent.Skill
+	deaf    map[string]bool // the panes that take no mail
+	rung    []string        // the panes told of mail
 	prompts map[string]screen.Prompt
 	drawn   bool // the dialog of a question is on the screen
 
-	hooks    *mocks.HooksMock
 	dialogs  *mocks.DialogsMock
 	sessions *mocks.SessionsMock
 	center   *mocks.CenterMock
@@ -77,12 +81,12 @@ func inWindow(t *testing.T, test func(b *bench)) {
 	})
 }
 
-func newBench(t *testing.T, app *agtermtest.App) *bench {
+func newBench(t testing.TB, app *agtermtest.App) *bench {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	b := &bench{t: t, app: app, dir: dir, project: filepath.Join(dir, "app"), drawn: true,
-		logs: map[string]string{}, turns: map[string]*transcript.Turn{}, deaf: map[string]bool{}, asked: map[string]*transcript.Asked{},
+		talks: map[string]string{}, robots: map[string]string{}, turns: map[string]*agent.Turn{}, deaf: map[string]bool{},
 		prompts: map[string]screen.Prompt{}}
 	b.running, b.stop = context.WithCancel(t.Context())
 	require.NoError(t, os.MkdirAll(filepath.Join(b.project, ".git"), 0o700))
@@ -97,16 +101,14 @@ func newBench(t *testing.T, app *agtermtest.App) *bench {
 	record, err := store.Open(t.Context(), filepath.Join(dir, "hub.db"), "mac")
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, record.Close()) })
-	hub := store.Hub{Window: app.Window(), Machine: "mac", Socket: app.Socket(), Session: b.hub, Pane: b.pane(b.hub)}
+	hub := store.Hub{Window: app.Window(), Machine: "mac", Socket: app.Socket(), Session: b.hub, Pane: b.pane(b.hub), Agent: "claude"}
 	require.NoError(t, record.SaveHub(t.Context(), hub))
 	b.stub()
-	b.Window = New(Params{Hub: hub, Store: record, Agterm: agterm.New(app.Socket()), Logs: &mocks.LogsMock{TurnFunc: b.turnOf},
-		Hooks: b.hooks, Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Items: b.items, Summaries: b.sums,
+	b.Window = New(Params{Hub: hub, Store: record, Agterm: agterm.New(app.Socket()), Agents: agent.NewRegistry(b.coder, b.robot),
+		Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Items: b.items, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
 		Settings: func() config.Settings { return b.set }, Now: time.Now, Finder: func(context.Context, string) error { return nil },
-		FindLog: func(conversation string) (string, bool) {
-			return "/logs/" + conversation + ".jsonl", conversation != ""
-		}, Others: func() []*Window { return b.others }})
+		Others: func() []*Window { return b.others }})
 	return b
 }
 
@@ -135,27 +137,60 @@ func (b *bench) beside(name, project, workspace string) *Window {
 	return res
 }
 
-func (b *bench) turnOf(path string, _ transcript.Look) (transcript.Turn, error) {
-	if turn := b.turns[path]; turn != nil {
+func (b *bench) turnOf(conversation string, _ bool) (agent.Turn, error) {
+	if turn := b.turns[conversation]; turn != nil {
 		return *turn, nil
 	}
-	return transcript.Turn{State: transcript.None}, nil
+	return agent.Turn{State: agent.None}, nil
+}
+
+func (b *bench) skillsOf(conversations ...string) ([]agent.Skill, error) {
+	for _, conversation := range conversations {
+		if res := b.skills[conversation]; len(res) > 0 {
+			return res, nil
+		}
+	}
+	return nil, nil
+}
+
+func (b *bench) anAgent(name string, talks map[string]string) *agentmocks.AgentMock {
+	talk := func(pane string) string {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return talks[pane]
+	}
+	return &agentmocks.AgentMock{
+		NameFunc:         func() string { return name },
+		RunsFunc:         func(args []string) bool { return args[0] == name },
+		InteractiveFunc:  func(entrypoint string) bool { return entrypoint == seen },
+		AddPromptFunc:    func(agent.Role) string { return "" },
+		AsksTrustFunc:    func(string) bool { return false },
+		SkillUseFunc:     func(string) (string, bool) { return "", false },
+		TurnFunc:         b.turnOf,
+		SkillsFunc:       b.skillsOf,
+		RecordFunc:       func(string) string { return "" },
+		ConversationFunc: talk,
+		ListensFunc:      func(pane string) bool { return talk(pane) != "" && !b.deaf[pane] },
+		TakesFunc:        func(pane string, _ agent.Turn) bool { return talk(pane) != "" && !b.deaf[pane] },
+		CutOffFunc:       func(string, agent.Turn, float64) bool { return false },
+		NotifyFunc:       func(pane string, _ bool) { b.rung = append(b.rung, pane) },
+		PendingFunc:      func(string) (agent.Pending, bool) { return agent.Pending{}, false },
+		DropFunc:         func(string) {},
+		PermissionsFunc:  func(string) []agent.Permission { return nil },
+		PromptedFunc:     func(string) float64 { return 0 },
+		StatusFunc:       func(string) string { return statusIdle },
+	}
 }
 
 func (b *bench) stub() {
-	b.hooks = &mocks.HooksMock{
-		LogFunc:      b.log,
-		ListensFunc:  func(pane string) bool { return b.log(pane) != "" && !b.deaf[pane] },
-		TakesFunc:    func(pane string, _ transcript.Turn) bool { return b.log(pane) != "" && !b.deaf[pane] },
-		CutOffFunc:   func(string, transcript.Turn, float64) bool { return false },
-		DeliverFunc:  func(pane string, _ bool) { b.rung = append(b.rung, pane) },
-		AskedFunc:    func(conversation string) *transcript.Asked { return b.asked[conversation] },
-		PromptedFunc: func(string) float64 { return 0 },
-		HeldFunc:     func(string) (hooks.Held, bool) { return hooks.Held{}, false },
-		DropFunc:     func(string) {},
-		CommandsFunc: func(string) []screen.Command { return nil },
-		StatusFunc:   func(string) string { return statusIdle },
+	b.coder = b.anAgent("claude", b.talks)
+	b.coder.RecordFunc = func(conversation string) string { return "/logs/" + conversation + ".jsonl" }
+	b.coder.RunsFunc = func(args []string) bool {
+		name := config.Program(args)
+		return name != "" && (name == "claude" || name == config.NameOf(b.set.SupervisorCommand) ||
+			slices.ContainsFunc(b.set.Accounts(""), func(a config.Account) bool { return config.NameOf(a.Line) == name }))
 	}
+	b.robot = b.anAgent("robot", b.robots)
 	b.dialogs = &mocks.DialogsMock{
 		DrawnFunc:     func(context.Context, screen.Status) bool { return b.drawn },
 		FrontedFunc:   func(context.Context, screen.Pane) bool { return false },
@@ -176,11 +211,11 @@ func (b *bench) stub() {
 	}
 	b.sessions = &mocks.SessionsMock{
 		OpenFunc: b.open,
-		ReopenFunc: func(node agterm.Session, log string, _ store.Task) (store.Reopen, error) {
-			return store.Reopen{Conversation: stem(log), Cwd: node.Cwd}, nil
+		ReopenFunc: func(node agterm.Session, t store.Task) (store.Reopen, error) {
+			return store.Reopen{Conversation: t.Conversation, Cwd: node.Cwd}, nil
 		},
-		WorkFolderFunc: func(node agterm.Session, _ string, _ store.Task) string { return node.Cwd },
-		TrustFunc:      func(context.Context, sessions.Place, string) (bool, error) { return false, nil },
+		WorkFolderFunc: func(node agterm.Session, _ store.Task) string { return node.Cwd },
+		TrustFunc:      func(context.Context, sessions.Place, string, string) (bool, error) { return false, nil },
 		LimitsFunc:     func(context.Context) (sessions.Limits, error) { return sessions.Limits{}, nil },
 		ProjectsFunc:   func(open []string) []string { return open },
 	}
@@ -209,10 +244,16 @@ func (b *bench) stub() {
 	}
 }
 
-// open plays the session a task gets, whose Claude listens at once in a conversation named by the task.
+// open plays the session a task gets, whose agent listens at once in a conversation named by the task.
 func (b *bench) open(_ context.Context, o sessions.Opening) (sessions.Opened, error) {
-	id := b.app.AddSession(agtermtest.Session{Name: o.Title, Cwd: o.Project, Parent: b.home, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
-	b.runs(id, "talk of "+o.Title)
+	id := b.app.AddSession(agtermtest.Session{Name: o.Title, Cwd: o.Project, Parent: b.home, Left: agtermtest.Pane{Foreground: []string{o.Agent}}})
+	if o.Agent == b.robot.Name() {
+		b.mu.Lock()
+		b.robots[b.pane(id)] = "robot/" + o.Title
+		b.mu.Unlock()
+	} else {
+		b.runs(id, "talk of "+o.Title)
+	}
 	return sessions.Opened{Session: id, PaneID: b.pane(id), Parent: b.home}, nil
 }
 
@@ -221,13 +262,13 @@ func (b *bench) runs(session, conversation string) {
 	pane := b.pane(session)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.logs[pane] = filepath.Join(b.dir, conversation+".jsonl")
+	b.talks[pane] = conversation
 }
 
-func (b *bench) log(pane string) string {
+func (b *bench) talk(pane string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.logs[pane]
+	return b.talks[pane]
 }
 
 func (b *bench) pane(session string) string {
@@ -262,10 +303,12 @@ func (b *bench) after(d time.Duration) {
 func (b *bench) task(title string) store.Task {
 	b.t.Helper()
 	t := b.assigned(title)
-	made, err := b.open(b.ctx(), sessions.Opening{Project: t.Project, Title: title})
+	made, err := b.open(b.ctx(), sessions.Opening{Agent: t.Agent, Project: t.Project, Title: title})
 	require.NoError(b.t, err)
 	require.NoError(b.t, b.Store.BindSession(b.ctx(), t.ID, store.Opened{Session: made.Session, Pane: made.PaneID, Parent: made.Parent}))
-	require.NoError(b.t, b.Store.BindConversation(b.ctx(), t.ID, store.Bound{Conversation: stem(b.log(made.PaneID))}))
+	with, err := b.Agents.Get(t.Agent)
+	require.NoError(b.t, err)
+	require.NoError(b.t, b.Store.BindConversation(b.ctx(), t.ID, store.Bound{Conversation: with.Conversation(made.PaneID), Agent: t.Agent}))
 	mail, err := b.Store.Undelivered(b.ctx(), b.id)
 	require.NoError(b.t, err)
 	for _, m := range mail {
@@ -289,7 +332,7 @@ func (b *bench) assigned(title string) store.Task {
 	b.t.Helper()
 	entry, err := b.Store.Add(b.ctx(), store.Entry{Window: b.id, View: store.ViewTasks, Author: store.AuthorUser, Kind: store.KindText, Text: title, State: store.StateOpen}, nil)
 	require.NoError(b.t, err)
-	t, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: title, Brief: "the brief"})
+	t, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Agent: b.set.WorkerAgent, Project: b.project, Title: title}, Words: title, Brief: "the brief"})
 	require.NoError(b.t, err)
 	require.NoError(b.t, b.Store.FinishEntry(b.ctx(), b.id, entry))
 	return t
@@ -337,15 +380,15 @@ func (b *bench) takes(t store.Task) []string {
 
 // works has the Claude of a task in the middle of a turn, and ends has it over with these words.
 func (b *bench) works(t store.Task) {
-	b.turns[b.logs[t.Pane]] = &transcript.Turn{State: transcript.Running, Started: b.now()}
+	b.turns[t.Conversation] = &agent.Turn{State: agent.Running, Started: b.now()}
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) {
 		s.Status, s.StatusPane, s.ActivePanes = statusActive, left, []string{left}
 	})
 }
 
 func (b *bench) ends(t store.Task, said string) {
-	turn := b.turns[b.logs[t.Pane]]
-	turn.State, turn.Ended, turn.Said, turn.SaidAt, turn.Reply = transcript.Ended, b.now(), said, b.now(), said
+	turn := b.turns[b.talks[t.Pane]]
+	turn.State, turn.Ended, turn.Said, turn.SaidAt, turn.Reply = agent.Ended, b.now(), said, b.now(), said
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = statusCompleted, nil })
 }
 

@@ -14,7 +14,7 @@ func TestStore_EntriesByFilter(t *testing.T) {
 		{View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: "a", State: StateOpen},
 		{View: ViewTasks, Author: AuthorServer, Kind: KindText, Text: "b", Task: 1},
 		{View: ViewTasks, Author: AuthorSession, Kind: KindStage, Text: "c", Task: 1, Context: "x"},
-		{View: ViewAsked, Author: AuthorClaude, Kind: KindText, Text: "d", ReplyTo: 1, Chat: 9},
+		{View: ViewAsked, Author: AuthorSupervisor, Kind: KindText, Text: "d", ReplyTo: 1, Chat: 9},
 		{View: ViewTasks, Author: AuthorSession, Kind: KindResult, Text: "e", Task: 2, Reason: ReasonGood},
 	} {
 		e.at(float64(100+i), func() { e.add(l) })
@@ -130,7 +130,7 @@ func TestStore_ACompletedTaskIsToldOnceForEachResult(t *testing.T) {
 		{"no plan", 0, nil, "", AuthorSession},
 		{"one step", 1, []string{"read"}, "1 step", AuthorSession},
 		{"two steps", 2, []string{"read", "write"}, "2 steps", AuthorSession},
-		{"an open step", 1, []string{"read", "write"}, "", AuthorClaude},
+		{"an open step", 1, []string{"read", "write"}, "", AuthorSupervisor},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -139,7 +139,7 @@ func TestStore_ACompletedTaskIsToldOnceForEachResult(t *testing.T) {
 			if tt.steps != nil {
 				e.steps(tt.done, 0, tt.steps...)
 			}
-			if tt.by == AuthorClaude {
+			if tt.by == AuthorSupervisor {
 				turn := e.endTurn(task.ID, "done")
 				e.do(e.SettleTurn(e.ctx(), "W1", turn.ID, Report{Kind: KindResult, Text: "done"}))
 			} else {
@@ -178,8 +178,8 @@ func TestStore_ATaskThatWentOnIsNotToldAsCompleted(t *testing.T) {
 
 func TestStore_OnlyWhatTheSupervisorToldLeavesItsPlaceOverTheBox(t *testing.T) {
 	e := newEnv(t)
-	told := e.add(Entry{View: ViewTasks, Author: AuthorClaude, Kind: KindText, Text: "It runs.", Context: KindNote})
-	asked := e.add(Entry{View: ViewTasks, Author: AuthorClaude, Kind: KindText, Text: "Which one?", Context: KindOpen})
+	told := e.add(Entry{View: ViewTasks, Author: AuthorSupervisor, Kind: KindText, Text: "It runs.", Context: KindNote})
+	asked := e.add(Entry{View: ViewTasks, Author: AuthorSupervisor, Kind: KindText, Text: "Which one?", Context: KindOpen})
 	typed := e.typed("fix it")
 	for _, id := range []int64{told, asked, typed} {
 		e.do(e.HideSaid(e.ctx(), "W1", id))

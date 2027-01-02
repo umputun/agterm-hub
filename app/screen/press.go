@@ -71,7 +71,7 @@ func (d *Driver) Close(ctx context.Context, look Look, key string) (bool, error)
 	}
 	d.answered(o)
 	for deadline := time.Now().Add(resultWait); time.Now().Before(deadline); time.Sleep(settle) {
-		if turn, err := d.turns.Turn(ctx, look.Pane); err == nil && turn.Log == look.Log && turn.State == Stopped && turn.Ended >= sent {
+		if turn, err := d.turns.Turn(ctx, look.Pane); err == nil && turn.Conversation == look.Conversation && turn.State == Stopped && turn.Ended >= sent {
 			return true, nil
 		}
 		// a prompt that Esc only refuses lets the turn go on to the next one
@@ -141,7 +141,7 @@ func (d *Driver) moveMark(ctx context.Context, look Look, o *offer, row string) 
 // had, "" when several can be.
 func (d *Driver) callAsked(ctx context.Context, look Look, o *offer) string {
 	turn, err := d.turns.Turn(ctx, look.Pane)
-	if err == nil && turn.Log == look.Log {
+	if err == nil && turn.Conversation == look.Conversation {
 		var came []string
 		for _, c := range turn.Calls {
 			if !slices.Contains(o.calls, c.ID) {

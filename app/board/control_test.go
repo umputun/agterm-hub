@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -87,11 +87,11 @@ func TestWindow_ControlSaysWhyATaskDoesNotFit(t *testing.T) {
 		}, map[string]error{CtlStop: errNotListed, CtlRemove: errNotListed, CtlContinue: errNotListed, CtlUnsnooze: errNotListed}, "", false},
 		{"a log that cannot be read", func(b *bench) int64 {
 			task := b.task("fix the lexer")
-			b.aReads(func(string, transcript.Look) (transcript.Turn, error) { return transcript.Turn{}, errors.New("no log") })
+			b.aReads(func(string, bool) (agent.Turn, error) { return agent.Turn{}, errors.New("no log") })
 			require.NoError(b.t, b.refresh(b.ctx()))
 			return task.ID
 		}, map[string]error{CtlPause: errUnread, CtlStop: errUnread, CtlRemove: errUnread, CtlContinue: errUnread, CtlSnooze: errUnread}, "", true},
-		{"a Claude that does not start", func(b *bench) int64 {
+		{"an agent that does not start", func(b *bench) int64 {
 			b.aOpens("claude")
 			b.prompts = map[string]screen.Prompt{}
 			task := b.aGives("fix the lexer")
@@ -100,9 +100,7 @@ func TestWindow_ControlSaysWhyATaskDoesNotFit(t *testing.T) {
 		}, map[string]error{CtlPause: errNoSession, CtlStop: errNoSession}, "", true},
 		{"no hook told of its session", func(b *bench) int64 {
 			task := b.task("fix the lexer")
-			b.mu.Lock()
-			delete(b.logs, task.Pane)
-			b.mu.Unlock()
+			b.talks[task.Pane] = ""
 			b.round()
 			return task.ID
 		}, map[string]error{CtlPause: errUnheard, CtlStop: errUnheard, CtlRemove: errUnheard, CtlContinue: errUnheard}, "", true},
@@ -321,6 +319,15 @@ func TestWindow_AProgramOpensATask(t *testing.T) {
 	})
 }
 
+func TestWindow_ATaskOfAProgramIsForTheAgentOfTheSettings(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.set.WorkerAgent = "robot"
+		task := cTask(b, eOpens(b, "fix the lexer", "fix it"))
+		assert.Equal(t, "robot", task.Agent)
+		assert.Contains(t, b.bLines(task.ID)[0].Context, "--caller robot")
+	})
+}
+
 func TestWindow_ATextOfAProgramGoesOnlyWhereASessionReadsIt(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {
@@ -534,7 +541,7 @@ func TestWindow_AProgramAnswersNothingElse(t *testing.T) {
 		"answered there": {func(b *bench, task store.Task) {
 			time.Sleep(time.Second)
 			b.works(task)
-			b.turns[b.logs[task.Pane]].Typed = []transcript.Text{{Text: "no", At: b.now()}}
+			b.aTurn(task).Typed = []agent.Text{{Text: "no", At: b.now()}}
 		}, errOtherAsk},
 		"starting again": {func(b *bench, task store.Task) {
 			require.Empty(b.t, eDoes(b, CtlPause, task.ID)[task.ID])

@@ -1,127 +1,87 @@
 package sessions
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-// noStatus takes the place of the program with which agterm's hooks for Claude Code set the status of a session. The hub
-// sets that of its own row, so this one does nothing. It has to be the path of a program: agterm gives it arguments.
-const noStatus = "/usr/bin/true"
-
-// fallbackModel is what Claude Code goes on with by itself for an account that cannot use the model of the settings.
-const fallbackModel = "sonnet"
-
 const oldRules = "The supervisor keeps its old rules: "
 
-// setup is all that a supervisor is started with.
-type setup struct {
-	Command  string `json:"command"`
-	Rules    string `json:"rules"`
-	Chats    string `json:"chats"`
-	Settings string `json:"settings"`
-}
-
-// files are the parts of a setup by their path in the folder of the supervisor.
-func (s setup) files() map[string]string {
-	return map[string]string{"CLAUDE.md": s.Rules, ".claude/agents/chat.md": s.Chats, ".claude/settings.json": s.Settings}
-}
-
-// router is the folder a supervisor runs in. Its rules are project instructions there, which stay over a compaction.
+// router is the folder a supervisor runs in. Its rules and settings are files there.
 func (s *Sessions) router(window string) string { return filepath.Join(s.p.Folder, "router", window) }
 
 func (c *Center) startedWith() string {
 	return filepath.Join(c.sessions.router(c.w.window), "started.json")
 }
 
-// setup is what a new supervisor would be started with. Settings of its folder hold however that Claude is started again.
-func (c *Center) setup(own launchers) (setup, error) {
-	settings, err := json.MarshalIndent(map[string]any{
-		"env": map[string]string{"AGTERM_STATUS_WRAPPER": noStatus},
-		// it looks into projects outside its own folder. What goes out, such as WebFetch, still asks: it reads strangers' words
-		"permissions": map[string][]string{"allow": {"Read", "Grep", "Glob"}},
-	}, "", "  ")
-	if err != nil {
-		return setup{}, fmt.Errorf("make the settings of the supervisor: %w", err)
-	}
-	return setup{Command: c.command(own), Rules: c.sessions.p.Words.Supervisor(), Chats: c.sessions.p.Words.Chat(),
-		Settings: string(settings) + "\n"}, nil
-}
+// agent is the one that supervises this window.
+func (c *Center) agent() agent.Agent { return c.sessions.p.Agents.Of(c.hub.Agent) }
 
-// command starts the supervisor: with its own command, else on the account it had, else with the first one.
-func (c *Center) command(own launchers) string {
-	set, line := c.sessions.p.Settings(), own.claude[0].Line
-	if slices.ContainsFunc(own.claude, func(l config.Account) bool { return l.Line == c.hub.Launcher }) {
-		line = c.hub.Launcher
-	}
-	line = cmp.Or(set.SupervisorCommand, line)
-	if set.SupervisorModel != "" {
-		line += " --model " + quoted(set.SupervisorModel)
-		if set.SupervisorModel != fallbackModel {
-			line += " --fallback-model " + fallbackModel
-		}
-	}
-	if set.SupervisorEffort != "" {
-		line += " --effort " + quoted(set.SupervisorEffort)
-	}
-	return line
+// setup is what a new supervisor would be started with.
+func (c *Center) setup() (agent.Supervisor, error) {
+	a := c.agent()
+	return a.Supervisor(c.hub.Launcher, c.sessions.p.Words.Brief(a)) //nolint:wrapcheck // it says what it did
 }
 
 // outdated tells whether the supervisor runs with another setup than a new one would get. One at work or at a dialog is
 // left alone, as is one of which nobody knows.
 func (c *Center) outdated(node agterm.Session) bool {
-	if !slices.Contains([]string{agterm.StatusIdle, agterm.StatusCompleted}, c.sessions.p.Hooks.Status(node.ID)) {
-		return false
-	}
-	own, err := c.sessions.launchers()
-	if err != nil {
+	if !slices.Contains([]string{agterm.StatusIdle, agterm.StatusCompleted}, c.agent().Status(node.ID)) {
 		return false
 	}
 	had, known := c.had()
-	if !runsClaude(own, had, node) {
+	if !c.runs(had, node) {
 		return false
 	}
-	want, err := c.setup(own)
-	return err == nil && (!known || had != want)
+	want, err := c.setup()
+	return err == nil && (!known || !c.same(had, want))
+}
+
+func (c *Center) same(a, b agent.Supervisor) bool {
+	return a.Command == b.Command && maps.Equal(a.Files, b.Files)
 }
 
 // had is what the present supervisor was started with, false when nobody knows.
-func (c *Center) had() (setup, bool) {
-	var res setup
+func (c *Center) had() (agent.Supervisor, bool) {
+	var res agent.Supervisor
 	text, err := os.ReadFile(c.startedWith())
 	if err != nil || json.Unmarshal(text, &res) != nil {
-		return setup{}, false
+		return agent.Supervisor{}, false
 	}
 	return res, true
 }
 
-// runsClaude tells whether the left pane has a Claude, also one whose command the settings no longer have.
-func runsClaude(own launchers, had setup, node agterm.Session) bool {
-	name := program(node.Program(agterm.Left))
-	return own.isClaude(name) || name != "" && name == nameOf(had.Command)
+// runs tells whether the left pane has the agent that supervises, also one whose command the settings no longer have.
+func (c *Center) runs(had agent.Supervisor, node agterm.Session) bool {
+	args := node.Program(agterm.Left)
+	if c.agent().Runs(args) {
+		return true
+	}
+	name := config.Program(args)
+	return name != "" && name == config.NameOf(had.Command)
 }
 
 // replace starts the supervisor. Without an error the pane has a new one that is ready, or still the old one.
 func (c *Center) replace(ctx context.Context, node agterm.Session) error {
-	own, err := c.sessions.launchers()
-	if err != nil {
-		return err
+	if _, err := c.sessions.p.Agents.Get(c.hub.Agent); err != nil {
+		return err //nolint:wrapcheck // it names the agent
 	}
-	with, err := c.startClaude(ctx, node, own)
+	with, err := c.start(ctx, node)
 	if err != nil {
-		return c.keep(ctx, own, err)
+		return c.keep(ctx, err)
 	}
 	text, err := json.Marshal(with)
 	if err == nil {
@@ -133,17 +93,17 @@ func (c *Center) replace(ctx context.Context, node agterm.Session) error {
 	c.mu.Lock()
 	c.oldRules = ""
 	c.mu.Unlock()
-	return c.w.ready(ctx, starting{session: c.hub.Session, command: with.Command, runs: own.isClaude, awaited: c.showing.Load()})
+	return c.w.ready(ctx, starting{session: c.hub.Session, command: with.Command, agent: c.agent(), awaited: c.showing.Load()})
 }
 
 // keep lets the page open over a supervisor that could not be replaced and still runs. It tells the user once for each
 // reason. When nobody can tell what agterm did, the new one can have taken its place, which counts as a failure.
-func (c *Center) keep(ctx context.Context, own launchers, why error) error {
+func (c *Center) keep(ctx context.Context, why error) error {
 	if unknown := (*agterm.UnknownError)(nil); errors.As(why, &unknown) {
 		return why
 	}
 	node, _, err := c.w.find(ctx, c.hub.Session)
-	if had, _ := c.had(); err != nil || !runsClaude(own, had, node) {
+	if had, _ := c.had(); err != nil || !c.runs(had, node) {
 		return why
 	}
 	c.mu.Lock()
@@ -157,26 +117,26 @@ func (c *Center) keep(ctx context.Context, own launchers, why error) error {
 	return nil
 }
 
-func (c *Center) startClaude(ctx context.Context, node agterm.Session, own launchers) (setup, error) {
-	// agterm restarts no pane without a lead, and waiting brings none to one that runs a Claude already
+func (c *Center) start(ctx context.Context, node agterm.Session) (agent.Supervisor, error) {
+	// agterm restarts no pane without a lead, and waiting brings none to one that runs an agent already
 	if node.Shell(agterm.Left) == "" && !leads(node) {
-		return setup{}, errors.New("agterm does not show this Mac as the one that leads its pane")
+		return agent.Supervisor{}, errors.New("agterm does not show this Mac as the one that leads its pane")
 	}
 	if err := c.w.attached(ctx, c.hub.Session); err != nil {
-		return setup{}, err
+		return agent.Supervisor{}, err
 	}
-	with, err := c.setup(own)
+	with, err := c.setup()
 	if err != nil {
-		return setup{}, err
+		return agent.Supervisor{}, err
 	}
-	for name, text := range with.files() {
+	for name, text := range with.Files {
 		if err := write(filepath.Join(c.sessions.router(c.w.window), filepath.FromSlash(name)), text); err != nil {
-			return setup{}, err
+			return agent.Supervisor{}, err
 		}
 	}
 	if _, err := c.w.Restart(ctx, agterm.Restart{Window: c.w.window, Session: c.hub.Session, Pane: agterm.Left,
 		Command: with.Command}); err != nil {
-		return setup{}, fmt.Errorf("start the supervisor: %w", err)
+		return agent.Supervisor{}, fmt.Errorf("start the supervisor: %w", err)
 	}
 	return with, nil
 }
@@ -192,11 +152,15 @@ func write(path, text string) error {
 }
 
 // NewCenter opens the session of the hub in a window that has none, first among those outside of the workspaces. Its
-// Claude runs on the account of the session the key was pressed in. Show starts it, and the caller keeps the hub.
+// agent runs on the account of the session the key was pressed in. Show starts it, and the caller keeps the hub.
 func (s *Sessions) NewCenter(ctx context.Context, window, socket string, pressed agterm.Session) (store.Hub, error) {
-	own, err := s.launchers()
+	with, err := s.p.Agents.Get(s.p.Settings().SupervisorAgent)
 	if err != nil {
-		return store.Hub{}, err
+		return store.Hub{}, err //nolint:wrapcheck // it names the agent
+	}
+	launcher, err := with.Launcher(ctx, pressed.Program(agterm.Left), nil)
+	if err != nil {
+		return store.Hub{}, err //nolint:wrapcheck // words for the user
 	}
 	cwd := s.router(window)
 	if err = os.MkdirAll(cwd, 0o700); err != nil {
@@ -218,5 +182,5 @@ func (s *Sessions) NewCenter(ctx context.Context, window, socket string, pressed
 	if err := w.MoveSession(ctx, window, id, "top"); err != nil {
 		log.Printf("[WARN] move the session of the hub to the top: %v", err)
 	}
-	return store.Hub{Window: window, Socket: socket, Session: id, Pane: node.PaneID(agterm.Left), Launcher: own.fresh(pressed).Line}, nil
+	return store.Hub{Window: window, Socket: socket, Session: id, Pane: node.PaneID(agterm.Left), Launcher: launcher, Agent: with.Name()}, nil
 }

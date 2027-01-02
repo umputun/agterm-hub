@@ -95,7 +95,7 @@ func (w *Window) openAssigned(ctx context.Context) error {
 	return nil
 }
 
-// openTask starts a session for the task under that of its project. Its first message waits until that Claude listens.
+// openTask starts a session for the task under that of its project. Its first message waits until that agent listens.
 func (w *Window) openTask(ctx context.Context, t store.Task) {
 	defer w.Wake()
 	defer func() {
@@ -118,7 +118,7 @@ func (w *Window) openIt(ctx context.Context, t store.Task) error {
 	if err != nil {
 		return fmt.Errorf("read its lines: %w", err)
 	}
-	o := sessions.Opening{Place: w.place(), Hub: w.Hub.Session, Project: t.Project, Title: t.Title}
+	o := sessions.Opening{Place: w.place(), Hub: w.Hub.Session, Agent: t.Agent, Project: t.Project, Title: t.Title}
 	if how, again := store.ReopenOf(lines); again {
 		l, e := w.read(ctx)
 		if e != nil {
@@ -126,7 +126,7 @@ func (w *Window) openIt(ctx context.Context, t store.Task) error {
 		}
 		for _, s := range l.sessions {
 			// two of them would write one log
-			if w.claude(s) && stem(w.Hooks.Log(s.PaneID(left))) == how.Conversation {
+			if w.has(s, t.Agent) && w.workerIn(s).Conversation(s.PaneID(left)) == how.Conversation {
 				return store.RefusedError(fmt.Sprintf("its conversation is still open in the session %s, close that one first", s.Name))
 			}
 		}
@@ -183,7 +183,7 @@ func (w *Window) StartAgain(ctx context.Context, task int64) error {
 		case err != nil:
 			return err
 		case t.Stage == store.StagePaused:
-			return w.Store.Resume(ctx, t.ID, w.Words.Resumed())
+			return w.Store.Resume(ctx, t.ID, w.wordsFor(t.Agent).Resumed())
 		case t.Source != "":
 			return errNotFromHere
 		}
@@ -198,7 +198,7 @@ func (w *Window) StartAgain(ctx context.Context, task int64) error {
 				before += " Its last word: " + lastRunes(t.Reply, replyMax)
 			}
 		}
-		return w.Store.Restart(ctx, store.Again{Task: t.ID, Lost: line, Brief: w.Words.Continues(), Words: func(l store.Later, brief string) string {
+		return w.Store.Restart(ctx, store.Again{Task: t.ID, Lost: line, Brief: w.wordsFor(t.Agent).Continues(), Words: func(l store.Later, brief string) string {
 			parts := []string{before}
 			if len(l.User) > 0 {
 				parts = append(parts, words.Later+"\n"+words.Quoted(strings.Join(l.User, "\n")))
@@ -218,7 +218,7 @@ func (w *Window) GoOn(ctx context.Context, tasks []int64) []Refusal {
 		if err != nil {
 			return err
 		}
-		return w.Store.Resume(ctx, t.ID, w.Words.Resumed())
+		return w.Store.Resume(ctx, t.ID, w.wordsFor(t.Agent).Resumed())
 	})
 }
 
@@ -308,7 +308,7 @@ func (w *Window) end(ctx context.Context, seen Stop, pick string) error {
 	}
 	var how store.Reopen
 	if pick == pickPause {
-		if how, err = w.Sessions.Reopen(*s, w.Hooks.Log(t.Pane), t); err != nil {
+		if how, err = w.Sessions.Reopen(*s, t); err != nil {
 			return err //nolint:wrapcheck // words for the user
 		}
 	}

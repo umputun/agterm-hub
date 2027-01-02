@@ -19,14 +19,11 @@ import (
 //			ApplyFunc: func(ctx context.Context, plan []setup.Change) error {
 //				panic("mock out the Apply method")
 //			},
-//			DoctorFunc: func(ctx context.Context) []setup.Check {
-//				panic("mock out the Doctor method")
+//			InspectFunc: func(ctx context.Context) ([]setup.Check, []setup.Change, error) {
+//				panic("mock out the Inspect method")
 //			},
-//			DoneFunc: func() bool {
-//				panic("mock out the Done method")
-//			},
-//			PlanFunc: func(ctx context.Context) ([]setup.Change, error) {
-//				panic("mock out the Plan method")
+//			ReadyFunc: func() bool {
+//				panic("mock out the Ready method")
 //			},
 //		}
 //
@@ -38,14 +35,11 @@ type SetupMock struct {
 	// ApplyFunc mocks the Apply method.
 	ApplyFunc func(ctx context.Context, plan []setup.Change) error
 
-	// DoctorFunc mocks the Doctor method.
-	DoctorFunc func(ctx context.Context) []setup.Check
+	// InspectFunc mocks the Inspect method.
+	InspectFunc func(ctx context.Context) ([]setup.Check, []setup.Change, error)
 
-	// DoneFunc mocks the Done method.
-	DoneFunc func() bool
-
-	// PlanFunc mocks the Plan method.
-	PlanFunc func(ctx context.Context) ([]setup.Change, error)
+	// ReadyFunc mocks the Ready method.
+	ReadyFunc func() bool
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -56,24 +50,18 @@ type SetupMock struct {
 			// Plan is the plan argument value.
 			Plan []setup.Change
 		}
-		// Doctor holds details about calls to the Doctor method.
-		Doctor []struct {
+		// Inspect holds details about calls to the Inspect method.
+		Inspect []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 		}
-		// Done holds details about calls to the Done method.
-		Done []struct {
-		}
-		// Plan holds details about calls to the Plan method.
-		Plan []struct {
-			// Ctx is the ctx argument value.
-			Ctx context.Context
+		// Ready holds details about calls to the Ready method.
+		Ready []struct {
 		}
 	}
-	lockApply  sync.RWMutex
-	lockDoctor sync.RWMutex
-	lockDone   sync.RWMutex
-	lockPlan   sync.RWMutex
+	lockApply   sync.RWMutex
+	lockInspect sync.RWMutex
+	lockReady   sync.RWMutex
 }
 
 // Apply calls ApplyFunc.
@@ -112,93 +100,61 @@ func (mock *SetupMock) ApplyCalls() []struct {
 	return calls
 }
 
-// Doctor calls DoctorFunc.
-func (mock *SetupMock) Doctor(ctx context.Context) []setup.Check {
-	if mock.DoctorFunc == nil {
-		panic("SetupMock.DoctorFunc: method is nil but Setup.Doctor was just called")
+// Inspect calls InspectFunc.
+func (mock *SetupMock) Inspect(ctx context.Context) ([]setup.Check, []setup.Change, error) {
+	if mock.InspectFunc == nil {
+		panic("SetupMock.InspectFunc: method is nil but Setup.Inspect was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
 	}{
 		Ctx: ctx,
 	}
-	mock.lockDoctor.Lock()
-	mock.calls.Doctor = append(mock.calls.Doctor, callInfo)
-	mock.lockDoctor.Unlock()
-	return mock.DoctorFunc(ctx)
+	mock.lockInspect.Lock()
+	mock.calls.Inspect = append(mock.calls.Inspect, callInfo)
+	mock.lockInspect.Unlock()
+	return mock.InspectFunc(ctx)
 }
 
-// DoctorCalls gets all the calls that were made to Doctor.
+// InspectCalls gets all the calls that were made to Inspect.
 // Check the length with:
 //
-//	len(mockedSetup.DoctorCalls())
-func (mock *SetupMock) DoctorCalls() []struct {
+//	len(mockedSetup.InspectCalls())
+func (mock *SetupMock) InspectCalls() []struct {
 	Ctx context.Context
 } {
 	var calls []struct {
 		Ctx context.Context
 	}
-	mock.lockDoctor.RLock()
-	calls = mock.calls.Doctor
-	mock.lockDoctor.RUnlock()
+	mock.lockInspect.RLock()
+	calls = mock.calls.Inspect
+	mock.lockInspect.RUnlock()
 	return calls
 }
 
-// Done calls DoneFunc.
-func (mock *SetupMock) Done() bool {
-	if mock.DoneFunc == nil {
-		panic("SetupMock.DoneFunc: method is nil but Setup.Done was just called")
+// Ready calls ReadyFunc.
+func (mock *SetupMock) Ready() bool {
+	if mock.ReadyFunc == nil {
+		panic("SetupMock.ReadyFunc: method is nil but Setup.Ready was just called")
 	}
 	callInfo := struct {
 	}{}
-	mock.lockDone.Lock()
-	mock.calls.Done = append(mock.calls.Done, callInfo)
-	mock.lockDone.Unlock()
-	return mock.DoneFunc()
+	mock.lockReady.Lock()
+	mock.calls.Ready = append(mock.calls.Ready, callInfo)
+	mock.lockReady.Unlock()
+	return mock.ReadyFunc()
 }
 
-// DoneCalls gets all the calls that were made to Done.
+// ReadyCalls gets all the calls that were made to Ready.
 // Check the length with:
 //
-//	len(mockedSetup.DoneCalls())
-func (mock *SetupMock) DoneCalls() []struct {
+//	len(mockedSetup.ReadyCalls())
+func (mock *SetupMock) ReadyCalls() []struct {
 } {
 	var calls []struct {
 	}
-	mock.lockDone.RLock()
-	calls = mock.calls.Done
-	mock.lockDone.RUnlock()
-	return calls
-}
-
-// Plan calls PlanFunc.
-func (mock *SetupMock) Plan(ctx context.Context) ([]setup.Change, error) {
-	if mock.PlanFunc == nil {
-		panic("SetupMock.PlanFunc: method is nil but Setup.Plan was just called")
-	}
-	callInfo := struct {
-		Ctx context.Context
-	}{
-		Ctx: ctx,
-	}
-	mock.lockPlan.Lock()
-	mock.calls.Plan = append(mock.calls.Plan, callInfo)
-	mock.lockPlan.Unlock()
-	return mock.PlanFunc(ctx)
-}
-
-// PlanCalls gets all the calls that were made to Plan.
-// Check the length with:
-//
-//	len(mockedSetup.PlanCalls())
-func (mock *SetupMock) PlanCalls() []struct {
-	Ctx context.Context
-} {
-	var calls []struct {
-		Ctx context.Context
-	}
-	mock.lockPlan.RLock()
-	calls = mock.calls.Plan
-	mock.lockPlan.RUnlock()
+	mock.lockReady.RLock()
+	calls = mock.calls.Ready
+	mock.lockReady.RUnlock()
 	return calls
 }

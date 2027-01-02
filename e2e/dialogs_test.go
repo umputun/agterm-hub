@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/hooks"
 )
 
 // recordedLeft is the time left in a recorded screen whose prompt blocks itself.
@@ -53,14 +52,14 @@ func (c *claude) asks(words string, questions ...question) (answers func() map[s
 	input := row{"questions": questions}
 	c.talk(prompt("go"), said(words), calls(id, "AskUserQuestion", input))
 	about := row{"tool_name": "AskUserQuestion", "tool_use_id": id, "tool_input": input}
-	c.hook(hooks.Tool, about)
+	c.hook(hookTool, about)
 
 	got := make(chan string, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	c.h.t.Cleanup(cancel)
 	delete(about, "tool_use_id") // the hook of the dialog does not have it
 	// before the dialog is on the screen, or the server could take it for one that no hook holds
-	conn, err := c.tell(ctx, hooks.Permission, about)
+	conn, err := c.tell(ctx, hookPermission, about)
 	require.NoError(c.h.t, err)
 	c.shows(questionScreen(questions...), true)
 	go func() {
@@ -68,7 +67,7 @@ func (c *claude) asks(words string, questions ...question) (answers func() map[s
 		if err == nil && reply.Stdout != "" {
 			c.shows(idleScreen, false)
 			_ = c.write(os.O_APPEND, []row{returned(id)})
-			c.hook(hooks.ToolDone, row{"tool_name": "AskUserQuestion", "tool_use_id": id})
+			c.hook(hookToolDone, row{"tool_name": "AskUserQuestion", "tool_use_id": id})
 		}
 		got <- reply.Stdout
 	}()
@@ -180,7 +179,7 @@ func (c *claude) permits(command, about string) {
 		c.shows(idleScreen, false)
 		_ = c.write(os.O_APPEND, []row{returned(id)})
 	})
-	c.hook(hooks.Permission, row{"tool_name": "Bash", "tool_input": row{"command": command, "description": about}})
+	c.hook(hookPermission, row{"tool_name": "Bash", "tool_input": row{"command": command, "description": about}})
 	c.shows(permission(command, about), true)
 }
 

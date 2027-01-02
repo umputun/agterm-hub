@@ -22,17 +22,17 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/updates"
 	"github.com/umputun/agterm-hub/app/web"
 	"github.com/umputun/agterm-hub/app/words"
@@ -75,9 +75,9 @@ type Server struct {
 	agterms   agterms
 	store     *store.Store
 	words     *words.Words
-	broker    *hooks.Broker
+	claude    *claude.Agent // gets the hooks
 	sessions  *sessions.Sessions
-	logs      *transcript.Reader
+	agents    *agent.Registry
 	forges    *forge.Manager
 	updates   *updates.Updates
 	next      *successor // for watch alone, but for its version
@@ -202,10 +202,11 @@ func (s *Server) open(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(err, s.store.Close())
 	}
-	s.broker = hooks.New(hooks.Params{Store: s.store, Words: s.words, Path: s.path("panes.json"), Serves: s.serves, Now: store.Now, After: s.delivered})
-	s.logs = transcript.New(labels, reported(s.Program))
-	s.sessions = sessions.New(sessions.Params{Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Settings: s.Config.Settings,
-		Hooks: s.broker, Words: s.words, Folder: s.Folder, Home: s.Home, Ready: s.ready})
+	s.claude = s.coder(&claude.Live{Store: s.store, Words: func(a agent.Agent) claude.Words { return s.words.For(a) }, Path: s.path("panes.json"),
+		Serves: s.serves, Now: store.Now, After: s.delivered})
+	s.agents = agent.NewRegistry(s.claude)
+	s.sessions = sessions.New(sessions.Params{Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Agents: s.agents, Settings: s.Config.Settings,
+		Words: s.words, Folder: s.Folder, Home: s.Home, Ready: s.ready})
 	s.summaries = summary.New(s.Run, s.Config, s.summarySettings)
 	s.updates = updates.New(updates.Params{Version: s.Version, Program: s.Program, Path: s.path("updates.json"), Client: s.Client, Run: s.Run,
 		On: func() bool { return s.Config.Settings().LookForUpdates }, Now: time.Now})
@@ -291,6 +292,7 @@ var (
 	_ web.Window     = (*window)(nil)
 	_ Setup          = (*setup.Setup)(nil)
 	_ forge.Doer     = (*http.Client)(nil)
+	_ agent.Agent    = (*claude.Agent)(nil)
 	_ board.Agterm   = (*agterm.Client)(nil)
 	_ board.Center   = (*sessions.Center)(nil)
 	_ board.Items    = (*forge.Manager)(nil)

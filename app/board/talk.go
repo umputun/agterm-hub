@@ -57,7 +57,7 @@ func (w *Window) talk(ctx context.Context, chats []chat) (given, said []store.En
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the texts: %w", err)
 	}
-	said, err = w.Store.Newest(ctx, w.id, recent, store.Filter{Views: views, Authors: []string{store.AuthorClaude}, Kinds: []string{store.KindText}})
+	said, err = w.Store.Newest(ctx, w.id, recent, store.Filter{Views: views, Authors: []string{store.AuthorSupervisor}, Kinds: []string{store.KindText}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("read what was said: %w", err)
 	}

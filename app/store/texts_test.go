@@ -381,7 +381,7 @@ func TestStore_AForwardedRemarkLeavesTheQuestionWaiting(t *testing.T) {
 		e.do(e.Forward(e.ctx(), Forwarding{Window: "W1", Entry: entry, Task: task.ID}))
 		e.refused(e.Forward(e.ctx(), Forwarding{Window: "W1", Entry: entry, Task: task.ID}), "not open")
 		remark := e.waiting()
-		told := e.line(Filter{Authors: []string{AuthorClaude}})
+		told := e.line(Filter{Authors: []string{AuthorSupervisor}})
 		assert.Equal(t, fmt.Sprintf("Sent to task %d, “fix”.", task.ID), told.Text)
 		assert.Equal(t, entry, told.ReplyTo)
 		if answered {
@@ -457,7 +457,7 @@ func TestStore_ARemarkForAPausedTaskWaitsUnderIt(t *testing.T) {
 	offered := e.failed()[0]
 	assert.Equal(t, [2]string{ReasonOffered, "C1"}, [2]string{offered.Reason, offered.Context})
 	assert.Equal(t, fmt.Sprintf("You paused task %d, “fix”, so this waits there until you send it.", task.ID),
-		e.line(Filter{Authors: []string{AuthorClaude}}).Text)
+		e.line(Filter{Authors: []string{AuthorSupervisor}}).Text)
 	e.do(e.send(Offered{Entry: offered.ID, Conversation: "C1", GoesOn: "go on"}))
 	assert.Equal(t, []string{"go on", "and the footer"}, e.mailTexts())
 }

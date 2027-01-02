@@ -17,24 +17,21 @@ func TestSessions_ReopenKeepsTheAccountOfTheLog(t *testing.T) {
 	r.set.Claude = []string{"claude", "claude2=~/.claude2", "fast=~/.claude2"}
 	tree := filepath.Join(app, ".claude", "worktrees", "fix")
 	file(t, filepath.Join(tree, ".git"), "gitdir: "+app+"/.git/worktrees/fix")
-	log := filepath.Join(r.p.Home, ".claude2", "projects", "app", "abab-1.jsonl")
-	file(t, log, `{"cwd":"`+app+`"}`+"\n"+`{"cwd":"`+filepath.Join(tree, "docs")+`"}`+"\n")
-	empty := filepath.Join(r.p.Home, ".claude", "projects", "app", "abab-2.jsonl")
-	file(t, empty, "{}\n")
+	r.talks = map[string]talk{"abab-1": {[]string{"claude2", "fast"}, filepath.Join(tree, "docs")}, "abab-2": {[]string{"claude"}, ""}}
 	for _, tt := range []struct {
-		name, log, conversation string
-		node                    agterm.Session
-		want                    store.Reopen
+		name, conversation string
+		node               agterm.Session
+		want               store.Reopen
 	}{
-		{"its own command", log, "abab-1", agterm.Session{Foreground: []string{"sh", "/opt/fast"}, SplitForeground: []string{"codex", "x"}},
+		{"its own command", "abab-1", agterm.Session{Foreground: []string{"sh", "/opt/fast"}, SplitForeground: []string{"codex", "x"}},
 			store.Reopen{Conversation: "abab-1", Launcher: "fast", Peer: "codex", Cwd: tree}},
-		{"a command that does not tell its account", log, "abab-1", agterm.Session{Foreground: []string{"claude"}},
+		{"a command that does not tell its account", "abab-1", agterm.Session{Foreground: []string{"claude"}},
 			store.Reopen{Conversation: "abab-1", Launcher: "claude2", Cwd: tree}},
-		{"a log without a folder", empty, "abab-2", agterm.Session{Cwd: filepath.Join(app, "docs")},
+		{"a conversation without a folder", "abab-2", agterm.Session{Cwd: filepath.Join(app, "docs")},
 			store.Reopen{Conversation: "abab-2", Launcher: "claude", Cwd: app}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := r.Reopen(tt.node, tt.log, store.Task{Project: app, Conversation: tt.conversation})
+			got, err := r.Reopen(tt.node, store.Task{Agent: "claude", Project: app, Conversation: tt.conversation})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -43,13 +40,9 @@ func TestSessions_ReopenKeepsTheAccountOfTheLog(t *testing.T) {
 
 func TestSessions_ReopenRefusesWhatItCannotFindLater(t *testing.T) {
 	r := newRig(t)
-	log := filepath.Join(r.p.Home, ".claude", "projects", "app", "abab-1.jsonl")
-	file(t, log, "{}\n")
-	elsewhere := filepath.Join(r.code, "abab-1.jsonl")
-	file(t, elsewhere, "{}\n")
-	for name, tt := range map[string][2]string{"another conversation": {log, "abab-2"}, "no account": {elsewhere, "abab-1"}, "no log": {"", ""},
-		"a log that is gone": {filepath.Join(filepath.Dir(log), "abab-3.jsonl"), "abab-3"}} {
-		_, err := r.Reopen(agterm.Session{}, tt[0], store.Task{Conversation: tt[1]})
+	r.talks = map[string]talk{"abab-2": {folder: r.code}}
+	for name, conversation := range map[string]string{"gone": "abab-3", "no account": "abab-2", "none": ""} {
+		_, err := r.Reopen(agterm.Session{}, store.Task{Agent: "claude", Conversation: conversation})
 		require.EqualError(t, err, "Its conversation cannot be found, so it could not go on later", name)
 	}
 }

@@ -10,8 +10,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/umputun/agterm-hub/app/hooks"
 )
 
 const (
@@ -34,7 +32,7 @@ func (c *claude) asksInTerminal(questions ...question) {
 	c.h.t.Helper()
 	input := row{"questions": questions}
 	c.talk(prompt("go"), calls("ASK1", "AskUserQuestion", input))
-	c.hook(hooks.Tool, row{"tool_name": "AskUserQuestion", "tool_use_id": "ASK1", "tool_input": input})
+	c.hook(hookTool, row{"tool_name": "AskUserQuestion", "tool_use_id": "ASK1", "tool_input": input})
 	c.shows(questionScreen(questions...), true)
 }
 

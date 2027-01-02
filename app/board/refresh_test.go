@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 func (b *bench) aFiled(t store.Task) bool { return b.aTask(t.ID).Archived > 0 }
@@ -203,14 +203,13 @@ func TestWindow_ATaskTheUserLeftStaysWhileItsSessionWaits(t *testing.T) {
 			return func() { b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = 0 }) }
 		},
 		"a row that cannot be read": func(b *bench, t store.Task) func() {
-			logs := b.Logs
-			b.aReads(func(path string, look transcript.Look) (transcript.Turn, error) {
-				if path == b.logs[t.Pane] {
-					return transcript.Turn{}, errors.New("no log")
+			b.aReads(func(conversation string, typed bool) (agent.Turn, error) {
+				if conversation == b.talks[t.Pane] {
+					return agent.Turn{}, errors.New("no log")
 				}
-				return b.turnOf(path, look)
+				return b.turnOf(conversation, typed)
 			})
-			return func() { b.Logs = logs }
+			return func() { b.aReads(b.turnOf) }
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

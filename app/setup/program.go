@@ -16,51 +16,52 @@ import (
 
 //go:generate moq -out mocks/runner.go -pkg mocks -skip-ensure -fmt goimports . Runner
 
-const (
-	configVariable = "CLAUDE_CONFIG_DIR"
-	runLimit       = 30 * time.Second
-)
+const runLimit = 30 * time.Second
 
 // Command is one start of a program.
 type Command struct {
-	Program   string   `json:"program"`
-	Args      []string `json:"args"`
-	ConfigDir string   `json:"configDir"` // of Claude Code, empty for the one it takes by itself
+	Program string   `json:"program"`
+	Args    []string `json:"args"`
+	Env     []string `json:"env,omitempty"` // NAME=value in place of what this process has, with no value for none at all
 }
 
 // String is the command as one would type it.
 func (c Command) String() string {
-	words := make([]string, 0, len(c.Args)+2)
-	if c.ConfigDir != "" {
-		words = append(words, configVariable+"="+quote(c.ConfigDir))
+	words := make([]string, 0, len(c.Env)+len(c.Args)+1)
+	for _, v := range c.Env {
+		if name, value, _ := strings.Cut(v, "="); value != "" {
+			words = append(words, name+"="+Quote(value))
+		}
 	}
-	words = append(words, quote(c.Program))
+	words = append(words, Quote(c.Program))
 	for _, arg := range c.Args {
-		words = append(words, quote(arg))
+		words = append(words, Quote(arg))
 	}
 	return strings.Join(words, " ")
 }
 
 // Runner runs a program to its end and gives what it wrote to stdout, also beside an error. One that ends with another
-// code than 0 is an error. The program gets configDir as CLAUDE_CONFIG_DIR and with an empty one no such variable,
-// whatever this process has.
+// code than 0 is an error. Env is as in Command.
 type Runner interface {
-	Run(ctx context.Context, configDir, program string, args []string) ([]byte, error)
+	Run(ctx context.Context, env []string, program string, args []string) ([]byte, error)
 }
 
 // Programs runs the programs of this Mac.
 type Programs struct{}
 
 // Run starts the program without input and waits for its end, 30 seconds at most.
-func (Programs) Run(ctx context.Context, configDir, program string, args []string) ([]byte, error) {
+func (Programs) Run(ctx context.Context, env []string, program string, args []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, runLimit)
 	defer cancel()
 	run := exec.CommandContext(ctx, program, args...) //nolint:gosec // found by its fixed name or a setting of the user
 	run.WaitDelay = time.Second
-	// Claude Code keeps its login elsewhere once the variable is set, even to the folder it takes by itself
-	run.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, configVariable+"=") })
-	if configDir != "" {
-		run.Env = append(run.Env, configVariable+"="+configDir)
+	run.Env = os.Environ()
+	for _, own := range env {
+		name, value, _ := strings.Cut(own, "=")
+		run.Env = slices.DeleteFunc(run.Env, func(v string) bool { return strings.HasPrefix(v, name+"=") })
+		if value != "" {
+			run.Env = append(run.Env, own)
+		}
 	}
 	var out, errs bytes.Buffer
 	run.Stdout, run.Stderr = &out, &errs
@@ -100,8 +101,8 @@ func Program(executable string) string {
 // plain is a word no shell reads anything into.
 var plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
 
-// quote makes one word of a shell command of any text.
-func quote(s string) string {
+// Quote makes one word of a shell command of any text.
+func Quote(s string) string {
 	if plain.MatchString(s) {
 		return s
 	}

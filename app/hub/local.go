@@ -17,14 +17,15 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/web"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -34,10 +35,6 @@ const (
 	deliveredTime  = 30 * time.Second
 	zoneEvery      = time.Minute
 )
-
-// labels tell the mail of the hub from what the user typed in a session.
-var labels = transcript.Labels{User: words.LabelTyped, Forward: words.LabelForwarded, Brief: words.LabelAdded, Notice: words.LabelNotice,
-	Other: []string{words.LabelHub, words.LabelAsk, words.LabelProgram}}
 
 // zone is the one of this Mac, which changes on a journey while Go keeps that of the start of the program.
 var zone struct {
@@ -69,7 +66,7 @@ func now() time.Time {
 // nothing about its own task.
 func reported(program string) *regexp.Regexp {
 	names := slices.DeleteFunc(board.Commands(false), func(name string) bool { return slices.Contains([]string{"history", "tell", "new"}, name) })
-	return regexp.MustCompile(regexp.QuoteMeta(filepath.Base(program)) + `['"]? (` + strings.Join(names, "|") + `)\b`)
+	return regexp.MustCompile(regexp.QuoteMeta(filepath.Base(program)) + `['"]? (?:` + words.CallerFlag + ` [a-z][a-z0-9-]* )?(` + strings.Join(names, "|") + `)\b`)
 }
 
 // agterms are the clients by socket. Each joins the reads of the tree that come at once, so there is one for a socket.
@@ -156,15 +153,34 @@ func (s *Server) drafted() ([]int64, error) {
 	return res, nil
 }
 
-// folders are the config folders of all accounts, each once.
-func folders(set config.Settings, home string) []string {
-	var res []string
-	for _, a := range set.Accounts(home) {
-		if !slices.Contains(res, a.Folder) {
-			res = append(res, a.Folder)
-		}
+// coder is Claude Code, so far the one agent that works and supervises. live is nil without a server. Another agent has to
+// be named here, in Server.open and Look, which put the agents together, in CallerOf and SessionEnv, and in SetupAgents.
+func (p Params) coder(live *claude.Live) *claude.Agent {
+	return claude.New(claude.Params{Settings: p.Config.Settings, Home: p.Home, Reported: reported(p.Program), Live: live})
+}
+
+// CallerOf is what the environment of a command says of the agent of this name that runs it.
+func CallerOf(name string, env func(string) string) (conversation, entrypoint string, err error) {
+	if name != claude.Name {
+		return "", "", store.RefusedError(fmt.Sprintf("%v: %q", agent.ErrUnknown, name))
 	}
-	return res
+	conversation, entrypoint = claude.Caller(env)
+	return conversation, entrypoint, nil
+}
+
+// SessionEnv are the variables by which the agents tell their session, which no program of the server may get.
+func SessionEnv() []string { return claude.SessionEnv() }
+
+// Hook is the process of a hook of a session. The hooks that are installed name no agent, and are those of Claude Code.
+type Hook = claude.Call
+
+// Streams are what the process of a hook reads and writes.
+type Streams = claude.Streams
+
+// RunHook runs a hook from start to end and returns its exit code.
+func RunHook(ctx context.Context, state string, h Hook, std Streams) int {
+	h.Commands = slices.Concat(board.Commands(false), board.Commands(true), Lookups, []string{Add})
+	return claude.RunHook(ctx, Socket(state), h, std)
 }
 
 func (s *Server) pageSettings() web.Settings {
@@ -186,7 +202,7 @@ func (s *Server) summarySettings() summary.Settings {
 	return summary.Settings{On: set.Summaries, Model: set.SummaryModel, Claude: s.first()}
 }
 
-// first is the account whose Claude does small work for the hub itself.
+// first is the account of Claude Code that does small work for the hub itself.
 func (p Params) first() config.Account {
 	if accounts := p.Config.Settings().Accounts(p.Home); len(accounts) > 0 {
 		return accounts[0]

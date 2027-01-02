@@ -54,10 +54,9 @@ func (r *receipt) file(path string) {
 	}
 }
 
-// wrote notes the text a file is about to get. The one it has stays noted, since the write can fail. One with the version
-// is another text in each plan and always written, so nothing is noted of it.
+// wrote notes the text a file is about to get. The one it has stays noted, since the write can fail.
 func (r *receipt) wrote(path, text string) {
-	if versioned(filepath.Base(path)) || slices.Contains(r.Sums[path], sum(text)) {
+	if slices.Contains(r.Sums[path], sum(text)) {
 		return
 	}
 	sums := []string{sum(text)}

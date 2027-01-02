@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // cPrompt has the session of a task show a prompt that is answered with keys, in one of its panes.
@@ -140,7 +140,7 @@ func TestWindow_PromptOfTheOtherAgentIsAnsweredInItsPane(t *testing.T) {
 func TestWindow_FolderIsTrustedFromThePage(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		cMute(b)
-		b.sessions.TrustFunc = func(context.Context, sessions.Place, string) (bool, error) { return true, nil }
+		b.sessions.TrustFunc = func(context.Context, sessions.Place, string, string) (bool, error) { return true, nil }
 		task := cGiven(b, "fix the lexer")
 		b.prompts[task.Pane] = screen.Prompt{Keys: &screen.Keys{Key: "trust1"}}
 		b.round()
@@ -148,7 +148,7 @@ func TestWindow_FolderIsTrustedFromThePage(t *testing.T) {
 		_, err := b.Press(b.ctx(), task.ID, "trust1", 0)
 		require.NoError(t, err)
 		require.Len(t, b.dialogs.PressCalls(), 1)
-		assert.Empty(t, b.dialogs.PressCalls()[0].Look.Log, "it has no conversation yet")
+		assert.Empty(t, b.dialogs.PressCalls()[0].Look.Conversation, "it has no conversation yet")
 	})
 }
 
@@ -177,10 +177,10 @@ func TestWindow_ClosedPromptBecomesAQuestionOnlyWhenItEndedTheTurn(t *testing.T)
 	tests := []struct {
 		name       string
 		ended      bool
-		unanswered []transcript.Question
+		unanswered []agent.Question
 		want       string
 	}{
-		{"a dialog", true, []transcript.Question{question}, "**Question closed without an answer:** Which fruit?\n\n- Apple\n- Pear"},
+		{"a dialog", true, []agent.Question{question}, "**Question closed without an answer:** Which fruit?\n\n- Apple\n- Pear"},
 		{"a prompt", true, nil, "**Closed without an answer:**\n\n    It wants to run: make *all*\n    now"},
 		{"one that lets the turn go on", false, nil, ""},
 	}
@@ -188,11 +188,11 @@ func TestWindow_ClosedPromptBecomesAQuestionOnlyWhenItEndedTheTurn(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
-				turn := b.turns[b.logs[task.Pane]]
+				turn := b.turns[b.talks[task.Pane]]
 				time.Sleep(time.Second)
 				turn.Said, turn.SaidAt = "Both are ripe.", b.now()
 				if tt.unanswered == nil {
-					turn.Calls = []transcript.Call{{ID: "c1", Name: "Bash", Input: map[string]any{"command": "make *all*\nnow"}}}
+					turn.Calls = []agent.Call{{ID: "c1", Command: "make *all*\nnow"}}
 				}
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
 				if tt.unanswered != nil {
@@ -203,7 +203,7 @@ func TestWindow_ClosedPromptBecomesAQuestionOnlyWhenItEndedTheTurn(t *testing.T)
 				b.dialogs.CloseFunc = func(context.Context, screen.Look, string) (bool, error) {
 					turn.Ask, turn.Calls, turn.Unanswered = nil, nil, tt.unanswered
 					if tt.ended {
-						turn.State, turn.Ended = transcript.Stopped, b.now()
+						turn.State, turn.Ended = agent.Stopped, b.now()
 					}
 					b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status = statusIdle })
 					return tt.ended, nil
@@ -269,8 +269,8 @@ func TestWindow_ClosedPromptStaysAQuestionWhenThePageGoesAway(t *testing.T) {
 		ctx, cancel := context.WithCancel(b.ctx())
 		b.dialogs.CloseFunc = func(context.Context, screen.Look, string) (bool, error) {
 			cancel()
-			turn := b.turns[b.logs[task.Pane]]
-			turn.State, turn.Ended, turn.Unanswered, turn.Ask = transcript.Stopped, b.now(), turn.Ask.Questions, nil
+			turn := b.turns[b.talks[task.Pane]]
+			turn.State, turn.Ended, turn.Unanswered, turn.Ask = agent.Stopped, b.now(), turn.Ask.Questions, nil
 			return true, nil
 		}
 		require.NoError(t, b.CloseCard(ctx, Close{Task: task.ID, Key: "dialog1"}))

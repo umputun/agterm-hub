@@ -6,13 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -41,7 +39,7 @@ func (w *Window) tellSupervisor(ctx context.Context, l *look) error {
 	b := bossNow{Task: boss, why: w.obstacle(ctx, boss, l)}
 	var ok bool
 	if b.found, ok = w.live(boss, l); ok {
-		if b.turn, err = w.turn(b.found.log, false); err != nil {
+		if b.turn, err = w.turn(b.found.agent, b.found.conversation, false); err != nil {
 			return err
 		}
 	}
@@ -57,7 +55,7 @@ func (w *Window) tellSupervisor(ctx context.Context, l *look) error {
 type bossNow struct {
 	store.Task
 	found found
-	turn  transcript.Turn
+	turn  agent.Turn
 	why   error // why it can take no mail now
 }
 
@@ -93,7 +91,7 @@ func (w *Window) tell(ctx context.Context, e store.Entry, b bossNow, l *look) er
 			Out: true}); err != nil {
 			return w.stored(err)
 		}
-		w.Hooks.Deliver(b.Pane, false)
+		w.boss().Notify(b.Pane, false)
 	case late:
 		_, err := w.Store.FailEntry(ctx, w.id, e.ID, supervisorDown+": "+b.why.Error())
 		return w.stored(err)
@@ -112,7 +110,7 @@ func (w *Window) toldBefore(ctx context.Context, e store.Entry, last store.Messa
 		return true, nil
 	case e.Kind == store.KindText && e.View == store.ViewChat && w.subagentWorks(ctx, e.Chat, *last.Delivered, b):
 		return true, nil
-	case e.Kind == store.KindAnswer && b.turn.State == transcript.Ended:
+	case e.Kind == store.KindAnswer && b.turn.State == agent.Ended:
 		_, err := w.Store.SettleEntry(ctx, w.id, e.ID)
 		return true, w.stored(err)
 	}
@@ -129,21 +127,16 @@ func (w *Window) stored(err error) error {
 // subagentWorks tells whether a subagent works on a text of a chat that the supervisor got at since, or asks the user for a
 // permission.
 func (w *Window) subagentWorks(ctx context.Context, chat int64, since float64, b bossNow) bool {
-	if b.turn.State == transcript.Ended {
+	if b.turn.State == agent.Ended {
 		return runs(b.found.Session) || b.found.Status == statusBlocked
 	}
-	// after a turn that was cut off the status tells nothing, while a subagent at work goes on with its own log
-	agent, err := w.Store.AgentOf(ctx, w.id, chat, b.Conversation)
-	if err != nil || agent == "" || agent != filepath.Base(agent) {
+	// after a turn that was cut off the status tells nothing, while a subagent at work goes on by itself
+	subagent, err := w.Store.AgentOf(ctx, w.id, chat, b.Conversation)
+	if err != nil || subagent == "" {
 		return false
 	}
-	folder := strings.TrimSuffix(b.found.log, filepath.Ext(b.found.log))
-	info, err := os.Stat(filepath.Join(folder, "subagents", "agent-"+agent+".jsonl"))
-	if err != nil {
-		return false
-	}
-	wrote := seconds(info.ModTime())
-	return wrote > since && w.now() < wrote+runsSeconds
+	seen := w.boss().SubagentSeen(b.found.conversation, subagent)
+	return seen > since && w.now() < seen+runsSeconds
 }
 
 // waitsForAnswer tells whether a session still owes an answer for a text, or the supervisor has one to read.
@@ -191,7 +184,7 @@ func (w *Window) letGo(ctx context.Context, e store.Entry, failure string) error
 		reason = supervisorDown + ": " + failure
 	}
 	if slices.ContainsFunc(about, func(a store.Entry) bool {
-		return a.Task > 0 || a.Author == store.AuthorClaude && a.Kind == store.KindText
+		return a.Task > 0 || a.Author == store.AuthorSupervisor && a.Kind == store.KindText
 	}) {
 		reason = partly
 	}
@@ -290,12 +283,12 @@ func (w *Window) around(ctx context.Context, e store.Entry) (where, known string
 	if e.Chat > 0 { //nolint:nestif // two reads for a chat
 		where = fmt.Sprintf(", chat %d", e.Chat)
 		if e.View == store.ViewChat {
-			// before all quoted text, since Claude Code cuts the end of a long mail
-			agent, bad := w.Store.AgentOf(ctx, w.id, e.Chat, w.supervisor().Conversation)
+			// before all quoted text, since an agent can cut the end of a long mail
+			subagent, bad := w.Store.AgentOf(ctx, w.id, e.Chat, w.supervisor().Conversation)
 			if bad != nil {
-				return "", "", fmt.Errorf("read the agent of chat %d: %w", e.Chat, bad)
+				return "", "", fmt.Errorf("read the subagent of chat %d: %w", e.Chat, bad)
 			}
-			where += ". Its subagent: " + cmp.Or(agent, "none yet")
+			where += ". Its subagent: " + cmp.Or(subagent, "none yet")
 		}
 		before, bad := w.Store.Newest(ctx, w.id, toldLines, store.Filter{Chats: []int64{e.Chat}, Before: e.ID})
 		if bad != nil {

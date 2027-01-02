@@ -80,11 +80,11 @@ func (s *Setup) keyLine(key string) string {
 	if key != "" {
 		key += " "
 	}
-	return fmt.Sprintf("command %q %s--error-hud %s open %s", name, key, quote(s.Program), marker)
+	return fmt.Sprintf("command %q %s--error-hud %s open %s", name, key, Quote(s.Program), marker)
 }
 
 func (s *Setup) startLine() string {
-	return "on app.launched " + quote(s.Program) + " restore " + marker
+	return "on app.launched " + Quote(s.Program) + " restore " + marker
 }
 
 // confPath is where agterm keeps a file when nobody set another folder.
@@ -92,32 +92,7 @@ func (s *Setup) confPath(file string) string { return filepath.Join(s.Home, ".co
 
 func leave(path, why string) []Change { return []Change{{Kind: Leave, Path: path, About: why}} }
 
-// planAgterm is the key and the start hook. The error is a KeyTakenError or a KeyError, beside all other changes.
-func (s *Setup) planAgterm(ctx context.Context, r *receipt) ([]Change, error) {
-	tool, why := s.reach(ctx)
-	if why != "" {
-		return leave(filepath.Dir(s.confPath(keymapFile)), why), nil
-	}
-	hooks := s.planStart(ctx, tool, r)
-	keys, err := s.planKey(ctx, tool, r)
-	return append(keys, hooks...), err
-}
-
-// reach finds agtermctl for a running agterm that is new enough, or says why the key and the start hook have to wait.
-func (s *Setup) reach(ctx context.Context) (tool, why string) {
-	version, err := s.Agterm.Version(ctx)
-	if err != nil {
-		return "", "agterm does not answer, so it gets no key and no start hook. Start it, then run setup again."
-	}
-	if older(version, OldestAgterm) {
-		return "", "This is agterm " + version + " and the hub needs " + OldestAgterm + ". Update it, then run setup again."
-	}
-	if tool = s.agtermctl(); tool == "" {
-		return "", "agtermctl was not found. Choose Help ▸ Install Command Line Tool… in agterm, then run setup again."
-	}
-	return tool, ""
-}
-
+// planStart is the line that brings the page back.
 func (s *Setup) planStart(ctx context.Context, tool string, r *receipt) []Change {
 	path, err := s.hooksPath(ctx, tool)
 	if err != nil {
@@ -130,6 +105,7 @@ func (s *Setup) planStart(ctx context.Context, tool string, r *receipt) []Change
 	return s.planLine(tool, file, s.startLine(), "A line for agterm that brings the page back after its start.", r)
 }
 
+// planKey is the line with the key. The error is a KeyTakenError or a KeyError.
 func (s *Setup) planKey(ctx context.Context, tool string, r *receipt) ([]Change, error) {
 	keys, file, left := s.keymapFile(ctx, tool)
 	if left != nil {
@@ -243,8 +219,8 @@ func (s *Setup) removeLine(path, tool string, r *receipt) []Change {
 	return res
 }
 
-// older compares versions by their numbers. One without numbers is a build of somebody's own and counts as new.
-func older(version, than string) bool {
+// Older compares versions by their numbers. One without numbers is a build of somebody's own and counts as new.
+func Older(version, than string) bool {
 	a, b := numbers(version), numbers(than)
 	if len(a) == 0 {
 		return false

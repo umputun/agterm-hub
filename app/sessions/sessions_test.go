@@ -1,9 +1,12 @@
 package sessions
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -11,10 +14,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
+	agentmocks "github.com/umputun/agterm-hub/app/agent/mocks"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/sessions/mocks"
+	"github.com/umputun/agterm-hub/app/store"
 )
 
 const box = "────────────\n❯ \n────────────\n"
@@ -27,6 +33,7 @@ type rig struct {
 	set    *config.Settings
 	status string // what the hooks know of the supervisor
 	rules  string
+	talks  map[string]talk
 	code   string                 // folder with the projects
 	limits func() (string, error) // what the command of the limits prints
 	onRun  func(id, pane, command string)
@@ -35,22 +42,123 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	root := resolved(t.TempDir())
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
 	r := &rig{rules: "the rules", code: filepath.Join(root, "code"),
-		set: &config.Settings{Claude: []string{"claude"}, Codex: "codex", Agy: "agy", PermissionMode: "own", SupervisorEffort: "low", NewProjects: "hub", PanelSize: 95}}
+		set: &config.Settings{Claude: []string{"claude"}, Codex: "codex", Agy: "agy", WorkerAgent: "claude", SupervisorAgent: "claude", NewProjects: "hub", PanelSize: 95}}
 	r.app = agtermtest.Start(t, func(a *agtermtest.App) { a.Settle = 1; a.OnCommand = r.play })
+	settings := func() config.Settings { return *r.set }
+	home := filepath.Join(root, "home")
+	coder := anAgent(settings)
+	coder.StatusFunc = func(string) string { return r.status }
+	coder.LaunchersFunc = func(conversation string) []string { return r.talks[conversation].launchers }
+	coder.FolderFunc = func(conversation string) (string, error) { return r.talks[conversation].folder, nil }
 	r.Sessions = New(Params{
+		Agents:   agent.NewRegistry(coder),
 		Agterm:   func(socket string) Agterm { return agterm.New(socket) },
-		Settings: func() config.Settings { return *r.set },
-		Hooks:    &mocks.HooksMock{StatusFunc: func(string) string { return r.status }},
-		Words:    &mocks.WordsMock{SupervisorFunc: func() string { return r.rules }, ChatFunc: func() string { return "the chats" }},
-		Folder:   filepath.Join(root, "state"), Home: filepath.Join(root, "home"),
+		Settings: settings,
+		Words:    &mocks.WordsMock{BriefFunc: func(agent.Agent) agent.Brief { return agent.Brief{Rules: r.rules, Chats: "the chats"} }},
+		Folder:   filepath.Join(root, "state"), Home: home,
 		Ready: func(context.Context) bool { return !r.bare },
 		Run: func(context.Context, string) ([]byte, error) {
 			out, err := r.limits()
 			return []byte(out), err
 		}})
 	return r
+}
+
+const (
+	trusts       = "Trust this folder?"
+	errNoCommand = store.RefusedError("no command for the agent is set")
+)
+
+type talk struct {
+	launchers []string
+	folder    string
+}
+
+func anAgent(set func() config.Settings) *agentmocks.AgentMock {
+	find := func(args []string) (config.Account, bool, error) {
+		accounts := set().Accounts("")
+		if len(accounts) == 0 {
+			return config.Account{}, false, errNoCommand
+		}
+		if i := slices.IndexFunc(accounts, func(a config.Account) bool { return config.NameOf(a.Line) == config.Program(args) }); i >= 0 {
+			return accounts[i], true, nil
+		}
+		return accounts[0], false, nil
+	}
+	instead := func(l agent.Limits) map[string]string {
+		res := map[string]string{}
+		for _, own := range set().Accounts("") {
+			for _, other := range set().Accounts("") {
+				if l.Used[own.Name] >= l.Full && l.Used[other.Name] < l.Full {
+					res[own.Name] = other.Name
+				}
+			}
+		}
+		return res
+	}
+	return &agentmocks.AgentMock{
+		NameFunc: func() string { return "claude" },
+		RunsFunc: func(args []string) bool {
+			_, ok, _ := find(args)
+			return ok || config.Program(args) != "" && config.Program(args) == config.NameOf(set().SupervisorCommand)
+		},
+		LauncherFunc: func(ctx context.Context, args []string, limits func(context.Context) (agent.Limits, error)) (string, error) {
+			own, _, err := find(args)
+			if err != nil || limits == nil {
+				return own.Line, err
+			}
+			if l, err := limits(ctx); err == nil && instead(l)[own.Name] != "" {
+				return instead(l)[own.Name], nil
+			}
+			return own.Line, nil
+		},
+		InsteadFunc: instead,
+		AgainFunc: func(_ string, args []string) string {
+			if own, ok, _ := find(args); ok {
+				return own.Line + " --again"
+			}
+			return ""
+		},
+		CommandFunc: func(l agent.Launch) string {
+			if l.ConversationID == "" {
+				return l.Launcher
+			}
+			return l.Launcher + " --resume " + l.ConversationID
+		},
+		SupervisorFunc: func(had string, b agent.Brief) (agent.Supervisor, error) {
+			own, _, err := find(config.Command(had))
+			if err != nil {
+				return agent.Supervisor{}, err
+			}
+			line := cmp.Or(set().SupervisorCommand, own.Line) + " --supervise" + set().SupervisorModel
+			return agent.Supervisor{Command: line, Files: map[string]string{"RULES.md": b.Rules, "agents/chat.md": b.Chats}}, nil
+		},
+		AsksTrustFunc: func(text string) bool { return strings.Contains(text, trusts) },
+		ReadinessFunc: readiness,
+	}
+}
+
+func readiness(ctx context.Context, t agent.Terminal) (agent.Readiness, error) {
+	text, err := t.Text(ctx)
+	switch {
+	case err != nil:
+		return agent.Starting, err //nolint:wrapcheck // as the terminal says it
+	case strings.Contains(text, trusts):
+		return agent.AsksTrust, nil
+	case !strings.Contains(text, strings.TrimSpace(box)):
+		return agent.Starting, nil
+	}
+	if column, err := t.Caret(ctx); err != nil || column != 2 {
+		return agent.Starting, err //nolint:wrapcheck // as the terminal says it
+	}
+	return agent.Ready, nil
+}
+
+func fixed(commands ...string) func() config.Settings {
+	return func() config.Settings { return config.Settings{Claude: commands} }
 }
 
 func (r *rig) play(c agtermtest.Command) {
@@ -61,7 +169,7 @@ func (r *rig) play(c agtermtest.Command) {
 	command, _ := c.Args["command"].(string)
 	r.app.ChangeSession(c.Session, func(s *agtermtest.Session) {
 		if pane == agterm.Left {
-			s.Left.Screen, s.Left.Cursor = box, boxColumn
+			s.Left.Screen, s.Left.Cursor = box, 2
 		}
 	})
 	if r.onRun != nil {

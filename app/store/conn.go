@@ -118,10 +118,10 @@ func (c *conn) addEntry(e Entry) int64 {
 
 const addTask = `INSERT INTO tasks (window, machine, session, pane, conversation, project, title, reply, opened, parent, created,
 		assignment, stage, line, steps, need, asked, result, seen, archived, reported, source, quiet, pace, prs, idle, idle_since,
-		pilot, origin, flew)
+		pilot, origin, flew, agent)
 	VALUES (:window, :machine, :session, :pane, :conversation, :project, :title, :reply, :opened, :parent, :created,
 		:assignment, :stage, :line, :steps, :need, :asked, :result, :seen, :archived, :reported, :source, :quiet, :pace, :prs, :idle,
-		:idle_since, :pilot, :origin, :flew)`
+		:idle_since, :pilot, :origin, :flew, :agent)`
 
 // addTask writes a new task that begins now and returns it as it stands in the record.
 func (c *conn) addTask(t Task) Task {
@@ -133,7 +133,7 @@ func (c *conn) addTask(t Task) Task {
 const saveTask = `UPDATE tasks SET session = :session, pane = :pane, conversation = :conversation, title = :title, reply = :reply,
 		opened = :opened, parent = :parent, stage = :stage, line = :line, steps = :steps, need = :need, asked = :asked,
 		result = :result, seen = :seen, archived = :archived, reported = :reported, source = :source, quiet = :quiet, pace = :pace,
-		prs = :prs, idle = :idle, idle_since = :idle_since, pilot = :pilot, flew = :flew
+		prs = :prs, idle = :idle, idle_since = :idle_since, pilot = :pilot, flew = :flew, agent = :agent
 	WHERE id = :id`
 
 // saveTask writes a task that was read in this transaction.

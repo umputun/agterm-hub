@@ -71,19 +71,14 @@ func TestTurn_LoggedOn(t *testing.T) {
 }
 
 func TestTurn_CallOn(t *testing.T) {
-	calls := func(names ...string) Turn {
-		var res Turn
-		for _, name := range names {
-			res.Calls = append(res.Calls, Call{ID: name, Name: name})
-		}
-		return res
-	}
-	assert.Equal(t, "Claude wrote a plan and asks whether to start on it.", calls("ExitPlanMode").callOn(Claude, planAsks))
-	assert.Empty(t, calls("ExitPlanMode").callOn(Claude, permissionAsks))
-	assert.Equal(t, "An agent that Claude started asks this.", calls("Agent").callOn(Claude, permissionAsks))
-	assert.Empty(t, calls("Bash").callOn(Claude, permissionAsks))
-	assert.Empty(t, calls("Bash", "Agent").callOn(Claude, permissionAsks))
-	asks := calls("Agent")
+	plan, helper, shell := Call{ID: "p", About: "It wrote a plan.", Asks: planAsks}, Call{ID: "a", About: "A helper asks this."}, Call{ID: "b", Command: "make"}
+	on := func(calls ...Call) Turn { return Turn{Calls: calls} }
+	assert.Equal(t, "It wrote a plan.", on(plan).callOn(planAsks))
+	assert.Empty(t, on(plan).callOn(permissionAsks))
+	assert.Equal(t, "A helper asks this.", on(helper).callOn(permissionAsks))
+	assert.Empty(t, on(shell).callOn(permissionAsks))
+	assert.Empty(t, on(shell, helper).callOn(permissionAsks))
+	asks := on(helper)
 	asks.AskID = "q"
-	assert.Empty(t, asks.callOn(Claude, ""), "the last step of a question is of no other call")
+	assert.Empty(t, asks.callOn(""), "the last step of a question is of no other call")
 }

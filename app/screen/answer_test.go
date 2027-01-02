@@ -69,7 +69,7 @@ func TestDriver_AnswerGoesOnWhenThePageIsClosed(t *testing.T) {
 	})
 	inBubble(t, "a permission", func(t *testing.T, f *fake) {
 		ctx, cancel := context.WithCancel(t.Context())
-		f.turn.Calls = []screen.Call{{ID: "b", Name: "Bash", Command: touch}}
+		f.turn.Calls = []screen.Call{{ID: "b", Command: touch}}
 		f.shows(screens.Get("permission"), 1)
 		f.typed = func(string) {
 			f.at = "runs"
@@ -256,7 +256,7 @@ func TestDriver_AnswerIsRefused(t *testing.T) {
 		f.shows(screens.Get("size"), 2)
 		_, err = f.Answer(t.Context(), claudeLook(), "another", []screen.Pick{{Choices: []int{0}}})
 		refused(t, err, "that question was already answered or withdrawn", false)
-		f.turn.Log = "/home/user/b.jsonl"
+		f.turn.Conversation = "/home/user/b.jsonl"
 		_, err = f.Answer(t.Context(), claudeLook(), form.Key(), []screen.Pick{{Choices: []int{0}}})
 		refused(t, err, "That conversation ended", false)
 		assert.Empty(t, f.sent)
@@ -322,7 +322,7 @@ func TestDriver_AnswerHasToFitTheQuestions(t *testing.T) {
 func TestDriver_Permit(t *testing.T) {
 	setUp := func(t *testing.T, f *fake) string {
 		t.Helper()
-		f.turn.Calls = []screen.Call{{ID: "b", Name: "Bash", Command: touch}}
+		f.turn.Calls = []screen.Call{{ID: "b", Command: touch}}
 		f.shows(screens.Get("permission"), 1)
 		got, err := f.Read(t.Context(), claudeLook())
 		require.NoError(t, err)
@@ -359,7 +359,7 @@ func TestDriver_Permit(t *testing.T) {
 		"another prompt":      {func(_ *fake, key *string, _ *int) { *key = "another" }, "the session no longer shows that prompt"},
 		"gone":                {func(f *fake, _ *string, _ *int) { f.shows("Running", 2) }, "the session no longer shows that prompt"},
 		"no such option":      {func(_ *fake, _ *string, choice *int) { *choice = 4 }, "that option is not on the prompt"},
-		"an edit":             {func(f *fake, _ *string, _ *int) { f.turn.Calls[0].Name = "Edit" }, "the session's prompt changed; check it in the session"},
+		"an edit":             {func(f *fake, _ *string, _ *int) { f.turn.Calls[0].Command = "" }, "the session's prompt changed; check it in the session"},
 		"over":                {func(f *fake, _ *string, _ *int) { f.turn.State = screen.Ended }, "the session's prompt changed; check it in the session"},
 		"changed while read":  {func(f *fake, _ *string, _ *int) { f.onRead(func() { f.runs("c") }) }, "the session's prompt changed while sending"},
 		"finished while read": {func(f *fake, _ *string, _ *int) { f.onRead(func() { f.turn.State = screen.Ended }) }, "the session's prompt changed; check it"},

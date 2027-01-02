@@ -42,7 +42,7 @@ func (m *mac) set(change func()) {
 	change()
 }
 
-func (m *mac) Run(_ context.Context, _, program string, args []string) ([]byte, error) {
+func (m *mac) Run(_ context.Context, _ []string, program string, args []string) ([]byte, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	line := strings.Join(args, " ")
@@ -53,7 +53,7 @@ func (m *mac) Run(_ context.Context, _, program string, args []string) ([]byte, 
 	file := func(name string) string { return filepath.Join(m.conf, name) }
 	switch {
 	case line == "--version":
-		return []byte(installer.TriedClaude + " (Claude Code)"), nil
+		return []byte("99.0.0 (Claude Code)"), nil
 	case strings.HasPrefix(line, "auth status"):
 		return reply(map[string]any{"loggedIn": !m.out})
 	case line == "plugin list --json":
@@ -101,7 +101,7 @@ func (h *hub) fresh() *mac {
 	require.NoError(h.t, os.MkdirAll(filepath.Join(h.params.Home, ".claude"), 0o700))
 	h.params.Setup = func(key, socket string) hubs.Setup {
 		return installer.New(installer.Params{Folder: h.params.Folder, Home: h.params.Home, Program: h.params.Program, Key: key, Socket: socket,
-			Settings: h.config.Settings, Agterm: client.New(socket), Runner: m, Apps: m.conf, Look: func(program string) (string, error) {
+			Settings: h.config.Settings, Agents: hubs.SetupAgents(), Agterm: client.New(socket), Runner: m, Apps: m.conf, Look: func(program string) (string, error) {
 				m.mu.Lock()
 				defer m.mu.Unlock()
 				if program == "claude" && m.absent {

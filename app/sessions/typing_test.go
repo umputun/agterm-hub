@@ -6,59 +6,29 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 )
 
-func TestSessions_TypingSeesATextInEitherBox(t *testing.T) {
-	const survey = "How is the CLI so far?\n   [1] Good   [2] Fine   [3] Bad   [0] Skip\n\n  ? for shortcuts\n"
-	claude := agtermtest.Pane{Foreground: []string{"claude"}, Screen: box, Cursor: 2}
-	for _, tt := range []struct {
-		name  string
-		left  agtermtest.Pane
-		right *agtermtest.Pane
-		want  bool
-	}{
-		{"an empty box", claude, nil, false},
-		{"a shell", agtermtest.Pane{Screen: "$ ls", Cursor: 9}, nil, false},
-		{"a text", agtermtest.Pane{Foreground: []string{"claude"}, Screen: "❯ and\n", Cursor: 5}, nil, true},
-		{"a folded paste", agtermtest.Pane{Foreground: []string{"claude"}, Screen: "────────────\n❯ [Pasted text #1 +9 lines]\n────────────\n", Cursor: 2}, nil, true},
-		{"a text beside it", claude, &agtermtest.Pane{Foreground: []string{"codex"}, Screen: "› and", Cursor: 5}, true},
-		{"a survey of agy", claude, &agtermtest.Pane{Foreground: []string{"agy"}, Screen: survey, Cursor: 7}, false},
-		{"a text in agy", claude, &agtermtest.Pane{Foreground: []string{"agy"}, Screen: "> and", Cursor: 5}, true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			r := newRig(t)
-			id := r.app.AddSession(agtermtest.Session{Left: tt.left, Right: tt.right})
-			got, err := r.Typing(t.Context(), r.at(), r.node(t, id))
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestSessions_TypingThatCannotBeReadIsAnError(t *testing.T) {
-	for _, cmd := range []string{"surface.cursor", "session.text"} {
-		r := newRig(t)
-		id := r.app.AddSession(agtermtest.Session{Left: agtermtest.Pane{Foreground: []string{"claude"}, Screen: box, Cursor: 2}})
-		node := r.node(t, id)
-		r.app.Fail(agtermtest.Fault{Cmd: cmd, Refuse: "busy"})
-		_, err := r.Typing(t.Context(), r.at(), node)
-		require.ErrorContains(t, err, "busy")
-	}
-}
-
 func TestSessions_Trust(t *testing.T) {
 	r := newRig(t)
-	id := r.app.AddSession(agtermtest.Session{Left: agtermtest.Pane{Screen: " Trust this folder?\n ❯ No, exit\n   Yes, I trust this folder\n"}})
-	got, err := r.Trust(t.Context(), r.at(), id)
+	id := r.app.AddSession(agtermtest.Session{Left: agtermtest.Pane{Screen: trustScreen}})
+	got, err := r.Trust(t.Context(), r.at(), "claude", id)
 	require.NoError(t, err)
 	assert.True(t, got)
+	assert.Empty(t, r.app.Requests("surface.cursor"))
 	r.app.ChangeSession(id, func(s *agtermtest.Session) { s.Left.Screen = box })
-	got, err = r.Trust(t.Context(), r.at(), id)
+	got, err = r.Trust(t.Context(), r.at(), "claude", id)
 	require.NoError(t, err)
+	assert.False(t, got, "an empty input box")
+	r.app.Fail(agtermtest.Fault{Cmd: "surface.cursor", Times: -1, Refuse: "busy"})
+	got, err = r.Trust(t.Context(), r.at(), "claude", id)
+	require.NoError(t, err, "the text has answered it")
 	assert.False(t, got)
-	_, err = r.Trust(t.Context(), r.at(), "gone")
+	_, err = r.Trust(t.Context(), r.at(), "robot", id)
+	require.ErrorIs(t, err, agent.ErrUnknown)
+	_, err = r.Trust(t.Context(), r.at(), "claude", "gone")
 	require.Error(t, err)
 	require.Error(t, terminal{}.Type(t.Context(), screen.Pane{}, "x"))
 }

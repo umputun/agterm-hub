@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // aLight is what the row of the hub shows in agterm after a round.
@@ -45,7 +45,7 @@ func (b *bench) aSaysBack(entry int64, kind, text string) {
 	b.t.Helper()
 	e, err := b.entry(b.ctx(), entry)
 	require.NoError(b.t, err)
-	b.aLine(store.Entry{View: e.View, Chat: e.Chat, Author: store.AuthorClaude, Kind: store.KindText, Text: text, ReplyTo: entry, Context: kind})
+	b.aLine(store.Entry{View: e.View, Chat: e.Chat, Author: store.AuthorSupervisor, Kind: store.KindText, Text: text, ReplyTo: entry, Context: kind})
 }
 
 func (b *bench) aDeals(entry int64) {
@@ -179,7 +179,7 @@ func TestWindow_AQuietTaskLightsNothingUntilItStops(t *testing.T) {
 		b.aFinishes(task, store.Report{Text: "read"})
 		require.Equal(t, statusCompleted, b.aLight())
 		turn := b.aTurn(quiet)
-		turn.State, turn.Cut, turn.Ended = transcript.Stopped, transcript.APIError, b.now()
+		turn.State, turn.Cut, turn.Ended = agent.Stopped, agent.APIError, b.now()
 		b.aRests(quiet)
 		b.round()
 		assert.Equal(t, statusIdle, b.aLight())
@@ -274,8 +274,8 @@ func TestWindow_AChatThatWasClearedIsNoWorkThatEnded(t *testing.T) {
 func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		boss, status := b.supervisor(), statusActive
-		b.hooks.StatusFunc = func(string) string { return status }
-		b.turns[b.logs[boss.Pane]] = &transcript.Turn{State: transcript.Running, Started: b.now()}
+		b.coder.StatusFunc = func(string) string { return status }
+		b.turns[b.talks[boss.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
 		assert.Equal(t, statusActive, b.aLight())
 		status = statusBlocked
 		assert.Equal(t, statusBlocked, b.aLight())
@@ -285,11 +285,13 @@ func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 		assert.Equal(t, statusBlocked, b.aLight(), "a prompt under the page that no hook tells of")
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return false }
 		status = statusIdle
-		b.aTurn(boss).State, b.aTurn(boss).Ended = transcript.Ended, b.now()
+		b.aTurn(boss).State, b.aTurn(boss).Ended = agent.Ended, b.now()
 		assert.Equal(t, statusIdle, b.aLight())
 
-		b.logs[boss.Pane] = ""
-		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, session string) (bool, error) { return session == b.hub, nil }
+		b.talks[boss.Pane] = ""
+		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, _, session string) (bool, error) {
+			return session == b.hub, nil
+		}
 		assert.Equal(t, statusBlocked, b.aLight(), "whether to trust its folder")
 	})
 }

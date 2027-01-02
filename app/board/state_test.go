@@ -16,11 +16,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // bJSON is a reply as the page reads it.
@@ -189,7 +189,7 @@ func TestWindow_DetailsAreOneConversationWithoutItsMarks(t *testing.T) {
 func TestWindow_DetailsBringWhatTheSessionAsks(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.bTurn(task.Pane).Ask = &transcript.Ask{ID: "q", Questions: []transcript.Question{{Text: "Which blue?"}}}
+		b.bTurn(task.Pane).Ask = &agent.Ask{ID: "q", Questions: []agent.Question{{Text: "Which blue?"}}}
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
 		b.prompts[task.Pane] = screen.Prompt{Ask: &screen.Ask{Kind: "ask", Key: "q", Questions: []screen.Question{{Text: "Which blue?"}}}}
 		b.round()
@@ -346,7 +346,7 @@ func TestWindow_TaskAChatStartedStandsUnderItsText(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		entry, chat := b.bAsks("fix both", 0)
 		for part, title := range []string{"the lexer", "the parser"} {
-			_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 2 - part, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: title})
+			_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 2 - part, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: title}, Words: title})
 			require.NoError(t, err)
 		}
 		b.round()
@@ -463,10 +463,6 @@ func TestWindow_PictureASessionNamesIsKept(t *testing.T) {
 func TestWindow_BoxOffersTheSkillsOfTheOpenTask(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		listing := func(pane, name string) {
-			content := fmt.Sprintf(`{"type":"attachment","attachment":{"type":"skill_listing","isInitial":true,"names":[%q],"content":"- %s: does it"}}`, name, name)
-			require.NoError(t, os.WriteFile(b.logs[pane], []byte(content+"\n"), 0o600))
-		}
 		names := func(id int64) []string {
 			found, err := b.Skills(b.ctx(), id)
 			require.NoError(t, err)
@@ -478,15 +474,13 @@ func TestWindow_BoxOffersTheSkillsOfTheOpenTask(t *testing.T) {
 			return res
 		}
 		assert.Empty(t, names(task.ID))
-		require.NoError(t, os.WriteFile(filepath.Join(b.dir, "before.jsonl"), []byte(`{"type":"attachment","attachment":{"type":"skill_listing","isInitial":true,"names":["old"],"content":"- old: does it"}}`+"\n"), 0o600))
-		assert.Equal(t, []string{"old"}, names(0))
-		listing(b.pane(b.hub), "own")
+		b.skills = map[string][]agent.Skill{"boss": {{Name: "own"}}}
 		assert.Equal(t, []string{"own"}, names(0))
 		assert.Equal(t, []string{"own"}, names(task.ID))
 		assert.Equal(t, []string{"own"}, names(99))
-		listing(task.Pane, "app")
+		b.skills[task.Conversation] = []agent.Skill{{Name: "app"}}
 		assert.Equal(t, []string{"app"}, names(task.ID))
-		b.logs[b.pane(b.hub)] = ""
+		b.talks[b.pane(b.hub)] = ""
 		assert.Empty(t, names(0))
 	})
 }

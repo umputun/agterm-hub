@@ -57,12 +57,12 @@ func TestMention_OpensItsTaskWhereverItIsNamed(t *testing.T) {
 	h.says(one, "after tasks 2, #3 and 99, task 2, **Task 3**, not #2, `task 2`, task 25, subtask 2, /task 2, task 2.5, in task 3, 2 failed or [task 2](http://e.example.com/a)")
 	p := h.open()
 	p.click(".task >> text=restart after")
-	p.until("document.querySelector('#lines .claude [data-task]') !== null")
-	assert.Equal(t, [][2]string{{"2", "two"}, {"#3", "three"}, {"2", "two"}, {"3", "three"}, {"3", "three"}}, p.linksOf("#lines .claude [data-task]"))
+	p.until("document.querySelector('#lines .agent [data-task]') !== null")
+	assert.Equal(t, [][2]string{{"2", "two"}, {"#3", "three"}, {"2", "two"}, {"3", "three"}, {"3", "three"}}, p.linksOf("#lines .agent [data-task]"))
 	assert.Equal(t, [][2]string{{"2", "two"}, {"3", "three"}}, p.linksOf("#about h2 a"))
 	assert.Equal(t, [][2]string{{"2", "two"}, {"3", "three"}, {"3", "three"}}, p.linksOf("#lines .you a"))
 	assert.Zero(t, p.count("#board a"))
-	p.click("#lines .claude [data-task='2']")
+	p.click("#lines .agent [data-task='2']")
 	assert.Equal(t, "two", p.title())
 	p.click(".task >> text=restart after")
 	p.click("#about h2 [data-task='3']")
@@ -278,8 +278,8 @@ func TestLink_AnAddressInATextIsOneWithoutTheSignsAroundIt(t *testing.T) {
 		h.claude("S1").run("stage", "reviewing", one.text)
 	}
 	p.openTask("one")
-	p.until(fmt.Sprintf("document.querySelectorAll('#lines .claude').length === %d", len(cases)))
-	shown := get[[][]string](p, "[...document.querySelectorAll('#lines .claude')].map((n) => [n.innerText.trim(), ...[...n.querySelectorAll('a')].flatMap((a) => [a.textContent, a.getAttribute('href')])])")
+	p.until(fmt.Sprintf("document.querySelectorAll('#lines .agent').length === %d", len(cases)))
+	shown := get[[][]string](p, "[...document.querySelectorAll('#lines .agent')].map((n) => [n.innerText.trim(), ...[...n.querySelectorAll('a')].flatMap((a) => [a.textContent, a.getAttribute('href')])])")
 	for n, one := range cases {
 		want := []string{one.text}
 		for _, link := range one.links {
@@ -288,8 +288,8 @@ func TestLink_AnAddressInATextIsOneWithoutTheSignsAroundIt(t *testing.T) {
 		assert.Equal(t, want, shown[n])
 	}
 	h.says(one, strings.ReplaceAll("**Merged @1.** *@2,* **@3:** _@4._ **@5** _PR @6_ __PR @7__ ~~PR @8~~", "@", at))
-	p.until("document.querySelector('#lines .claude:last-of-type a[href$=\"8\"]') !== null")
-	assert.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8"}, p.each("#lines .claude:last-of-type a", "n.getAttribute('href').slice("+strconv.Itoa(len(at))+")"))
+	p.until("document.querySelector('#lines .agent:last-of-type a[href$=\"8\"]') !== null")
+	assert.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8"}, p.each("#lines .agent:last-of-type a", "n.getAttribute('href').slice("+strconv.Itoa(len(at))+")"))
 }
 
 func TestLink_ALongRunOfSignsInAnAddressDoesNotStopThePage(t *testing.T) {
@@ -354,12 +354,12 @@ func TestLink_AFileOpensOverThisPage(t *testing.T) {
 		h.claude("S1").run("stage", "reviewing", one.text)
 	}
 	p.openTask("one")
-	p.until(fmt.Sprintf("document.querySelectorAll('#lines .claude').length === %d", len(cases)))
-	found := get[[][][2]string](p, "[...document.querySelectorAll('#lines .claude')].map((n) => [...n.querySelectorAll('a')].map((a) => [a.textContent, a.title]))")
+	p.until(fmt.Sprintf("document.querySelectorAll('#lines .agent').length === %d", len(cases)))
+	found := get[[][][2]string](p, "[...document.querySelectorAll('#lines .agent')].map((n) => [...n.querySelectorAll('a')].map((a) => [a.textContent, a.title]))")
 	for n, one := range cases {
 		assert.Equal(t, one.links, found[n], one.text)
 	}
-	assert.Equal(t, "page (/tmp/a.html) in folder (/tmp/tasks) and other (//example.com/a.md)", p.text("#lines .claude:last-of-type"))
+	assert.Equal(t, "page (/tmp/a.html) in folder (/tmp/tasks) and other (//example.com/a.md)", p.text("#lines .agent:last-of-type"))
 	p.asks("/api/file", func() { p.click("text=0a256976") })
 	p.asks("/api/file", func() { p.focus("#lines a >> text=notes"); p.press("Enter") })
 	assert.Equal(t, [][]string{{diff}, {notes}}, [][]string{h.openedOver("textFile"), h.openedOver("markdownFile")})

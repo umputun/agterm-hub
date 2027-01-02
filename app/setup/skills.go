@@ -1,26 +1,42 @@
 package setup
 
 import (
+	"bytes"
+	_ "embed" // for the text of the skill
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"text/template"
+
+	"github.com/umputun/agterm-hub/app/words"
 )
 
+// name is that of the skill and of the command in agterm's palette.
+const name = "agterm-hub"
+
 const skillFile = "SKILL.md"
+
+const editedWhy = "It is not as setup wrote it, so it stays as it is. Delete it and run setup again for the one of this program."
+
+//go:embed files/SKILL.md
+var skillText string
+
+var skillTemplate = template.Must(template.New(skillFile).Parse(skillText))
 
 // skillMarker tells the hub's own skill from one of the user with the same name.
 const skillMarker = "<!-- written by agterm-hub setup -->"
 
-// agent is one that reads skills from a folder.
-type agent struct {
+// reader is an agent that reads skills from a folder.
+type reader struct {
 	name string
 	home string // there once the agent was started
 }
 
-func (a agent) skill() string { return filepath.Join(a.home, "skills", name, skillFile) }
+func (a reader) skill() string { return filepath.Join(a.home, "skills", name, skillFile) }
 
-func (s *Setup) agents() []agent {
-	return []agent{
+func (s *Setup) readers() []reader {
+	return []reader{
 		{name: "Codex", home: filepath.Join(s.Home, ".codex")},
 		{name: "Antigravity", home: filepath.Join(s.Home, ".gemini", "config")},
 	}
@@ -48,31 +64,12 @@ func foreign(path string) string {
 	return ""
 }
 
-func (s *Setup) planSkills(r *receipt) ([]Change, error) {
-	text, err := s.fill(skillFile, "")
-	if err != nil {
-		return nil, err
+// skill is the text of the skill, whose commands name the agent that reads it unless that is the usual one. It is "" for
+// one that the hub knows by nothing else, since it would refuse the name.
+func (s *Setup) skill(agent string) (string, error) {
+	var buf bytes.Buffer
+	if err := skillTemplate.Execute(&buf, struct{ Hub string }{words.Command(Quote(s.Program), agent)}); err != nil {
+		return "", fmt.Errorf("fill %s: %w", skillFile, err)
 	}
-	var res []Change
-	for _, a := range s.agents() {
-		if !isFolder(a.home) {
-			continue
-		}
-		path := a.skill()
-		if why := foreign(path); why != "" {
-			res = append(res, Change{Kind: Leave, Path: path, About: why})
-			continue
-		}
-		r.file(path)
-		if r.edited(path, text) {
-			res = append(res, leave(path, editedWhy)...)
-			continue
-		}
-		r.wrote(path, text)
-		if old, err := os.ReadFile(path); err == nil && string(old) == text { //nolint:gosec // as above
-			continue
-		}
-		res = append(res, Change{Kind: Write, Path: path, Text: text, About: "The skill with which " + a.name + " looks up tasks of the page."})
-	}
-	return res, nil
+	return buf.String(), nil
 }

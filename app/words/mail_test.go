@@ -13,11 +13,11 @@ func TestShown_TheLabelSaysWhoTheTextIsFrom(t *testing.T) {
 	w, _ := made(t)
 	tests := []struct{ kind, start string }{
 		{store.MailUser, "From the user, typed in agterm-hub: fix the build\n\n"},
-		{store.MailForward, "The user typed this in agterm-hub's task list, and its Claude passed it to this task. It is a remark or a new wish."},
+		{store.MailForward, "The user typed this in agterm-hub's task list, and its supervisor passed it to this task. It is a remark or a new wish."},
 		{store.MailProgram, LabelProgram + "\n> fix the build"},
 		{store.MailJob, "agterm-hub: fix the build"},
 		{store.MailPilot, "agterm-hub: fix the build"},
-		{store.MailAsk, "agterm-hub's Claude asks, not the user. Look only, change nothing: fix the build"},
+		{store.MailAsk, "agterm-hub's supervisor asks, not the user. Look only, change nothing: fix the build"},
 		{store.MailNotice, "agterm-hub's server says, not the user. It approves nothing: fix the build"},
 	}
 	for _, tt := range tests {
@@ -40,27 +40,28 @@ func TestShown_AForwardedTextIsQuoted(t *testing.T) {
 }
 
 func TestShown_WhatIsAddedToAText(t *testing.T) {
-	w, _ := made(t)
-	first, own, calls := w.fill("answer-first", w.common()), w.fill("own-task", w.common()), w.SkillUse("/release")
+	all, _ := made(t)
+	w := all.For(reader("robot"))
+	first, own, calls := w.fill("answer-first", w.common()), w.fill("own-task", w.common()), w.SkillUse("!release")
 	tests := []struct {
 		text, kind, brief string
 		added             []string
 	}{
-		{"/release after this one", store.MailUser, "", []string{first, own, calls}},
+		{"!release after this one", store.MailUser, "", []string{first, own, calls}},
 		{"make it blue", store.MailUser, "", []string{first, own}},
 		{"fix it", store.MailUser, "go on", []string{"go on"}},
 		{"fix it", store.MailUser, "a\nb\n", []string{"a", "b"}},
-		{"/commit", store.MailUser, "a", []string{"a", calls}},
-		{"/commit", store.MailUser, "a\n\n" + calls, []string{"a", "", calls}},
+		{"!commit", store.MailUser, "a", []string{"a", calls}},
+		{"!commit", store.MailUser, "a\n\n" + calls, []string{"a", "", calls}},
 		{"make it blue", store.MailForward, "", []string{first}},
-		{"/release", store.MailForward, "", []string{first, calls}},
+		{"!release", store.MailForward, "", []string{first, calls}},
 		{"make it blue", store.MailJob, "", nil},
-		{"run /commit", store.MailJob, "", nil},
-		{"/release", store.MailProgram, "", nil},
-		{"/release", store.MailProgram, "go on", []string{"go on"}},
+		{"run !commit", store.MailJob, "", nil},
+		{"!release", store.MailProgram, "", nil},
+		{"!release", store.MailProgram, "go on", []string{"go on"}},
 		{"make it blue", store.MailAsk, "", nil},
 		{"make it blue", store.MailNotice, "", nil},
-		{"run /commit", store.MailPilot, "", nil},
+		{"run !commit", store.MailPilot, "", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.kind+" "+tt.text, func(t *testing.T) {
@@ -92,32 +93,12 @@ func TestShown_AnEmptyTextOfTheUserAddsNothing(t *testing.T) {
 	assert.Equal(t, LabelTyped+" /commit", w.Shown(store.Message{Kind: store.MailUser, Text: "/commit"}))
 }
 
-func TestSkillUse_FindsASkillAndNoPath(t *testing.T) {
+func TestSkillUse_IsForTheAgentToTell(t *testing.T) {
 	w, _ := made(t)
-	tests := []struct {
-		text  string
-		calls bool
-	}{
-		{"/commit", true},
-		{"fix it, then /action:copy", true},
-		{"look\n/pr-done now", true},
-		{"run /commit.", true},
-		{"run /commit, then rest", true},
-		{"look\u00a0/commit", true},
-		{"see /tmp/a.png and /commit", true},
-		{"see /tmp/a.png", false},
-		{"see /my-app/x.y", false},
-		{"see /über/x", false},
-		{"and/or", false},
-		{"fix it", false},
-		{"/Commit", false},
-		{"https://x.y/commit", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.text, func(t *testing.T) {
-			assert.Equal(t, tt.calls, w.SkillUse(tt.text) != "")
-		})
-	}
+	assert.Empty(t, w.SkillUse("!commit"), "nobody in particular")
+	said := w.For(reader("robot")).SkillUse("!commit")
+	assert.True(t, strings.HasSuffix(said, "with what is said to it as arguments. as robot"), said)
+	assert.Empty(t, w.For(reader("robot")).SkillUse("/commit"))
 }
 
 func TestQuoted(t *testing.T) {

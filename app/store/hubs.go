@@ -6,8 +6,8 @@ import "context"
 func (s *Store) SaveHub(ctx context.Context, h Hub) error {
 	return s.tx(ctx, "save the hub of a window", func(c *conn) error {
 		h.Machine = c.machine
-		c.put(`INSERT OR REPLACE INTO hubs (window, machine, socket, session, pane, launcher, url)
-			VALUES (:window, :machine, :socket, :session, :pane, :launcher, :url)`, h)
+		c.put(`INSERT OR REPLACE INTO hubs (window, machine, socket, session, pane, launcher, url, agent)
+			VALUES (:window, :machine, :socket, :session, :pane, :launcher, :url, :agent)`, h)
 		return nil
 	})
 }

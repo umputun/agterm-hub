@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
@@ -38,30 +39,22 @@ func TestCenter_SupervisorStartsBeforeThePageCoversIt(t *testing.T) {
 	c.hub.Launcher = "claude2"
 	c.Show(t.Context())
 	assert.Equal(t, []string{"restart left", "overlay.open left"}, r.acts())
-	assert.Equal(t, "claude2 --effort low", r.app.Requests("session.restart")[0].Args["command"])
-	assert.Equal(t, "the rules", r.read(t, "CLAUDE.md"))
-	assert.Equal(t, "the chats", r.read(t, ".claude/agents/chat.md"))
-	assert.JSONEq(t, `{"env":{"AGTERM_STATUS_WRAPPER":"/usr/bin/true"},"permissions":{"allow":["Read","Grep","Glob"]}}`, r.read(t, ".claude/settings.json"))
+	assert.Equal(t, "claude2 --supervise", r.app.Requests("session.restart")[0].Args["command"])
+	assert.Equal(t, "the rules", r.read(t, "RULES.md"))
+	assert.Equal(t, "the chats", r.read(t, "agents/chat.md"))
 	st, err := os.Stat(r.router(r.app.Window()))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o700), st.Mode().Perm())
 }
 
-func TestCenter_CommandOfTheSupervisor(t *testing.T) {
+func TestCenter_ASupervisorBehindAnInterpreterIsKnown(t *testing.T) {
 	r := newRig(t)
-	r.set.Claude = []string{"claude", "claude2=~/.claude2"}
-	for _, tt := range []struct{ launcher, command, model, effort, want string }{
-		{"claude2", "", "", "low", "claude2 --effort low"},
-		{"gone", "", "", "", "claude"},
-		{"claude2", "boss --fast", "opus[1m]", "medium", "boss --fast --model 'opus[1m]' --fallback-model sonnet --effort medium"},
-		{"claude2", "", "sonnet", "", "claude2 --model sonnet"},
-	} {
-		r.set.SupervisorCommand, r.set.SupervisorModel, r.set.SupervisorEffort = tt.command, tt.model, tt.effort
-		own, err := r.launchers()
-		require.NoError(t, err)
-		assert.Equal(t, tt.want, r.Center(store.Hub{Launcher: tt.launcher}, "", "").command(own))
-		assert.Equal(t, tt.command != "", own.isClaude("boss"))
-	}
+	r.status, r.set.SupervisorCommand = "idle", "node /opt/tools/cli.js"
+	c := r.center(atShell)
+	assert.Equal(t, []int{1, 0}, []int{r.starts(t, c), r.starts(t, c)})
+	r.rules = "new rules"
+	assert.Equal(t, []int{1, 0}, []int{r.starts(t, c), r.starts(t, c)})
+	assert.Equal(t, []string{pageURL}, r.pages(c))
 }
 
 func TestCenter_PageStaysClosedOverASupervisorThatIsNotReady(t *testing.T) {
@@ -74,12 +67,12 @@ func TestCenter_PageStaysClosedOverASupervisorThatIsNotReady(t *testing.T) {
 	}
 	c.Show(t.Context())
 	assert.Equal(t, []string{"restart left", "notify"}, r.acts())
-	assert.Equal(t, []string{"there is no command claude in your shell. Install Claude Code, or name the command that starts it in the settings of the hub"},
+	assert.Equal(t, []string{"there is no command claude in your shell. Install the agent, or name the command that starts it in the settings of the hub"},
 		r.notices())
 	r.app.ForgetRequests()
 	r.set.Claude = nil
 	c.Show(t.Context())
-	assert.Equal(t, []string{errNoClaude.Error()}, r.notices())
+	assert.Equal(t, []string{errNoCommand.Error()}, r.notices())
 }
 
 func TestCenter_PaneWhoseShellIsStillStartingGetsItsSupervisor(t *testing.T) {
@@ -88,7 +81,7 @@ func TestCenter_PaneWhoseShellIsStillStartingGetsItsSupervisor(t *testing.T) {
 	id, err := client.NewSession(t.Context(), agterm.NewSession{Window: r.app.Window(), Cwd: "/tmp", Name: "agterm-hub"})
 	require.NoError(t, err)
 	r.app.ForgetRequests()
-	r.Center(store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: id}, pageURL, "").Show(t.Context())
+	r.Center(store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: id, Agent: "claude"}, pageURL, "").Show(t.Context())
 	assert.Equal(t, []string{"restart left", "overlay.open left"}, r.acts())
 }
 
@@ -120,7 +113,7 @@ func TestCenter_RunningSupervisorIsStartedAgainOnlyWithAnotherSetup(t *testing.T
 			assert.Equal(t, []string{pageURL}, r.pages(c))
 		})
 	}
-	assert.Equal(t, "new rules", r.read(t, "CLAUDE.md"))
+	assert.Equal(t, "new rules", r.read(t, "RULES.md"))
 	r.set.SupervisorModel = "opus"
 	assert.Equal(t, []int{1, 0}, []int{r.starts(t, c), r.starts(t, c)})
 	require.NoError(t, os.WriteFile(c.startedWith(), []byte("{"), 0o600))
@@ -185,13 +178,29 @@ func TestCenter_SupervisorOfACommandTheSettingsNoLongerHave(t *testing.T) {
 	}
 }
 
+func TestCenter_ASupervisorIsKnownByTheCommandItWasStartedWith(t *testing.T) {
+	for _, tt := range []struct {
+		had  string
+		runs []string
+		want bool
+	}{
+		{"work claude --fast", []string{"sh", "/opt/work", "claude"}, true},
+		{"work claude", []string{"htop"}, false},
+		{"", []string{"htop"}, false},
+		{"work claude", nil, false},
+	} {
+		node := agterm.Session{Foreground: tt.runs}
+		assert.Equal(t, tt.want, newRig(t).center(nil).runs(agent.Supervisor{Command: tt.had}, node), "%+v", tt)
+	}
+}
+
 func TestCenter_EachWindowKnowsItsOwnSupervisor(t *testing.T) {
 	r := newRig(t)
 	r.status = "idle"
 	one := r.center(atShell)
 	window := r.app.AddWindow(agtermtest.Window{Name: "other"})
 	id := r.app.AddSession(agtermtest.Session{Window: window})
-	two := r.Center(store.Hub{Window: window, Socket: r.app.Socket(), Session: id}, pageURL, "")
+	two := r.Center(store.Hub{Window: window, Socket: r.app.Socket(), Session: id, Agent: "claude"}, pageURL, "")
 	assert.Equal(t, []int{1, 1}, []int{r.starts(t, one), r.starts(t, two)})
 	r.rules = "new rules"
 	assert.Equal(t, []int{1, 1, 0, 0}, []int{r.starts(t, one), r.starts(t, two), r.starts(t, one), r.starts(t, two)})
@@ -249,7 +258,7 @@ func TestCenter_SupervisorThatMayBeNewIsNotTakenForTheOldOne(t *testing.T) {
 		{"agterm does not answer", func(r *rig, _ *Center) { r.app.Fail(agtermtest.Fault{Cmd: "session.restart", Drop: true}) }, "start the supervisor"},
 		{"it does not get ready", func(r *rig, _ *Center) {
 			r.app.Fail(agtermtest.Fault{Cmd: "session.text", Refuse: "busy"})
-		}, "read the screen of the supervisor: busy"},
+		}, "look whether the supervisor is ready: read the screen of the session: busy"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newRig(t)
@@ -274,7 +283,7 @@ func TestSessions_NewCenterStandsFirstInTheSidebar(t *testing.T) {
 		require.NoError(t, err)
 		s, ok := r.app.Session(h.Session)
 		require.True(t, ok)
-		assert.Equal(t, store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: s.ID, Pane: s.Left.ID, Launcher: launcher}, h)
+		assert.Equal(t, store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: s.ID, Pane: s.Left.ID, Launcher: launcher, Agent: "claude"}, h)
 		assert.Equal(t, []any{"agterm-hub", r.router(r.app.Window()), "", true}, []any{s.Name, s.Cwd, s.Workspace, s.Selected})
 		assert.Equal(t, s.ID, r.app.Sessions()[0].ID)
 	}
@@ -295,5 +304,5 @@ func TestSessions_NewCenterThatFails(t *testing.T) {
 	require.EqualError(t, err, "open the session of the hub: busy")
 	r.set.Claude = nil
 	_, err = r.NewCenter(t.Context(), r.app.Window(), r.app.Socket(), agterm.Session{})
-	require.ErrorIs(t, err, errNoClaude)
+	require.ErrorIs(t, err, errNoCommand)
 }

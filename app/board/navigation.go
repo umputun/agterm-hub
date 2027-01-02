@@ -101,12 +101,7 @@ func (w *Window) OpenFiles(ctx context.Context, task int64) error {
 	if s == nil {
 		return errSessionClosed
 	}
-	path := w.Hooks.Log(t.Pane)
-	// its pane can be on another conversation by now, in another worktree
-	if stem(path) != t.Conversation {
-		path, _ = w.FindLog(t.Conversation)
-	}
-	return w.openHere(ctx, "files", agterm.Overlay{Folder: w.Sessions.WorkFolder(*s, path, t)})
+	return w.openHere(ctx, "files", agterm.Overlay{Folder: w.Sessions.WorkFolder(*s, t)})
 }
 
 // Jump leaves the page for the task's session, with the review the user is to answer in front, else with the keyboard in

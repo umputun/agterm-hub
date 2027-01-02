@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 func (b *bench) bTask(id int64) store.Task {
@@ -160,7 +160,7 @@ func TestWindow_ReplyGoesOutUnchangedAndEmptiesItsBox(t *testing.T) {
 
 func TestWindow_TaskOfAnotherWindowIsOutOfReach(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		other, _, err := b.Store.Join(b.ctx(), store.Joining{Task: store.Task{Window: "other", Session: "S9", Pane: "P9", Conversation: "C9", Project: b.project, Title: "theirs"}, About: "theirs"})
+		other, _, err := b.Store.Join(b.ctx(), store.Joining{Task: store.Task{Window: "other", Agent: "claude", Session: "S9", Pane: "P9", Conversation: "C9", Project: b.project, Title: "theirs"}, About: "theirs"})
 		require.NoError(t, err)
 		require.ErrorIs(t, b.bSend(store.Draft{View: store.ViewTasks, Text: "go", Task: other.ID, Conversation: "C9"}), errNotListed)
 		_, err = b.Details(b.ctx(), other.ID)
@@ -191,7 +191,7 @@ func TestWindow_TextIsRefusedWhileItsSessionCannotTakeIt(t *testing.T) {
 			name, why string
 			change    func()
 		}{
-			{"a question dialog", errWaitsThere.Error(), func() { b.turns[b.logs[task.Pane]].Ask = &transcript.Ask{ID: "q"} }},
+			{"a question dialog", errWaitsThere.Error(), func() { b.turns[b.talks[task.Pane]].Ask = &agent.Ask{ID: "q"} }},
 			{"a permission", errWaitsThere.Error(), func() {
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
 			}},
@@ -199,7 +199,7 @@ func TestWindow_TextIsRefusedWhileItsSessionCannotTakeIt(t *testing.T) {
 				b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: left, Kind: "document", Title: "Plan"})
 			}},
 			{"nobody listens", errNotListening.Error(), func() { b.ends(task, "ok"); b.deaf[task.Pane] = true }},
-			{"no hook told of it yet", errUnheard.Error(), func() { b.logs[task.Pane] = "" }},
+			{"no hook told of it yet", errUnheard.Error(), func() { b.talks[task.Pane] = "" }},
 			{"another conversation", errEnded.Error(), func() { b.runs(task.Session, "else") }},
 			{"a shell", errEnded.Error(), func() {
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Left.Foreground, s.Left.Shell = nil, "zsh" })
@@ -225,7 +225,7 @@ func TestWindow_TextWaitsForTheHookThatStartsRightAfterATurn(t *testing.T) {
 		task := b.task("fix the lexer")
 		b.ends(task, "ok")
 		began := time.Now()
-		b.hooks.TakesFunc = func(pane string, _ transcript.Turn) bool { return pane != task.Pane || time.Since(began) > time.Second }
+		b.coder.TakesFunc = func(pane string, _ agent.Turn) bool { return pane != task.Pane || time.Since(began) > time.Second }
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "next")))
 		assert.Len(t, b.bMail(task.Session), 1)
 		assert.Less(t, time.Since(began), 2*time.Second)
@@ -235,15 +235,15 @@ func TestWindow_TextWaitsForTheHookThatStartsRightAfterATurn(t *testing.T) {
 func TestWindow_TextToATurnThatWasCutOffWakesItsSession(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		turn := b.turns[b.logs[task.Pane]]
-		turn.State, turn.Ended, turn.Cut = transcript.Stopped, b.now(), transcript.Interrupted
+		turn := b.turns[b.talks[task.Pane]]
+		turn.State, turn.Ended, turn.Cut = agent.Stopped, b.now(), agent.Interrupted
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = "", nil })
-		b.hooks.TakesFunc = func(pane string, _ transcript.Turn) bool { return pane != task.Pane }
-		b.hooks.CutOffFunc = func(pane string, turn transcript.Turn, typed float64) bool {
-			return pane == task.Pane && turn.State == transcript.Stopped && typed > turn.Ended
+		b.coder.TakesFunc = func(pane string, _ agent.Turn) bool { return pane != task.Pane }
+		b.coder.CutOffFunc = func(pane string, turn agent.Turn, typed float64) bool {
+			return pane == task.Pane && turn.State == agent.Stopped && typed > turn.Ended
 		}
 		woken := []string{}
-		b.hooks.DeliverFunc = func(pane string, wake bool) {
+		b.coder.NotifyFunc = func(pane string, wake bool) {
 			if wake {
 				woken = append(woken, pane)
 			}
@@ -305,10 +305,10 @@ func TestWindow_TextsWaitForASessionThatStarts(t *testing.T) {
 			<-go1
 			return b.open(ctx, o)
 		}
-		b.hooks.ListensFunc = func(string) bool { return listens }
-		b.hooks.TakesFunc = func(string, transcript.Turn) bool { return listens }
+		b.coder.ListensFunc = func(string) bool { return listens }
+		b.coder.TakesFunc = func(string, agent.Turn) bool { return listens }
 		entry := b.bTyped("fix the lexer")
-		task, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: "lexer"}, Words: "fix the lexer"})
+		task, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: "lexer"}, Words: "fix the lexer"})
 		require.NoError(t, err)
 		require.NoError(t, b.Store.FinishEntry(b.ctx(), b.id, entry))
 		b.round()
@@ -380,7 +380,7 @@ func TestWindow_TextForASessionThatNeverStartedGoesWithTheNextOne(t *testing.T) 
 func bAssigned(b *bench, title, words string) int64 {
 	b.t.Helper()
 	entry := b.bTyped(words)
-	_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: words})
+	_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: title}, Words: words})
 	require.NoError(b.t, err)
 	return entry
 }
@@ -438,12 +438,12 @@ func TestWindow_TextAtACompletedTaskWhoseSessionClosedIsPlacedByTheSupervisor(t 
 func TestWindow_CompletedTaskIsClosedOnlyWhenItsSessionIsKnownToBeGone(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.bFinished("fix the lexer", "done")
-		log := b.logs[task.Pane]
-		b.logs[task.Pane] = ""
+		log := b.talks[task.Pane]
+		b.talks[task.Pane] = ""
 		b.round()
 		assert.False(t, b.rowAt(task.ID).Closed)
 		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "now the docs")), errUnreadable)
-		b.logs[task.Pane] = log
+		b.talks[task.Pane] = log
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "now the docs")))
 		assert.Equal(t, []string{"now the docs"}, b.takes(task))
 		assert.Equal(t, int64(0), b.bTask(task.ID).Result)
@@ -472,9 +472,9 @@ func TestWindow_OfferedTextForWorkThatIsOverGoesOnlyWhereItBelongs(t *testing.T)
 	inWindow(t, func(b *bench) {
 		task := b.bFinished("fix the lexer", "done")
 		offered := b.bOffer(task.ID, "yes")
-		turn := b.turns[b.logs[task.Pane]]
+		turn := b.turns[b.talks[task.Pane]]
 		time.Sleep(time.Second)
-		turn.Typed = []transcript.Text{{Text: "now the docs", At: b.now()}}
+		turn.Typed = []agent.Text{{Text: "now the docs", At: b.now()}}
 		turn.Started, turn.Ended = b.now(), b.now()
 		require.ErrorIs(t, b.SendOffered(b.ctx(), offered, task.Conversation, 0), errWentOn)
 
@@ -500,7 +500,7 @@ func TestWindow_OfferedTextForACompletedTaskWhoseSessionClosedGoesOnInANewOne(t 
 		mail := b.bMail(now.Session)
 		require.Len(t, mail, 1)
 		assert.Equal(t, "yes", mail[0].Text)
-		assert.Equal(t, b.Words.Continues(), mail[0].Brief)
+		assert.Equal(t, b.wordsFor("claude").Continues(), mail[0].Brief)
 	})
 }
 
@@ -520,7 +520,7 @@ func TestWindow_TextForAPausedTaskHasItGoOn(t *testing.T) {
 			opened := b.sessions.OpenCalls()
 			require.NotNil(t, opened[len(opened)-1].O.How)
 			got := slices.DeleteFunc(b.bMail(b.bTask(task.ID).Session), func(m store.Message) bool { return m.Kind == store.MailNotice })
-			assert.Equal(t, []string{b.Words.Resumed(), "use blue"}, bTexts(got))
+			assert.Equal(t, []string{b.wordsFor("claude").Resumed(), "use blue"}, bTexts(got))
 		}
 	})
 }
@@ -560,7 +560,7 @@ func TestWindow_LastWordsOfASessionStayAboveTheTextThatFollows(t *testing.T) {
 				offered = b.bOffer(task.ID, "stop")
 			}
 			time.Sleep(time.Second)
-			turn := b.turns[b.logs[task.Pane]]
+			turn := b.turns[b.talks[task.Pane]]
 			turn.Said, turn.SaidAt = "Preparing the merge.", b.now()
 			at := b.now()
 			time.Sleep(time.Second)

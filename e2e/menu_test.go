@@ -198,14 +198,14 @@ func TestMenu_OfSelectedTextIsAboutTheseWordsWhereThePointerIsOnThem(t *testing.
 	p, _, _, _ := h.three()
 	h.claude("S1").run("stage", "reviewing", "one needle in the hay")
 	p.openTask("one")
-	p.waitFor("#lines .claude p")
+	p.waitFor("#lines .agent p")
 	for _, one := range []struct{ name, query string }{{"Quote in the box", ""}, {"Search for it", "needle"}} {
-		assert.Equal(t, []string{"Copy", "Quote in the box", "New task from it", "Search for it"}, p.menuAt(p.marks("#lines .claude p", 4, 10)))
+		assert.Equal(t, []string{"Copy", "Quote in the box", "New task from it", "Search for it"}, p.menuAt(p.marks("#lines .agent p", 4, 10)))
 		assert.Equal(t, "needle", p.str("String(getSelection())"))
 		p.choose(one.name)
 		assert.Equal(t, []string{"> needle\n\n", one.query}, []string{p.box(), p.str("document.getElementById('query').value")})
 	}
-	p.marks("#lines .claude p", 4, 10)
+	p.marks("#lines .agent p", 4, 10)
 	assert.Contains(t, p.menu(".task >> text=two"), "Show only web")
 	assert.Empty(t, p.str("String(getSelection())"))
 }
@@ -387,7 +387,7 @@ func TestMenu_AnAnswerThatCameInUnderItStaysUnreadAsItsEntryLeavesTheTask(t *tes
 			c := h.claude("S1")
 			c.run("stage", "reviewing", "a note")
 			p.openTask("one")
-			p.waitFor("#lines .claude p")
+			p.waitFor("#lines .agent p")
 			p.quiet()
 			if name == "Move to Done" {
 				c.ends("Done.")
@@ -395,7 +395,7 @@ func TestMenu_AnAnswerThatCameInUnderItStaysUnreadAsItsEntryLeavesTheTask(t *tes
 				p.quiet()
 			}
 			if strings.HasPrefix(name, "New") {
-				p.menu("#lines .claude p")
+				p.menu("#lines .agent p")
 			} else {
 				p.menu("#about h2")
 			}

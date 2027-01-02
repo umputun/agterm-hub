@@ -34,30 +34,30 @@ func TestProgram_SurvivesAnUpgrade(t *testing.T) {
 }
 
 func TestPrograms_Run(t *testing.T) {
-	t.Setenv(configVariable, "/of/this/process")
-	show := []string{"-c", `printf %s "${CLAUDE_CONFIG_DIR-none}"`}
+	t.Setenv("HUB_TEST", "/of/this/process")
+	show := []string{"-c", `printf %s "${HUB_TEST-none}"`}
 
-	out, err := Programs{}.Run(t.Context(), "", "/bin/sh", show)
+	out, err := Programs{}.Run(t.Context(), []string{"HUB_TEST="}, "/bin/sh", show)
 	require.NoError(t, err)
 	assert.Equal(t, "none", string(out))
-	out, err = Programs{}.Run(t.Context(), "/a b", "/bin/sh", show)
+	out, err = Programs{}.Run(t.Context(), []string{"HUB_TEST=/a b"}, "/bin/sh", show)
 	require.NoError(t, err)
 	assert.Equal(t, "/a b", string(out))
 
-	out, err = Programs{}.Run(t.Context(), "", "/bin/sh", []string{"-c", "echo out; echo why >&2; exit 3"})
+	out, err = Programs{}.Run(t.Context(), []string{"HUB_TEST="}, "/bin/sh", []string{"-c", "echo out; echo why >&2; exit 3"})
 	require.ErrorContains(t, err, "why")
 	assert.Equal(t, "out\n", string(out))
-	_, err = Programs{}.Run(t.Context(), "", "/bin/sh", []string{"-c", "exit 3"})
+	_, err = Programs{}.Run(t.Context(), []string{"HUB_TEST="}, "/bin/sh", []string{"-c", "exit 3"})
 	require.ErrorContains(t, err, "exit status 3")
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err = Programs{}.Run(ctx, "", "/bin/sh", show)
+	_, err = Programs{}.Run(ctx, []string{"HUB_TEST="}, "/bin/sh", show)
 	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestQuote(t *testing.T) {
-	assert.Equal(t, "/opt/bin/agterm-hub", quote("/opt/bin/agterm-hub"))
-	assert.Equal(t, `'/it'\''s here/hub'`, quote("/it's here/hub"))
-	assert.Equal(t, "''", quote(""))
+	assert.Equal(t, "/opt/bin/agterm-hub", Quote("/opt/bin/agterm-hub"))
+	assert.Equal(t, `'/it'\''s here/hub'`, Quote("/it's here/hub"))
+	assert.Equal(t, "''", Quote(""))
 }

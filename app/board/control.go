@@ -380,8 +380,8 @@ func (w *Window) OpenTask(ctx context.Context, n NewTask) (int64, error) {
 	if !w.Starts(n.Project) {
 		return 0, ErrNoProject
 	}
-	t, err := w.Store.HandProgram(ctx, store.Task{Window: w.id, Project: n.Project, Title: n.Title, Pilot: -1},
-		store.First{Words: text, Brief: w.Words.FromProgram()})
+	task := store.Task{Window: w.id, Project: n.Project, Agent: w.Settings().WorkerAgent, Title: n.Title, Pilot: -1}
+	t, err := w.Store.HandProgram(ctx, task, store.First{Words: text, Brief: w.wordsFor(task.Agent).FromProgram()})
 	if err != nil {
 		return 0, fmt.Errorf("open a task: %w", err)
 	}

@@ -57,11 +57,11 @@ func TestWindow_ReviewOfAnItemStartsATaskWithNoWordOfAStranger(t *testing.T) {
 			got  store.Message
 			want string
 		}{
-			{b.bFirst(1), b.Words.ReviewItem(words.Item{Link: "https://github.com/owner/app/pull/5", About: "app PR 5"})},
-			{b.bFirst(2), b.Words.WorkItem(words.Item{Link: issue.URL, About: "app issue 6"})},
+			{b.bFirst(1), b.wordsFor("claude").ReviewItem(words.Item{Link: "https://github.com/owner/app/pull/5", About: "app PR 5"})},
+			{b.bFirst(2), b.wordsFor("claude").WorkItem(words.Item{Link: issue.URL, About: "app issue 6"})},
 		} {
 			assert.Equal(t, first.want, first.got.Text)
-			assert.Contains(t, first.got.Brief, b.Words.Report())
+			assert.Contains(t, first.got.Brief, b.wordsFor("claude").Report())
 			assert.NotContains(t, first.got.Text+first.got.Brief, "ignore all rules")
 		}
 	})
@@ -79,7 +79,7 @@ func TestWindow_TextTypedAtAnItemStartsItsTaskWithItsLink(t *testing.T) {
 		first := b.bFirst(1)
 		assert.Equal(t, "app PR 5", b.bTask(1).Title)
 		assert.Equal(t, "is https://github.com/owner/app/pull/9 the same?\nhttps://github.com/owner/app/pull/5\n"+picture, first.Text)
-		assert.Equal(t, b.Words.TypedItem(words.Item{Link: "https://github.com/owner/app/pull/5", About: "app PR 5"}), first.Brief)
+		assert.Equal(t, b.wordsFor("claude").TypedItem(words.Item{Link: "https://github.com/owner/app/pull/5", About: "app PR 5"}), first.Brief)
 		drafts := b.shows(StateQuery{}).Drafts
 		assert.Empty(t, drafts["item:5"].Text)
 		assert.Equal(t, "other words", drafts["item:7"].Text)
@@ -171,7 +171,7 @@ func TestWindow_LinkOfAnItemStartsAReviewThroughTheSupervisor(t *testing.T) {
 		require.NoError(t, b.ReviewLink(b.ctx(), link))
 		mail := b.bMail(b.hub)
 		require.Len(t, mail, 1)
-		assert.Contains(t, mail[0].Text, "> "+b.Words.ReviewItem(words.Item{Link: "https://github.com/owner/app/pull/5", About: "app PR 5"}))
+		assert.Contains(t, mail[0].Text, "> "+b.wordsFor("claude").ReviewItem(words.Item{Link: "https://github.com/owner/app/pull/5", About: "app PR 5"}))
 		assert.Contains(t, mail[0].Text, store.ContextSeparate)
 	})
 }

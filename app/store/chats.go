@@ -97,7 +97,7 @@ func (s *Store) AnswerQuestion(ctx context.Context, window string, entry int64, 
 			about.View, about.Chat = ViewAsked, c.newChat(window)
 			c.exec("UPDATE log SET view = ?, chat = ? WHERE id = ?", about.View, about.Chat, entry)
 		}
-		c.addEntry(Entry{Window: window, View: about.View, Author: AuthorClaude, Kind: KindText, Text: text, ReplyTo: entry,
+		c.addEntry(Entry{Window: window, View: about.View, Author: AuthorSupervisor, Kind: KindText, Text: text, ReplyTo: entry,
 			Context: KindAnswer, Chat: about.Chat})
 		return nil
 	})

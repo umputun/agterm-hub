@@ -128,7 +128,7 @@ func ofNoSession(env []string) []string {
 	return slices.DeleteFunc(slices.Clone(env), func(one string) bool {
 		name, _, _ := strings.Cut(one, "=")
 		return strings.HasPrefix(name, "AGT_") || strings.HasPrefix(name, "AGTERM_") && !strings.HasPrefix(name, "AGTERM_HUB_") ||
-			slices.Contains([]string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR"}, name)
+			slices.Contains(hub.SessionEnv(), name)
 	})
 }
 

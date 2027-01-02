@@ -63,15 +63,15 @@ func TestSessions_WorkFolderIsTheProjectOrOneOfItsWorktrees(t *testing.T) {
 		{"outside of a project without git", "/etc", plain, plain, plain},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			path := ""
+			conversation := ""
 			if tt.claude != "" {
-				path = filepath.Join(t.TempDir(), "a.jsonl")
-				file(t, path, `{"cwd":"`+tt.claude+`"}`+"\n")
+				conversation = "abab-1"
+				r.talks = map[string]talk{"abab-1": {folder: tt.claude}}
 			}
-			assert.Equal(t, tt.want, r.WorkFolder(agterm.Session{Cwd: tt.pane}, path, store.Task{Project: tt.project}))
+			assert.Equal(t, tt.want, r.WorkFolder(agterm.Session{Cwd: tt.pane}, store.Task{Agent: "claude", Project: tt.project, Conversation: conversation}))
 		})
 	}
-	assert.Equal(t, tree, r.WorkFolder(agterm.Session{Cwd: tree}, filepath.Join(app, "no.jsonl"), store.Task{Project: app}), "a log that is gone")
+	assert.Equal(t, tree, r.WorkFolder(agterm.Session{Cwd: tree}, store.Task{Agent: "claude", Project: app, Conversation: "gone"}), "a conversation that is gone")
 }
 
 func TestProjectsOf(t *testing.T) {
@@ -167,4 +167,15 @@ func TestSessions_UnreadableFolderHidesNoOther(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) }) //nolint:gosec // the folder has to be removed
 	r.set.ProjectFolders = []string{locked}
 	assert.Equal(t, []string{open, beside}, r.Projects([]string{open}))
+}
+
+func TestTop(t *testing.T) {
+	dir := t.TempDir()
+	at := func(rel string) string { return filepath.Join(dir, rel) }
+	for _, folder := range []string{"app/.claude/worktrees/fix/.git", "app/.claude/worktrees/fix/docs", "app/web/src", "notes"} {
+		require.NoError(t, os.MkdirAll(at(folder), 0o750))
+	}
+	assert.Equal(t, at("app/.claude/worktrees/fix"), topOf(at("app/.claude/worktrees/fix/docs"), at("app")))
+	assert.Equal(t, at("app/web"), topOf(at("app/web/src"), at("app/web")))
+	assert.Equal(t, at("notes"), topOf(at("notes"), at("app")))
 }

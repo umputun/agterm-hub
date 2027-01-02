@@ -14,7 +14,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // Checkout is the main checkout that holds a folder, also for one of its worktrees, "" outside of git.
@@ -62,22 +61,27 @@ func projectOf(node agterm.Session) string {
 	return cwd
 }
 
-// WorkFolder is the folder with the files of a task: the worktree its Claude was in last, or its pane without a log, else
-// the project.
-func (s *Sessions) WorkFolder(node agterm.Session, path string, task store.Task) string {
-	cwd := ""
-	if path != "" {
-		var err error
-		if cwd, err = transcript.Cwd(path); err != nil {
-			log.Printf("[WARN] find the folder of task %d: %v", task.ID, err)
-		}
+// WorkFolder is the folder with the files of a task: the worktree its conversation was in last, or its pane when that is
+// not known, else the project.
+func (s *Sessions) WorkFolder(node agterm.Session, task store.Task) string {
+	cwd, err := s.p.Agents.Of(task.Agent).Folder(task.Conversation)
+	if err != nil {
+		log.Printf("[WARN] find the folder of task %d: %v", task.ID, err)
 	}
-	top := transcript.Top(cmp.Or(cwd, node.Cwd, task.Project), task.Project)
+	top := topOf(cmp.Or(cwd, node.Cwd, task.Project), task.Project)
 	// a session can go to any folder by itself, and agterm runs git in what it opens
 	if resolved(Checkout(top)) != resolved(task.Project) {
 		return task.Project
 	}
 	return top
+}
+
+// resolved is a path without links, or as it is when it cannot be followed.
+func resolved(path string) string {
+	if at, err := filepath.EvalSymlinks(path); err == nil {
+		return at
+	}
+	return path
 }
 
 // ProjectsOf is the project of each terminal of the window that stands under no other session, but for the hub and the
@@ -213,4 +217,21 @@ func rank(last bool) int {
 		return 1
 	}
 	return 0
+}
+
+// topOf is the checkout, worktree or project a folder is in, where an agent finds the settings of the project, else the
+// folder itself.
+func topOf(folder, project string) string {
+	folder = filepath.Clean(folder)
+	for up := folder; ; up = filepath.Dir(up) {
+		if up == project {
+			return up
+		}
+		if _, err := os.Stat(filepath.Join(up, ".git")); err == nil {
+			return up
+		}
+		if up == filepath.Dir(up) {
+			return folder
+		}
+	}
 }

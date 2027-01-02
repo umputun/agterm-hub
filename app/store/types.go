@@ -8,11 +8,11 @@ import (
 
 // authors of a line
 const (
-	AuthorUser    = "user"
-	AuthorClaude  = "claude" // the supervisor
-	AuthorSession = "session"
-	AuthorServer  = "server"
-	AuthorProgram = "program" // of a text that came through ctl, which is never the user's
+	AuthorUser       = "user"
+	AuthorSupervisor = "supervisor"
+	AuthorSession    = "session"
+	AuthorServer     = "server"
+	AuthorProgram    = "program" // of a text that came through ctl, which is never the user's
 )
 
 // views a line stands in
@@ -92,6 +92,7 @@ type Hub struct {
 	Pane     string `db:"pane"`
 	Launcher string `db:"launcher"`
 	URL      string `db:"url"`
+	Agent    string `db:"agent"` // the name of the one that supervises
 }
 
 // Task is work the user gave, or a session that was added to follow it.
@@ -101,7 +102,8 @@ type Task struct {
 	Machine      string  `db:"machine"`
 	Session      string  `db:"session"`      // "" until its session exists and while it is paused
 	Pane         string  `db:"pane"`         // id of the pane
-	Conversation string  `db:"conversation"` // "" until its Claude is known, also after a pause
+	Conversation string  `db:"conversation"` // "" until that of its agent is known, also after a pause
+	Agent        string  `db:"agent"`        // the name of the one that works on it, which alone can go on with its conversation
 	Project      string  `db:"project"`
 	Title        string  `db:"title"`
 	Reply        string  `db:"reply"`
@@ -233,7 +235,7 @@ func NewPlace(window string) Place {
 	return Place{Window: window, View: ViewTasks, TasksSorted: true, FullNames: true, Split: 0.5}
 }
 
-// Message is one text for the Claude in one pane.
+// Message is one text for the agent in one pane.
 type Message struct {
 	ID           string   `db:"id"`
 	Machine      string   `db:"machine"`

@@ -6,78 +6,48 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 )
 
-func TestProgram(t *testing.T) {
-	for want, all := range map[string][][]string{
-		"": {nil, {"/bin/sh", "-c", ""}, {"/bin/sh", "-c", "env A=1"}},
-		"claude2": {{"claude2"}, {"/bin/sh", "/usr/local/bin/claude2", "--resume", "x"}, {"/bin/bash", "-c", "exec env A=1 '/opt/claude2' --x"},
-			{"/bin/sh", "-c", `A="a b" '/opt/a folder/claude2' --x`}},
-		"vim":  {{"/usr/bin/vim", "/home/user/claude"}},
-		"zsh":  {{"/bin/zsh"}},
-		"node": {{"node", "claude"}},
-	} {
-		for _, args := range all {
-			assert.Equal(t, want, program(args), "%v", args)
-		}
-	}
-}
-
-func TestSessions_CommandsOfTheSettings(t *testing.T) {
-	r := newRig(t)
-	r.set.Claude = []string{"claude", "claude2=~/.claude2", "/opt/bin/claude3 --effort=high = /srv/claude3", "claude4 --model=x"}
-	own, err := r.launchers()
-	require.NoError(t, err)
-	assert.Equal(t, []config.Account{
-		{Line: "claude", Name: "claude", Folder: r.p.Home + "/.claude"},
-		{Line: "claude2", Name: "claude2", Folder: r.p.Home + "/.claude2"},
-		{Line: "/opt/bin/claude3 --effort=high", Name: "claude3", Folder: "/srv/claude3"},
-		{Line: "claude4 --model=x", Name: "claude4", Folder: r.p.Home + "/.claude"},
-	}, own.claude)
-	// regression: the folder of an option was taken for the config folder, and a quote ended the name of the program
-	r.set.Claude = []string{"claude --settings=/etc/s.json", `A="a b" '/opt/a folder/claude2'=~/.claude2`}
-	own, err = r.launchers()
-	require.NoError(t, err)
-	assert.Equal(t, []config.Account{
-		{Line: "claude --settings=/etc/s.json", Name: "claude", Folder: r.p.Home + "/.claude"},
-		{Line: `A="a b" '/opt/a folder/claude2'`, Name: "claude2", Folder: r.p.Home + "/.claude2"},
-	}, own.claude)
-	r.set.Claude = nil
-	_, err = r.launchers()
-	require.ErrorContains(t, err, "no command for Claude Code is set")
-}
-
-func TestLaunchers_StartThePanesOfASessionAfresh(t *testing.T) {
-	s := New(Params{Home: "/home/user", Settings: func() config.Settings {
-		return config.Settings{Claude: []string{"work=~/.work", "claude2=~/.claude2"}, Codex: "codex2 --fast", Agy: "agy", PermissionMode: "plan"}
-	}})
-	own, err := s.launchers()
-	require.NoError(t, err)
-	tests := []struct {
-		name        string
-		left, right []string
-		want, peer  string
+func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
+	plain := config.Settings{Claude: []string{"work", "claude2"}, Codex: "codex2 --fast", Agy: "agy"}
+	wrapped := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "work claude", Codex: "work codex --fast", Agy: "agy"}
+	script := config.Settings{Claude: []string{"claude"}, Codex: "/opt/tools/codex-session.py", Agy: "agy"}
+	for _, tt := range []struct {
+		name  string
+		set   config.Settings
+		right []string
+		want  string
 	}{
-		{"a shell", nil, nil, "work", ""},
-		{"a second account with its arguments", []string{"/bin/sh", "/opt/claude2", "--resume", "x"}, []string{"codex", "resume"}, "claude2", "codex2 --fast"},
-		{"the program behind any of them", []string{"claude", "-c"}, []string{"codex2"}, "work", "codex2 --fast"},
-		{"another program", []string{"vim", "claude2"}, []string{"agy"}, "work", "agy"},
-		{"a second claude", []string{"work"}, []string{"claude2", "x"}, "work", "claude2 --permission-mode plan"},
-		{"no agent beside it", []string{"work"}, []string{"htop"}, "work", ""},
-	}
-	for _, tt := range tests {
+		{"a shell", plain, nil, ""},
+		{"codex by its own name", plain, []string{"codex", "resume"}, "codex2 --fast"},
+		{"codex by that of the settings", plain, []string{"codex2"}, "codex2 --fast"},
+		{"agy", plain, []string{"agy"}, "agy"},
+		{"one that works on tasks", plain, []string{"sh", "/opt/claude2", "x"}, "claude2 --again"},
+		{"no agent", plain, []string{"htop"}, ""},
+		{"codex behind the wrapper of the supervisor", wrapped, []string{"sh", "/opt/work", "codex", "resume"}, "work codex --fast"},
+		{"codex in a framework of python", script, []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/tools/codex-session.py", "resume", "x"}, "/opt/tools/codex-session.py"},
+		{"codex in a python of a version", script, []string{"/usr/bin/python3.13", "/opt/tools/codex-session.py"}, "/opt/tools/codex-session.py"},
+		{"a prompt that names codex", plain, []string{"claude2", "codex"}, "claude2 --again"},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			node := agterm.Session{Foreground: tt.left, SplitForeground: tt.right}
-			assert.Equal(t, tt.want, own.fresh(node).Line)
-			assert.Equal(t, tt.peer, own.peer(node))
+			settings := func() config.Settings { return tt.set }
+			s := New(Params{Agents: agent.NewRegistry(anAgent(settings)), Home: "/home/user", Settings: settings})
+			assert.Equal(t, tt.want, s.peer(agterm.Session{SplitForeground: tt.right}))
 		})
 	}
 }
 
-func TestQuoted(t *testing.T) {
-	for text, want := range map[string]string{"plan": "plan", "claude-opus-5-6[1m]": "'claude-opus-5-6[1m]'", "a'b; c": `'a'\''b; c'`, "": "''"} {
-		assert.Equal(t, want, quoted(text))
-	}
+func TestSessions_TheAgentOfTheRightPaneIsToldByItsPane(t *testing.T) {
+	settings := fixed("claude", "claude2")
+	a := anAgent(settings)
+	s := New(Params{Agents: agent.NewRegistry(a), Home: "/home/user", Settings: settings})
+	right := []string{"sh", "/opt/claude2", "--resume", "x"}
+	s.peer(agterm.Session{Foreground: []string{"claude"}, SplitForeground: right,
+		Surfaces: []agterm.Surface{{PaneID: "P1", Kind: agterm.Left}, {PaneID: "P2", Kind: agterm.Right}}})
+	require.Len(t, a.AgainCalls(), 1)
+	assert.Equal(t, "P2", a.AgainCalls()[0].Pane)
+	assert.Equal(t, right, a.AgainCalls()[0].Args)
 }

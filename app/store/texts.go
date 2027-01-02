@@ -80,7 +80,7 @@ func (s *Store) Forward(ctx context.Context, f Forwarding) error {
 		if err := c.unsent(f.Window, f.Entry, f.Task); err != nil {
 			return err
 		}
-		tell := Entry{Window: f.Window, View: e.View, Author: AuthorClaude, Kind: KindText, Text: fmt.Sprintf("Sent to task %d, “%s”.", t.ID, t.Title),
+		tell := Entry{Window: f.Window, View: e.View, Author: AuthorSupervisor, Kind: KindText, Text: fmt.Sprintf("Sent to task %d, “%s”.", t.ID, t.Title),
 			ReplyTo: f.Entry, Context: sentTo(f.Task), Chat: e.Chat}
 		if t.Stage == StagePaused {
 			c.putUnder(t, e, f.Words, f.About)
@@ -116,7 +116,7 @@ func (s *Store) CanForward(ctx context.Context, window string, entry, task int64
 }
 
 func (c *conn) unsent(window string, entry, task int64) error {
-	if c.has("SELECT 1 FROM log WHERE window = ? AND author = ? AND reply_to = ? AND context = ?", window, AuthorClaude, entry, sentTo(task)) {
+	if c.has("SELECT 1 FROM log WHERE window = ? AND author = ? AND reply_to = ? AND context = ?", window, AuthorSupervisor, entry, sentTo(task)) {
 		return RefusedError("Its part went to that task before")
 	}
 	return nil

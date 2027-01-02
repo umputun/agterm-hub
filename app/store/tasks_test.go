@@ -230,6 +230,104 @@ func TestStore_ASessionThatIsAddedAgainIsShownAndRenamed(t *testing.T) {
 	}
 }
 
+func TestStore_OnlyTheWaitingBriefOfAnAddedTaskIsWrittenAnew(t *testing.T) {
+	rebrief := func(task Task, agent, waiting string) string { return task.Source + " " + waiting + ", now " + agent }
+	tests := []struct {
+		name, agent string
+		repeat      bool
+		want        []string
+	}{
+		{"the agent it was written for", "claude", false, []string{"for claude", "other"}},
+		{"another one", "robot", false, []string{"watch for claude, now robot", "other"}},
+		{"another one that is added again", "robot", true, []string{"watch for claude, now robot", "other"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			j := Joining{Task: Task{Window: "W1", Session: "S1", Agent: "claude", Title: "x", Source: "watch"}, About: "x", Brief: "for claude", Rebrief: rebrief}
+			task, _, err := e.Join(e.ctx(), j)
+			require.NoError(t, err)
+			_, err = e.Post(e.ctx(), Message{Kind: MailTell, Task: &task.ID, Session: "S1", Text: "other"})
+			require.NoError(t, err)
+			if tt.repeat {
+				j.Task.Agent, j.Task.Pane, j.Task.Conversation, j.Task.Source, j.Brief = tt.agent, "P1", "C1", "session", ""
+				_, _, err = e.Join(e.ctx(), j)
+			} else {
+				err = e.BindConversation(e.ctx(), task.ID, Bound{Conversation: "C1", Agent: tt.agent, Pane: "P1", Rebrief: rebrief})
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, e.mailTexts())
+			assert.Equal(t, tt.agent, e.task(task.ID).Agent)
+		})
+	}
+}
+
+func TestStore_ATaskThatGoesOnKeepsItsMailAndItsAgent(t *testing.T) {
+	e := newEnv(t)
+	task, _, err := e.Join(e.ctx(), Joining{Task: Task{Window: "W1", Session: "S1", Pane: "P1", Agent: "claude", Title: "x", Source: "session"}, About: "x"})
+	require.NoError(t, err)
+	by := Caller{Window: "W1", Session: "S1", Pane: "P1", Conversation: "C1"}
+	another, err := e.WithAnother(e.ctx(), by, "robot")
+	require.NoError(t, err)
+	assert.False(t, another, "nobody knows yet who is there")
+
+	e.add(Entry{View: ViewTasks, Author: AuthorServer, Kind: KindContinued, Text: textContinued, Task: task.ID, Context: "{}"})
+	_, err = e.Post(e.ctx(), Message{Kind: MailJob, Task: &task.ID, Session: "S1", Pane: "P1", Text: "go on"})
+	require.NoError(t, err)
+	another, err = e.WithAnother(e.ctx(), by, "robot")
+	require.NoError(t, err)
+	assert.True(t, another)
+	again := func(agent string) Task {
+		res, isNew, err := e.Join(e.ctx(), Joining{Task: Task{Window: "W1", Session: "S1", Pane: "P1", Conversation: "C1", Agent: agent, Source: "watch"},
+			Rebrief: func(Task, string, string) string { return "anew" }})
+		require.NoError(t, err)
+		assert.False(t, isNew)
+		assert.Equal(t, []string{"go on"}, e.mailTexts())
+		assert.Equal(t, res.Conversation, e.mail()[0].Conversation)
+		return res
+	}
+	now := again("robot")
+	assert.Equal(t, [2]string{"claude", ""}, [2]string{now.Agent, now.Conversation})
+	now = again("claude")
+	assert.Equal(t, [2]string{"claude", "C1"}, [2]string{now.Agent, now.Conversation})
+}
+
+func TestStore_WithAnother(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(task *Task, by *Caller)
+		want   bool
+	}{
+		{"its conversation", func(*Task, *Caller) {}, true},
+		{"its conversation in a filed task", func(task *Task, _ *Caller) { task.Archived = 5 }, true},
+		{"a task without a pane", func(task *Task, _ *Caller) { task.Pane = "" }, true},
+		{"a task that waits for its conversation", func(task *Task, _ *Caller) { task.Conversation = "" }, true},
+		{"a filed task that never had one", func(task *Task, _ *Caller) { task.Conversation, task.Archived = "", 5 }, false},
+		{"neither has one, and it is filed", func(task *Task, by *Caller) { task.Conversation, task.Archived, by.Conversation = "", 5, "" }, false},
+		{"the same agent", func(task *Task, _ *Caller) { task.Agent = "robot" }, false},
+		{"a task without an agent", func(task *Task, _ *Caller) { task.Agent = "" }, false},
+		{"another conversation", func(_ *Task, by *Caller) { by.Conversation = "C2" }, false},
+		{"another pane", func(_ *Task, by *Caller) { by.Pane = "P2" }, false},
+		{"another session", func(_ *Task, by *Caller) { by.Session = "S2" }, false},
+		{"another window", func(_ *Task, by *Caller) { by.Window = "W2" }, false},
+		{"no session", func(task *Task, by *Caller) { task.Session, by.Session = "", "" }, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, by := newEnv(t), Caller{Window: "W1", Session: "S1", Pane: "P1", Conversation: "C1"}
+			task := Task{Window: "W1", Session: "S1", Pane: "P1", Conversation: "C1", Agent: "claude", Title: "x"}
+			tt.change(&task, &by)
+			e.do(e.tx(e.ctx(), "add a task", func(c *conn) error {
+				c.saveTask(c.addTask(task))
+				return nil
+			}))
+			got, err := e.WithAnother(e.ctx(), by, "robot")
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 func everyone(Task) bool { return true }
 
 func noted(to, about Task, joins bool) (text, brief string) {

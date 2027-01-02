@@ -16,30 +16,86 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm"
-
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/setup/mocks"
 )
 
 const starterKeymap = "# keymap\nmap cmd+l toggle_split # mine\n"
 
-type claudeState struct {
-	market  string
-	source  string // of a marketplace that is no folder, which market names then
-	version string
-	off     bool
-	broken  bool
-	out     string
+type robot struct {
+	*Kit
+	has    bool // the command ran
+	failed error
 }
 
-func (c *claudeState) markets() []map[string]any {
-	switch {
-	case c.source != "":
-		return []map[string]any{{"name": name, "source": c.source, "repo": c.market}}
-	case c.market != "":
-		return []map[string]any{{"name": name, "source": "directory", "path": c.market}}
+func (b *robot) path() string { return filepath.Join(b.Folder, "robot", "robot.json") }
+func (b *robot) text() string { return "for " + b.Program }
+func (b *robot) ready() bool  { return b.has && b.Find("robot") != "" }
+
+func (b *robot) change(kind Kind, args ...string) Change {
+	return Change{Kind: kind, Path: b.path(), Command: Command{Program: b.Find("robot"), Args: args}, About: "The robot."}
+}
+
+func (b *robot) check(context.Context) ([]Check, error) {
+	if b.Find("robot") == "" {
+		return []Check{fail("Robot", "not found", "Build a robot.")}, b.failed
 	}
-	return []map[string]any{}
+	res := ok("Robot", "installed")
+	if !b.has {
+		file := b.change(Write)
+		file.Text = b.text()
+		b.Wrote(file.Path, file.Text)
+		res = fail("Robot", "not installed", "Trust the robot.").With(file, b.change(Start, "add"))
+	}
+	return []Check{res}, b.failed
+}
+
+func (b *robot) old() bool {
+	data, err := os.ReadFile(b.path())
+	return err == nil && string(data) != b.text()
+}
+
+func (b *robot) renewal(context.Context) ([]Change, error) {
+	if !b.old() || b.Changed(b.path(), b.text()) {
+		return nil, b.failed
+	}
+	b.Wrote(b.path(), b.text())
+	file := b.change(Write)
+	file.Text = b.text()
+	return []Change{file}, b.failed
+}
+
+func (b *robot) outdated(context.Context) (bool, error) {
+	return b.old() && !b.Changed(b.path(), b.text()), nil
+}
+
+func (b *robot) edited() []Change {
+	if !b.Changed(b.path(), b.text()) {
+		return nil
+	}
+	file := b.change(Leave)
+	file.Text = b.text()
+	return []Change{file}
+}
+
+func (b *robot) removal(context.Context) Removal {
+	res := Removal{Cut: b.Find("robot") == ""}
+	if b.has && !res.Cut {
+		res.Changes = []Change{b.change(Start, "drop")}
+	}
+	if folder := filepath.Dir(b.path()); isThere(folder) {
+		res.Last = []Change{{Kind: Delete, Path: folder, About: "The robot.", Always: true}}
+	}
+	return res
+}
+
+func (b *robot) agent(k *Kit) Agent {
+	b.Kit = k
+	return struct {
+		*AgentMock
+		*MaintenanceMock
+	}{&AgentMock{ReadyFunc: b.ready, CheckFunc: b.check},
+		&MaintenanceMock{RenewalFunc: b.renewal, OutdatedFunc: b.outdated, EditedFunc: b.edited, RemovalFunc: b.removal}}
 }
 
 // desk is a Mac with the programs setup calls, all of it in a folder of the test.
@@ -47,7 +103,7 @@ type desk struct {
 	*Setup
 	t        *testing.T
 	runner   *mocks.RunnerMock
-	claudes  map[string]*claudeState
+	robot    *robot
 	keys     map[string]any
 	programs []string
 	settings config.Settings
@@ -64,8 +120,8 @@ type desk struct {
 func newDesk(t *testing.T) *desk {
 	t.Helper()
 	root := t.TempDir()
-	d := &desk{t: t, claudes: map[string]*claudeState{"": {out: "yes"}}, programs: []string{"claude", "agtermctl"},
-		settings: config.Settings{Claude: []string{"claude"}}, conf: filepath.Join(root, "conf"), agterm: "0.50.0",
+	d := &desk{t: t, robot: &robot{}, programs: []string{"robot", "agtermctl"},
+		settings: config.Settings{WorkerAgent: "robot", SupervisorAgent: "robot"}, conf: filepath.Join(root, "conf"), agterm: "0.50.0",
 		restoring: agterm.Restoring{Active: agterm.Live, Configured: agterm.Live}, now: time.Unix(1_000_000, 0), keys: map[string]any{}}
 	d.runner = &mocks.RunnerMock{RunFunc: d.fake}
 	app := &mocks.AgtermMock{VersionFunc: func(context.Context) (string, error) {
@@ -77,6 +133,7 @@ func newDesk(t *testing.T) *desk {
 	d.Setup = New(Params{Folder: filepath.Join(root, "state"), Home: filepath.Join(root, "home"),
 		Program: filepath.Join(root, "bin", "agterm-hub"), Runner: d.runner, Agterm: app, Socket: "/tmp/agterm.sock",
 		Settings: func() config.Settings { return d.settings },
+		Agents:   map[string]NewAgent{"robot": d.robot.agent},
 		Now:      func() time.Time { return d.now },
 		Apps:     filepath.Join(root, "apps"),
 		Serving:  func(context.Context, string) bool { return true },
@@ -86,7 +143,7 @@ func newDesk(t *testing.T) *desk {
 			}
 			return "", errors.New("not found")
 		}})
-	require.NoError(t, os.MkdirAll(filepath.Join(d.Home, ".claude"), 0o750))
+	require.NoError(t, os.MkdirAll(d.Home, 0o750))
 	require.NoError(t, os.MkdirAll(d.conf, 0o750))
 	d.put(filepath.Join(d.conf, keymapFile), starterKeymap)
 	return d
@@ -111,7 +168,7 @@ func (d *desk) reply(v any) ([]byte, error) {
 	return data, nil
 }
 
-func (d *desk) fake(_ context.Context, configDir, program string, args []string) ([]byte, error) {
+func (d *desk) fake(_ context.Context, _ []string, program string, args []string) ([]byte, error) {
 	line := strings.Join(args, " ")
 	if d.failing != "" && strings.Contains(line, d.failing) {
 		return nil, errors.New("it broke")
@@ -119,46 +176,8 @@ func (d *desk) fake(_ context.Context, configDir, program string, args []string)
 	if filepath.Base(program) == "agtermctl" {
 		return d.control(strings.TrimSuffix(line, " --socket /tmp/agterm.sock"))
 	}
-	c := d.claudes[configDir]
-	require.NotNil(d.t, c, "claude runs with the config folder %q", configDir)
-	if !strings.Contains(line, "list") && !strings.HasPrefix(line, "auth") && line != "--version" {
-		d.ran = append(d.ran, strings.TrimSpace(filepath.Base(configDir)+" "+line))
-	}
-	if c.broken {
-		return nil, errors.New("no such command")
-	}
-	switch line {
-	case "--version":
-		return []byte("2.1.358 (Claude Code)\n"), nil
-	case "auth status --json":
-		switch c.out {
-		case "yes":
-			return []byte(`{"loggedIn": true, "email": "someone@example.com"}`), nil
-		case "no":
-			return []byte(`{"loggedIn": false}`), errors.New("ended with 1")
-		}
-		return nil, errors.New("unknown command")
-	case "plugin list --json":
-		res := []map[string]any{{"id": "other@market", "version": "9.0.0", "scope": "user", "enabled": true}}
-		if c.version != "" {
-			res = append(res, map[string]any{"id": pluginID, "version": c.version, "scope": "user", "enabled": !c.off})
-		}
-		return d.reply(res)
-	case "plugin marketplace list --json":
-		return d.reply(c.markets())
-	case "plugin marketplace update " + name:
-	case "plugin marketplace remove " + name:
-		c.market = ""
-	case "plugin install " + pluginID, "plugin update " + pluginID:
-		require.Equal(d.t, d.pluginFolder(), c.market)
-		c.version = d.written()
-	case "plugin uninstall " + pluginID:
-		c.version = ""
-	default:
-		market, ok := strings.CutPrefix(line, "plugin marketplace add ")
-		require.True(d.t, ok, line)
-		c.market = market
-	}
+	d.ran = append(d.ran, filepath.Base(program)+" "+line)
+	d.robot.has = line == "add"
 	return nil, nil
 }
 
@@ -187,6 +206,11 @@ func (d *desk) control(line string) ([]byte, error) {
 	}
 	d.t.Fatalf("unexpected command of agtermctl: %s", line)
 	return nil, nil
+}
+
+func (d *desk) Plan(ctx context.Context) ([]Change, error) {
+	_, plan, err := d.Inspect(ctx)
+	return plan, err
 }
 
 func (d *desk) install() {
@@ -234,60 +258,6 @@ func kinds(plan []Change) []string {
 	return res
 }
 
-func TestSetup_PlanWritesNothingAndApplyDoesAllOfIt(t *testing.T) {
-	d := newDesk(t)
-	require.NoError(t, os.MkdirAll(filepath.Join(d.Home, ".codex"), 0o750))
-	before := d.all()
-
-	plan, err := d.Plan(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, before, d.all())
-	assert.Empty(t, d.ran)
-	assert.False(t, d.Done())
-	assert.Equal(t, []string{"write setup.json", "write marketplace.json", "write plugin.json", "write hooks.json", "write SKILL.md",
-		"run .claude", "run .claude", "write SKILL.md", "set-line keymap.conf", "run keymap.conf", "set-line hooks.conf",
-		"run hooks.conf"}, kinds(plan))
-	for _, c := range plan {
-		assert.NotEmpty(t, c.About, c.String())
-	}
-
-	require.NoError(t, d.Apply(t.Context(), plan))
-	assert.Equal(t, []string{". plugin marketplace add " + d.pluginFolder(), ". plugin install " + pluginID, "keymap reload", "hooks reload"}, d.ran)
-	assert.Equal(t, starterKeymap+`command "agterm-hub" cmd+shift+h --error-hud `+d.Program+" open "+marker+"\n",
-		d.text(filepath.Join(d.conf, keymapFile)))
-	assert.Equal(t, "on app.launched "+d.Program+" restore "+marker+"\n", d.text(filepath.Join(d.conf, hooksFile)))
-	assert.Contains(t, d.text(filepath.Join(d.Home, ".codex", "skills", name, skillFile)), d.Program+" tasks")
-	assert.NoDirExists(t, filepath.Join(d.Home, ".gemini"))
-
-	again, err := d.Plan(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, []Change{}, again)
-	assert.True(t, d.Done())
-	d.programs = nil
-	assert.False(t, d.Done(), "Claude Code is gone")
-}
-
-func TestSetup_RemoveLeavesNoTrace(t *testing.T) {
-	d := newDesk(t)
-	other := filepath.Join(d.Home, ".claude-other")
-	d.settings.Claude = []string{"claude", "second=~/.claude-other"}
-	d.claudes[other] = &claudeState{}
-	require.NoError(t, os.MkdirAll(other, 0o750))
-	require.NoError(t, os.MkdirAll(filepath.Join(d.Home, ".codex"), 0o750))
-	require.NoError(t, os.MkdirAll(filepath.Join(d.Home, ".gemini", "config", "skills"), 0o750))
-	d.put(filepath.Join(d.Folder, "hub.db"), "the record")
-	before := d.all()
-
-	d.install()
-	assert.NotEqual(t, before, d.all())
-	d.settings.Claude = nil
-	require.NoError(t, d.Remove(t.Context()))
-	assert.Equal(t, before, d.all())
-	assert.Equal(t, claudeState{}, *d.claudes[other])
-	assert.Empty(t, d.claudes[""].market+d.claudes[""].version)
-	assert.Equal(t, []Change{}, d.Removal(t.Context()))
-}
-
 func TestSetup_RemoveKeepsWhatTheUserWroteAroundIt(t *testing.T) {
 	d := newDesk(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(d.Home, ".codex"), 0o750))
@@ -305,42 +275,6 @@ func TestSetup_RemoveKeepsWhatTheUserWroteAroundIt(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(d.Home, ".codex", "skills", name))
 }
 
-func TestSetup_RemoveWithNeitherReceiptNorAgterm(t *testing.T) {
-	d := newDesk(t)
-	d.conf = filepath.Join(d.Home, ".config", "agterm")
-	d.put(filepath.Join(d.conf, keymapFile), starterKeymap)
-	d.install()
-	require.NoError(t, os.Remove(d.receiptPath()))
-	d.agterm, d.ran = "", nil
-
-	require.NoError(t, d.Remove(t.Context()))
-	assert.Equal(t, starterKeymap, d.text(filepath.Join(d.conf, keymapFile)))
-	assert.Equal(t, []string{". plugin uninstall " + pluginID, ". plugin marketplace remove " + name}, d.ran)
-	assert.NoDirExists(t, d.pluginFolder())
-}
-
-func TestSetup_RemoveGoesOnAfterAFailure(t *testing.T) {
-	d := newDesk(t)
-	d.install()
-
-	d.failing = "uninstall"
-	require.ErrorContains(t, d.Remove(t.Context()), "it broke")
-	assert.FileExists(t, d.receiptPath())
-	assert.DirExists(t, d.pluginFolder())
-	assert.Equal(t, starterKeymap, d.text(filepath.Join(d.conf, keymapFile)))
-
-	d.failing, d.programs = "", []string{"agtermctl"}
-	left := d.Removal(t.Context())
-	assert.Equal(t, []string{"leave .claude"}, kinds(left))
-	require.NoError(t, d.Remove(t.Context()))
-	assert.FileExists(t, d.receiptPath())
-
-	d.programs = []string{"claude"}
-	require.NoError(t, d.Remove(t.Context()))
-	assert.NoFileExists(t, d.receiptPath())
-	assert.Empty(t, d.claudes[""].version)
-}
-
 func TestSetup_PlanHasAllButATakenKey(t *testing.T) {
 	d := newDesk(t)
 	d.Key = "Cmd+N"
@@ -356,72 +290,79 @@ func TestSetup_PlanHasAllButATakenKey(t *testing.T) {
 	assert.Contains(t, d.text(filepath.Join(d.conf, keymapFile)), `command "agterm-hub" f7 `)
 }
 
-func TestSetup_OutdatedAndRenewed(t *testing.T) {
+func TestSetup_PlanWritesNothingAndApplyDoesAllOfIt(t *testing.T) {
 	d := newDesk(t)
-	outdated := func() bool {
-		res, err := d.Outdated(t.Context())
-		require.NoError(t, err)
-		return res
-	}
-	assert.False(t, outdated(), "never set up")
-
 	require.NoError(t, os.MkdirAll(filepath.Join(d.Home, ".codex"), 0o750))
-	d.install()
-	assert.False(t, outdated())
-	first := d.claudes[""].version
+	before := d.all()
 
-	d.Program += "-2"
-	d.now = d.now.Add(time.Hour)
-	assert.True(t, outdated())
-	d.ran = nil
-	d.install()
-	assert.False(t, outdated())
-	assert.Equal(t, []string{". plugin marketplace update " + name, ". plugin update " + pluginID, "keymap reload", "hooks reload"}, d.ran)
-	assert.NotEqual(t, first, d.claudes[""].version)
+	checks, plan, err := d.Inspect(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, before, d.all())
+	assert.Empty(t, d.ran)
+	assert.False(t, d.Ready())
+	assert.Equal(t, 1, strings.Count(names(checks), "Robot"), "one agent in both roles is looked at once")
+	assert.Equal(t, []string{"write setup.json", "write robot.json", "run robot.json", "write SKILL.md", "set-line keymap.conf",
+		"run keymap.conf", "set-line hooks.conf", "run hooks.conf"}, kinds(plan), "what the user has to do is no part of it")
 
-	d.claudes[""].version = first
-	assert.True(t, outdated(), "a renewal that did not reach this folder")
-	d.claudes[""].version = ""
-	assert.False(t, outdated(), "the user uninstalled it")
+	require.NoError(t, d.Apply(t.Context(), plan))
+	assert.Equal(t, []string{"robot add", "keymap reload", "hooks reload"}, d.ran)
+	assert.Equal(t, starterKeymap+`command "agterm-hub" cmd+shift+h --error-hud `+d.Program+" open "+marker+"\n",
+		d.text(filepath.Join(d.conf, keymapFile)))
+	assert.Equal(t, "on app.launched "+d.Program+" restore "+marker+"\n", d.text(filepath.Join(d.conf, hooksFile)))
+	skill := d.text(filepath.Join(d.Home, ".codex", "skills", name, skillFile))
+	assert.Contains(t, skill, d.Program+" tasks")
+	assert.NotContains(t, skill, "--caller", "the hub would refuse the name")
 
-	d.claudes[""].broken = true
-	_, err := d.Outdated(t.Context())
-	require.Error(t, err)
+	again, err := d.Plan(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []Change{}, again)
+	assert.True(t, d.Ready())
 	d.programs = nil
-	_, err = d.Outdated(t.Context())
-	require.Error(t, err)
-
-	d.ages(filepath.Join(d.Home, ".codex", "skills", name, skillFile))
-	assert.True(t, outdated())
+	assert.False(t, d.Ready(), "its program is gone")
 }
 
-func TestSetup_LookingMakesNoConfigFolder(t *testing.T) {
-	// regression: Claude Code makes the config folder it is asked about, so a look brought a deleted one back
+func TestSetup_RemoveLeavesNoTrace(t *testing.T) {
 	d := newDesk(t)
-	own, second := filepath.Join(d.Home, ".claude"), filepath.Join(d.Home, ".claude-2")
-	run := d.runner.RunFunc
-	d.runner.RunFunc = func(ctx context.Context, configDir, program string, args []string) ([]byte, error) {
-		if filepath.Base(program) == "claude" && args[0] != "--version" {
-			require.NoError(t, os.MkdirAll(d.configPath(configDir), 0o750))
-		}
-		return run(ctx, configDir, program, args)
-	}
-	d.settings.Claude, d.claudes[second] = []string{"claude", "claude2=~/.claude-2"}, &claudeState{}
-	require.NoError(t, os.MkdirAll(second, 0o750))
-	require.NoError(t, os.Remove(own))
-	_, err := d.Plan(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "not installed", d.check("Plugin for Claude Code").Found)
-	assert.Equal(t, "you are not logged in", d.check(loginCheck).Found)
-	assert.NoDirExists(t, own)
-
+	require.NoError(t, os.MkdirAll(filepath.Join(d.Home, ".codex"), 0o750))
+	d.put(filepath.Join(d.Folder, "hub.db"), "the record")
+	before := d.all()
 	d.install()
-	assert.NotEmpty(t, d.claudes[""].version, "it is made by the install")
-	require.NoError(t, os.Remove(own))
-	require.NoError(t, os.Remove(second))
-	old, err := d.Outdated(t.Context())
-	require.NoError(t, err)
-	assert.False(t, old)
-	assert.NoDirExists(t, own)
-	assert.NoDirExists(t, second)
+	d.settings = config.Settings{}
+
+	d.programs = []string{"agtermctl"}
+	require.NoError(t, d.Remove(t.Context()))
+	assert.FileExists(t, d.receiptPath(), "a later removal needs it")
+	assert.FileExists(t, d.robot.path())
+	d.programs = []string{"robot"}
+	require.NoError(t, d.Remove(t.Context()))
+	assert.Equal(t, before, d.all())
+	assert.Equal(t, []Change{}, d.Removal(t.Context()))
+}
+
+func TestSetup_NoPartOfAPlanThatFailed(t *testing.T) {
+	d := newDesk(t)
+	d.robot.failed = errors.New("no list of robots")
+	checks, plan, err := d.Inspect(t.Context())
+	require.ErrorContains(t, err, "no list of robots")
+	assert.Nil(t, plan)
+	assert.Contains(t, names(checks), "Robot")
+	assert.Contains(t, names(checks), "State folder")
+	assert.Contains(t, d.check("Setup").Found, "no list of robots")
+}
+
+func TestSetup_AnAgentThisVersionDoesNotHave(t *testing.T) {
+	d := newDesk(t)
+	d.settings.WorkerAgent = "other"
+	c := d.check("Agent other")
+	assert.Equal(t, Fail, c.State)
+	assert.NotEmpty(t, c.Steps())
+	assert.False(t, d.Ready())
+}
+
+func names(checks []Check) string {
+	res := make([]string, 0, len(checks))
+	for _, c := range checks {
+		res = append(res, c.Name)
+	}
+	return strings.Join(res, ", ")
 }

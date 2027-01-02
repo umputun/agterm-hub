@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const (
@@ -42,15 +42,15 @@ func (w *Window) promptOf(ctx context.Context, t store.Task, l *look, slot strin
 	if s == nil || slot == "" {
 		return screen.Prompt{}, screen.Look{}, nil
 	}
-	path := w.Hooks.Log(s.PaneID(slot))
-	if slot == left && t.Conversation != "" && stem(path) != t.Conversation {
+	in, conversation := w.connected(s, slot)
+	if slot == left && t.Conversation != "" && conversation != t.Conversation {
 		return screen.Prompt{}, screen.Look{}, nil
 	}
 	if t.Conversation == "" {
-		path = ""
+		conversation = ""
 	}
-	at := w.lookAt(t, s, slot, path)
-	at.Commands = w.Hooks.Commands(stem(path))
+	at := w.lookAt(t, s, slot, conversation)
+	at.Commands = w.commandsOf(in, conversation)
 	res, err := w.readPrompt(ctx, at)
 	if err != nil {
 		return screen.Prompt{}, at, fmt.Errorf("read what it asks: %w", err)
@@ -78,7 +78,7 @@ func (w *Window) asksNow(ctx context.Context, task int64) (t store.Task, at scre
 	return t, at, p.Key(), err
 }
 
-// Answer gives an answer to the dialog of a task's Claude. The key names the very dialog it is for.
+// Answer gives an answer to the dialog of a task's agent. The key names the very dialog it is for.
 func (w *Window) Answer(ctx context.Context, req Answer) (string, error) {
 	res, err := w.answerDialog(ctx, req)
 	return w.answeredBy(ctx, res, err)
@@ -112,8 +112,8 @@ func (w *Window) answerDialog(ctx context.Context, req Answer) (screen.Result, e
 	if !ok {
 		return "", errEnded
 	}
-	at := w.lookAt(t, s.Session, left, s.log)
-	at.Commands = w.Hooks.Commands(t.Conversation)
+	at := w.lookAt(t, s.Session, left, s.conversation)
+	at.Commands = w.commandsOf(s.agent, t.Conversation)
 	// typing an answer and seeing it taken lasts seconds, and holds up no round
 	if req.Choice != nil {
 		return w.Dialogs.Permit(ctx, at, req.Key, *req.Choice) //nolint:wrapcheck // words for the user
@@ -209,7 +209,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 			// a prompt that Esc only refuses lets the turn go on, and nothing is left to answer
 			return nil
 		}
-		turn, err := w.turn(at.Log, false)
+		turn, err := w.turnAt(at)
 		if err != nil {
 			return err
 		}
@@ -221,7 +221,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 }
 
 // closedPrompt is what a closed prompt asked. What a screen says can be a stranger's words, which are no markdown.
-func closedPrompt(turn transcript.Turn, line string) string {
+func closedPrompt(turn agent.Turn, line string) string {
 	if len(turn.Unanswered) > 0 {
 		return closedText(turn.Unanswered)
 	}

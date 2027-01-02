@@ -67,15 +67,12 @@ func (t Turn) loggedOn(v view) string {
 // callOn is a sentence on the call of the turn that a prompt is about, "" when its screen does not tell.
 //
 // The log has a call as open that waits and one that runs already, while an agent in the background asks for another.
-func (t Turn) callOn(agent Agent, ask string) string {
+func (t Turn) callOn(ask string) string {
 	if t.AskID != "" || len(t.Calls) != 1 {
 		return ""
 	}
-	switch name := t.Calls[0].Name; {
-	case name == "Agent":
-		return "An agent that " + string(agent) + " started asks this."
-	case name == "ExitPlanMode" && ask == planAsks:
-		return string(agent) + " wrote a plan and asks whether to start on it."
+	if c := t.Calls[0]; c.Asks == "" || c.Asks == ask {
+		return c.About
 	}
 	return ""
 }

@@ -28,7 +28,7 @@ func (p place) installer(key string) (*setup.Setup, *config.Config, error) {
 
 func (p place) setupWith(cfg *config.Config, key, socket string) *setup.Setup {
 	return setup.New(setup.Params{Folder: p.state, Home: p.home, Version: updates.Release(revision), Program: p.program, Key: key, Socket: socket,
-		Settings: cfg.Settings, Agterm: agterm.New(socket)})
+		Settings: cfg.Settings, Agterm: agterm.New(socket), Agents: hub.SetupAgents()})
 }
 
 // setup shows what changes, asks, and then does it.
@@ -37,10 +37,11 @@ func (p place) setup(ctx context.Context, key string, yes, remove bool, stdin io
 	if err != nil {
 		return "", err
 	}
+	var checks []setup.Check
 	var plan []setup.Change
 	if remove {
 		plan = s.Removal(ctx)
-	} else if plan, err = s.Plan(ctx); err != nil {
+	} else if checks, plan, err = s.Inspect(ctx); err != nil {
 		if _, ok := errors.AsType[*setup.KeyTakenError](err); ok {
 			return "", fmt.Errorf("%w with --key", err)
 		}
@@ -53,11 +54,13 @@ func (p place) setup(ctx context.Context, key string, yes, remove bool, stdin io
 		}
 		_, _ = fmt.Fprintf(stdout, "%s\n    %s\n", c, c.About)
 	}
-	if !remove {
-		for _, c := range s.Doctor(ctx) {
-			if c.State == setup.Fail && !c.BySetup() {
-				_, _ = fmt.Fprintf(stdout, "still missing: %s: %s\n    %s\n", c.Name, c.Found, c.Do)
-			}
+	for _, c := range checks {
+		steps, title := c.Steps(), "to do by hand"
+		if c.State == setup.Fail {
+			title = "still missing"
+		}
+		if len(steps) > 0 && (c.State == setup.Fail || c.Automatic()) {
+			_, _ = fmt.Fprintf(stdout, "%s: %s: %s\n    %s\n", title, c.Name, c.Found, strings.Join(steps, "\n    "))
 		}
 	}
 	if changes == 0 {
@@ -82,7 +85,23 @@ func (p place) setup(ctx context.Context, key string, yes, remove bool, stdin io
 	if err = s.Apply(ctx, plan); err != nil {
 		return "", err //nolint:wrapcheck // for the user
 	}
-	return "Done. Start open Claude sessions again, so that they get the plugin. `agterm-hub doctor` checks all of it.", nil
+	return "Done. Start open agent sessions again, so that they get what is new. `agterm-hub doctor` checks all of it.", nil
+}
+
+func byHand(about string) []setup.Change {
+	return []setup.Change{{Kind: setup.Manual, About: about}}
+}
+
+// hints are what there is to do about a check in a terminal, none for one that is well.
+func hints(c setup.Check) []string {
+	if c.State == setup.OK {
+		return nil
+	}
+	res := append(c.Steps(), c.Kept()...)
+	if c.Automatic() {
+		res = append(res, "Run `agterm-hub setup`, which does it.")
+	}
+	return res
 }
 
 // ownTexts says which texts of the user stand in place of a built-in one that has changed since.
@@ -97,7 +116,7 @@ func ownTexts(o *config.Origins) []setup.Check {
 		if d, ok := drifts[t.Name]; ok {
 			c.State = setup.Warn
 			c.Found = "your own one, and the built-in one has changed since " + time.Unix(int64(d.Since), 0).Format("2 January 2006")
-			c.Do = "Take over what you want of it, and save yours in the settings of the page to end this note.\n" + d.Diff
+			c.Changes = byHand("Take over what you want of it, and save yours in the settings of the page to end this note.\n" + d.Diff)
 		} else if !o.Known(t.Name) {
 			c.Found = "your own one. What it was made from is not known, so changes of the built-in one count from the next start of the server"
 		}
@@ -119,8 +138,8 @@ func (p place) doctor(ctx context.Context) (string, error) {
 	}
 	for _, c := range slices.Concat(s.Doctor(ctx), ownTexts(cfg.Origins(filepath.Join(p.state, hub.Origins))), lists) {
 		_, _ = fmt.Fprintf(&res, "%-5s %s: %s\n", c.State, c.Name, c.Found)
-		if c.Do != "" {
-			_, _ = fmt.Fprintf(&res, "      %s\n", strings.ReplaceAll(c.Do, "\n", "\n      "))
+		for _, hint := range hints(c) {
+			_, _ = fmt.Fprintf(&res, "      %s\n", strings.ReplaceAll(hint, "\n", "\n      "))
 		}
 		if c.State == setup.Fail {
 			failed++
@@ -141,7 +160,8 @@ func (p place) lists(ctx context.Context) ([]setup.Check, error) {
 	}
 	var res []setup.Check
 	for _, gap := range hub.NoLists(ctx, params, agterm.New(p.socket), p.caller.Window) {
-		res = append(res, setup.Check{Name: "List of " + gap.Host, State: setup.Warn, Found: gap.Why, Do: "The page has no tab for it without that."})
+		res = append(res, setup.Check{Name: "List of " + gap.Host, State: setup.Warn, Found: gap.Why,
+			Changes: byHand("The page has no tab for it without that.")})
 	}
 	return res, nil
 }

@@ -34,7 +34,7 @@ func (r *rig) center(change func(*agtermtest.Session)) *Center {
 		change(&s)
 	}
 	id := r.app.AddSession(s)
-	return r.Center(store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: id, Launcher: "claude"}, pageURL, staleURL)
+	return r.Center(store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: id, Launcher: "claude", Agent: "claude"}, pageURL, staleURL)
 }
 
 // acts are the commands that changed something, with the pane or the mode each was for.

@@ -2,6 +2,7 @@ package ctl_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"os"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/ctl/mocks"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -96,9 +96,9 @@ func TestRun_ASocketOutOfReachIsNoMissingServer(t *testing.T) {
 }
 
 func TestServe_AHookGetsItsConnection(t *testing.T) {
-	h := &mocks.HandlerMock{ServeFunc: func(_ context.Context, conn net.Conn, e hooks.Event) {
+	h := &mocks.HandlerMock{ServeFunc: func(_ context.Context, conn net.Conn, event json.RawMessage) {
 		defer conn.Close()
-		_, _ = conn.Write([]byte(e.Hook))
+		_, _ = conn.Write([]byte("held"))
 	}}
 	socket, _ := serve(t, h)
 	conn, err := net.Dial("unix", socket)
@@ -109,8 +109,8 @@ func TestServe_AHookGetsItsConnection(t *testing.T) {
 	data := make([]byte, 10)
 	n, err := conn.Read(data)
 	require.NoError(t, err)
-	assert.Equal(t, "wait", string(data[:n]))
-	assert.Equal(t, "W1", h.ServeCalls()[0].E.Window)
+	assert.Equal(t, "held", string(data[:n]))
+	assert.JSONEq(t, `{"hook":"wait","window":"W1"}`, string(h.ServeCalls()[0].Event), "as it came: only the agent knows what is in it")
 }
 
 func TestServe_WhatCannotBeReadHoldsUpNothing(t *testing.T) {

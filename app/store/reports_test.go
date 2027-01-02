@@ -78,7 +78,7 @@ func TestStore_AQuestionAnsweredInTheSessionGoesByItsNumber(t *testing.T) {
 }
 
 func TestStore_WorkDoesNotFinishWhileItsQuestionWaits(t *testing.T) {
-	for _, who := range []string{AuthorSession, AuthorClaude} {
+	for _, who := range []string{AuthorSession, AuthorSupervisor} {
 		t.Run(who, func(t *testing.T) {
 			e := newEnv(t)
 			task := e.working()
@@ -233,7 +233,7 @@ func TestStore_AnEndWithSomethingStillRunningKeepsThatMark(t *testing.T) {
 	turn = e.turn(task.ID)
 	e.refused(e.SettleTurn(e.ctx(), "W1", turn.ID, Report{Kind: KindResult, Text: "done"}), "still runs")
 	e.do(e.SettleTurn(e.ctx(), "W1", turn.ID, Report{Kind: KindStage, Text: "The review runs"}))
-	assert.Equal(t, ReasonRuns, e.line(Filter{Authors: []string{AuthorClaude}}).Reason)
+	assert.Equal(t, ReasonRuns, e.line(Filter{Authors: []string{AuthorSupervisor}}).Reason)
 }
 
 func TestStore_AForwardedRemarkLeavesAQuestionOnlySaidWaiting(t *testing.T) {
@@ -306,7 +306,7 @@ func TestStore_WorkAfterANoteLeavesWhatAnEndedTurnSaidWaiting(t *testing.T) {
 			now := e.task(first.ID)
 			assert.Equal(t, [2]string{tt.wantLine, tt.wantAt}, [2]string{now.Line, now.Stage})
 			assert.Equal(t, tt.finished, now.Result > 0)
-			got := e.line(Filter{Authors: []string{AuthorClaude}})
+			got := e.line(Filter{Authors: []string{AuthorSupervisor}})
 			want := "It waits"
 			if tt.reported {
 				want = "Earlier: It waits"

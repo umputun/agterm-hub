@@ -5,46 +5,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/screen"
 )
 
-// trusts is the answer Claude Code offers before its first start in a folder. No hook runs before that.
-const trusts = "Yes, I trust this folder"
-
-// Typing tells whether the input box of an agent in the session holds a text of the user that he did not send.
-func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (bool, error) {
-	w, agy := s.at(at), nameOf(s.p.Settings().Agy)
-	box := screen.New(Terminal(w), nil, "")
-	for _, slot := range []string{agterm.Left, agterm.Right} {
-		name := program(node.Program(slot))
-		if name == "" {
-			continue
-		}
-		agent := screen.Claude
-		if name == agyName || name == agy {
-			agent = screen.Agy
-		}
-		typed, err := box.Typing(ctx, screen.Pane{Window: at.Window, Session: node.ID, Slot: slot, ID: node.PaneID(slot)}, agent)
-		if err != nil {
-			return false, fmt.Errorf("look for a text in the session: %w", err)
-		}
-		if typed {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// Trust tells whether the Claude of a session asks whether to trust its folder.
-func (s *Sessions) Trust(ctx context.Context, at Place, session string) (bool, error) {
-	text, err := s.at(at).Text(ctx, agterm.TextRequest{Window: at.Window, Session: session, Pane: agterm.Left})
+// Trust tells whether the agent of a session, by its name, asks whether to trust its folder.
+func (s *Sessions) Trust(ctx context.Context, at Place, with, session string) (bool, error) {
+	a, err := s.p.Agents.Get(with)
 	if err != nil {
-		return false, fmt.Errorf("read the screen of the session: %w", err)
+		return false, fmt.Errorf("look whether its agent asks something: %w", err)
 	}
-	return strings.Contains(text, trusts), nil
+	text, err := paneOf{site: s.at(at), session: session}.Text(ctx)
+	if err != nil {
+		return false, fmt.Errorf("look whether its agent asks something: %w", err)
+	}
+	return a.AsksTrust(text), nil
 }
 
 // Terminal reads the panes of an agterm as the screen package does. It types nothing.

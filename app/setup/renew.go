@@ -10,26 +10,21 @@ import (
 	log "github.com/go-pkgz/lgr"
 )
 
-// Renew brings the plugin and the skills that setup installed up to date with this release, once for each. It adds
+// Renew brings what setup installed in the agents and the skills up to date with this release, once for each. It adds
 // nothing where setup installed nothing or the user took it out, and leaves the files of agterm and those the user has
 // changed alone. After an error the next start tries again.
 func (s *Setup) Renew(ctx context.Context) error {
 	had := s.receipt()
-	if s.Version == "" || had.Version == s.Version || len(had.Configs) == 0 && len(had.Files) == 0 {
+	if s.Version == "" || had.Version == s.Version || len(had.Configs) == 0 && len(had.Files) == 0 && len(had.Sums) == 0 {
 		return nil
 	}
 	r := s.receipt()
-	plan, err := s.planPlugin(ctx, &r)
+	plan, err := s.renewal(ctx, &r)
 	if err != nil {
 		return err
 	}
-	skills, err := s.planSkills(&r)
-	if err != nil {
-		return err
-	}
-	plan = slices.DeleteFunc(append(plan, skills...), func(c Change) bool { return !s.renews(had, c) })
 	had.Sums = r.Sums
-	if writes(plan) {
+	if slices.ContainsFunc(plan, func(c Change) bool { return c.Kind == Write }) {
 		if err = writeFile(s.receiptPath(), had.text(), 0o600, 0o700); err != nil {
 			return err
 		}
@@ -42,7 +37,7 @@ func (s *Setup) Renew(ctx context.Context) error {
 	}
 	old, err := s.Outdated(ctx)
 	if err == nil && old {
-		err = errors.New("claude code still has the old plugin")
+		err = errors.New("an agent still has the old files")
 	}
 	if err != nil {
 		return fmt.Errorf("look at what was renewed: %w", err)
@@ -51,16 +46,29 @@ func (s *Setup) Renew(ctx context.Context) error {
 	return writeFile(s.receiptPath(), had.text(), 0o600, 0o700)
 }
 
-// renews tells whether a change renews something that setup installed.
-func (s *Setup) renews(had receipt, c Change) bool {
-	switch {
-	case c.Kind == Start:
-		return slices.Contains(had.Configs, c.Command.ConfigDir) && slices.Contains(c.Command.Args, "update")
-	case c.Kind == Write && s.inFolder(c.Path):
-		return len(had.Configs) > 0
-	default:
-		return c.Kind == Write && slices.Contains(had.Files, c.Path) && isThere(c.Path)
+// renewal is what each agent has to renew, and the skills that are still where setup put them.
+func (s *Setup) renewal(ctx context.Context, r *receipt) ([]Change, error) {
+	var plan []Change
+	for _, a := range s.maintained(r) {
+		changes, err := a.Renewal(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("look what to renew: %w", err)
+		}
+		plan = append(plan, changes...)
 	}
+	had := slices.Clone(r.Files)
+	skills, err := s.checkSkills(r)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range skills {
+		for _, one := range c.Changes {
+			if one.Kind == Write && slices.Contains(had, one.Path) && isThere(one.Path) {
+				plan = append(plan, one)
+			}
+		}
+	}
+	return plan, nil
 }
 
 // Edited are the files the user has changed that this program has another text for than setup last knew of.
@@ -88,12 +96,11 @@ func (s *Setup) Keep() error {
 // left are those files with the text of this program.
 func (s *Setup) left() []Change {
 	r := s.receipt()
-	files, _, err := s.pluginFiles(&r)
-	if err != nil {
-		return nil
+	var res []Change
+	for _, a := range s.maintained(&r) {
+		res = append(res, a.Edited()...)
 	}
-	res := slices.DeleteFunc(files, func(c Change) bool { return c.Kind != Leave })
-	text, err := s.fill(skillFile, "")
+	text, err := s.skill("")
 	for _, path := range r.Files {
 		if err == nil && filepath.Base(path) == skillFile && foreign(path) == "" && r.edited(path, text) {
 			res = append(res, Change{Kind: Leave, Path: path, Text: text})

@@ -14,22 +14,19 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/images"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
 //go:generate moq -out mocks/agterm.go -pkg mocks -skip-ensure -fmt goimports . Agterm
-//go:generate moq -out mocks/logs.go -pkg mocks -skip-ensure -fmt goimports . Logs
-//go:generate moq -out mocks/hooks.go -pkg mocks -skip-ensure -fmt goimports . Hooks
 //go:generate moq -out mocks/dialogs.go -pkg mocks -skip-ensure -fmt goimports . Dialogs
 //go:generate moq -out mocks/sessions.go -pkg mocks -skip-ensure -fmt goimports . Sessions
 //go:generate moq -out mocks/center.go -pkg mocks -skip-ensure -fmt goimports . Center
@@ -57,35 +54,6 @@ type Agterm interface {
 	PutReviewAside(ctx context.Context, id string) (agterm.Review, error)
 	AnswerReview(ctx context.Context, id string, answers agterm.Answers) (agterm.Review, error)
 	SubmitReview(ctx context.Context, id string, answers agterm.Answers) (agterm.Review, error)
-}
-
-// Logs reads what Claude Code writes about a session.
-type Logs interface {
-	// Turn is the last turn in a log, an empty one for a log that is not there yet.
-	Turn(path string, look transcript.Look) (transcript.Turn, error)
-}
-
-// Hooks is what the hooks of the sessions say, and the way a message gets to one. A pane is named by its id.
-type Hooks interface {
-	// Log is the transcript of the Claude in a pane, "" while none is known.
-	Log(pane string) string
-	Listens(pane string) bool
-	Takes(pane string, turn transcript.Turn) bool
-	CutOff(pane string, turn transcript.Turn, typed float64) bool
-	// Deliver says that a message is in the record for a pane. wake is for words of the user after a turn that was cut off.
-	Deliver(pane string, wake bool)
-	Asked(conversation string) *transcript.Asked
-	// Held is the question of a conversation that waits for an answer from here, and Answer gives it, with the text for each
-	// of its questions. That returns hooks.ErrNotHeld when the session does not get it. Drop lets go of one that is over.
-	Held(conversation string) (hooks.Held, bool)
-	Answer(id string, answers map[string]string) error
-	Drop(id string)
-	// Commands are those that wait for a permission in a conversation, the newest first.
-	Commands(conversation string) []screen.Command
-	// Prompted is when the Claude of a conversation last asked for a permission itself, 0 when that is not known or a subagent can ask.
-	Prompted(conversation string) float64
-	// Status is what the supervisor's own hooks reported last.
-	Status(session string) string
 }
 
 // Dialogs reads the prompts on the screens of the sessions and answers them.
@@ -129,11 +97,11 @@ type Center interface {
 type Sessions interface {
 	Open(ctx context.Context, o sessions.Opening) (sessions.Opened, error)
 	// Reopen is how the conversation of a task can be opened again after a pause.
-	Reopen(node agterm.Session, log string, task store.Task) (store.Reopen, error)
-	// WorkFolder is the folder with the files of a task, its worktree or its project. The log can be "".
-	WorkFolder(node agterm.Session, log string, task store.Task) string
-	// Trust tells whether the Claude in a session asks whether to trust its folder.
-	Trust(ctx context.Context, at sessions.Place, session string) (bool, error)
+	Reopen(node agterm.Session, task store.Task) (store.Reopen, error)
+	// WorkFolder is the folder with the files of a task, its worktree or its project.
+	WorkFolder(node agterm.Session, task store.Task) string
+	// Trust tells whether the agent in a session, by its name, asks whether to trust its folder.
+	Trust(ctx context.Context, at sessions.Place, agent, session string) (bool, error)
 	Limits(ctx context.Context) (sessions.Limits, error)
 	// Projects are the given ones, then the other checkouts that work can start in.
 	Projects(open []string) []string
@@ -168,8 +136,7 @@ type Params struct {
 	Hub       store.Hub
 	Store     *store.Store
 	Agterm    Agterm
-	Logs      Logs
-	Hooks     Hooks
+	Agents    *agent.Registry
 	Dialogs   Dialogs
 	Sessions  Sessions
 	Center    Center
@@ -180,12 +147,6 @@ type Params struct {
 	Settings  func() config.Settings
 	Now       func() time.Time
 	Since     float64 // when the server began, which the waiting hooks come back to within seconds
-	// FindLog is the transcript of a conversation, false when it is gone
-	FindLog func(conversation string) (string, bool)
-	// ReadFacts reads what the logs of these conversations say of the work in the spans, false when none is there
-	ReadFacts func(ctx context.Context, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error)
-	// Account is the name of the command that uses a config folder of Claude Code, "" for none
-	Account func(folder string) string
 	// Others gives the other windows of the same agterm that have a hub
 	Others func() []*Window
 	// Finder shows a file there, and opens and runs nothing of it
@@ -218,7 +179,7 @@ type Window struct {
 	// infinite while one is open
 	reviewClosed, reviewGone map[string]float64
 	panelSince               map[string]float64 // when a program was first seen over a session the user does not look at
-	began                    map[int64]float64  // when the Claude of a session was first seen
+	began                    map[int64]float64  // when the agent of a session was first seen
 	leftOpen                 map[int64]string   // why the last look at a finished task's input box left its session open
 	leaving                  map[int64]int64    // the results of the tasks the user read and left
 	filing                   map[filing]float64
@@ -288,7 +249,7 @@ type snapshot struct {
 }
 
 const (
-	startSeconds       = 30.0 // how long a Claude, a waiter or an answer gets to show
+	startSeconds       = 30.0 // how long an agent, a waiter or an answer gets to show
 	waiterStartSeconds = 3.0  // from the end of a turn until its Stop hook waits
 	waiterBackSeconds  = 10.0 // from a start of the server until the waiting hooks found it
 	askSeconds         = 3.0  // between a question that was delivered and the turn it began
@@ -303,16 +264,16 @@ const (
 const (
 	errEnded         = store.RefusedError("That conversation ended")
 	errNotListening  = store.RefusedError("This session cannot get messages from here until you type one prompt in it")
-	errUnheard       = store.RefusedError("Its session is open but not connected to agterm-hub yet. Restart the Claude in it, with the same conversation")
+	errUnheard       = store.RefusedError("Its session is open but not connected to agterm-hub yet. Restart the agent in it, with the same conversation")
 	errReturning     = store.RefusedError("agterm-hub has just started. Try again in a moment")
-	errStarting      = store.RefusedError("Its Claude is still starting")
+	errStarting      = store.RefusedError("Its agent is still starting")
 	errWaitsThere    = store.RefusedError("It is waiting for your answer there")
-	errUnreadable    = store.RefusedError("Its session is open and cannot be read right now. Try again in a moment. If its Claude has ended, close that session, and the task goes on in a new one")
+	errUnreadable    = store.RefusedError("Its session is open and cannot be read right now. Try again in a moment. If its agent has ended, close that session, and the task goes on in a new one")
 	errGone          = store.RefusedError("Its session is gone or on other work")
 	errNotListed     = store.RefusedError("That task is not in the list any more")
-	supervisorDown   = "agterm-hub's Claude cannot take it now"
-	supervisorSilent = "agterm-hub's Claude did nothing with it"
-	partly           = "agterm-hub's Claude did not say that all of this is dealt with"
+	supervisorDown   = "agterm-hub's supervisor cannot take it now"
+	supervisorSilent = "agterm-hub's supervisor did nothing with it"
+	partly           = "agterm-hub's supervisor did not say that all of this is dealt with"
 	turnUnknown      = "It stopped without saying where it stands. Look at its last reply"
 )
 
@@ -359,9 +320,26 @@ func (w *Window) task(ctx context.Context, id int64) (store.Task, error) {
 	return task, nil
 }
 
-// supervisor is the hub's own Claude in the shape of a task.
+// supervisor is the hub's own agent in the shape of a task.
 func (w *Window) supervisor() store.Task {
-	return store.Task{Window: w.id, Session: w.Hub.Session, Pane: w.Hub.Pane, Conversation: stem(w.Hooks.Log(w.Hub.Pane)), Title: "agterm-hub"}
+	return store.Task{Window: w.id, Session: w.Hub.Session, Pane: w.Hub.Pane, Conversation: w.boss().Conversation(w.Hub.Pane), Agent: w.Hub.Agent, Title: "agterm-hub"}
+}
+
+// wordsFor are the texts as the agent of this name reads them.
+func (w *Window) wordsFor(name string) *words.Words { return w.Words.For(w.Agents.Of(name)) }
+
+// boss is the agent that supervises this window.
+func (w *Window) boss() agent.Agent { return w.Agents.Of(w.Hub.Agent) }
+
+// worker is the agent of a task. Without a name in it, as for the receiver of a message, it is the one in that pane now.
+func (w *Window) worker(t store.Task) agent.Agent {
+	if t.Agent != "" {
+		return w.Agents.Of(t.Agent)
+	}
+	if a, _ := w.Agents.In(t.Pane); a != nil {
+		return a
+	}
+	return w.Agents.Of("")
 }
 
 // isOpening tells whether the session of a task is being opened right now.

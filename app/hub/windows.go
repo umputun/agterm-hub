@@ -15,7 +15,6 @@ import (
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/web"
 )
 
@@ -92,11 +91,10 @@ func (s *Server) start(ctx context.Context, h store.Hub) (*window, error) {
 	client := s.agterms.at(h.Socket)
 	life, end := context.WithCancel(s.life)
 	w := &window{server: s, hub: h, token: key, life: life, end: end, ended: make(chan struct{})}
-	w.Window = board.New(board.Params{Hub: h, Store: s.store, Agterm: client, Logs: s.logs, Hooks: s.broker,
-		Dialogs:  screen.New(panes{sessions.Terminal(client), client}, board.Turns{Logs: s.logs, Hooks: s.broker}, s.path("claims")),
+	w.Window = board.New(board.Params{Hub: h, Store: s.store, Agterm: client, Agents: s.agents,
+		Dialogs:  screen.New(panes{sessions.Terminal(client), client}, board.Turns{Agents: s.agents}, s.path("claims")),
 		Sessions: s.sessions, Center: s.sessions.Center(h, h.URL, stale), Items: s.forges, Summaries: s.summaries,
 		Images: images.New(filepath.Join(s.path("images"), h.Window), s.Home), Words: s.words, Settings: s.Config.Settings, Now: now, Since: s.began,
-		FindLog: s.findLog, ReadFacts: s.readFacts, Account: s.account,
 		Others: func() []*board.Window { return s.beside(h) }, Finder: reveal, AgtermSettings: filepath.Join(s.Home, agtermSettings)})
 	s.mu.Lock()
 	s.windows[h.Window] = w
@@ -269,24 +267,4 @@ func (s *Server) byToken(given string) (web.Window, bool) {
 		return nil, false
 	}
 	return res, true
-}
-
-func (s *Server) findLog(conversation string) (string, bool) {
-	return transcript.Find(s.folders(), conversation)
-}
-
-func (s *Server) readFacts(ctx context.Context, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error) {
-	return transcript.ReadFacts(ctx, transcript.Work{Folders: s.folders(), Conversations: conversations, Spans: spans}) //nolint:wrapcheck // it says what it did
-}
-
-// folders are the config folders of all accounts.
-func (s *Server) folders() []string { return folders(s.Config.Settings(), s.Home) }
-
-func (s *Server) account(folder string) string {
-	for _, a := range s.Config.Settings().Accounts(s.Home) {
-		if a.Folder == folder {
-			return a.Name
-		}
-	}
-	return ""
 }

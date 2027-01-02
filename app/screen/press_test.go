@@ -110,7 +110,7 @@ func TestDriver_PressSendsNothingToAScreenTheUserDidNotSee(t *testing.T) {
 		"the input box":        func(f *fake, _ *screen.Look) { f.shows(screens.Get("composer"), 2) },
 		"covered":              func(_ *fake, look *screen.Look) { look.Covered = true },
 		"a shell":              func(_ *fake, look *screen.Look) { look.Agent = "" },
-		"another conversation": func(f *fake, _ *screen.Look) { f.turn.Log = "/home/user/b.jsonl" },
+		"another conversation": func(f *fake, _ *screen.Look) { f.turn.Conversation = "/home/user/b.jsonl" },
 		"it goes on":           func(f *fake, _ *screen.Look) { f.shows("Running", 2) },
 		"closed":               func(f *fake, _ *screen.Look) { f.textErr = errAway },
 	} {
@@ -210,7 +210,7 @@ func TestDriver_Close(t *testing.T) {
 		f.moves[[2]string{f.at, esc}] = done
 		f.typed = func(string) {
 			f.after(2*time.Second, func() {
-				f.turn = screen.Turn{Log: logFile, State: screen.Stopped, Ended: float64(time.Now().Unix())}
+				f.turn = screen.Turn{Conversation: logFile, State: screen.Stopped, Ended: float64(time.Now().Unix())}
 			})
 		}
 		stopped, err := f.Close(t.Context(), claudeLook(), got.Key())

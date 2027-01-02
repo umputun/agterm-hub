@@ -5,6 +5,8 @@ package mocks
 
 import (
 	"sync"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 // WordsMock is a mock implementation of sessions.Words.
@@ -13,11 +15,8 @@ import (
 //
 //		// make and configure a mocked sessions.Words
 //		mockedWords := &WordsMock{
-//			ChatFunc: func() string {
-//				panic("mock out the Chat method")
-//			},
-//			SupervisorFunc: func() string {
-//				panic("mock out the Supervisor method")
+//			BriefFunc: func(a agent.Agent) agent.Brief {
+//				panic("mock out the Brief method")
 //			},
 //		}
 //
@@ -26,75 +25,48 @@ import (
 //
 //	}
 type WordsMock struct {
-	// ChatFunc mocks the Chat method.
-	ChatFunc func() string
-
-	// SupervisorFunc mocks the Supervisor method.
-	SupervisorFunc func() string
+	// BriefFunc mocks the Brief method.
+	BriefFunc func(a agent.Agent) agent.Brief
 
 	// calls tracks calls to the methods.
 	calls struct {
-		// Chat holds details about calls to the Chat method.
-		Chat []struct {
-		}
-		// Supervisor holds details about calls to the Supervisor method.
-		Supervisor []struct {
+		// Brief holds details about calls to the Brief method.
+		Brief []struct {
+			// A is the a argument value.
+			A agent.Agent
 		}
 	}
-	lockChat       sync.RWMutex
-	lockSupervisor sync.RWMutex
+	lockBrief sync.RWMutex
 }
 
-// Chat calls ChatFunc.
-func (mock *WordsMock) Chat() string {
-	if mock.ChatFunc == nil {
-		panic("WordsMock.ChatFunc: method is nil but Words.Chat was just called")
+// Brief calls BriefFunc.
+func (mock *WordsMock) Brief(a agent.Agent) agent.Brief {
+	if mock.BriefFunc == nil {
+		panic("WordsMock.BriefFunc: method is nil but Words.Brief was just called")
 	}
 	callInfo := struct {
-	}{}
-	mock.lockChat.Lock()
-	mock.calls.Chat = append(mock.calls.Chat, callInfo)
-	mock.lockChat.Unlock()
-	return mock.ChatFunc()
+		A agent.Agent
+	}{
+		A: a,
+	}
+	mock.lockBrief.Lock()
+	mock.calls.Brief = append(mock.calls.Brief, callInfo)
+	mock.lockBrief.Unlock()
+	return mock.BriefFunc(a)
 }
 
-// ChatCalls gets all the calls that were made to Chat.
+// BriefCalls gets all the calls that were made to Brief.
 // Check the length with:
 //
-//	len(mockedWords.ChatCalls())
-func (mock *WordsMock) ChatCalls() []struct {
+//	len(mockedWords.BriefCalls())
+func (mock *WordsMock) BriefCalls() []struct {
+	A agent.Agent
 } {
 	var calls []struct {
+		A agent.Agent
 	}
-	mock.lockChat.RLock()
-	calls = mock.calls.Chat
-	mock.lockChat.RUnlock()
-	return calls
-}
-
-// Supervisor calls SupervisorFunc.
-func (mock *WordsMock) Supervisor() string {
-	if mock.SupervisorFunc == nil {
-		panic("WordsMock.SupervisorFunc: method is nil but Words.Supervisor was just called")
-	}
-	callInfo := struct {
-	}{}
-	mock.lockSupervisor.Lock()
-	mock.calls.Supervisor = append(mock.calls.Supervisor, callInfo)
-	mock.lockSupervisor.Unlock()
-	return mock.SupervisorFunc()
-}
-
-// SupervisorCalls gets all the calls that were made to Supervisor.
-// Check the length with:
-//
-//	len(mockedWords.SupervisorCalls())
-func (mock *WordsMock) SupervisorCalls() []struct {
-} {
-	var calls []struct {
-	}
-	mock.lockSupervisor.RLock()
-	calls = mock.calls.Supervisor
-	mock.lockSupervisor.RUnlock()
+	mock.lockBrief.RLock()
+	calls = mock.calls.Brief
+	mock.lockBrief.RUnlock()
 	return calls
 }

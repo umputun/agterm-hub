@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -34,6 +33,34 @@ type claude struct {
 	mail      []string // every text it got, newest last
 	listening context.CancelFunc
 	blocks    time.Time // when its prompt blocks itself, by the first screen that counts down
+}
+
+const (
+	hookSessionStart = "session-start"
+	hookWait         = "wait"
+	hookTool         = "tool"
+	hookToolDone     = "tool-done"
+	hookPermission   = "permission"
+	hookInterrupt    = "interrupt"
+	hookStop         = "stop"
+)
+
+// hookEvent and hookReply are what an installed hook and the server say to each other over the control socket. They stand
+// here in full, so that a change of the protocol breaks these tests and not the hooks of open sessions.
+type hookEvent struct {
+	Hook    string          `json:"hook"`
+	Window  string          `json:"window"`
+	Session string          `json:"session"`
+	PaneID  string          `json:"pane"`
+	Slot    string          `json:"slot"`
+	At      float64         `json:"at"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type hookReply struct {
+	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
+	Code   int    `json:"code"`
 }
 
 // row is a line of a transcript.
@@ -74,7 +101,7 @@ func (h *hub) newClaude(session, conversation string) *claude {
 	}
 	c := &claude{h: h, session: session, pane: s.Left.ID, conversation: conversation, log: filepath.Join(h.params.Home, ".claude", "projects", "app", conversation+".jsonl")}
 	h.claudes[session] = c
-	c.hook(hooks.SessionStart, row{"source": "startup"})
+	c.hook(hookSessionStart, row{"source": "startup"})
 	return c
 }
 
@@ -153,16 +180,16 @@ func (c *claude) write(how int, rows []row) error {
 }
 
 // hook tells the server of something in this Claude, with more fields of its payload, and gives the reply.
-func (c *claude) hook(name string, more ...row) hooks.Reply {
+func (c *claude) hook(name string, more ...row) hookReply {
 	res, _ := c.ask(context.Background(), name, more...)
 	return res
 }
 
 // ask runs a hook as its process does. It says that Claude has the reply unless that is empty.
-func (c *claude) ask(ctx context.Context, name string, more ...row) (hooks.Reply, error) {
+func (c *claude) ask(ctx context.Context, name string, more ...row) (hookReply, error) {
 	conn, err := c.tell(ctx, name, more...)
 	if err != nil {
-		return hooks.Reply{}, err
+		return hookReply{}, err
 	}
 	return c.hears(ctx, conn)
 }
@@ -180,17 +207,17 @@ func (c *claude) tell(ctx context.Context, name string, more ...row) (net.Conn, 
 	if err != nil {
 		return nil, err
 	}
-	event := hooks.Event{Hook: name, Window: c.h.window, Session: c.session, PaneID: c.pane, Slot: "left", At: store.Now(), Payload: data}
-	if err = json.NewEncoder(conn).Encode(map[string]hooks.Event{"hook": event}); err != nil {
+	event := hookEvent{Hook: name, Window: c.h.window, Session: c.session, PaneID: c.pane, Slot: "left", At: store.Now(), Payload: data}
+	if err = json.NewEncoder(conn).Encode(map[string]hookEvent{"hook": event}); err != nil {
 		return nil, errors.Join(err, conn.Close())
 	}
 	return conn, nil
 }
 
-func (c *claude) hears(ctx context.Context, conn net.Conn) (reply hooks.Reply, err error) {
+func (c *claude) hears(ctx context.Context, conn net.Conn) (reply hookReply, err error) {
 	defer conn.Close()
 	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
-	if err = json.NewDecoder(conn).Decode(&reply); err != nil || reply == (hooks.Reply{}) {
+	if err = json.NewDecoder(conn).Decode(&reply); err != nil || reply == (hookReply{}) {
 		return reply, err
 	}
 	c.keep(reply)
@@ -210,7 +237,7 @@ func (c *claude) dialog(kind string) string {
 	return fmt.Sprintf("%s%d", kind, c.prompts)
 }
 
-func (c *claude) keep(reply hooks.Reply) {
+func (c *claude) keep(reply hookReply) {
 	text := reply.Stderr
 	if text == "" {
 		var out struct {
@@ -245,7 +272,7 @@ func (c *claude) listen() {
 // deaf ends the turn with nobody there to take mail.
 func (c *claude) deaf() {
 	c.leaves()
-	c.hook(hooks.Stop)
+	c.hook(hookStop)
 }
 
 // again waits for mail at the present server, as a waiting hook does.
@@ -255,7 +282,7 @@ func (c *claude) again() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.listening = cancel
-	go func() { _, _ = c.ask(ctx, hooks.Wait) }()
+	go func() { _, _ = c.ask(ctx, hookWait) }()
 }
 
 // leaves ends its waiting hook, and tells whether there was one.
@@ -275,7 +302,7 @@ func (c *claude) takes() string {
 	c.h.t.Helper()
 	before := len(c.got())
 	c.h.round()
-	c.hook(hooks.ToolDone, row{"tool_name": "Bash", "tool_use_id": "T0"})
+	c.hook(hookToolDone, row{"tool_name": "Bash", "tool_use_id": "T0"})
 	return strings.Join(c.got()[before:], "\n")
 }
 

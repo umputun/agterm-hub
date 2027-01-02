@@ -5,11 +5,11 @@ package mocks
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"sync"
 
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/hooks"
 )
 
 // HandlerMock is a mock implementation of ctl.Handler.
@@ -21,7 +21,7 @@ import (
 //			CommandFunc: func(ctx context.Context, r ctl.Request) (string, error) {
 //				panic("mock out the Command method")
 //			},
-//			ServeFunc: func(ctx context.Context, conn net.Conn, e hooks.Event)  {
+//			ServeFunc: func(ctx context.Context, conn net.Conn, event json.RawMessage)  {
 //				panic("mock out the Serve method")
 //			},
 //		}
@@ -35,7 +35,7 @@ type HandlerMock struct {
 	CommandFunc func(ctx context.Context, r ctl.Request) (string, error)
 
 	// ServeFunc mocks the Serve method.
-	ServeFunc func(ctx context.Context, conn net.Conn, e hooks.Event)
+	ServeFunc func(ctx context.Context, conn net.Conn, event json.RawMessage)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -52,8 +52,8 @@ type HandlerMock struct {
 			Ctx context.Context
 			// Conn is the conn argument value.
 			Conn net.Conn
-			// E is the e argument value.
-			E hooks.Event
+			// Event is the event argument value.
+			Event json.RawMessage
 		}
 	}
 	lockCommand sync.RWMutex
@@ -97,23 +97,23 @@ func (mock *HandlerMock) CommandCalls() []struct {
 }
 
 // Serve calls ServeFunc.
-func (mock *HandlerMock) Serve(ctx context.Context, conn net.Conn, e hooks.Event) {
+func (mock *HandlerMock) Serve(ctx context.Context, conn net.Conn, event json.RawMessage) {
 	if mock.ServeFunc == nil {
 		panic("HandlerMock.ServeFunc: method is nil but Handler.Serve was just called")
 	}
 	callInfo := struct {
-		Ctx  context.Context
-		Conn net.Conn
-		E    hooks.Event
+		Ctx   context.Context
+		Conn  net.Conn
+		Event json.RawMessage
 	}{
-		Ctx:  ctx,
-		Conn: conn,
-		E:    e,
+		Ctx:   ctx,
+		Conn:  conn,
+		Event: event,
 	}
 	mock.lockServe.Lock()
 	mock.calls.Serve = append(mock.calls.Serve, callInfo)
 	mock.lockServe.Unlock()
-	mock.ServeFunc(ctx, conn, e)
+	mock.ServeFunc(ctx, conn, event)
 }
 
 // ServeCalls gets all the calls that were made to Serve.
@@ -121,14 +121,14 @@ func (mock *HandlerMock) Serve(ctx context.Context, conn net.Conn, e hooks.Event
 //
 //	len(mockedHandler.ServeCalls())
 func (mock *HandlerMock) ServeCalls() []struct {
-	Ctx  context.Context
-	Conn net.Conn
-	E    hooks.Event
+	Ctx   context.Context
+	Conn  net.Conn
+	Event json.RawMessage
 } {
 	var calls []struct {
-		Ctx  context.Context
-		Conn net.Conn
-		E    hooks.Event
+		Ctx   context.Context
+		Conn  net.Conn
+		Event json.RawMessage
 	}
 	mock.lockServe.RLock()
 	calls = mock.calls.Serve

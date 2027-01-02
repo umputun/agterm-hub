@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -18,6 +19,7 @@ type Adding struct {
 	Session string // "" for the one that asks
 	Handoff bool   // it is a companion made just now for this work, and closes after its result
 	Caller  store.Caller
+	Agent   string // the name of the agent that asks
 }
 
 var sourceName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,29}$`)
@@ -63,7 +65,7 @@ func (w *Window) Add(ctx context.Context, a Adding) (said string, here bool, err
 		said += ", added before"
 	}
 	if j.Rename {
-		said += "\n\n" + w.Words.Report()
+		said += "\n\n" + w.wordsFor(a.Agent).Report()
 	}
 	return said, true, nil
 }
@@ -74,18 +76,26 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 	}
 	// a session made a moment ago, or while the display sleeps, has no pane yet
 	pane := s.PaneID(left)
-	conversation := ""
-	if log := w.Hooks.Log(pane); pane != "" && log != "" {
-		conversation = stem(log)
-	}
+	with, conversation := w.joins(s)
 	own := s.ID == a.Caller.Session
 	if own {
 		if conversation = a.Caller.Conversation; conversation == "" || a.Caller.Pane != pane {
-			return store.Joining{}, refuse("Only the Claude in the left pane can add its own session")
+			return store.Joining{}, refuse("Only Claude Code in the left pane can add its own session")
+		}
+		if err := w.speaksFor(ctx, a.Agent, a.Caller); err != nil {
+			return store.Joining{}, err
 		}
 	}
+	// one that nobody knows yet is corrected as soon as its conversation is
+	name := w.Settings().WorkerAgent
+	switch {
+	case own:
+		name = a.Agent
+	case with != nil:
+		name = with.Name()
+	}
 	early := slices.Contains(w.Settings().ShownSources, a.Source)
-	t := store.Task{Window: w.id, Session: s.ID, Pane: pane, Conversation: conversation, Project: projectOf(s.Cwd), Title: a.Title,
+	t := store.Task{Window: w.id, Session: s.ID, Pane: pane, Conversation: conversation, Agent: name, Project: projectOf(s.Cwd), Title: a.Title,
 		Source: a.Source, Quiet: a.Source != "" && !early}
 	if a.Source == "" {
 		t.Source = sourceHere
@@ -98,24 +108,47 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 		t.Line = s.Context
 	}
 	// a session that adds itself has its instructions from the answer
-	j := store.Joining{Task: t, About: s.Context, Rename: own && a.Source == ""}
+	j := store.Joining{Task: t, About: s.Context, Rename: own && a.Source == "", Rebrief: w.rebrief}
 	if j.About == "" {
 		j.About = a.Title
 	}
 	switch {
 	case j.Rename:
 	case a.Source != "":
-		j.Brief = w.Words.Joined()
+		j.Brief = w.wordsFor(name).Joined()
 	default:
-		j.Brief = w.Words.Followed()
+		j.Brief = w.wordsFor(name).Followed()
 	}
 	var err error
 	j.Companions, err = w.companions(ctx, t, conversation, l)
 	return j, err
 }
 
+// joins is the agent in the left pane of a session that is added, with its conversation, nil and "" for none. After a start
+// of agterm a pane has its conversation before its program, and a suspended agent leaves the pane to something else. Without
+// the conversation the session would get a second task.
+func (w *Window) joins(s *agterm.Session) (agent.Agent, string) {
+	pane := s.PaneID(left)
+	if a, conversation := w.connected(s, left); a != nil || pane == "" {
+		return a, conversation
+	}
+	return w.Agents.In(pane)
+}
+
+// rebrief asks another agent for the same as the brief that waits. A program can have the name that stands for a person,
+// so the source alone does not tell what that was.
+func (w *Window) rebrief(t store.Task, name, waiting string) string {
+	if t.Source != sourceHere || waiting == w.wordsFor(t.Agent).Joined() {
+		return w.wordsFor(name).Joined()
+	}
+	return w.wordsFor(name).Followed()
+}
+
 // Asks is the number and the words of the question the calling conversation's task has open, "" with none.
-func (w *Window) Asks(ctx context.Context, by store.Caller) (string, error) {
+func (w *Window) Asks(ctx context.Context, name string, by store.Caller) (string, error) {
+	if err := w.speaksFor(ctx, name, by); err != nil {
+		return "", err
+	}
 	t, err := w.Store.Waiting(ctx, by)
 	if errors.Is(err, store.ErrNotFound) {
 		return "", nil

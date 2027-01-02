@@ -17,8 +17,8 @@ func TestSetup_PlanWithoutAnAgtermItCanUse(t *testing.T) {
 		want string
 	}{
 		{"it does not run", func(d *desk) { d.agterm = "" }, "does not answer"},
-		{"it is too old", func(d *desk) { d.agterm = "0.49.1" }, "needs 0.50.0"},
-		{"no agtermctl", func(d *desk) { d.programs = []string{"claude"} }, "agtermctl was not found"},
+		{"it is too old", func(d *desk) { d.agterm = "0.49.1" }, "Update agterm to 0.50.0"},
+		{"no agtermctl", func(d *desk) { d.programs = []string{"robot"} }, "Install Command Line Tool"},
 		{"no list of hooks", func(d *desk) { d.failing = "hooks list" }, "where its hooks are"},
 		{"no list of keys", func(d *desk) { d.failing = "keymap list" }, "where its keymap is"},
 		{"a keymap that is no text", func(d *desk) { d.put(filepath.Join(d.conf, keymapFile), "\xff\xfe") }, "no plain text"},
@@ -31,17 +31,16 @@ func TestSetup_PlanWithoutAnAgtermItCanUse(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			d := newDesk(t)
 			tt.set(d)
-			plan, err := d.Plan(t.Context())
+			checks, plan, err := d.Inspect(t.Context())
 			require.NoError(t, err)
 			var why []string
-			for _, c := range plan {
-				if c.Kind == Leave {
-					why = append(why, c.About)
+			for _, c := range checks {
+				if c.State != OK {
+					why = append(append(append(why, c.Found), c.Steps()...), c.Kept()...)
 				}
 			}
-			require.Len(t, why, 1)
-			assert.Contains(t, why[0], tt.want)
-			assert.Contains(t, kinds(plan), "run .claude")
+			assert.Contains(t, strings.Join(why, "\n"), tt.want)
+			assert.Contains(t, kinds(plan), "write robot.json")
 		})
 	}
 }
@@ -105,9 +104,9 @@ func TestSetup_RemovalNamesAFileItCannotRead(t *testing.T) {
 
 func TestOlder(t *testing.T) {
 	for _, v := range []string{"0.49.1", "v0.49.9", "0.9", "0"} {
-		assert.True(t, older(v, "0.50.0"), v)
+		assert.True(t, Older(v, "0.50.0"), v)
 	}
 	for _, v := range []string{"0.50.0", "0.50", "0.50.0-23-gabc", "0.51.0", "1.0.0", "v1", "dev", ""} {
-		assert.False(t, older(v, "0.50.0"), v)
+		assert.False(t, Older(v, "0.50.0"), v)
 	}
 }

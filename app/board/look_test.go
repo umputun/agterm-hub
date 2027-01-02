@@ -2,26 +2,21 @@ package board
 
 import (
 	"context"
-	"encoding/json"
-	"os"
-	"path/filepath"
-	"regexp"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/board/mocks"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // aTurn is what the log of a task's Claude says.
-func (b *bench) aTurn(t store.Task) *transcript.Turn { return b.turns[b.logs[t.Pane]] }
+func (b *bench) aTurn(t store.Task) *agent.Turn { return b.turns[b.talks[t.Pane]] }
 
 // aSession changes the session of a task.
 func (b *bench) aSession(t store.Task, change func(s *agtermtest.Session)) {
@@ -48,9 +43,9 @@ func (b *bench) aSays(t store.Task, text string) {
 
 // aAsks opens a question dialog there.
 func (b *bench) aAsks(t store.Task, questions ...string) {
-	ask := &transcript.Ask{ID: "q"}
+	ask := &agent.Ask{ID: "q"}
 	for _, q := range questions {
-		ask.Questions = append(ask.Questions, transcript.Question{Text: q, Options: []transcript.Option{{Label: "Yes"}, {Label: "No"}}})
+		ask.Questions = append(ask.Questions, agent.Question{Text: q, Options: []agent.Option{{Label: "Yes"}, {Label: "No"}}})
 	}
 	b.aTurn(t).Ask = ask
 }
@@ -125,10 +120,10 @@ func (b *bench) aJoins(session, title string, quiet bool) store.Task {
 	b.t.Helper()
 	b.runs(session, "talk of "+title)
 	s, _ := b.app.Session(session)
-	t, _, err := b.Store.Join(b.ctx(), store.Joining{About: title, Task: store.Task{Window: b.id, Session: session, Pane: b.pane(session),
+	t, _, err := b.Store.Join(b.ctx(), store.Joining{About: title, Task: store.Task{Window: b.id, Agent: "claude", Session: session, Pane: b.pane(session),
 		Conversation: "talk of " + title, Project: s.Cwd, Title: title, Source: "flow", Quiet: quiet}})
 	require.NoError(b.t, err)
-	b.turns[b.logs[t.Pane]] = &transcript.Turn{State: transcript.Running, Started: b.now()}
+	b.turns[b.talks[t.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
 	return t
 }
 
@@ -143,8 +138,8 @@ func (b *bench) aAdded(title string, quiet bool) store.Task {
 }
 
 // aReads has the logs read in a way of its own.
-func (b *bench) aReads(read func(path string, look transcript.Look) (transcript.Turn, error)) {
-	b.Logs = &mocks.LogsMock{TurnFunc: read}
+func (b *bench) aReads(read func(conversation string, typed bool) (agent.Turn, error)) {
+	b.coder.TurnFunc = read
 }
 
 // aCloses closes the session of a task.
@@ -166,7 +161,7 @@ func (b *bench) aLook() *look {
 func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.set.Claude = []string{"claude", "work-claude=/some/folder"}
-		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "boss --fast", "codex", "agy"
+		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "boss --fast", "/opt/tools/codex-session.py", "agy"
 		for _, tt := range []struct {
 			name string
 			args []string
@@ -180,10 +175,57 @@ func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 			{"a script line", []string{"/bin/sh", "-c", "env A=1 exec work-claude --resume x"}, screen.Claude},
 			{"a quoted one", []string{"/bin/sh", "-c", `"claude" -p`}, screen.Claude},
 			{"a line that only names it", []string{"/bin/sh", "-c", "cat claude"}, ""},
+			{"a script of python", []string{"/opt/Python.app/Contents/MacOS/Python", "/usr/local/bin/claude"}, screen.Claude},
+			{"one of a version", []string{"python3.13", "/usr/local/bin/work-claude"}, screen.Claude},
+			{"a script of perl", []string{"perl", "/usr/local/bin/claude"}, screen.Claude},
+			{"a relative script", []string{"node", "claude"}, screen.Claude},
+			{"a line for tcsh", []string{"tcsh", "-c", "claude --resume x"}, screen.Claude},
 			{"codex", []string{"node", "/usr/local/bin/codex"}, screen.Codex},
+			{"codex of the settings in a framework of python", []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/tools/codex-session.py", "resume", "x"}, screen.Codex},
+			{"and with a version", []string{"/usr/bin/python3.13", "/opt/tools/codex-session.py"}, screen.Codex},
 			{"agy", []string{"agy"}, screen.Agy},
 		} {
 			assert.Equal(t, tt.want, b.agent(&agterm.Session{Foreground: tt.args}, left), tt.name)
+		}
+	})
+}
+
+func TestWindow_TheSideOfThePaneTellsTheAgentsOfOneCommandApart(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		for _, tt := range []struct{ boss, codex, agy string }{
+			{"work claude", "work codex", "agy"},
+			{"env ROLE=claude work", "env ROLE=codex work", "agy"},
+			{"/opt/bin/work", "~/bin/work", "agy"},
+			{"work claude", "codex", "work agy"},
+		} {
+			b.set.SupervisorCommand, b.set.Codex, b.set.Agy = tt.boss, tt.codex, tt.agy
+			want := screen.Codex
+			if tt.agy != "agy" {
+				want = screen.Agy
+			}
+			for _, args := range [][]string{{"work"}, {"sh", "/opt/work", "claude"}, {"work", "codex"}} {
+				s := agterm.Session{Foreground: args, SplitForeground: args, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: left}}}
+				assert.Equal(t, screen.Claude, b.agent(&s, left), "%v %v", tt, args)
+				assert.Equal(t, want, b.agent(&s, right), "%v %v", tt, args)
+				assert.True(t, b.has(&s, ""), "%v %v", tt, args)
+			}
+		}
+	})
+}
+
+func TestWindow_AnAgentWithACommandOfItsOwnIsKnownInEitherPane(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.set.Claude, b.set.Codex = []string{"claude", "claude2=~/.claude2"}, "/opt/tools/codex-session.py"
+		for want, all := range map[screen.Agent][][]string{
+			screen.Claude: {{"claude", "codex"}, {"node", "/opt/claude2"}},
+			screen.Codex:  {{"codex", "claude"}, {"python3.13", "/opt/tools/codex-session.py", "resume", "x"}},
+			screen.Agy:    {{"agy"}},
+		} {
+			for _, args := range all {
+				s := agterm.Session{Foreground: args, SplitForeground: args, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: left}}}
+				assert.Equal(t, []screen.Agent{want, want}, []screen.Agent{b.agent(&s, left), b.agent(&s, right)}, "%v", args)
+				assert.Equal(t, want == screen.Claude, b.has(&s, ""), "%v", args)
+			}
 		}
 	})
 }
@@ -193,9 +235,27 @@ func TestWindow_AClaudeUnderAnUnknownNameIsKnownByItsHooks(t *testing.T) {
 		pane := func(id string) []agterm.Surface { return []agterm.Surface{{PaneID: id, Kind: left}} }
 		s := agterm.Session{Foreground: []string{"/bin/sh", "/usr/local/bin/mine"}, Surfaces: pane("P9")}
 		assert.Empty(t, b.agent(&s, left))
-		b.logs["P9"] = "/logs/C9.jsonl"
+		b.talks["P9"] = "C9"
 		assert.Equal(t, screen.Claude, b.agent(&s, left))
 		assert.Empty(t, b.agent(&agterm.Session{LeftShell: "zsh", Surfaces: pane("P9")}, left))
+	})
+}
+
+// regression: what one agent had in a pane was taken for the conversation of the next one there
+func TestWindow_AnAgentLeavesNothingToTheNextOneInItsPane(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.aSession(task, func(s *agtermtest.Session) { s.Left.Foreground = []string{"robot"} })
+		l := b.aLook()
+		_, ok := b.live(task, l)
+		assert.False(t, ok, "its hooks still name the conversation")
+		assert.False(t, b.unheard(task, l))
+		b.robots[task.Pane] = task.Conversation
+		_, ok = b.live(task, b.aLook())
+		assert.False(t, ok, "the same id in another agent is another conversation")
+		assert.True(t, b.left(task, b.aLook()))
+		at := b.promptIn(task, l.sessions[task.Session], left)
+		assert.Equal(t, []string{"robot", task.Conversation}, []string{at.Pane.Agent, at.Conversation})
 	})
 }
 
@@ -248,22 +308,22 @@ func TestWindow_WhyASessionTakesNoText(t *testing.T) {
 		assert.Equal(t, errWaitsThere, obstacle(task), "a prompt no hook tells of")
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return false }
 
-		log := b.logs[task.Pane]
-		b.logs[task.Pane] = ""
+		log := b.talks[task.Pane]
+		b.talks[task.Pane] = ""
 		assert.Equal(t, errUnheard, obstacle(task), "no hook told of it yet")
 		for _, conversation := range []string{"", store.NeverStarted} {
 			other := task
 			other.Conversation = conversation
 			assert.False(t, b.unheard(other, b.aLook()), "a Claude that starts, or never did")
 		}
-		b.logs[task.Pane] = log
+		b.talks[task.Pane] = log
 
-		log = b.logs[done.Pane]
-		b.logs[done.Pane] = ""
+		log = b.talks[done.Pane]
+		b.talks[done.Pane] = ""
 		assert.Equal(t, errUnreadable, obstacle(b.aTask(done.ID)), "its status line rewrites the file that names the conversation")
-		b.logs[done.Pane] = filepath.Join(b.dir, "another.jsonl")
+		b.talks[done.Pane] = "another"
 		assert.Equal(t, errEnded, obstacle(b.aTask(done.ID)))
-		b.logs[done.Pane] = log
+		b.talks[done.Pane] = log
 		b.aCloses(task)
 		assert.Equal(t, errEnded, obstacle(task))
 	})
@@ -285,14 +345,7 @@ func TestWindow_ASessionTheHubOpenedForAProjectComesAfterTheUsersOwn(t *testing.
 }
 
 func TestScreenTurn_KnowsWhichCallsHaveTheirResult(t *testing.T) {
-	log := filepath.Join(t.TempDir(), "log.jsonl")
-	require.NoError(t, os.WriteFile(log, []byte(`{"type":"user","timestamp":"2026-12-29T10:00:00Z","message":{"role":"user","content":"go"}}
-{"type":"assistant","timestamp":"2026-12-29T10:00:01Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"q1","name":"Read","input":{}}]}}
-{"type":"user","timestamp":"2026-12-29T10:00:02Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"q1","content":"ok"}]}}
-`), 0o600))
-	turn, err := transcript.New(transcript.Labels{}, regexp.MustCompile("^$")).Turn(log, transcript.Look{})
-	require.NoError(t, err)
-	got := screenTurn(log, turn)
+	got := screenTurn("C1", agent.Turn{State: agent.Running, Results: map[string]bool{"q1": true}})
 	assert.True(t, got.Answered("q1"))
 	assert.False(t, got.Answered("q2"))
 }
@@ -305,7 +358,7 @@ func TestWindow_AQuestionThatIsHeldWaitsAlsoWhenItsScreenCannotBeRead(t *testing
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 		r := b.aRow(task)
 		assert.Equal(t, []any{rowNeeds, left, "Which?"}, []any{r.State, r.Dialog, r.Line})
-		h.Input = json.RawMessage(`{"questions":[{"question":"Another?"}]}`)
+		h.Questions = []agent.Question{{Text: "Another?"}}
 		h.ID, h.Call = "ask2", "ask2"
 		assert.Equal(t, screen.PermissionLine, b.aRow(task).Line, "a check can still refuse this one")
 	})
@@ -314,21 +367,21 @@ func TestWindow_AQuestionThatIsHeldWaitsAlsoWhenItsScreenCannotBeRead(t *testing
 func TestWindow_AHeldQuestionThatIsOverIsLetGoByTheRound(t *testing.T) {
 	t.Parallel()
 	// its hook hung on until somebody looked at the prompt
-	for name, end := range map[string]func(b *bench, turn *transcript.Turn){
-		"the turn ended":    func(b *bench, turn *transcript.Turn) { turn.State, turn.Ended = transcript.Ended, b.now() },
-		"it was closed":     func(b *bench, turn *transcript.Turn) { turn.State, turn.Ended = transcript.Stopped, b.now() },
-		"the next one runs": func(b *bench, turn *transcript.Turn) { turn.Started = b.now() },
+	for name, end := range map[string]func(b *bench, turn *agent.Turn){
+		"the turn ended":    func(b *bench, turn *agent.Turn) { turn.State, turn.Ended = agent.Ended, b.now() },
+		"it was closed":     func(b *bench, turn *agent.Turn) { turn.State, turn.Ended = agent.Stopped, b.now() },
+		"the next one runs": func(b *bench, turn *agent.Turn) { turn.Started = b.now() },
 	} {
 		t.Run(name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
 				cHeld(b, task, cQuestion("Which?", "a", "b"))
 				b.after(time.Second)
-				assert.Empty(t, b.hooks.DropCalls())
+				assert.Empty(t, b.coder.DropCalls())
 				b.aTurn(task).Ask = nil
 				end(b, b.aTurn(task))
 				b.round()
-				assert.Len(t, b.hooks.DropCalls(), 1)
+				assert.Len(t, b.coder.DropCalls(), 1)
 			})
 		})
 	}

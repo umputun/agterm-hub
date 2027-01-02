@@ -10,44 +10,51 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/claude"
+	"github.com/umputun/agterm-hub/app/claude/plugin"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
 //go:generate moq -out mocks/setup.go -pkg mocks -skip-ensure -fmt goimports . Setup
 
-// Setup puts the hub into Claude Code and agterm.
+// Setup puts the hub into the agents and agterm.
 type Setup interface {
-	Done() bool
-	Plan(ctx context.Context) ([]setup.Change, error)
+	Ready() bool
+	Inspect(ctx context.Context) ([]setup.Check, []setup.Change, error)
 	Apply(ctx context.Context, plan []setup.Change) error
-	Doctor(ctx context.Context) []setup.Check
 }
 
 const serverCheck = "Server"
 
-var (
-	// what a check says for a terminal
-	forPage = strings.NewReplacer("Install Claude Code, then run `agterm-hub setup`.", "Install it as https://code.claude.com/docs/en/setup says.",
-		", then run `agterm-hub setup`", "")
-	// the plugin has a new version each second until it is written
-	pluginVersion = regexp.MustCompile(`\b1\.0\.\d{9,}\b`)
-)
+// the plugin has a new version each second until it is written
+var pluginVersion = regexp.MustCompile(`\b1\.0\.\d{9,}\b`)
+
+// SetupAgents are the setups of the agents by their names. The comment of coder has the other places that name them.
+func SetupAgents() map[string]setup.NewAgent {
+	return map[string]setup.NewAgent{claude.Name: func(k *setup.Kit) setup.Agent { return plugin.New(k) }}
+}
 
 // setupPlan is what the page shows before a setup.
 type setupPlan struct {
-	Missing []setup.Check `json:"missing"` // the hub does not work without
-	Notes   []setup.Check `json:"notes"`   // a part of it does not
+	Missing []setupStep   `json:"missing"` // the hub does not work without
+	Notes   []setupStep   `json:"notes"`   // a part of it does not
 	Changes []setupChange `json:"changes"`
 	Left    []setupChange `json:"left"`  // what stays as it is although setup would change it
 	Taken   string        `json:"taken"` // why there has to be another key
 	Hash    string        `json:"plan"`
 
 	changes []setup.Change
+}
+
+// setupStep is what the user has to do by hand.
+type setupStep struct {
+	Name  string `json:"name"`
+	Found string `json:"found"`
+	Do    string `json:"do"`
 }
 
 type setupChange struct {
@@ -66,7 +73,7 @@ func (s *Server) ready(ctx context.Context) bool {
 	if err != nil {
 		log.Printf("[WARN] look whether setup got through: %v", err)
 	}
-	return !cut && s.Setup("", "").Done()
+	return !cut && s.Setup("", "").Ready()
 }
 
 func (w *window) SetupPlan(ctx context.Context, key string) (any, error) {
@@ -104,8 +111,8 @@ func (w *window) RunSetup(_ context.Context, key, hash string) error {
 		log.Printf("[WARN] setup: %v", err)
 		return store.RefusedError(err.Error())
 	}
-	if !with.Done() {
-		return store.RefusedError("Claude Code did not get the plugin of the hub, which does not work without it")
+	if !with.Ready() {
+		return store.RefusedError("An agent did not get what the hub needs in it, and the hub does not work without that")
 	}
 	if err = s.store.SetMark(ctx, store.MarkSetup, false); err != nil {
 		return err //nolint:wrapcheck // the record says what it did
@@ -120,12 +127,8 @@ func (w *window) RunSetup(_ context.Context, key, hash string) error {
 // planned is the plan and what is missing for it. In a command a path stays whole, since ~ says nothing between quotes.
 func planned(ctx context.Context, with Setup, home string) (setupPlan, error) {
 	short := strings.NewReplacer(home+string(filepath.Separator), "~/")
-	res := setupPlan{Missing: []setup.Check{}, Notes: []setup.Check{}, Changes: []setupChange{}, Left: []setupChange{}}
-	var checks []setup.Check
-	var looking sync.WaitGroup
-	looking.Go(func() { checks = with.Doctor(ctx) })
-	changes, err := with.Plan(ctx)
-	looking.Wait()
+	res := setupPlan{Missing: []setupStep{}, Notes: []setupStep{}, Changes: []setupChange{}, Left: []setupChange{}}
+	checks, changes, err := with.Inspect(ctx)
 	_, taken := errors.AsType[*setup.KeyTakenError](err)
 	_, wrong := errors.AsType[*setup.KeyError](err)
 	if taken || wrong {
@@ -134,14 +137,14 @@ func planned(ctx context.Context, with Setup, home string) (setupPlan, error) {
 		return setupPlan{}, fmt.Errorf("look what setup would change: %w", err)
 	}
 	for _, c := range checks {
-		if c.State == setup.OK || c.Name == serverCheck || c.BySetup() {
+		if c.State == setup.OK || c.Name == serverCheck || len(c.Steps()) == 0 {
 			continue
 		}
-		c.Name, c.Found, c.Do = short.Replace(c.Name), short.Replace(c.Found), forPage.Replace(c.Do)
+		step := setupStep{Name: short.Replace(c.Name), Found: short.Replace(c.Found), Do: strings.Join(c.Steps(), "\n\n")}
 		if c.State == setup.Fail {
-			res.Missing = append(res.Missing, c)
+			res.Missing = append(res.Missing, step)
 		} else {
-			res.Notes = append(res.Notes, c)
+			res.Notes = append(res.Notes, step)
 		}
 	}
 	res.sort(changes, short)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -14,6 +15,7 @@ type Opening struct {
 	Place
 
 	Hub     string // the session with the page, which no task goes under
+	Agent   string // the name of the one that works on it
 	Project string
 	Title   string        // what the session is called
 	How     *store.Reopen // of a task that was paused, nil for one that starts clean
@@ -22,23 +24,32 @@ type Opening struct {
 // Opened is the session a task got.
 type Opened struct {
 	Session string
-	PaneID  string // of the pane with its Claude
+	PaneID  string // of the pane with its agent
 	Parent  string
 }
 
 // Open starts the agents of a task in a session under that of its project, out of sight. It does not wait until they
 // are ready, and closes what it made when it fails.
 func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
-	own, err := s.launchers()
+	with, err := s.p.Agents.Get(o.Agent)
 	if err != nil {
-		return Opened{}, err
+		return Opened{}, err //nolint:wrapcheck // it names the agent
+	}
+	if o.How == nil {
+		// before anything is opened for it. Work that goes on has a launcher of its own
+		if _, err = with.Launcher(ctx, nil, nil); err != nil {
+			return Opened{}, err //nolint:wrapcheck // words for the user
+		}
 	}
 	w := s.at(o.Place)
 	parent, err := s.parent(ctx, w, o)
 	if err != nil {
 		return Opened{}, err
 	}
-	run := s.agents(ctx, own, parent, o)
+	run, err := s.agents(ctx, with, parent, o)
+	if err != nil {
+		return Opened{}, err
+	}
 	id, err := w.NewCompanion(ctx, agterm.NewCompanion{Window: w.window, Parent: parent.ID, Cwd: run.cwd, Name: o.Title,
 		Tint: tint, TintOn: []string{"icon", "name"}})
 	if err != nil {
@@ -58,21 +69,25 @@ type agents struct {
 	cwd         string
 }
 
-func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Session, o Opening) agents {
+func (s *Sessions) agents(ctx context.Context, with agent.Agent, parent agterm.Session, o Opening) (agents, error) {
 	if o.How != nil {
 		// its log is with its account, so it cannot move to one with more room
-		res := agents{left: own.moded(o.How.Launcher) + " --resume " + quoted(o.How.Conversation), right: o.How.Peer, cwd: o.How.Cwd}
+		res := agents{left: with.Command(agent.Launch{Launcher: o.How.Launcher, ConversationID: o.How.Conversation}), right: o.How.Peer, cwd: o.How.Cwd}
 		if !isDir(res.cwd) {
-			// a worktree can be gone by then, and Claude finds the conversation from any folder
+			// a worktree can be gone by then, and the conversation is found from any folder
 			res.cwd = o.Project
 		}
-		return res
+		return res, nil
 	}
-	res := agents{left: own.moded(s.withRoom(ctx, own, own.fresh(parent)).Line), cwd: o.Project}
+	line, err := with.Launcher(ctx, parent.Program(agterm.Left), s.limits())
+	if err != nil {
+		return agents{}, err //nolint:wrapcheck // words for the user
+	}
+	res := agents{left: with.Command(agent.Launch{Launcher: line}), cwd: o.Project}
 	if s.p.Settings().PeerAgent {
-		res.right = own.peer(parent)
+		res.right = s.peer(parent)
 	}
-	return res
+	return res, nil
 }
 
 // start runs the agents in a session that was just opened and gives the id of its left pane.
@@ -81,7 +96,7 @@ func (w site) start(ctx context.Context, id string, run agents) (string, error) 
 		return "", err
 	}
 	if _, err := w.Restart(ctx, agterm.Restart{Window: w.window, Session: id, Pane: agterm.Left, Command: run.left}); err != nil {
-		return "", fmt.Errorf("start Claude in the session: %w", err)
+		return "", fmt.Errorf("start the agent in the session: %w", err)
 	}
 	if run.right != "" {
 		if err := w.startPeer(ctx, id, run.right); err != nil {

@@ -16,7 +16,6 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -31,7 +30,7 @@ const (
 // Handler does what the clients ask for.
 type Handler interface {
 	// Serve answers a hook and closes its connection.
-	Serve(ctx context.Context, conn net.Conn, e hooks.Event)
+	Serve(ctx context.Context, conn net.Conn, event json.RawMessage)
 	// Command runs a command and gives what it prints. ErrNoServer has the client ask the next server.
 	Command(ctx context.Context, r Request) (string, error)
 }
@@ -94,8 +93,8 @@ func serve(ctx context.Context, conn net.Conn, h Handler) {
 		return
 	}
 	defer conn.Close()
-	if m.Hook != nil {
-		_, _ = safely(m.Hook.Hook, func() (string, error) { h.Serve(ctx, conn, *m.Hook); return "", nil })
+	if len(m.Hook) > 0 && string(m.Hook) != "null" {
+		_, _ = safely("a hook", func() (string, error) { h.Serve(ctx, conn, m.Hook); return "", nil })
 		return
 	}
 	if m.Command == nil {

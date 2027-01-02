@@ -371,19 +371,87 @@ func TestUpgrade_KeepsACopyThatTheProgramBeforeCanRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	s, err := Open(t.Context(), path, "mac")
 	require.NoError(t, err)
-	assert.NoFileExists(t, path+".version-3")
+	assert.NoFileExists(t, path+".version-5")
 	for range 2 {
 		require.NoError(t, s.upgrade(t.Context(), path, slices.Concat(versions, []string{"CREATE TABLE more (id INTEGER)"})))
-		_, err = s.write.Exec("PRAGMA user_version=3; DROP TABLE more")
+		_, err = s.write.Exec("PRAGMA user_version=5; DROP TABLE more")
 		require.NoError(t, err)
 	}
 	require.NoError(t, s.Close())
-	info, err := os.Stat(path + ".version-3")
+	info, err := os.Stat(path + ".version-5")
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	old, err := OpenReadOnly(t.Context(), path+".version-3")
+	old, err := OpenReadOnly(t.Context(), path+".version-5")
 	require.NoError(t, err)
 	require.NoError(t, old.Close())
+}
+
+func third(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "hub.db")
+	db, err := connect(path, "")
+	require.NoError(t, err)
+	defer db.Close()
+	for _, script := range append(slices.Clone(versions[:3]), "PRAGMA user_version=3",
+		`INSERT INTO piloted (conversation) VALUES ('C1')`,
+		`INSERT INTO hubs (window, machine, socket, session, pane, launcher, url) VALUES ('W1', 'mac', '/s', 'S0', 'P0', 'claude2', '')`,
+		`INSERT INTO tasks (id, window, machine, session, pane, conversation, project, title, created, stage) VALUES (1, 'W1', 'mac', '', '', 'C1', '/app', 'fix it', 5, 'paused')`,
+		`INSERT INTO chats (id, window) VALUES (1, 'W1')`) {
+		_, err = db.Exec(script)
+		require.NoError(t, err, script)
+	}
+	for i, author := range []string{"user", "claude", "session", "server"} {
+		_, err = db.Exec("INSERT INTO log (window, machine, view, author, kind, text, created, state, chat) VALUES ('W1', 'mac', 'chat', ?, 'text', ?, ?, 'settled', 1)",
+			author, "by "+author, i+1)
+		require.NoError(t, err)
+	}
+	return path
+}
+
+func TestUpgrade_GivesTheOldRecordsTheirAgent(t *testing.T) {
+	path := third(t)
+	s, err := Open(t.Context(), path, "mac")
+	require.NoError(t, err)
+	defer s.Close()
+	assert.FileExists(t, path+".version-3")
+	var conversation string
+	require.NoError(t, s.read.Get(&conversation, "SELECT conversation FROM piloted"))
+	assert.Equal(t, "C1", conversation)
+	h, err := s.Hub(t.Context(), "W1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"claude", "claude2"}, []string{h.Agent, h.Launcher})
+	task, err := s.Task(t.Context(), "W1", 1)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"claude", "C1", StagePaused}, []string{task.Agent, task.Conversation, task.Stage})
+	lines, err := s.Newest(t.Context(), "W1", 9, Filter{Chats: []int64{1}})
+	require.NoError(t, err)
+	authors := map[string]string{}
+	for _, e := range lines {
+		authors[e.Text] = e.Author
+	}
+	assert.Equal(t, map[string]string{"by user": AuthorUser, "by claude": AuthorSupervisor, "by session": AuthorSession, "by server": AuthorServer}, authors)
+}
+
+func TestUpgrade_FindsTheTasksOfASessionByAnIndex(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	db, err := connect(path, "")
+	require.NoError(t, err)
+	for _, script := range append(slices.Clone(versions[:4]), "PRAGMA user_version=4") {
+		_, err = db.Exec(script)
+		require.NoError(t, err, script)
+	}
+	require.NoError(t, db.Close())
+	s, err := Open(t.Context(), path, "mac")
+	require.NoError(t, err)
+	defer s.Close()
+	var plan struct {
+		ID      int    `db:"id"`
+		Parent  int    `db:"parent"`
+		Notused int    `db:"notused"`
+		Detail  string `db:"detail"`
+	}
+	require.NoError(t, s.read.Get(&plan, "EXPLAIN QUERY PLAN SELECT * FROM tasks WHERE window = 'W1' AND session = 'S1' AND pane IN ('P1', '')"))
+	assert.Contains(t, plan.Detail, "task_session")
 }
 
 func TestOpenReadOnly_NeverWrites(t *testing.T) {

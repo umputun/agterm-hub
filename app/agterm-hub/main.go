@@ -22,10 +22,10 @@ import (
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/forge/program"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/hub"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 var revision = "unknown"
@@ -48,7 +48,7 @@ type options struct {
 		Key    string   `long:"key" value-name:"KEY" description:"the key that opens the page, such as cmd+shift+h"`
 		Yes    bool     `long:"yes" description:"do not ask before the changes"`
 		Remove struct{} `command:"remove" description:"take out all that setup installed. The tasks and the settings stay"`
-	} `command:"setup" subcommands-optional:"yes" description:"install the plugin for Claude Code, the skills and the key, after showing what changes"`
+	} `command:"setup" subcommands-optional:"yes" description:"install what the agents need, the skills and the key, after showing what changes"`
 	Doctor  struct{} `command:"doctor" description:"check all that the hub needs"`
 	Server  struct{} `command:"server" description:"run the server in this terminal. The key starts it by itself"`
 	Stop    struct{} `command:"stop" description:"end the server. The key starts it again"`
@@ -75,6 +75,7 @@ Commands of the agent sessions:
   ctl COMMAND       control tasks from a script, in JSON. See ctl --help
   stage, plan, need, answered, finish, moved, reply, history, new, tell
                     report on a task. Each says how it is used without arguments
+  --caller NAME stands before any of them and names the agent that runs it
 `
 
 // what ctl ends with, which scripts count on
@@ -92,11 +93,17 @@ type place struct {
 	program             string // as sessions and hooks call it
 	caller              store.Caller
 	slot, entrypoint    string
+	agent               string // the name of the one that runs this
 	socket              string // of agterm
 	folder              string // the command was run in, "" when that is gone
 }
 
-func placeFrom(env func(string) string) (place, error) {
+// placeFrom reads the environment of an agent. Its name says only how to read that and gives it no rights.
+func placeFrom(agent string, env func(string) string) (place, error) {
+	conversation, entrypoint, err := hub.CallerOf(agent, env)
+	if err != nil {
+		return place{}, err //nolint:wrapcheck // for the caller
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return place{}, fmt.Errorf("find the home folder: %w", err)
@@ -114,11 +121,11 @@ func placeFrom(env func(string) string) (place, error) {
 		return ""
 	}
 	p := place{home: home, config: env("AGTERM_HUB_CONFIG"), state: env("AGTERM_HUB_STATE"), program: setup.Program(executable),
-		slot: env("AGTERM_PANE"), entrypoint: env("CLAUDE_CODE_ENTRYPOINT"),
+		slot: env("AGTERM_PANE"), entrypoint: entrypoint, agent: agent,
 		// agterm gives a session one name of each, and what a key or a hook of its own runs the other
 		socket: either("AGT_SOCKET", "AGTERM_SOCKET"),
 		caller: store.Caller{Window: either("AGT_WINDOW_ID", "AGTERM_WINDOW_ID"), Session: either("AGT_SESSION_ID", "AGTERM_SESSION_ID"),
-			Pane: env("AGTERM_PANE_ID"), Conversation: env("CLAUDE_CODE_SESSION_ID")}}
+			Pane: env("AGTERM_PANE_ID"), Conversation: conversation}}
 	p.folder, _ = os.Getwd() // without one only the full folder of a project is taken
 	if p.config == "" {
 		p.config = filepath.Join(home, ".config", "agterm-hub")
@@ -180,12 +187,28 @@ func main() {
 	os.Exit(code)
 }
 
+// callerIn takes the name of the agent that runs a command from before that, where the instructions of the agent have
+// it. Those from before there was one are for Claude Code.
+func callerIn(args []string) (name string, rest []string, err error) {
+	if len(args) == 0 || args[0] != words.CallerFlag {
+		return hub.Usual, args, nil
+	}
+	if len(args) < 2 || args[1] == "" || strings.HasPrefix(args[1], "-") {
+		return "", nil, errors.New(words.CallerFlag + " takes the name of the agent, before the command")
+	}
+	return args[1], args[2:], nil
+}
+
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	at, err := placeFrom(os.Getenv)
+	name, args, err := callerIn(args)
+	at := place{}
+	if err == nil {
+		at, err = placeFrom(name, os.Getenv)
+	}
 	if err == nil && len(args) == 2 && args[0] == "hook" {
-		return hooks.Run(ctx, hub.Socket(at.state), stdin, hooks.Env{Hook: args[1], Entrypoint: at.entrypoint, Window: at.caller.Window,
-			Session: at.caller.Session, PaneID: at.caller.Pane, Slot: at.slot, Program: at.program,
-			Commands: slices.Concat(board.Commands(false), board.Commands(true), hub.Lookups, []string{hub.Add}), Parent: os.Getppid}, stdout, stderr)
+		return hub.RunHook(ctx, at.state, hub.Hook{Hook: args[1], Entrypoint: at.entrypoint, Window: at.caller.Window,
+			Session: at.caller.Session, PaneID: at.caller.Pane, Slot: at.slot, Program: at.program, Parent: os.Getppid},
+			hub.Streams{In: stdin, Out: stdout, Err: stderr})
 	}
 	if err == nil && len(args) > 0 && args[0] == hub.Control {
 		return at.control(ctx, args[1:], output{stdout, stderr})
@@ -282,7 +305,7 @@ func (p place) ask(ctx context.Context, name string, args ...string) (string, er
 
 // send has the server run a command, and waits for one that takes over from another right now.
 func (p place) send(ctx context.Context, name string, args ...string) (string, error) {
-	request := ctl.Request{Name: name, Args: args, Caller: p.caller, Entrypoint: p.entrypoint, Socket: p.socket}
+	request := ctl.Request{Name: name, Args: args, Caller: p.caller, Agent: p.agent, Entrypoint: p.entrypoint, Socket: p.socket}
 	said, err := ctl.Run(ctx, hub.Socket(p.state), request)
 	absent := errors.Is(err, ctl.ErrNoServer)
 	waits := !slices.Contains([]string{hub.Asks, hub.Add, hub.Control}, name) || hub.Held(p.state)

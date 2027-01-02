@@ -21,7 +21,8 @@ const (
 	DropLine Kind = "drop-line" // that line goes, all else stays
 	Delete   Kind = "delete"    // a file or folder that setup made. A folder with anything else in it stays
 	Start    Kind = "run"       // a command
-	Leave    Kind = "leave"     // nothing is done, About says why
+	Leave    Kind = "leave"     // nothing is done, since it is the user's, and About says why
+	Manual   Kind = "manual"    // nothing is done, About is what the user has to do by hand
 )
 
 // Change is one thing setup does, or leaves alone where the user would expect something.
@@ -31,6 +32,9 @@ type Change struct {
 	Text    string  `json:"text"` // all of the file, or the line
 	Command Command `json:"command,omitzero"`
 	About   string  `json:"about"` // what for, in one sentence
+	// Always is a file written also over what the user made of it, such as one with the version of the others, or a
+	// folder of the hub that is deleted with all in it
+	Always bool `json:"always,omitempty"`
 }
 
 // String is the change in one line.
@@ -46,12 +50,17 @@ func (c Change) String() string {
 		return "delete " + c.Path
 	case Start:
 		return "run " + c.Command.String()
+	case Manual:
+		return "by hand: " + c.About
 	default:
 		return "leave alone " + c.Path
 	}
 }
 
-// Apply carries out changes of Plan, Removal or Renew, which the caller has kept: nobody else may make them up, since they
+// runs tells whether Apply does anything for it.
+func (c Change) runs() bool { return c.Kind != Leave && c.Kind != Manual }
+
+// Apply carries out changes of Inspect, Removal or Renew, which the caller has kept: nobody else may make them up, since they
 // name files and commands. One that fails holds up no other, and the error has all of them. What setup needs to finish
 // a removal stays when a part of it failed.
 func (s *Setup) Apply(ctx context.Context, plan []Change) error {
@@ -79,7 +88,7 @@ func (s *Setup) apply(ctx context.Context, c Change) error {
 	switch c.Kind {
 	case Write:
 		// the user can have changed the file since the plan was made
-		if r := s.receipt(); c.Path != s.receiptPath() && !versioned(filepath.Base(c.Path)) && r.edited(c.Path, c.Text) {
+		if r := s.receipt(); c.Path != s.receiptPath() && !c.Always && r.edited(c.Path, c.Text) {
 			return errors.New("it was changed meanwhile")
 		}
 		if s.inFolder(c.Path) {
@@ -103,18 +112,19 @@ func (s *Setup) apply(ctx context.Context, c Change) error {
 		}
 		return writeFile(c.Path, file.without(), 0o644, 0o755)
 	case Delete:
-		return s.remove(c.Path)
+		return s.remove(c)
 	case Start:
 		if _, err := s.run(ctx, c.Command); err != nil {
 			return fmt.Errorf("the command failed: %w", err)
 		}
-	case Leave:
+	case Leave, Manual:
 	}
 	return nil
 }
 
-func (s *Setup) remove(path string) error {
-	if path == s.pluginFolder() {
+func (s *Setup) remove(c Change) error {
+	path := c.Path
+	if c.Always && s.inFolder(path) {
 		if err := os.RemoveAll(path); err != nil {
 			return fmt.Errorf("delete the folder: %w", err)
 		}

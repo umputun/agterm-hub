@@ -56,7 +56,7 @@ func TestRecords_ShowsOneTask(t *testing.T) {
 		r := Records{Window: b.Window}
 		said, err := r.Task(b.ctx(), task.ID)
 		require.NoError(t, err)
-		assert.True(t, strings.HasPrefix(said, b.Words.Past()+"\n\ntask 1: fix the lexer\n"+b.project+", begun "), said)
+		assert.True(t, strings.HasPrefix(said, b.wordsFor("claude").Past()+"\n\ntask 1: fix the lexer\n"+b.project+", begun "), said)
 		assert.Contains(t, said, "Result, "+b.stamp(b.now())+":\n> fixed")
 		assert.Contains(t, said, "read one whole:\n/logs/"+task.Conversation+".jsonl")
 

@@ -111,7 +111,7 @@ func newHub(t *testing.T, more ...setup) *hub {
 	}
 	h.params = hubs.Params{Folder: filepath.Join(root, "state"), Home: filepath.Join(root, "home"), Machine: machine, Program: "/bin/agterm-hub",
 		Version: "test", Config: h.config, Run: h.programs, Client: h.programs, Looks: s.looks}
-	h.params.Setup = func(string, string) hubs.Setup { return &mocks.SetupMock{DoneFunc: func() bool { return true }} }
+	h.params.Setup = func(string, string) hubs.Setup { return &mocks.SetupMock{ReadyFunc: func() bool { return true }} }
 	require.NoError(t, os.MkdirAll(h.params.Folder, 0o700))
 	h.pen, err = store.Open(t.Context(), h.state(hubs.Record), machine)
 	require.NoError(t, err)
@@ -122,7 +122,7 @@ func newHub(t *testing.T, more ...setup) *hub {
 	h.db = h.sqlite(hubs.Record)
 
 	h.session(agtermtest.Session{ID: "HUB", Name: "agterm-hub", Cwd: root, Selected: true})
-	require.NoError(t, h.pen.SaveHub(t.Context(), store.Hub{Window: h.window, Machine: machine, Socket: h.app.Socket(), Session: idOf("HUB"), Pane: "P-HUB", Launcher: "claude"}))
+	require.NoError(t, h.pen.SaveHub(t.Context(), store.Hub{Window: h.window, Machine: machine, Socket: h.app.Socket(), Session: idOf("HUB"), Pane: "P-HUB", Launcher: "claude", Agent: "claude"}))
 	require.NoError(t, h.pen.SetMark(t.Context(), store.MarkAutopilot, true))
 	h.front = newFront(t)
 	h.front.settles = h.settles
@@ -387,7 +387,7 @@ func (h *hub) work(session, title, project string) int64 {
 	var id int64
 	h.change(func(ctx context.Context, s *store.Store) error {
 		// in one write, or a round between two would give the text to the supervisor
-		task, err := s.Hand(ctx, store.Task{Window: h.window, Session: idOf(session), Pane: c.pane, Conversation: c.conversation,
+		task, err := s.Hand(ctx, store.Task{Window: h.window, Agent: "claude", Session: idOf(session), Pane: c.pane, Conversation: c.conversation,
 			Project: folder, Title: title, Opened: true}, title, "")
 		if err != nil {
 			return err

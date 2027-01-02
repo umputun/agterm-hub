@@ -244,7 +244,7 @@ func TestResult_AFinishedTaskTellsHowItRan(t *testing.T) {
 	p.until(rows + ".length > 0")
 	start := time.Unix(int64(began), 0).Format("15:04")
 	assert.Equal(t, []string{"Started by", "nightly, " + start, "Autopilot", "on, answered 3 questions, you answered 1", "Time", "48m of work, waited 1h 12m for you",
-		"Review", "revmux, 2 rounds", "PRs", "#8 a/b#9", "Claude", "Opus 5.6, high, on claude2, 47k tokens written"}, get[[]string](p, rows))
+		"Review", "revmux, 2 rounds", "PRs", "#8 a/b#9", "Agent", "Opus 5.6, high, on claude2, 47k tokens written"}, get[[]string](p, rows))
 	p.click("#to-done")
 	p.openTask("two")
 	p.until(rows + ".join() === " + quoted("Started by,you, "+start+",Time,1m, waits for you included"))

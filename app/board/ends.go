@@ -9,9 +9,9 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -21,11 +21,11 @@ type startState int
 const (
 	startFailed startState = iota
 	startWaits
-	startAsks  // its Claude asks whether to trust the folder
-	startStuck // its Claude runs and takes no mail
+	startAsks  // its agent asks whether to trust the folder
+	startStuck // its agent runs and takes no mail
 )
 
-// starting binds the conversation of a new session once its Claude listens.
+// starting binds the conversation of a new session once its agent listens.
 func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startState, error) {
 	lines, err := w.Store.Lines(ctx, w.id, t.ID)
 	if err != nil {
@@ -34,17 +34,14 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 	reopen, again := store.ReopenOf(lines)
 	added := t.Source != "" && !again
 	s := l.sessions[t.Session]
-	if !w.claude(s) {
-		return w.noClaude(ctx, t, s != nil, again, added)
+	if !w.arrived(s, t, added) {
+		return w.noAgent(ctx, t, s != nil, again, added)
 	}
-	conversation := stem(w.Hooks.Log(s.PaneID(left)))
-	if w.Hooks.Log(s.PaneID(left)) == "" {
-		conversation = ""
-	}
+	a, conversation := w.connected(s, left)
 	other := again && conversation != "" && conversation != reopen.Conversation
-	// an added one began with its own prompt, so no first message has to wait until its Claude listens
-	if conversation != "" && !other && (added || w.Hooks.Listens(s.PaneID(left))) {
-		b := store.Bound{Conversation: conversation, Pane: s.PaneID(left)}
+	// an added one began with its own prompt, so no first message has to wait until its agent listens
+	if conversation != "" && !other && (added || a.Listens(s.PaneID(left))) {
+		b := store.Bound{Conversation: conversation, Agent: a.Name(), Pane: s.PaneID(left), Rebrief: w.rebrief}
 		if b.Companions, err = w.companions(ctx, t, b.Conversation, l); err != nil {
 			return startFailed, err
 		}
@@ -53,20 +50,20 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 		}
 		return startWaits, nil
 	}
-	asks, err := w.Sessions.Trust(ctx, w.place(), t.Session)
+	asks, err := w.Sessions.Trust(ctx, w.place(), a.Name(), t.Session)
 	if err != nil {
 		return startFailed, fmt.Errorf("look at the session of task %d: %w", t.ID, err)
 	}
 	if asks {
 		return startAsks, nil
 	}
-	// from the first sight of its Claude, since its terminal can appear hours after the session
+	// from the first sight of its agent, since its terminal can appear hours after the session
 	if w.began[t.ID] == 0 {
 		w.began[t.ID] = w.now()
 	}
 	switch late := w.now() > w.began[t.ID]+startSeconds; {
 	case late && other:
-		// Claude's own dialog can start a new one, which must not get what the user wrote for this one
+		// the agent's own dialog can start a new one, which must not get what the user wrote for this one
 		return startFailed, w.notReopened(ctx, t)
 	case late:
 		return startStuck, nil
@@ -74,8 +71,13 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 	return startWaits, nil
 }
 
-// noClaude is for a session with no Claude in its left pane yet.
-func (w *Window) noClaude(ctx context.Context, t store.Task, there, again, added bool) (startState, error) {
+// arrived tells whether the agent of a task is in its session. Which one an added session has can be known only then.
+func (w *Window) arrived(s *agterm.Session, t store.Task, added bool) bool {
+	return s != nil && (w.has(s, t.Agent) || added && w.has(s, ""))
+}
+
+// noAgent is for a session without the agent of its task in the left pane yet.
+func (w *Window) noAgent(ctx context.Context, t store.Task, there, again, added bool) (startState, error) {
 	mail, err := w.Store.Undelivered(ctx, w.id)
 	if err != nil {
 		return startFailed, fmt.Errorf("read the waiting messages: %w", err)
@@ -94,9 +96,9 @@ func (w *Window) noClaude(ctx context.Context, t store.Task, there, again, added
 	case again && there:
 		err = w.notReopened(ctx, t)
 	case again:
-		err = w.Store.Unopened(ctx, t.ID, "Its session was closed before its Claude started")
+		err = w.Store.Unopened(ctx, t.ID, "Its session was closed before its agent started")
 	case there:
-		// a Claude started there later is about something else and must not get the message
+		// an agent started there later is about something else and must not get the message
 		err = w.Store.BindConversation(ctx, t.ID, store.Bound{Conversation: store.NeverStarted})
 	}
 	if err != nil {
@@ -111,7 +113,7 @@ func (w *Window) notReopened(ctx context.Context, t store.Task) error {
 	if err := w.Agterm.CloseChecked(ctx, w.id, t.Session); err != nil {
 		return fmt.Errorf("close the session of task %d: %w", t.ID, err)
 	}
-	if err := w.Store.Unopened(ctx, t.ID, "Its Claude did not start with that conversation"); err != nil {
+	if err := w.Store.Unopened(ctx, t.ID, "Its agent did not start with that conversation"); err != nil {
 		return fmt.Errorf("pause task %d again: %w", t.ID, err)
 	}
 	return nil
@@ -119,7 +121,7 @@ func (w *Window) notReopened(ctx context.Context, t store.Task) error {
 
 // answerDue tells whether the session's review closed after its turn ended, so that the answer is about to wake it. It
 // shows idle until then.
-func (w *Window) answerDue(session string, turn transcript.Turn) bool {
+func (w *Window) answerDue(session string, turn agent.Turn) bool {
 	gone := w.reviewClosed[session]
 	return !math.IsInf(gone, 1) && turn.Ended < gone && w.now() < gone+startSeconds
 }
@@ -138,7 +140,7 @@ func (w *Window) lastWork(ctx context.Context, t store.Task) (users, all float64
 }
 
 // onlyAnswers tells whether a turn began with a question of the supervisor.
-func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn transcript.Turn, delivered float64) (bool, error) {
+func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn agent.Turn, delivered float64) (bool, error) {
 	asks, err := w.Store.AsksDelivered(ctx, store.Address{Session: t.Session, Pane: t.Pane, Conversation: t.Conversation})
 	if err != nil {
 		return false, fmt.Errorf("read what the session of task %d was asked: %w", t.ID, err)
@@ -148,9 +150,9 @@ func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn transcript.
 
 // unreported tells whether the task's turn ended without a word that it needs the user or is finished, and nobody was told
 // yet. What the supervisor was told, or said, while something still ran counts only as long as something runs.
-func (w *Window) unreported(ctx context.Context, t store.Task, turn transcript.Turn, lines []store.Entry, works bool) (bool, error) {
+func (w *Window) unreported(ctx context.Context, t store.Task, turn agent.Turn, lines []store.Entry, works bool) (bool, error) {
 	told := lastOf(lines, func(e store.Entry) bool {
-		return (e.Kind == store.KindTurn || e.Kind == store.KindContinued || e.Author == store.AuthorClaude) && (works || e.Reason != store.ReasonRuns)
+		return (e.Kind == store.KindTurn || e.Kind == store.KindContinued || e.Author == store.AuthorSupervisor) && (works || e.Reason != store.ReasonRuns)
 	})
 	fail := func(err error) (bool, error) { return false, fmt.Errorf("read the mail of task %d: %w", t.ID, err) }
 	users, delivered, err := w.lastWork(ctx, t)
@@ -184,7 +186,7 @@ func (w *Window) looked(t store.Task, lines []store.Entry, works bool) bool {
 	}
 	for _, e := range slices.Backward(lines) {
 		if e.Kind == store.KindStage && e.Context == store.StageWaiting {
-			return e.Author == store.AuthorClaude && e.Reason != store.ReasonRuns
+			return e.Author == store.AuthorSupervisor && e.Reason != store.ReasonRuns
 		}
 	}
 	return true
@@ -214,9 +216,10 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 	at, ok := w.live(t, l)
 	if !ok {
 		// nobody has said yet which conversation is in it
-		return keptOpen, w.claude(s) && w.Hooks.Log(s.PaneID(left)) == ""
+		a, conversation := w.connected(s, left)
+		return keptOpen, a != nil && conversation == ""
 	}
-	turn, err := w.turn(at.log, true)
+	turn, err := w.turn(at.agent, at.conversation, true)
 	if err != nil {
 		w.leaveOpen(t.ID, keptUnread, err)
 		return keptUnread, true
@@ -225,7 +228,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 	if max(turn.LastTyped().At, turn.Since) > t.Reported {
 		w.his[filing{t.ID, t.Result}] = true
 	}
-	if w.his[filing{t.ID, t.Result}] || turn.State == transcript.Stopped {
+	if w.his[filing{t.ID, t.Result}] || turn.State == agent.Stopped {
 		return "", false
 	}
 	if why := w.inUse(t, s, turn, l); why != "" {
@@ -243,7 +246,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 }
 
 // inUse is what the session of a finished task still shows or does.
-func (w *Window) inUse(t store.Task, s *agterm.Session, turn transcript.Turn, l *look) string {
+func (w *Window) inUse(t store.Task, s *agterm.Session, turn agent.Turn, l *look) string {
 	now := w.now()
 	since(w.reviewGone, s.ID, len(s.Reviews) > 0, now)
 	gone := w.reviewGone[s.ID]
@@ -260,7 +263,7 @@ func (w *Window) inUse(t store.Task, s *agterm.Session, turn transcript.Turn, l 
 	case turn.Ended < gone && now < gone+startSeconds:
 		return keptWork
 	// the report comes before the end of the turn it was made in
-	case runs(s) || s.Status == statusBlocked || turn.State != transcript.Ended || turn.Ended < t.Reported:
+	case runs(s) || s.Status == statusBlocked || turn.State != agent.Ended || turn.Ended < t.Reported:
 		return keptWork
 	}
 	return ""
@@ -324,7 +327,7 @@ func (w *Window) typing(ctx context.Context, s *agterm.Session) (bool, error) {
 		if len(s.Program(slot)) == 0 {
 			continue
 		}
-		typing, err := w.Dialogs.Typing(ctx, pane(w.id, s, slot), w.agent(s, slot))
+		typing, err := w.Dialogs.Typing(ctx, w.pane(s, slot), w.agent(s, slot))
 		if err != nil {
 			return false, fmt.Errorf("look for a text in the session: %w", err)
 		}
@@ -423,8 +426,9 @@ func (w *Window) companions(ctx context.Context, t store.Task, conversation stri
 			if to.Project != about.Project {
 				n.Project = w.nameOf(about.Project)
 			}
-			text = w.Words.Neighbor(n)
-			return text, w.Words.NeighborAgain(text)
+			own := w.wordsFor(to.Agent)
+			text = own.Neighbor(n)
+			return text, own.NeighborAgain(text)
 		},
 	}, nil
 }
@@ -435,6 +439,6 @@ func (w *Window) alive(t store.Task, lines []store.Entry, l *look) bool {
 	if t.ID == 0 || t.Archived > 0 || w.stops(t, l, nil) != stopsClose {
 		return false
 	}
-	turn, err := w.turn(w.Hooks.Log(t.Pane), false)
-	return err == nil && turn.State != transcript.Stopped && store.Handed(lines).State != store.StateFailed
+	turn, err := w.turnNow(t, false)
+	return err == nil && turn.State != agent.Stopped && store.Handed(lines).State != store.StateFailed
 }

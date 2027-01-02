@@ -4,6 +4,8 @@ What the hub tells the supervisor and the sessions, “Prompts for the agents”
 same name in the `texts` folder of your settings takes the place of the built-in one. A change counts from the next text
 on; the supervisor reads its rules when it starts.
 
+An agent may append instructions for its role to some prompts, even when you supply your own text.
+
 A text of yours that has an error is left out: the log says why, and the built-in one is used. The three
 `judge-` texts are the exception.
 
@@ -21,7 +23,7 @@ every text but the two `summary-` and the three `judge-` ones:
 |---|---|
 | `{{.User}}` | the setting `user-name`, or “the user” |
 | `{{cap .User}}` | the same with a capital, for the start of a sentence |
-| `{{.Hub}}` | the path of the hub’s program, for a command |
+| `{{.Hub}}` | the hub’s program, ready for a command. Put no quotes around it: a path that needs them has them, and for another agent than Claude Code `--caller` and its name follow |
 | `{{.Typed}}` | the label on a text that was typed to a session |
 | `{{template "NAME" .}}` | another text of this list, by its name without `.md` |
 
@@ -60,8 +62,8 @@ most people never change one.
 
 | Text | What it is for |
 |---|---|
-| `supervisor.md` | the rules of the Claude under the page: its commands, what is work and what is a question |
-| `chat.md` | the subagent that answers the questions of one chat, with the head Claude Code wants in such a file |
+| `supervisor.md` | the rules of the supervisor, the agent under the page: its commands, what is work and what is a question |
+| `chat.md` | the subagent that answers questions in one chat. Claude Code keeps your header if you provide one. Otherwise, it adds the default header |
 
 ## A session at work
 
@@ -117,7 +119,7 @@ the address from nowhere else.
 
 | Text | What it is for |
 |---|---|
-| `summary-review.md` | how the Claude without tools says what a review is about |
+| `summary-review.md` | how a model without tools says what a review is about |
 | `summary-command.md` | how it says what a command does that waits for your yes |
 
 These two are used as they are, with no placeholders. One without a word counts as none: the settings screen refuses it,

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -22,8 +23,7 @@ const (
 	sayMax     = 8000 // what a session says is one argument of a command
 	choicesMax = 4
 	stepsMax   = 40
-	shownMax   = 28000 // Claude Code shows only the start of a longer output
-	calledFrom = "cli" // the entry point of a Claude somebody can see, which its subagents have too
+	shownMax   = 28000 // an agent can show only the start of a longer output
 )
 
 const (
@@ -43,7 +43,8 @@ type Call struct {
 	Name       string
 	Args       []string
 	Caller     store.Caller
-	Entrypoint string // CLAUDE_CODE_ENTRYPOINT
+	Agent      string // the name of the agent that calls, by its own word
+	Entrypoint string // how that was started, as it says it itself
 }
 
 // verb is what one name does. usage is its arguments, of which it takes low to high.
@@ -104,7 +105,10 @@ func (w *Window) Command(ctx context.Context, c Call) (string, error) {
 	case !ok:
 		return "", refuse("Commands: %s", strings.Join(commandNames, ", "))
 	case cmd.boss && !w.isBoss(c):
-		return "", refuse("%s is for agterm-hub's own Claude", c.Name)
+		return "", refuse("%s is for the supervisor of agterm-hub", c.Name)
+	}
+	if err := w.speaksFor(ctx, c.Agent, c.Caller); err != nil {
+		return "", w.replied(err)
 	}
 	said, err := "", errUsage
 	if len(c.Args) >= cmd.low && len(c.Args) <= cmd.high && !slices.Contains(c.Args, "-h") && !slices.Contains(c.Args, "--help") {
@@ -131,8 +135,52 @@ func (w *Window) runs(ctx context.Context, c Call, cmd verb) (string, error) {
 	return cmd.run(w, ctx, c)
 }
 
+// isBoss tells whether the supervisor calls, or a subagent of it, which has its conversation. Whether another conversation
+// has replaced that is for speaksFor.
 func (w *Window) isBoss(c Call) bool {
-	return c.Caller.Session == w.Hub.Session && c.Caller.Pane == w.Hub.Pane && c.Entrypoint == calledFrom
+	return c.Caller.Session == w.Hub.Session && c.Caller.Pane == w.Hub.Pane && c.Agent == w.Hub.Agent &&
+		c.Caller.Conversation != "" && w.boss().Interactive(c.Entrypoint)
+}
+
+// replaced tells whether another conversation is known to have taken the place of the caller's. While none is known, as
+// before the hooks found a new server, nobody can say so.
+func (w *Window) replaced(a agent.Agent, by store.Caller) bool {
+	now := a.Conversation(by.Pane)
+	return now != "" && now != by.Conversation
+}
+
+const errWrongCaller = store.RefusedError("This conversation is with another agent than --caller names. Run the command as your instructions have it")
+
+const errReplaced = store.RefusedError("The hub knows another conversation in this pane. If this one has taken its place, run the command once more")
+
+// speaksFor refuses a caller that names another agent than the one its session, or its conversation, is known with. The
+// name gives no rights: who may do what still goes by the session, the pane and the conversation. It refuses one whose
+// conversation was replaced too.
+func (w *Window) speaksFor(ctx context.Context, name string, by store.Caller) error {
+	own, err := w.Agents.Get(name)
+	if err != nil {
+		return refuse("%v", err)
+	}
+	if by.Session != "" && by.Session == w.Hub.Session && by.Pane == w.Hub.Pane && name != w.Hub.Agent {
+		return errWrongCaller
+	}
+	for _, a := range w.Agents.All() {
+		if a.Name() != name && by.Conversation != "" && a.Conversation(by.Pane) == by.Conversation {
+			return errWrongCaller
+		}
+	}
+	if by.Conversation != "" && w.replaced(own, by) {
+		return errReplaced
+	}
+	by.Window = w.id
+	another, err := w.Store.WithAnother(ctx, by, name)
+	if err != nil {
+		return fmt.Errorf("read which agent is there: %w", err)
+	}
+	if another {
+		return errWrongCaller
+	}
+	return nil
 }
 
 func refuse(format string, args ...any) error {
@@ -233,7 +281,7 @@ func likely(choices []string) (string, error) {
 func (w *Window) answersReport(t store.Task, minutes int) string {
 	said := ""
 	if t.Need > 0 {
-		said = fmt.Sprintf("ok. %s\nIf the user answered all of it in this session, run %s answered %d", t.StillWaits(), w.Words.Program(), t.Need)
+		said = fmt.Sprintf("ok. %s\nIf the user answered all of it in this session, run %s answered %d", t.StillWaits(), w.wordsFor(t.Agent).Program(), t.Need)
 	}
 	pace, _ := t.Bar()
 	// a number that was taken is the last one there
@@ -309,7 +357,7 @@ func (w *Window) plan(ctx context.Context, c Call) (string, error) {
 	return w.answersReport(t, minutes), nil
 }
 
-// shows is what the calling Claude has open to ask the user already, "" with nothing or when that cannot be read.
+// shows is what the calling agent has open to ask the user already, "" with nothing or when that cannot be read.
 func (w *Window) shows(ctx context.Context, by store.Caller) string {
 	l, err := w.read(ctx)
 	if err != nil {
@@ -326,7 +374,7 @@ func (w *Window) shows(ctx context.Context, by store.Caller) string {
 	if !ok {
 		return ""
 	}
-	if turn, err := w.turn(there.log, false); err == nil && turn.Ask != nil {
+	if turn, err := w.turn(there.agent, there.conversation, false); err == nil && turn.Ask != nil {
 		return "dialog"
 	}
 	return ""
@@ -353,7 +401,7 @@ func (w *Window) need(ctx context.Context, c Call) (string, error) {
 		return "", err //nolint:wrapcheck // Command says it
 	}
 	said := fmt.Sprintf("ok, question %d is on the user's page and stays until they answer it. End the turn now, and open no page or dialog for the same question. "+
-		"If they answer all of it in this session, run %s answered %d", t.Need, w.Words.Program(), t.Need)
+		"If they answer all of it in this session, run %s answered %d", t.Need, w.wordsFor(t.Agent).Program(), t.Need)
 	if len(c.Args) > 2 && !slices.ContainsFunc(c.Args[1:], isRecommended) {
 		// about the next one only: asked again, this one would be a second question and lose what the user picked
 		said += noneMarked
@@ -420,18 +468,22 @@ func (w *Window) replyAsk(ctx context.Context, c Call) (string, error) {
 
 // history is what was said and reported on the caller's task, and where its earlier conversations are.
 func (w *Window) history(ctx context.Context, c Call) (string, error) {
+	a, err := w.Agents.Get(c.Agent)
+	if err != nil {
+		return "", refuse("%v", err)
+	}
 	lines, err := w.Store.Told(ctx, c.Caller)
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
-	logs := w.logsOf(conversationsIn(lines))
+	logs := w.logsOf(a, conversationsIn(lines))
 	if logs == "" {
 		logs = "No log of an earlier conversation is left."
 	}
 	return w.wholly(strings.Join(append(w.toldIn(lines, true), logs), "\n\n")), nil
 }
 
-// wholly has a long record read to its end, since Claude Code shows only its start.
+// wholly has a long record read to its end, since an agent may see only its start.
 func (w *Window) wholly(record string) string {
 	if utf8.RuneCountInString(record) <= shownMax {
 		return record
@@ -453,7 +505,7 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	task := store.Task{Project: c.Args[0], Title: c.Args[1]}
+	task := store.Task{Project: c.Args[0], Title: c.Args[1], Agent: w.Settings().WorkerAgent}
 	if to := w.windowOf(ctx, task.Project); to != nil {
 		return w.openIn(ctx, to, task, text)
 	}
@@ -461,7 +513,7 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 		return "", refuse("%v\nor the full folder of a project that is open in another window with agterm-hub", err)
 	}
 	task.Window = w.id
-	t, err := w.Store.Hand(ctx, task, text, w.Words.Handed(words.From{Task: from.ID, Title: from.Title}))
+	t, err := w.Store.Hand(ctx, task, text, w.wordsFor(task.Agent).Handed(words.From{Task: from.ID, Title: from.Title}))
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
@@ -520,7 +572,7 @@ func (w *Window) openIn(ctx context.Context, to *Window, task store.Task, text s
 		return "", err
 	}
 	task.Window = to.id
-	t, err := w.Store.Hand(ctx, task, text, w.Words.Handed(words.From{}))
+	t, err := w.Store.Hand(ctx, task, text, w.wordsFor(task.Agent).Handed(words.From{}))
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
@@ -624,7 +676,7 @@ func (w *Window) tellTask(ctx context.Context, c Call) (string, error) {
 		return "", refuse("The session of task %d is not at work, so nothing was sent", id)
 	}
 	m := store.Message{Task: &to.ID, Kind: store.MailTell, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation,
-		Text: w.Words.Tell(words.From{Task: from.ID, Title: from.Title, Text: text})}
+		Text: w.wordsFor(to.Agent).Tell(words.From{Task: from.ID, Title: from.Title, Text: text})}
 	if _, err := w.Store.Post(ctx, m); err != nil {
 		return "", fmt.Errorf("send it to task %d: %w", id, err)
 	}

@@ -28,18 +28,20 @@ func TestPlanned_TellsStepsAndWhatIsMissing(t *testing.T) {
 			{Kind: setup.Leave, Path: "/Users/me/skill", About: "Another skill has its name."},
 		}
 	}
-	with := &mocks.SetupMock{
-		PlanFunc: func(context.Context) ([]setup.Change, error) { return plugin("1.0.1000000001"), nil },
-		DoctorFunc: func(context.Context) []setup.Check {
+	hand := func(about string) setup.Change { return setup.Change{Kind: setup.Manual, About: about} }
+	written := setup.Change{Kind: setup.Write, Path: "/s/x", About: "It is written."}
+	look := func(plan []setup.Change, err error) func(context.Context) ([]setup.Check, []setup.Change, error) {
+		return func(context.Context) ([]setup.Check, []setup.Change, error) {
 			return []setup.Check{
 				{Name: "agterm", State: setup.OK, Found: "0.50.0"},
-				{Name: "Claude Code", State: setup.Fail, Found: "not found", Do: "Install Claude Code, then run `agterm-hub setup`."},
-				{Name: "Plugin", State: setup.Fail, Found: "not installed", Do: "Run `agterm-hub setup`."},
-				{Name: "Skill in /Users/me/.codex", State: setup.Warn, Found: "another skill", Do: "Rename the one in /c, then run `agterm-hub setup`."},
-				{Name: "Server", State: setup.Warn, Found: "does not run", Do: "Press the key."},
-			}
-		},
+				{Name: "Claude Code", State: setup.Fail, Found: "not found", Changes: []setup.Change{hand("Install it.")}},
+				{Name: "Plugin", State: setup.Fail, Found: "not installed", Changes: []setup.Change{written}},
+				{Name: "Skill in /Users/me/.codex", State: setup.Warn, Found: "another skill", Changes: []setup.Change{written, hand("Rename the one in /c."), hand("Look at it.")}},
+				{Name: "Server", State: setup.Warn, Found: "does not run", Changes: []setup.Change{hand("Press the key.")}},
+			}, plan, err
+		}
 	}
+	with := &mocks.SetupMock{InspectFunc: look(plugin("1.0.1000000001"), nil)}
 	got, err := planned(t.Context(), with, "/Users/me")
 	require.NoError(t, err)
 	assert.Equal(t, []setupChange{
@@ -48,14 +50,14 @@ func TestPlanned_TellsStepsAndWhatIsMissing(t *testing.T) {
 	}, got.Changes)
 	assert.Equal(t, []setupChange{{About: "Another skill has its name.", Parts: []setupPart{{What: "~/skill"}}}}, got.Left)
 	require.Len(t, got.Missing, 1)
-	assert.Equal(t, "Install it as https://code.claude.com/docs/en/setup says.", got.Missing[0].Do)
+	assert.Equal(t, "Install it.", got.Missing[0].Do)
 	require.Len(t, got.Notes, 1)
 	assert.Equal(t, "Skill in ~/.codex", got.Notes[0].Name)
-	assert.Equal(t, "Rename the one in /c.", got.Notes[0].Do)
+	assert.Equal(t, "Rename the one in /c.\n\nLook at it.", got.Notes[0].Do)
 	assert.Empty(t, got.Taken)
 
 	hash := func(plan []setup.Change, err error) string {
-		with.PlanFunc = func(context.Context) ([]setup.Change, error) { return plan, err }
+		with.InspectFunc = look(plan, err)
 		next, err := planned(t.Context(), with, "/Users/me")
 		require.NoError(t, err)
 		return next.Hash
@@ -66,11 +68,11 @@ func TestPlanned_TellsStepsAndWhatIsMissing(t *testing.T) {
 	assert.NotEqual(t, got.Hash, hash(other, nil))
 	assert.NotEqual(t, got.Hash, hash(plugin("1.0.1000000001")[:4], nil))
 
-	with.PlanFunc = func(context.Context) ([]setup.Change, error) { return nil, &setup.KeyTakenError{Key: "f5", By: "x"} }
+	with.InspectFunc = look(nil, &setup.KeyTakenError{Key: "f5", By: "x"})
 	got, err = planned(t.Context(), with, "/Users/me")
 	require.NoError(t, err)
 	assert.Contains(t, got.Taken, "f5 is taken by x")
-	with.PlanFunc = func(context.Context) ([]setup.Change, error) { return nil, errors.New("disk") }
+	with.InspectFunc = look(nil, errors.New("disk"))
 	_, err = planned(t.Context(), with, "/Users/me")
 	require.ErrorContains(t, err, "disk")
 }
@@ -87,10 +89,9 @@ type installer struct {
 func (r *rig) bare() *installer {
 	in := &installer{}
 	in.SetupMock = &mocks.SetupMock{
-		DoneFunc:   in.done.Load,
-		DoctorFunc: func(context.Context) []setup.Check { return nil },
-		PlanFunc: func(context.Context) ([]setup.Change, error) {
-			return []setup.Change{{Kind: setup.Write, Path: "/s/plugin", About: "The plugin."}}, nil
+		ReadyFunc: in.done.Load,
+		InspectFunc: func(context.Context) ([]setup.Check, []setup.Change, error) {
+			return nil, []setup.Change{{Kind: setup.Write, Path: "/s/plugin", About: "The plugin."}}, nil
 		},
 		ApplyFunc: func(context.Context, []setup.Change) error {
 			in.done.Store(true)
@@ -175,19 +176,20 @@ func TestServer_SetupIsRefused(t *testing.T) {
 		assert.Contains(t, body, why)
 		assert.Empty(t, r.app.Requests("session.restart"))
 	}
-	in.DoctorFunc = func(context.Context) []setup.Check {
-		return []setup.Check{{Name: "Login", State: setup.Fail, Do: "Log in."}}
+	plan := in.InspectFunc
+	in.InspectFunc = func(context.Context) ([]setup.Check, []setup.Change, error) {
+		return []setup.Check{{Name: "Login", State: setup.Fail, Changes: []setup.Change{{Kind: setup.Manual, About: "Log in."}}}}, nil, nil
 	}
 	refused("still missing")
-	in.DoctorFunc = func(context.Context) []setup.Check { return nil }
-	plan := in.PlanFunc
-	in.PlanFunc = func(context.Context) ([]setup.Change, error) { return nil, &setup.KeyError{Key: "x", Why: "no"} }
+	in.InspectFunc = func(context.Context) ([]setup.Check, []setup.Change, error) {
+		return nil, nil, &setup.KeyError{Key: "x", Why: "no"}
+	}
 	refused("cannot be used")
-	in.PlanFunc = plan
+	in.InspectFunc = plan
 	assert.Empty(t, in.ApplyCalls())
 
 	in.ApplyFunc = func(context.Context, []setup.Change) error { return nil }
-	refused("did not get the plugin")
+	refused("did not get what the hub needs")
 
 	begun, end := make(chan struct{}), make(chan struct{})
 	in.ApplyFunc = func(context.Context, []setup.Change) error { close(begun); <-end; return errors.New("later") }

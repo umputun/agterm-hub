@@ -159,7 +159,8 @@ func (b *browser) page(k kind) (*tab, error) {
 		return nil, b.err
 	}
 	// what turns and blinks is drawn 60 times a second in each page
-	opts := playwright.BrowserNewContextOptions{IsMobile: &k.touch, HasTouch: &k.touch, ReducedMotion: playwright.ReducedMotionReduce}
+	// the page writes dates as the region of its reader does, and that of this machine can be any
+	opts := playwright.BrowserNewContextOptions{Locale: new("en-US"), IsMobile: &k.touch, HasTouch: &k.touch, ReducedMotion: playwright.ReducedMotionReduce}
 	if k.zone != "" {
 		opts.TimezoneId = &k.zone
 	}

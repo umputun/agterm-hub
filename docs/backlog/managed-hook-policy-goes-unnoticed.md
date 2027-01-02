@@ -1,6 +1,6 @@
 ---
 worth: maybe
-where: app/setup/doctor.go:hooks
+where: app/claude/plugin/check.go:hooks
 added: 2026-12-30
 ---
 # a policy that allows only managed hooks goes unnoticed

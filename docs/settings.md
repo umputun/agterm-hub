@@ -37,18 +37,20 @@ How the hub starts the agents that do your tasks.
 
 | Setting | Takes | Built in | What it is for |
 |---|---|---|---|
+| `worker-agent` | `claude` | `claude` | The agent that works on a new task. A task that is there keeps the one it began with, also after a pause. |
 | `claude` | list | `claude` | What you type in a terminal to start Claude Code. List every command you use: the hub recognizes your Claude sessions by them. A new task takes the command its project’s session was started with, or the first one here. When a command of yours starts a second account, add the config folder of that account, as in claude2=~/.claude2, with quotes around a folder that has a space. |
-| `codex` | text | `codex` | What you type in a terminal to start Codex. The hub starts it beside Claude, see “Start the second agent too”, and as a judge for the lists of GitHub and GitLab when you pick it there. |
+| `codex` | text | `codex` | What you type in a terminal to start Codex. The hub starts it beside the agent of a task, see “Start the second agent too”, and as a judge for the lists of GitHub and GitLab when you pick it there. |
 | `agy` | text | `agy` | What you type in a terminal to start the Antigravity CLI. The hub uses it for the same two things as Codex. |
-| `peer-agent` | `true`, `false` | `false` | When your session of a project has a second agent in its right pane, such as Codex, a new task there gets one as well. Off: a new task has Claude alone. |
+| `peer-agent` | `true`, `false` | `false` | When your session of a project has a second agent in its right pane, such as Codex, a new task there gets one as well. Off: a new task has one agent alone. |
 | `permission-mode` | `own`, `default`, `acceptEdits`, `plan`, `auto` | `own` | What Claude may do in a new task without asking you. “own” keeps the mode of your Claude Code settings. The others are the modes of Claude Code: “default” asks, “acceptEdits” edits files without asking, “plan” only makes a plan, “auto” lets Claude Code decide what is safe. |
 
 ### Supervisor
 
-The supervisor is a Claude that runs behind this page. It reads what you type, starts a task for it or passes it to the task it belongs to, and answers your questions. It does none of the work itself.
+The supervisor is an agent that runs behind this page. It reads what you type, starts a task for it or passes it to the task it belongs to, and answers your questions. It does none of the work itself.
 
 | Setting | Takes | Built in | What it is for |
 |---|---|---|---|
+| `supervisor-agent` | `claude` | `claude` | The agent that supervises a window whose hub you open for the first time. A hub that is there keeps the one it has. |
 | `supervisor-command` | text |  | The command that starts the supervisor, for example one of another account. Empty: the one of the session you opened the page from, or the first of your Claude Code commands. |
 | `supervisor-model` | text | `opus` | The model the supervisor uses: opus, sonnet, haiku or the full name of a model. While your account cannot use it, sonnet takes over. Empty: the model Claude Code itself is set to. |
 | `supervisor-effort` | `low`, `medium`, `high` | `low` | How long the supervisor thinks before it acts. It only sorts your texts and looks things up, so low is enough, and it answers sooner. |

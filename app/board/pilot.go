@@ -219,7 +219,7 @@ func (p *pilot) ofDialog(ctx context.Context, t store.Task, r *Row, l *look, lin
 	if !ok || r.Dialog != left {
 		return nil, nil //nolint:nilnil // none is no error
 	}
-	turn, err := p.w.turn(s.log, false)
+	turn, err := p.w.turn(s.agent, s.conversation, false)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +384,7 @@ func (p *pilot) begin(ctx context.Context, t store.Task, l *look, key string, q 
 		return 0, err
 	}
 	if s, ok := p.w.live(t, l); ok {
-		turn, err := p.w.turn(s.log, false)
+		turn, err := p.w.turn(s.agent, s.conversation, false)
 		if err != nil {
 			return 0, err
 		}
@@ -453,7 +453,7 @@ func (p *pilot) beginTyping(ctx context.Context, task int64, key string, q quest
 	if !ok {
 		return 0, at, "", errLate
 	}
-	at = p.w.lookAt(t, s.Session, left, s.log)
+	at = p.w.lookAt(t, s.Session, left, s.conversation)
 	// before the last look at the question: the next one can open after it, and the picks are not for that one
 	now, err := p.w.readPrompt(ctx, at)
 	if err != nil {

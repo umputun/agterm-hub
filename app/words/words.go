@@ -17,6 +17,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -26,6 +27,11 @@ const (
 	extension = ".md"
 	// filledMax ends a text that includes itself.
 	filledMax = 1 << 20
+	// CallerFlag stands before a command of the hub and names the agent that runs it.
+	CallerFlag = "--caller"
+	// Usual is the agent of a command that names none.
+	Usual = "claude"
+
 	dialogMax = 500 // characters a dialog takes as an answer
 )
 
@@ -74,13 +80,18 @@ type neighborText struct {
 	Neighbor
 }
 
-// Words fills the texts. A change of a setting or of a file counts from the next text on.
+// Words fills the texts for one agent. A change of a setting or of a file counts from the next text on.
 type Words struct {
-	cfg *config.Config
-	hub string
+	cfg  *config.Config
+	hub  string
+	to   agent.Agent // who reads them, nil for nobody in particular
+	told *told
+}
 
-	mu   sync.Mutex
-	told map[string]string // the last error logged for each text
+// told are the last errors that were logged, by the name of the text.
+type told struct {
+	mu sync.Mutex
+	of map[string]string
 }
 
 // plain is a path no shell reads anything into.
@@ -91,29 +102,54 @@ func New(cfg *config.Config, hub string) *Words {
 	if !plain.MatchString(hub) {
 		hub = "'" + strings.ReplaceAll(hub, "'", `'\''`) + "'"
 	}
-	return &Words{cfg: cfg, hub: hub, told: map[string]string{}}
+	return &Words{cfg: cfg, hub: hub, told: &told{of: map[string]string{}}}
 }
 
-// Supervisor is the rules of the Claude under the page, its CLAUDE.md.
-func (w *Words) Supervisor() string { return w.fill("supervisor", w.common()) }
+// For prepares texts with the commands and instructions for this agent.
+func (w *Words) For(a agent.Agent) *Words {
+	res := *w
+	res.to = a
+	return &res
+}
 
-// Chat is the definition of the subagent that answers one chat.
-func (w *Words) Chat() string { return w.fill("chat", w.common()) }
+// Brief is what the supervisor and its subagents are told.
+func (w *Words) Brief(a agent.Agent) agent.Brief {
+	to := w.For(a)
+	return agent.Brief{Rules: to.Supervisor(), Chats: to.Chat()}
+}
+
+// tell is a text that an agent works by, with what the agent itself adds for that work.
+func (w *Words) tell(role agent.Role, name string, data any) string {
+	text := w.fill(name, data)
+	if w.to == nil {
+		return text
+	}
+	if more := strings.TrimSpace(w.to.AddPrompt(role)); more != "" {
+		text += "\n\n" + more
+	}
+	return text
+}
+
+// Supervisor is the rules of the agent under the page.
+func (w *Words) Supervisor() string { return w.tell(agent.Supervising, "supervisor", w.common()) }
+
+// Chat is what the subagent that answers one chat is told.
+func (w *Words) Chat() string { return w.tell(agent.Chatting, "chat", w.common()) }
 
 // Report tells the session of a new task how to say where it stands.
-func (w *Words) Report() string { return w.fill("report", w.common()) }
+func (w *Words) Report() string { return w.tell(agent.Working, "report", w.common()) }
 
 // Joined asks a session that another program opened for its result alone.
-func (w *Words) Joined() string { return w.fill("joined", w.common()) }
+func (w *Words) Joined() string { return w.tell(agent.Working, "joined", w.common()) }
 
 // Followed asks a session that was already at work for its progress too.
-func (w *Words) Followed() string { return w.fill("followed", w.common()) }
+func (w *Words) Followed() string { return w.tell(agent.Working, "followed", w.common()) }
 
 // Continues is Report for a completed task that goes on in a new session.
-func (w *Words) Continues() string { return w.fill("continues", w.common()) }
+func (w *Words) Continues() string { return w.tell(agent.Working, "continues", w.common()) }
 
 // PassedOn is Continues for a text that the supervisor passed on.
-func (w *Words) PassedOn() string { return w.fill("passed-on", w.common()) }
+func (w *Words) PassedOn() string { return w.tell(agent.Working, "passed-on", w.common()) }
 
 // Resumed tells the session of a paused task that it goes on.
 func (w *Words) Resumed() string { return w.fill("resumed", w.common()) }
@@ -121,7 +157,7 @@ func (w *Words) Resumed() string { return w.fill("resumed", w.common()) }
 // Past stands before the record of another task.
 func (w *Words) Past() string { return w.fill("past", w.common()) }
 
-// ReadAll stands before a record so long that Claude Code shows only its start.
+// ReadAll stands before a record so long that an agent may see only its start.
 func (w *Words) ReadAll() string { return w.fill("read-all", w.common()) }
 
 // Decide is what autopilot answers when nothing is recommended.
@@ -153,7 +189,9 @@ func (w *Words) ReviewItem(it Item) string { return w.fill("review-item", itemTe
 func (w *Words) WorkItem(it Item) string { return w.fill("work-item", itemText{w.common(), it}) }
 
 // TypedItem is the brief for words the user typed at an item, with Report in it.
-func (w *Words) TypedItem(it Item) string { return w.fill("typed-item", itemText{w.common(), it}) }
+func (w *Words) TypedItem(it Item) string {
+	return w.tell(agent.Working, "typed-item", itemText{w.common(), it})
+}
 
 // Neighbor tells one task of another one. It is one paragraph, since a blank line reads as the start of other mail.
 func (w *Words) Neighbor(n Neighbor) string {
@@ -164,7 +202,7 @@ func (w *Words) Neighbor(n Neighbor) string {
 }
 
 // NeighborAgain is a text of Neighbor cut down to its first line, for the second and later ones in one piece of mail.
-// Claude Code shows 10,000 characters of that.
+// An agent can cut that, Claude Code after 10,000 characters.
 func (w *Words) NeighborAgain(text string) string {
 	first, _, _ := strings.Cut(text, "\n")
 	return paragraph(first + " " + w.fill("neighbor-again", w.common()))
@@ -177,13 +215,30 @@ func (w *Words) Tell(f From) string {
 }
 
 // Handed is Report for a task that the session of another one opened.
-func (w *Words) Handed(f From) string { return w.fill("handed", fromText{w.common(), f}) }
+func (w *Words) Handed(f From) string {
+	return w.tell(agent.Working, "handed", fromText{w.common(), f})
+}
 
 // FromProgram is Report for a task that a program opened.
-func (w *Words) FromProgram() string { return w.fill("program", w.common()) }
+func (w *Words) FromProgram() string { return w.tell(agent.Working, "program", w.common()) }
 
-// Program is the hub as it stands in a command of a session.
-func (w *Words) Program() string { return w.hub }
+// Program is the hub as it stands in a command of a session, with the name of the agent that runs it unless that is the
+// usual one.
+func (w *Words) Program() string {
+	if w.to == nil {
+		return w.hub
+	}
+	return Command(w.hub, w.to.Name())
+}
+
+// Command is the program of the hub, ready for a shell, as this agent runs it. For the usual one it is the program alone,
+// which the permission rules of the user and their own texts go by.
+func Command(program, caller string) string {
+	if caller == "" || caller == Usual {
+		return program
+	}
+	return program + " " + CallerFlag + " " + caller
+}
 
 // Problems are the errors in the user's own texts by the name of the text. In place of these the built-in ones are used.
 func (w *Words) Problems() map[string]string {
@@ -250,7 +305,7 @@ func (w *Words) common() common {
 	if user == "" {
 		user = "the user"
 	}
-	return common{User: user, Hub: w.hub, Typed: LabelTyped}
+	return common{User: user, Hub: w.Program(), Typed: LabelTyped}
 }
 
 // samples are all texts of this package, each with values like those it gets. A part gets those that every text has.
@@ -344,12 +399,12 @@ func (w *Words) try(name string, data any, own map[string]string) (res, bad stri
 
 // report logs what is wrong with a text once, since a text is filled for each mail.
 func (w *Words) report(name string, err error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.told[name] == err.Error() {
+	w.told.mu.Lock()
+	defer w.told.mu.Unlock()
+	if w.told.of[name] == err.Error() {
 		return
 	}
-	w.told[name] = err.Error()
+	w.told.of[name] = err.Error()
 	log.Printf("[WARN] your own text %s%s%s is left out, the built-in one is used: %v", folder, name, extension, err)
 }
 

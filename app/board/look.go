@@ -6,16 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const (
@@ -49,7 +46,7 @@ func (w *Window) read(ctx context.Context) (*look, error) {
 		if s.ID == w.Hub.Session {
 			res.light = cmp.Or(s.Status, statusIdle)
 			// its row in the sidebar says how the tasks stand, which is nothing about the supervisor
-			s.Status, s.StatusPane, s.StatusBlink, s.ActivePanes = w.Hooks.Status(s.ID), left, false, nil
+			s.Status, s.StatusPane, s.StatusBlink, s.ActivePanes = w.boss().Status(s.ID), left, false, nil
 			if s.Status == statusActive {
 				s.ActivePanes = []string{left}
 			}
@@ -72,68 +69,62 @@ func (w *Window) onScreen(s *agterm.Session, l *look) bool {
 	return own.Selected || own.Panel.Session == ""
 }
 
-// stem is the conversation a transcript is of.
-func stem(path string) string {
-	if path == "" {
-		return ""
+// pane is one of a session for the driver of the screens, with the agent that is there now: what another one left behind
+// in the same pane is never taken for its own.
+func (w *Window) pane(s *agterm.Session, slot string) screen.Pane {
+	res := screen.Pane{Window: w.id, Session: s.ID, Slot: slot, ID: s.PaneID(slot)}
+	if a, _ := w.agentIn(s, slot); a != nil {
+		res.Agent = a.Name()
 	}
-	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	return res
 }
 
-func pane(window string, s *agterm.Session, slot string) screen.Pane {
-	return screen.Pane{Window: window, Session: s.ID, Slot: slot, ID: s.PaneID(slot)}
+// connected is the agent in a pane with its conversation, nil and "" for none that the hub can talk to.
+func (w *Window) connected(s *agterm.Session, slot string) (agent.Agent, string) {
+	a, _ := w.agentIn(s, slot)
+	if a == nil {
+		return nil, ""
+	}
+	return a, a.Conversation(s.PaneID(slot))
 }
 
 // agent is what runs in a pane of a session, "" for anything but an agent.
 func (w *Window) agent(s *agterm.Session, slot string) screen.Agent {
-	set := w.Settings()
+	_, res := w.agentIn(s, slot)
+	return res
+}
+
+// agentIn is what runs in a pane of a session. It is nil for one that works on no task, such as a second agent that the
+// hub knows by its dialogs alone. One command can start both, and then the side of the pane tells which it is.
+func (w *Window) agentIn(s *agterm.Session, slot string) (agent.Agent, screen.Agent) {
 	args := s.Program(slot)
-	if len(args) > 2 && args[1] == "-c" {
-		// what a script started: its command word counts, past what only prepares it
-		args = []string{command(args[2])}
+	a, other := w.Agents.Running(args), w.Settings().Beside(args)
+	if other != "" && (a == nil || slot == right) {
+		return nil, screen.Named(other)
 	}
-	accounts := set.Accounts("")
-	claudes := append(make([]string, 0, len(accounts)+2), "claude", command(set.SupervisorCommand))
-	for _, own := range accounts {
-		claudes = append(claudes, own.Name)
+	// only an agent of the hub runs its hooks, whatever the script is called that started it
+	if a == nil && len(args) > 0 && s.Shell(slot) == "" {
+		a, _ = w.Agents.In(s.PaneID(slot))
 	}
-	// a script that wraps an agent stands behind its shell
-	for _, arg := range args[:min(2, len(args))] {
-		switch base := filepath.Base(arg); {
-		case base == "codex" || base == command(set.Codex):
-			return screen.Codex
-		case base == "agy" || base == command(set.Agy):
-			return screen.Agy
-		default:
-			for _, name := range claudes {
-				if name != "" && base == name {
-					return screen.Claude
-				}
-			}
-		}
+	if a == nil {
+		return nil, ""
 	}
-	// only Claude Code runs the hooks of the hub, whatever the script is called that started it
-	if len(args) > 0 && s.Shell(slot) == "" && w.Hooks.Log(s.PaneID(slot)) != "" {
-		return screen.Claude
-	}
-	return ""
+	return a, screen.Named(a.Name())
 }
 
-// command is the name of the program that a line starts.
-func command(line string) string {
-	words := config.Command(line)
-	if len(words) == 0 {
-		return ""
-	}
-	return filepath.Base(words[0])
-}
-
-// claude tells whether a session has a Claude in its left pane.
-func (w *Window) claude(s *agterm.Session) bool {
+// workerIn is the agent in the left pane of a session, nil for none that could work on a task.
+func (w *Window) workerIn(s *agterm.Session) agent.Agent {
 	if s == nil || s.PaneID(left) == "" {
-		return false
+		return nil
 	}
-	return w.agent(s, left) == screen.Claude
+	a, _ := w.agentIn(s, left)
+	return a
+}
+
+// has tells whether this very agent runs in the left pane of a session, whichever one does for "".
+func (w *Window) has(s *agterm.Session, name string) bool {
+	there := w.workerIn(s)
+	return there != nil && (name == "" || there.Name() == name)
 }
 
 // owner is the pane the status of a session is of. One that names a pane without an agent stays with that.
@@ -151,13 +142,13 @@ func (w *Window) owner(s *agterm.Session) string {
 
 // stands is the status of a session's left pane, corrected by its log: an open question waits before a hook says so, and
 // a turn that was cut off runs no Stop hook. asks is whether something waits for the user there.
-func (w *Window) stands(s *agterm.Session, t transcript.Turn) (status string, asks bool) {
+func (w *Window) stands(s *agterm.Session, t agent.Turn) (status string, asks bool) {
 	owned := w.owner(s) == left
 	switch {
 	case t.Ask != nil, s.Status == statusBlocked && owned:
 		return statusBlocked, true
 	case len(s.ActivePanes) == 0 && s.Status == statusActive && owned, slices.Contains(s.ActivePanes, left):
-		if t.State == transcript.Stopped {
+		if t.State == agent.Stopped {
 			return statusBlocked, false
 		}
 		return statusActive, false
@@ -173,42 +164,47 @@ func runs(s *agterm.Session) bool { return len(s.ActivePanes) > 0 || s.Status ==
 // found is the session of a task whose conversation is still the one in its pane.
 type found struct {
 	*agterm.Session
-	log    string
-	midway string // the pane whose prompt got a key and is still open
+	agent        agent.Agent
+	conversation string
+	midway       string // the pane whose prompt got a key and is still open
 }
 
-// live finds the session of a task, false once it is gone or on another conversation.
+// live finds the session of a task, false once it is gone, has another agent or is on another conversation.
 func (w *Window) live(t store.Task, l *look) (found, bool) {
 	s := l.sessions[t.Session]
-	if !w.claude(s) || s.PaneID(left) != t.Pane {
+	if !w.has(s, t.Agent) || s.PaneID(left) != t.Pane {
 		return found{}, false
 	}
-	log := w.Hooks.Log(t.Pane)
-	if log == "" || stem(log) != t.Conversation {
+	a, conversation := w.connected(s, left)
+	if conversation == "" || conversation != t.Conversation {
 		return found{}, false
 	}
-	return found{Session: s, log: log}, true
+	return found{Session: s, agent: a, conversation: conversation}, true
 }
 
-// left tells whether the task's session is gone or its Claude is on another conversation. A pane without its program yet,
-// as after a start of agterm, is neither.
+// left tells whether the task's session is gone or an agent there is on another conversation. A pane without its program
+// yet, as after a start of agterm, is neither.
 func (w *Window) left(t store.Task, l *look) bool {
 	s, there := l.sessions[t.Session]
 	if !there {
 		return true
 	}
-	log := w.Hooks.Log(s.PaneID(left))
-	return log != "" && stem(log) != t.Conversation && w.claude(s)
+	now := w.workerIn(s)
+	if now == nil {
+		return false
+	}
+	conversation := now.Conversation(s.PaneID(left))
+	return conversation != "" && (conversation != t.Conversation || t.Agent != "" && now.Name() != t.Agent)
 }
 
-// unheard tells whether a Claude is open in the task's pane that no hook has told of yet, as one from before the plugin
-// was installed. It can still have the task's conversation, so the task has not ended.
+// unheard tells whether an agent is open in the task's pane that has told nothing yet, as one from before its hooks were
+// installed. It can still have the task's conversation, so the task has not ended.
 func (w *Window) unheard(t store.Task, l *look) bool {
 	if t.Conversation == "" || t.Conversation == store.NeverStarted {
 		return false
 	}
 	s := l.sessions[t.Session]
-	return w.claude(s) && s.PaneID(left) == t.Pane && w.Hooks.Log(t.Pane) == ""
+	return w.has(s, t.Agent) && s.PaneID(left) == t.Pane && w.workerIn(s).Conversation(t.Pane) == ""
 }
 
 // closed tells whether a task is completed and its session gone, so that a text about it has it go on in a new one.
@@ -217,22 +213,28 @@ func (w *Window) closed(t store.Task, l *look) bool { return t.Result > 0 && !mo
 // moved tells whether another session took the task over, so that a text for it is new work.
 func moved(t store.Task) bool { return t.Result > 0 && t.Stage == store.StageMoved }
 
-// turn is the last turn in a log. typed is for when it matters since when the user has written nothing there, which can
+// turn is the last turn of a conversation. typed is for when it matters since when the user has written nothing there, which can
 // take a longer look back.
-func (w *Window) turn(log string, typed bool) (transcript.Turn, error) {
-	res, err := w.Logs.Turn(log, transcript.Look{Asked: w.Hooks.Asked(stem(log)), Typed: typed})
+func (w *Window) turn(a agent.Agent, conversation string, typed bool) (agent.Turn, error) {
+	res, err := a.Turn(conversation, typed)
 	if err != nil {
-		return res, fmt.Errorf("read what its Claude did: %w", err)
+		return res, fmt.Errorf("read what its agent did: %w", err)
 	}
 	return res, nil
 }
 
-// dialog is what the driver of the screens has to know of a task's Claude.
-func (w *Window) dialog(t store.Task, s found, turn transcript.Turn) screen.Status {
-	res := screen.Status{Look: w.lookAt(t, s.Session, left, s.log), Turn: screenTurn(s.log, turn),
+// turnNow is the last turn of whatever conversation the agent of a task has in its pane now.
+func (w *Window) turnNow(t store.Task, typed bool) (agent.Turn, error) {
+	a := w.worker(t)
+	return w.turn(a, a.Conversation(t.Pane), typed)
+}
+
+// dialog is what the driver of the screens has to know of a task's agent.
+func (w *Window) dialog(t store.Task, s found, turn agent.Turn) screen.Status {
+	res := screen.Status{Look: w.lookAt(t, s.Session, left, s.conversation), Turn: screenTurn(s.conversation, turn),
 		Blocked: s.Status == statusBlocked && w.owner(s.Session) == left, Works: runs(s.Session),
 		Reported: t.Need > 0 || t.Result > 0 || t.Session == w.Hub.Session}
-	if at := w.Hooks.Prompted(stem(s.log)); at > 0 && res.Blocked {
+	if at := s.agent.Prompted(s.conversation); at > 0 && res.Blocked {
 		res.WentOn = turn.WentOn(at)
 	}
 	for _, r := range w.last.Load().rows {
@@ -245,17 +247,17 @@ func (w *Window) dialog(t store.Task, s found, turn transcript.Turn) screen.Stat
 }
 
 // lookAt is a pane of a task to read.
-func (w *Window) lookAt(t store.Task, s *agterm.Session, slot, log string) screen.Look {
+func (w *Window) lookAt(t store.Task, s *agterm.Session, slot, conversation string) screen.Look {
 	covered := s.Covered(slot) || s.ScratchShown
 	if s.ID == w.Hub.Session && slot == left {
 		// the page lies over the supervisor, whose screen can be read under it
 		covered = false
 	}
-	return screen.Look{Task: t.ID, Pane: pane(w.id, s, slot), Agent: w.agent(s, slot), Log: log, Folder: s.Cwd, Covered: covered}
+	return screen.Look{Task: t.ID, Pane: w.pane(s, slot), Agent: w.agent(s, slot), Conversation: conversation, Folder: s.Cwd, Covered: covered}
 }
 
-func screenTurn(log string, t transcript.Turn) screen.Turn {
-	res := screen.Turn{Log: log, State: screen.TurnState(t.State), Ended: t.Ended}
+func screenTurn(conversation string, t agent.Turn) screen.Turn {
+	res := screen.Turn{Conversation: conversation, State: screen.TurnState(t.State), Ended: t.Ended}
 	if t.Ask != nil {
 		res.AskID, res.Context = t.Ask.ID, t.Ask.Context
 		for _, q := range t.Ask.Questions {
@@ -267,7 +269,7 @@ func screenTurn(log string, t transcript.Turn) screen.Turn {
 		}
 	}
 	for _, c := range t.Calls {
-		res.Calls = append(res.Calls, screen.Call{ID: c.ID, Name: c.Name, Command: c.Command()})
+		res.Calls = append(res.Calls, screen.Call{ID: c.ID, Command: c.Command, About: c.About, Asks: c.Asks})
 	}
 	res.Answered = t.Answered
 	return res
@@ -280,7 +282,7 @@ func (w *Window) hold(ctx context.Context, id string, l *look) (midway string) {
 	if s == nil {
 		return ""
 	}
-	if p, ok := w.Dialogs.Midway(ctx, []screen.Pane{pane(w.id, s, left), pane(w.id, s, right)}); ok {
+	if p, ok := w.Dialogs.Midway(ctx, []screen.Pane{w.pane(s, left), w.pane(s, right)}); ok {
 		s.Status, s.StatusBlink, s.StatusPane = statusBlocked, false, p.Slot
 		return p.Slot
 	}
@@ -289,8 +291,8 @@ func (w *Window) hold(ctx context.Context, id string, l *look) (midway string) {
 
 // drawn is the turn without a question that is only in the log so far, which a check before its dialog can still refuse.
 // The words before it wait with it, since its card shows them.
-func (w *Window) drawn(ctx context.Context, t store.Task, s found, turn transcript.Turn) transcript.Turn {
-	held := w.holds(s.log, turn) && !w.Dialogs.Fronted(ctx, pane(w.id, s.Session, left))
+func (w *Window) drawn(ctx context.Context, t store.Task, s found, turn agent.Turn) agent.Turn {
+	held := w.holds(s, turn) && !w.Dialogs.Fronted(ctx, w.pane(s.Session, left))
 	if turn.Ask == nil || held || w.Dialogs.Drawn(ctx, w.dialog(t, s, turn)) {
 		return turn
 	}
@@ -300,21 +302,20 @@ func (w *Window) drawn(ctx context.Context, t store.Task, s found, turn transcri
 
 // holds tells whether a hook holds the open question of a turn, whose dialog is there by then. One that is over is let
 // go, or its hook would hang on until the next event of the session.
-func (w *Window) holds(log string, turn transcript.Turn) bool {
-	h, ok := w.Hooks.Held(stem(log))
+func (w *Window) holds(s found, turn agent.Turn) bool {
+	h, ok := s.agent.Pending(s.conversation)
 	if !ok {
 		return false
 	}
 	if isOver(h, turn) {
-		w.Hooks.Drop(h.ID)
+		s.agent.Drop(h.ID)
 		return false
 	}
-	_, open := openIn(h, turn)
-	return open
+	return openIn(h, turn)
 }
 
-// asks tells whether a dialog waits in the task's Claude, by its status, its log or its screen.
-func (w *Window) asks(ctx context.Context, t store.Task, s found, turn transcript.Turn) bool {
+// asks tells whether a dialog waits in the task's agent, by its status, its log or its screen.
+func (w *Window) asks(ctx context.Context, t store.Task, s found, turn agent.Turn) bool {
 	st := w.dialog(t, s, turn)
 	if w.Dialogs.Unsaid(ctx, st) {
 		return true
@@ -339,7 +340,7 @@ func (w *Window) obstacle(ctx context.Context, t store.Task, l *look) error {
 		}
 		return errEnded
 	}
-	turn, err := w.turn(s.log, false)
+	turn, err := w.turn(s.agent, s.conversation, false)
 	if err != nil {
 		return err
 	}
@@ -351,7 +352,7 @@ func (w *Window) obstacle(ctx context.Context, t store.Task, l *look) error {
 	if w.asks(ctx, t, s, turn) {
 		return errWaitsThere
 	}
-	if !w.Hooks.Takes(t.Pane, turn) {
+	if !s.agent.Takes(t.Pane, turn) {
 		if w.now() < w.Since+waiterBackSeconds {
 			return errReturning
 		}
@@ -372,11 +373,11 @@ func (w *Window) accept(ctx context.Context, t store.Task, l *look, his bool) er
 		if !ok || !errors.Is(why, errNotListening) && !errors.Is(why, errReturning) {
 			return why
 		}
-		turn, err := w.turn(s.log, false)
+		turn, err := w.turn(s.agent, s.conversation, false)
 		if err != nil {
 			return err
 		}
-		if his && w.Hooks.CutOff(t.Pane, turn, w.now()) {
+		if his && s.agent.CutOff(t.Pane, turn, w.now()) {
 			// deliver clears the mark once the text is in the record, which can still refuse it
 			return nil
 		}

@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -77,11 +78,11 @@ func conversationsIn(lines []store.Entry) []string {
 	return res
 }
 
-// logsOf names the transcripts of these conversations that are still there, "" for none.
-func (w *Window) logsOf(conversations []string) string {
+// logsOf names the records of these conversations of an agent that are still there, "" for none.
+func (w *Window) logsOf(a agent.Agent, conversations []string) string {
 	var paths []string
 	for _, conversation := range conversations {
-		if path, ok := w.FindLog(conversation); ok {
+		if path := a.Record(conversation); path != "" {
 			paths = append(paths, path)
 		}
 	}
@@ -309,7 +310,7 @@ func (r Records) Task(ctx context.Context, id int64) (string, error) {
 	if last := t.HadLast(all); last != "" && !slices.Contains(conversations, last) {
 		conversations = append(conversations, last)
 	}
-	if logs := r.logsOf(conversations); logs != "" {
+	if logs := r.logsOf(r.worker(t), conversations); logs != "" {
 		res = append(res, logs)
 	}
 	return strings.Join(res, "\n\n"), nil

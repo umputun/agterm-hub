@@ -59,7 +59,7 @@ type fake struct {
 func newFake(t *testing.T) *fake {
 	t.Helper()
 	f := &fake{screens: map[string]string{done: "⏺ ok\n"}, carets: map[string]int{}, moves: map[[2]string]string{},
-		turn: screen.Turn{Log: logFile, State: screen.Running}, claims: t.TempDir()}
+		turn: screen.Turn{Conversation: logFile, State: screen.Running}, claims: t.TempDir()}
 	f.term = &mocks.TerminalMock{
 		TextFunc: func(ctx context.Context, _ screen.Pane) (string, error) {
 			f.catchUp()
@@ -140,16 +140,16 @@ func (f *fake) asks(id string, qs ...screen.Question) { f.turn.AskID, f.turn.Que
 func (f *fake) runs(ids ...string) {
 	f.turn.Calls = nil
 	for _, id := range ids {
-		f.turn.Calls = append(f.turn.Calls, screen.Call{ID: id, Name: "Bash", Command: "make " + id})
+		f.turn.Calls = append(f.turn.Calls, screen.Call{ID: id, Command: "make " + id})
 	}
 }
 
 func claudeLook() screen.Look {
-	return screen.Look{Task: 1, Pane: leftPane, Agent: screen.Claude, Log: logFile}
+	return screen.Look{Task: 1, Pane: leftPane, Agent: screen.Claude, Conversation: logFile}
 }
 
 func otherLook(agent screen.Agent) screen.Look {
-	return screen.Look{Task: 1, Pane: rightPane, Agent: agent, Log: "/home/user/b.jsonl"}
+	return screen.Look{Task: 1, Pane: rightPane, Agent: agent, Conversation: "/home/user/b.jsonl"}
 }
 
 func (f *fake) keys(t *testing.T, look screen.Look) *screen.Keys {

@@ -202,7 +202,7 @@ func (s *Store) KeepDone(ctx context.Context, task, result int64) error {
 func (s *Store) HideSaid(ctx context.Context, window string, entry int64) error {
 	return s.tx(ctx, "hide what the supervisor said", func(c *conn) error {
 		c.exec("UPDATE log SET state = ? WHERE window = ? AND id = ? AND author = ? AND kind = ? AND context != ?",
-			StateHidden, window, entry, AuthorClaude, KindText, KindOpen)
+			StateHidden, window, entry, AuthorSupervisor, KindText, KindOpen)
 		return nil
 	})
 }
@@ -246,7 +246,7 @@ func (s *Store) FinishEntry(ctx context.Context, window string, entry int64) err
 		if unread || slices.ContainsFunc(about, func(e Entry) bool { return e.Kind == KindAsk && e.State == StateOpen }) {
 			return RefusedError("An answer to one of your asks is still to come")
 		}
-		if !slices.ContainsFunc(about, func(e Entry) bool { return e.Task != 0 || e.Author == AuthorClaude && e.Kind == KindText }) {
+		if !slices.ContainsFunc(about, func(e Entry) bool { return e.Task != 0 || e.Author == AuthorSupervisor && e.Kind == KindText }) {
 			return RefusedError("Nothing came of it yet: start a task or say something")
 		}
 		c.settleTyped(entry)

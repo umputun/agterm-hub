@@ -48,7 +48,7 @@ func (s *Sessions) Center(h store.Hub, url, stale string) *Center {
 		placing: newGate(), viewing: newGate()}
 }
 
-// Showing tells whether Show is at work, which can take minutes when Claude asks whether to trust its folder.
+// Showing tells whether Show is at work, which can take minutes when the agent asks whether to trust its folder.
 func (c *Center) Showing() bool { return c.showing.Load() || c.replacing.Load() }
 
 // OldRules is why the supervisor goes on with the rules it was started with although there are newer ones, "" otherwise.
@@ -58,8 +58,8 @@ func (c *Center) OldRules() string {
 	return c.oldRules
 }
 
-// Show puts the page over the session of the hub. Before that it starts the Claude there when the pane is at a shell,
-// or when that Claude was started with another setup. It tells the user why it could not.
+// Show puts the page over the session of the hub. Before that it starts the agent there when the pane is at a shell,
+// or when that agent was started with another setup. It tells the user why it could not.
 func (c *Center) Show(ctx context.Context) {
 	if !c.showing.CompareAndSwap(false, true) {
 		return
@@ -293,7 +293,7 @@ func (c *Center) vacant(node agterm.Session) bool {
 
 // BringBack opens the page here again once it ended on another device that showed it, or once a review that lay in its
 // place went home. One that the user closed on this Mac stays closed. The node is that of the hub in this round, which
-// must not wait: while somebody else places the page, that can take until the user answers a question of Claude, this
+// must not wait: while somebody else places the page, that can take until the user answers a question of the agent, this
 // does nothing, and the next round tries again.
 func (c *Center) BringBack(ctx context.Context, node agterm.Session) {
 	if i := slices.IndexFunc(node.Pages, c.own); i >= 0 {

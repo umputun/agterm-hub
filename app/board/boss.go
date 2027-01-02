@@ -208,19 +208,18 @@ func (w *Window) flows(ctx context.Context, tasks, filed []store.Task) (flows, e
 	return res, nil
 }
 
-// other is a session that is not on the page in the shape of a task, false when it has no Claude on this Mac.
+// other is a session that is not on the page in the shape of a task, false when it has no agent on this Mac that can work on one.
 func (w *Window) other(s *agterm.Session) (store.Task, bool) {
-	if s == nil || s.ID == w.Hub.Session || s.RemoteHost != "" || !w.claude(s) {
+	if s == nil || s.ID == w.Hub.Session || s.RemoteHost != "" {
 		return store.Task{}, false
 	}
-	pane := s.PaneID(left)
-	log := w.Hooks.Log(pane)
-	if log == "" {
+	a, conversation := w.connected(s, left)
+	if conversation == "" {
 		return store.Task{}, false
 	}
-	res := store.Task{Window: w.id, Session: s.ID, Pane: pane, Conversation: stem(log), Project: projectOf(s.Cwd), Title: s.Context}
-	// a log that cannot be read leaves out what stands in it
-	turn, err := w.turn(log, res.Title == "")
+	res := store.Task{Window: w.id, Session: s.ID, Pane: s.PaneID(left), Conversation: conversation, Agent: a.Name(), Project: projectOf(s.Cwd), Title: s.Context}
+	// a conversation that cannot be read leaves out what stands in it
+	turn, err := w.turn(a, conversation, res.Title == "")
 	if err == nil {
 		res.Reply = turn.Reply
 		first, _, _ := strings.Cut(strings.TrimSpace(turn.LastTyped().Text), "\n")
@@ -364,7 +363,7 @@ func (w *Window) tellUser(ctx context.Context, c Call, kind string) error {
 	if err != nil {
 		return err
 	}
-	_, err = w.Store.Add(ctx, store.Entry{Window: w.id, View: e.View, Author: store.AuthorClaude, Kind: store.KindText, Text: text, ReplyTo: e.ID,
+	_, err = w.Store.Add(ctx, store.Entry{Window: w.id, View: e.View, Author: store.AuthorSupervisor, Kind: store.KindText, Text: text, ReplyTo: e.ID,
 		Context: kind, Chat: e.Chat}, nil)
 	return err //nolint:wrapcheck // Command says it
 }
@@ -448,7 +447,7 @@ func (w *Window) takes(ctx context.Context, t store.Task) (brief string, err err
 	case gone:
 		return "", errGone
 	case closed:
-		return w.Words.PassedOn(), nil
+		return w.wordsFor(t.Agent).PassedOn(), nil
 	case t.Result > 0 && !there:
 		return "", errUnreadable
 	}
@@ -484,7 +483,7 @@ func (w *Window) ask(ctx context.Context, c Call) (string, error) {
 	id, err := w.Store.Ask(ctx, store.Question{Entry: entry, Text: text,
 		To: store.Caller{Window: w.id, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation},
 		Mail: func(ask int64) string {
-			return fmt.Sprintf("\n%s\n\n%s\n%s reply %d 'the answer'", words.Quoted(text), answerWith, w.Words.Program(), ask)
+			return fmt.Sprintf("\n%s\n\n%s\n%s reply %d 'the answer'", words.Quoted(text), answerWith, w.wordsFor(to.Agent).Program(), ask)
 		}})
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
@@ -498,7 +497,7 @@ func (w *Window) start(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return w.assign(ctx, c, store.Task{Window: w.id, Project: project})
+	return w.assign(ctx, c, store.Task{Window: w.id, Project: project, Agent: w.Settings().WorkerAgent})
 }
 
 func (w *Window) use(ctx context.Context, c Call) (string, error) {
@@ -535,7 +534,7 @@ func (w *Window) assign(ctx context.Context, c Call, t store.Task) (string, erro
 		return "", err
 	}
 	made, isNew, err := w.Store.Assign(ctx, store.Assignment{Entry: e.ID, Part: int(n[1]), Task: t, Words: part,
-		Brief: strings.TrimSpace(strings.TrimSpace(c.Args[4]) + "\n\n" + w.Words.Report())})
+		Brief: strings.TrimSpace(strings.TrimSpace(c.Args[4]) + "\n\n" + w.wordsFor(t.Agent).Report())})
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}

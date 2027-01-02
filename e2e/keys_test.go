@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -58,7 +57,7 @@ func (c *claude) refusedByEsc(call string) {
 		c.adds(returned(call, row{"is_error": true, "content": "no"}),
 			timed("user", -.002, row{"message": row{"content": []row{{"type": "text", "text": "[Request interrupted by user for tool use]"}}}}))
 		c.h.app.ChangeSession(c.session, func(s *agtermtest.Session) { s.Left.Screen, s.Status = idleScreen, "idle" })
-		c.hook(hooks.Interrupt)
+		c.hook(hookInterrupt)
 		c.again()
 	})
 }

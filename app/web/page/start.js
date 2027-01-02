@@ -40,9 +40,9 @@
   // what an empty page says until a first task is completed
   function firstSteps() {
     return [el('h2', '', 'Give the hub a first task'),
-      el('p', 'guide', 'Type what should be done in the box at the bottom, such as “add a test for the parser in app”, and press Enter. A Claude starts on it in that project, in a session of its own. What it does, asks and finishes shows here.'),
+      el('p', 'guide', 'Type what should be done in the box at the bottom, such as “add a test for the parser in app”, and press Enter. An agent starts on it in that project, in a session of its own. What it does, asks and finishes shows here.'),
       state.found ? el('p', 'guide', `It can work in ${state.found === 1 ? 'one project, that of your open session' : `${state.found} projects: those of your open sessions, and the ones in the same folders`}. You can add others.`, touch ? '' : addFolder) : '',
-      el('p', 'guide', 'Claude sessions that were open before the hub was set up take part once you start them again.'),
+      el('p', 'guide', 'Agent sessions that were open before the hub was set up take part once you start them again.'),
       el('p', 'guide', 'For a question that needs no work, use Chat.')];
   }
   function withProject([title, ...rest]) {
@@ -119,7 +119,7 @@
       go.disabled = working || !!blocked;
       over.replaceChildren(el('div', 'inner',
         el('h1', '', document.querySelector('header .mark').cloneNode(true), 'agterm-hub'),
-        el('p', '', 'Give work to Claude here. Each task gets a session of its own in this window, and this page shows what it does, asks you what it needs to know and tells how it came out.'),
+        el('p', '', 'Give work to coding agents here. Each task gets a session of its own in this window, and this page shows what it does, asks you what it needs to know and tells how it came out.'),
         ...!plan ? [el('p', 'dim', 'Looking what is on this Mac…')] : plan.error ? [el('p', 'err', plan.error)] : [
           ...part('Do this first', plan.missing, named),
           // without what is missing the plan is not all of it
@@ -132,7 +132,7 @@
         ],
         failed ? el('p', 'err', failed) : '',
         el('div', 'below', go, again, el('p', 'dim', blocked && plan && !plan.error ? plan.missing.length ? 'Once this is done, this page shows what the setup adds to your Mac, and you can start it.' : 'Setup can begin once there is a free key.'
-          : 'Then the hub starts a Claude of its own in this session, and this page goes away for some seconds. If that Claude asks something, answer it, and say yes to trust its folder. The page comes back after that.')),
+          : 'Then the hub starts its supervisor, an agent, in this session, and this page goes away for some seconds. If that agent asks something, answer it, and say yes to trust its folder. The page comes back after that.')),
         blocked ? '' : el('p', 'dim', 'To undo the setup later, run ', el('code', '', 'agterm-hub setup remove'), '.')));
       over.querySelectorAll('summary').forEach((n) => { n.parentNode.open = open.has(n.textContent); });
       over.scrollTop = top;

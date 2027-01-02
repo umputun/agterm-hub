@@ -1,12 +1,12 @@
-// Package setup puts the hub into Claude Code, Codex, Antigravity and agterm, takes it out again, and says what is
-// missing. Setup and removal say each change before they make it, a renewal after an update only logs
-// it, and none touches what setup did not write.
+// Package setup puts the hub into the agents and agterm, takes it out again, and says what is missing. What an agent
+// needs is its own to know, see Agent. Setup and removal say each change before they make it, a renewal after an update
+// only logs it, and none touches what setup did not write.
 package setup
 
 import (
 	"context"
 	"errors"
-	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +27,7 @@ type Params struct {
 	Settings func() config.Settings // the ones in force
 	Agterm   Agterm                 // the one at Socket
 	Runner   Runner                 // Programs when nil
+	Agents   map[string]NewAgent    // those that work and supervise, by their names in the settings
 
 	Apps    string                                        // where apps are, /Applications when empty
 	Look    func(program string) (string, error)          // finds a program, exec.LookPath when nil
@@ -36,6 +37,9 @@ type Params struct {
 
 // Setup installs, renews, checks and removes. It keeps nothing between two calls.
 type Setup struct{ Params }
+
+// NewAgent makes an agent for one look.
+type NewAgent func(k *Kit) Agent
 
 // New makes a Setup.
 func New(p Params) *Setup {
@@ -57,45 +61,57 @@ func New(p Params) *Setup {
 	return &Setup{p}
 }
 
-// Plan is every file, line and command that is needed, in their order, and what is left alone and why. It writes
-// nothing, and is empty when all is up to date. With a KeyTakenError or a KeyError it has all but the key in agterm,
-// and the user has to pick another one.
-func (s *Setup) Plan(ctx context.Context) ([]Change, error) {
-	r := s.receipt()
-	res, err := s.planPlugin(ctx, &r)
-	if err != nil {
-		return nil, err
-	}
-	skills, err := s.planSkills(&r)
-	if err != nil {
-		return nil, err
-	}
-	conf, err := s.planAgterm(ctx, &r)
-	res = append(append(append([]Change{}, res...), skills...), conf...)
+// roles are the agents that the settings have for the tasks and for the supervisor, each once. What a paused task needs
+// beside those is found when that goes on.
+func (s *Setup) roles() []string {
+	set := s.Settings()
+	return slices.Compact([]string{set.SupervisorAgent, set.WorkerAgent})
+}
 
-	old, _ := os.ReadFile(s.receiptPath())
-	if text := r.text(); string(old) != text && (len(r.Configs) > 0 || len(r.Files) > 0) {
-		// first, so that a removal finds what a setup wrote before it was cut off
-		res = slices.Insert(res, 0, Change{Kind: Write, Path: s.receiptPath(), Text: text,
-			About: "A list of what setup did, so that all of it can be removed again."})
+func (s *Setup) agent(name string, r *receipt) (Agent, bool) {
+	makes, ok := s.Agents[name]
+	if !ok {
+		return nil, false
 	}
-	return res, err
+	return makes(&Kit{Params: s.Params, setup: s, known: s.receipt(), r: r}), true
+}
+
+// maintained are the agents with something installed to look after, whatever the settings have now, since a paused task
+// can still need one of the others.
+func (s *Setup) maintained(r *receipt) []Maintenance {
+	res := make([]Maintenance, 0, len(s.Agents))
+	for _, name := range slices.Sorted(maps.Keys(s.Agents)) {
+		a, _ := s.agent(name, r)
+		if m, ok := a.(Maintenance); ok {
+			res = append(res, m)
+		}
+	}
+	return res
+}
+
+// Ready tells whether each agent of the settings can start.
+func (s *Setup) Ready() bool {
+	r := s.receipt()
+	return !slices.ContainsFunc(s.roles(), func(name string) bool {
+		a, ok := s.agent(name, &r)
+		return !ok || !a.Ready()
+	})
 }
 
 // Removal is what Remove will do. The record of the tasks and the settings of the user are no part of it.
 func (s *Setup) Removal(ctx context.Context) []Change {
 	r := s.receipt()
-	for _, dir := range s.configs() {
-		r.config(dir)
-	}
 	paths := append(slices.Clone(r.Files), s.confPath(keymapFile), s.confPath(hooksFile))
-	for _, a := range s.agents() {
+	for _, a := range s.readers() {
 		paths = append(paths, a.skill())
 	}
 	slices.Sort(paths)
 
-	plugins, complete := s.removePlugin(ctx, r)
-	res := append([]Change{}, plugins...)
+	res, last, cut := []Change{}, []Change(nil), false
+	for _, a := range s.maintained(&r) {
+		out := a.Removal(ctx)
+		res, last, cut = append(res, out.Changes...), append(last, out.Last...), cut || out.Cut
+	}
 	tool := ""
 	if _, err := s.Agterm.Version(ctx); err == nil {
 		tool = s.agtermctl()
@@ -115,12 +131,10 @@ func (s *Setup) Removal(ctx context.Context) []Change {
 		}
 	}
 	res = append(res, emptied(folders, res)...)
-	if !complete {
+	if cut {
 		return res
 	}
-	if isThere(s.pluginFolder()) {
-		res = append(res, Change{Kind: Delete, Path: s.pluginFolder(), About: "The plugin Claude Code took its copy from."})
-	}
+	res = append(res, last...)
 	if isThere(s.receiptPath()) {
 		res = append(res, Change{Kind: Delete, Path: s.receiptPath(), About: "What setup wrote where."})
 	}
@@ -150,15 +164,11 @@ func emptied(folders []string, changes []Change) []Change {
 // a part of it fails, a second call goes on from there.
 func (s *Setup) Remove(ctx context.Context) error { return s.Apply(ctx, s.Removal(ctx)) }
 
-// Done tells whether a Claude with the plugin can start, by what setup noted and without asking a program.
-func (s *Setup) Done() bool { return len(s.receipt().Configs) > 0 && s.claude() != "" }
-
-// Outdated tells whether the plugin or a skill that setup wrote is not the one of this program. What was never set up
-// is not outdated, and neither is an account that left the settings, which no plan has any more. It asks Claude Code once
-// for each config folder, and an error stands for those it could not ask.
+// Outdated tells whether a skill that setup wrote or its part in an agent is not the one of this program. What was never
+// set up is not outdated. An error stands for what could not be asked.
 func (s *Setup) Outdated(ctx context.Context) (bool, error) {
 	r := s.receipt()
-	text, err := s.fill(skillFile, "")
+	text, err := s.skill("")
 	if err != nil {
 		return false, err
 	}
@@ -168,35 +178,17 @@ func (s *Setup) Outdated(ctx context.Context) (bool, error) {
 			return true, nil
 		}
 	}
-	version := s.written()
-	if version == "" || len(r.Configs) == 0 {
-		return false, nil
-	}
-	changed, _, err := s.pluginFiles(&r)
-	if err != nil || writes(changed) {
-		return err == nil, err
-	}
-	claude := s.claude()
-	if claude == "" {
-		return false, errors.New("claude code was not found")
-	}
 	var errs []error
-	for _, dir := range s.configs() {
-		if !slices.Contains(r.Configs, dir) {
-			continue
-		}
-		in, err := s.ask(ctx, claude, dir)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("look at the plugin in %s: %w", s.configPath(dir), err))
-			continue
-		}
-		if in.version != "" && in.version != version && !s.foreign(in) {
+	for _, a := range s.maintained(&r) {
+		old, err := a.Outdated(ctx)
+		if old {
 			return true, nil
 		}
+		errs = append(errs, err)
 	}
 	return false, errors.Join(errs...)
 }
 
 func (s *Setup) run(ctx context.Context, cmd Command) ([]byte, error) {
-	return s.Runner.Run(ctx, cmd.ConfigDir, cmd.Program, cmd.Args) //nolint:wrapcheck // callers say what it was for
+	return s.Runner.Run(ctx, cmd.Env, cmd.Program, cmd.Args) //nolint:wrapcheck // callers say what it was for
 }

@@ -67,7 +67,7 @@ func TestDriver_ReadGivesTheFormOfAQuestion(t *testing.T) {
 func TestDriver_ReadGivesTheFormOfAPermission(t *testing.T) {
 	inBubble(t, "", func(t *testing.T, f *fake) {
 		look := claudeLook()
-		f.turn.Calls = []screen.Call{{ID: "b", Name: "Bash", Command: touch}}
+		f.turn.Calls = []screen.Call{{ID: "b", Command: touch}}
 		f.shows(screens.Get("permission"), 1)
 		got, err := f.Read(t.Context(), look)
 		require.NoError(t, err)
@@ -91,12 +91,12 @@ func TestDriver_ReadGivesTheFormOfAPermission(t *testing.T) {
 		assert.Contains(t, got.Error, "cannot read the pane: ")
 		f.textErr = nil
 
-		f.turn.Calls[0].Name = "Edit"
+		f.turn.Calls[0].Command = ""
 		got, err = f.Read(t.Context(), look)
 		require.NoError(t, err)
 		assert.Contains(t, got.Error, "it is not a single shell command")
 
-		f.turn.Log = "/home/user/another.jsonl"
+		f.turn.Conversation = "/home/user/another.jsonl"
 		got, err = f.Read(t.Context(), look)
 		require.NoError(t, err)
 		assert.Equal(t, screen.Prompt{}, got)
@@ -140,7 +140,7 @@ func TestDriver_KeysOnlyOfAPromptThatCanBeAnswered(t *testing.T) {
 	for name, change := range map[string]func(f *fake, look *screen.Look){
 		"no agent":             func(_ *fake, look *screen.Look) { look.Agent = "" },
 		"covered":              func(_ *fake, look *screen.Look) { look.Covered = true },
-		"another conversation": func(f *fake, _ *screen.Look) { f.turn.Log = "/home/user/another.jsonl" },
+		"another conversation": func(f *fake, _ *screen.Look) { f.turn.Conversation = "/home/user/another.jsonl" },
 		"no log":               func(f *fake, _ *screen.Look) { f.turnErr = errAway },
 		"a text field":         func(f *fake, _ *screen.Look) { f.carets[f.at] = 11 },
 		"not readable":         func(f *fake, _ *screen.Look) { f.textErr = errAway },
@@ -175,7 +175,7 @@ func TestDriver_KeysKeepTheWordsOfAQuestion(t *testing.T) {
 	inBubble(t, "from the other pane", func(t *testing.T, f *fake) {
 		look := otherLook(screen.Claude)
 		f.asks("q", size)
-		f.turn.Context, f.turn.Log = "One thing is open.", look.Log
+		f.turn.Context, f.turn.Conversation = "One thing is open.", look.Conversation
 		f.shows(screens.Get("size"), 2)
 		got := f.keys(t, look)
 		assert.Equal(t, []string{"Claude", size.Text, "", "One thing is open.", ""}, asked(got))
@@ -197,7 +197,7 @@ func TestDriver_KeysKeepTheWordsOfAQuestion(t *testing.T) {
 		})
 	}
 	inBubble(t, "about a call", func(t *testing.T, f *fake) {
-		f.turn.Calls = []screen.Call{{ID: "a", Name: "Agent"}}
+		f.turn.Calls = []screen.Call{{ID: "a", About: "An agent that Claude started asks this."}}
 		f.shows(screens.Get("cut_tool"), 1)
 		got := f.keys(t, claudeLook())
 		assert.Equal(t, []string{"Claude", "", "Do you want to proceed?", "", "An agent that Claude started asks this."}, asked(got))
@@ -213,7 +213,7 @@ func TestDriver_KeysBeforeTheFirstTurnAreAboutTheFolder(t *testing.T) {
 		require.NoError(t, os.Symlink(dir, link))
 		f.shows(swap(t, screens.Get("trust"), "/home/user/new", dir), 1)
 		look := claudeLook()
-		look.Log = ""
+		look.Conversation = ""
 		for folder, want := range map[string]bool{dir: true, link: true, filepath.Dir(dir): false, "": false, dir + "/gone": false} {
 			look.Folder = folder
 			assert.Equal(t, want, f.Keys(t.Context(), look) != nil, folder)
@@ -285,7 +285,7 @@ func TestDriver_KeyIsOfOnePrompt(t *testing.T) {
 		key := f.keys(t, look).Key
 		f.runs("next")
 		assert.Equal(t, key, f.keys(t, look).Key)
-		look.Log = "/home/user/c.jsonl"
+		look.Conversation = "/home/user/c.jsonl"
 		assert.NotEqual(t, key, f.keys(t, look).Key)
 	})
 }

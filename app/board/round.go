@@ -288,7 +288,7 @@ func (w *Window) keepPictures(ctx context.Context) error {
 	defer w.picturing.Unlock()
 	lines, err := w.Store.Entries(ctx, w.id,
 		store.Filter{After: w.pictured, AnyTask: true, Kinds: []string{store.KindStage, store.KindSaid, store.KindNeed, store.KindResult}},
-		store.Filter{After: w.pictured, Authors: []string{store.AuthorClaude}, Kinds: []string{store.KindText}})
+		store.Filter{After: w.pictured, Authors: []string{store.AuthorSupervisor}, Kinds: []string{store.KindText}})
 	if err != nil {
 		return fmt.Errorf("read the new lines: %w", err)
 	}

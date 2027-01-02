@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // chatLines is how many lines of the open chat the page gets at first.
@@ -297,7 +297,7 @@ func (w *Window) chatRows(ctx context.Context, res *state, last *snapshot, chats
 			case e.State == store.StateFailed && row.Unsent == "":
 				row.Unsent = e.Reason
 			}
-			if e.Author == store.AuthorClaude && e.ID > c.Seen {
+			if e.Author == store.AuthorSupervisor && e.ID > c.Seen {
 				row.New = e.ID
 			}
 		}
@@ -330,7 +330,7 @@ func (w *Window) found(lines []store.Entry, words []string) *foundLine {
 func (w *Window) answerIn(c chat) *chatAnswer {
 	var told []store.Entry
 	for _, e := range c.lines {
-		if e.Author == store.AuthorClaude {
+		if e.Author == store.AuthorSupervisor {
 			told = append(told, e)
 		}
 	}
@@ -526,7 +526,7 @@ func (w *Window) factsOf(ctx context.Context, t store.Task, lines []store.Entry)
 			under[result] = e.ID
 		}
 	}
-	// Claude Code notes a PR that a session makes, but not one it only reviews or merges
+	// the log can note a PR that a session makes, but not one it only reviews or merges
 	own := w.mergesOf(ctx, t, typedIn(lines))
 	hosts := w.hosts()
 	for result, data := range facts {
@@ -570,36 +570,34 @@ func (w *Window) mergesOf(ctx context.Context, t store.Task, typed string) []str
 	return res
 }
 
-// Skills is what the box offers after a /: the skills of the task's Claude, those of the supervisor with no task or no list
-// there. A supervisor has no list before its first turn, and until then that of the newest one before it counts.
+// Skills is what the box offers after a /: the skills of the task's agent, those of the supervisor with no task or, when
+// both are the same agent, with no list there. A supervisor has no list before its first turn, and until then that of the
+// newest one before it counts.
 func (w *Window) Skills(ctx context.Context, task int64) ([]Skill, error) {
-	own := w.Hooks.Log(w.Hub.Pane)
-	var logs []string
+	boss := w.boss()
+	own := boss.Conversation(w.Hub.Pane)
+	var t store.Task
 	if task != 0 {
-		t, err := w.Store.Task(ctx, w.id, task)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
+		var err error
+		if t, err = w.Store.Task(ctx, w.id, task); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, fmt.Errorf("read task %d: %w", task, err)
 		}
-		if t.Pane != "" {
-			logs = append(logs, w.Hooks.Log(t.Pane))
-		}
 	}
-	for _, log := range append(logs, own) {
-		if log == "" {
-			continue
-		}
-		if found, err := transcript.Skills(log); err != nil || len(found) > 0 {
-			return skillsOf(found), err
-		}
+	if t.Pane == "" {
+		found, err := boss.Skills(own)
+		return skillsOf(found), err
 	}
-	if own == "" {
-		return []Skill{}, nil
+	a := w.worker(t)
+	of := []string{a.Conversation(t.Pane)}
+	if a.Name() == boss.Name() {
+		// another agent has other skills, or calls them in another way
+		of = append(of, own)
 	}
-	found, err := transcript.SkillsBefore(own)
+	found, err := a.Skills(of...)
 	return skillsOf(found), err
 }
 
-func skillsOf(found []transcript.Skill) []Skill {
+func skillsOf(found []agent.Skill) []Skill {
 	res := make([]Skill, len(found))
 	for i, s := range found {
 		res[i] = Skill(s)

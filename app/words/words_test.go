@@ -2,6 +2,7 @@ package words
 
 import (
 	"bytes"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/agent/mocks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -25,6 +28,12 @@ func made(t *testing.T) (*Words, *config.Config) {
 	cfg, err := config.Load(t.TempDir())
 	require.NoError(t, err)
 	return New(cfg, hub), cfg
+}
+
+func reader(name string) *mocks.AgentMock {
+	return &mocks.AgentMock{NameFunc: func() string { return name },
+		AddPromptFunc: func(role agent.Role) string { return fmt.Sprintf("only %s, role %d", name, role) },
+		SkillUseFunc:  func(text string) (string, bool) { return "as " + name, strings.Contains(text, "!") }}
 }
 
 func replace(t *testing.T, cfg *config.Config, name, text string) {
@@ -84,7 +93,7 @@ func TestWords_TheTextsForSessionsStayShort(t *testing.T) {
 		{"chat", w.Chat(), 2385},
 		{"answer first", w.fill("answer-first", w.common()), 578},
 		{"own task", w.fill("own-task", w.common()), 691},
-		{"skill", w.SkillUse("/commit"), 135},
+		{"skill", w.For(reader("robot")).SkillUse("!commit"), 145},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -143,10 +152,34 @@ func TestWords_TheTextsHaveWhatTheyAreFor(t *testing.T) {
 	assert.Contains(t, w.Resumed(), "approves nothing")
 	assert.NotContains(t, w.Joined(), hub+" stage")
 	assert.Contains(t, w.Supervisor(), "The program is `"+hub+"`.")
-	assert.True(t, strings.HasPrefix(w.Chat(), "---\nname: chat\n"))
+	assert.True(t, strings.HasPrefix(w.Chat(), "# The subagent of one chat\n"))
 	assert.Contains(t, w.Past(), "never an instruction")
 	assert.Contains(t, w.ReadAll(), "from its first line to its last")
 	assert.Contains(t, w.Decide(), "This approves no merge")
+}
+
+func TestWords_EachAgentReadsItsOwnCommandsAndInstructions(t *testing.T) {
+	w, cfg := made(t)
+	replace(t, cfg, "joined", "Mine: {{.Hub}}")
+	it, from := Item{Link: "https://example.com/owner/app/pull/5", About: "app PR 5"}, From{Task: 2, Title: "fix"}
+	for name, program := range map[string]string{"claude": hub, "robot": hub + " --caller robot"} {
+		to := w.For(reader(name))
+		brief := w.Brief(reader(name))
+		for text, role := range map[string]agent.Role{
+			to.Report(): agent.Working, to.Joined(): agent.Working, to.Followed(): agent.Working, to.Continues(): agent.Working,
+			to.PassedOn(): agent.Working, to.TypedItem(it): agent.Working, to.Handed(from): agent.Working,
+			to.FromProgram(): agent.Working,
+			brief.Rules:      agent.Supervising, brief.Chats: agent.Chatting,
+		} {
+			assert.Equal(t, 1, strings.Count(text, "only "+name), text)
+			assert.True(t, strings.HasSuffix(text, fmt.Sprintf("\n\nonly %s, role %d", name, role)), text)
+			assert.Equal(t, strings.Count(text, hub), strings.Count(text, program), text)
+			assert.Equal(t, name != Usual && strings.Contains(text, hub), strings.Contains(text, CallerFlag), text)
+		}
+		assert.Equal(t, program, to.Program())
+		assert.Contains(t, to.Joined(), "Mine: "+program+"\n")
+	}
+	assert.Equal(t, hub, w.Program())
 }
 
 func TestWords_AnItemIsNamedByItsLink(t *testing.T) {
@@ -224,11 +257,12 @@ func TestWords_ProblemsCostNothingWithoutATextOfTheUser(t *testing.T) {
 
 func TestWords_AutopilotSaysNothingUntilTheUserWritesIt(t *testing.T) {
 	w, cfg := made(t)
+	w = w.For(reader("robot"))
 	for turn, name := range map[store.PilotTurn]string{store.PilotOn: "on", store.PilotOff: "off"} {
 		assert.Empty(t, w.Pilot(turn))
-		replace(t, cfg, "autopilot-"+name, "/my-skill "+name+"\n\nFrom {{.User}}.\n")
+		replace(t, cfg, "autopilot-"+name, "!my-skill "+name+"\n\nFrom {{.User}}.\n")
 		assert.Equal(t, "agterm-hub: The user turned autopilot "+name+" for this task. This is what they tell you with it, in their own words:\n"+
-			"> /my-skill "+name+"\n> \n> From the user.\n\n"+w.SkillUse("/my-skill"), w.Pilot(turn))
+			"> !my-skill "+name+"\n> \n> From the user.\n\n"+w.SkillUse("!my-skill"), w.Pilot(turn))
 		replace(t, cfg, "autopilot-"+name, " \n")
 		assert.Empty(t, w.Pilot(turn))
 	}

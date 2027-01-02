@@ -446,7 +446,7 @@ div.started > b { color:var(--dim) }
 .turn, .step, .mine, .reply { position:relative; min-width:0; padding-left:18px }
 .turn, .step { margin-top:9px; padding-left:var(--text) }
 .reply::before { content:''; position:absolute; left:2.5px; top:.62em; width:4px; height:4px; border-radius:50%; background:var(--faint) }
-.claude > .md > :first-child, .reply > .md > :first-child { margin-top:0 }
+.agent > .md > :first-child, .reply > .md > :first-child { margin-top:0 }
 .turn.note { margin-top:2px; color:var(--dim); font-size:13px }
 /* closer than two remarks are, or the second paragraph of one would read as the next */
 .note > .md > * + * { margin-top:4px }
@@ -2758,7 +2758,7 @@ code { font-family:var(--mono); font-size:.92em }
       ['Time', [f.waited === null ? `${lasted(f.work)}, waits for you included` : `${lasted(f.work)} of work${f.waited >= 60 ? `, waited ${lasted(f.waited)} for you` : ''}`]],
       (f.rounds || f.rounds === 0 && settings.revmux) && ['Review', [f.rounds ? `revmux, ${counted(f.rounds, 'round')}` : 'no revmux round']],
       f.prs?.length && ['PRs', [shortened(f.prs.join(' '), t.name)]],
-      f.models?.length && ['Claude', [[f.models.map(modelName).join(' and '), f.efforts.join(' and '), `on ${f.accounts.join(' and ')}`, `${f.tokens < 1000 ? f.tokens : `${Math.round(f.tokens / 1000)}k`} tokens written`].filter(Boolean).join(', ')]],
+      f.models?.length && ['Agent', [[f.models.map(modelName).join(' and '), f.efforts.join(' and '), `on ${f.accounts.join(' and ')}`, `${f.tokens < 1000 ? f.tokens : `${Math.round(f.tokens / 1000)}k`} tokens written`].filter(Boolean).join(', ')]],
     ].filter(Boolean);
     return el('dl', 'facts', ...rows.flatMap(([name, what]) => [el('dt', '', name), el('dd', '', ...what)]));
   }
@@ -2777,7 +2777,7 @@ code { font-family:var(--mono); font-size:.92em }
       return n;
     }
     const mine = l.who === 'user', result = l.kind === 'result';
-    const n = el('div', `turn ${mine ? 'you' : 'claude'}${note ? ' note' : ''}${result ? ` result ${l.went}` : ''}${l.kind === 'text' && l.who === 'server' ? ' strange' : ''}`,
+    const n = el('div', `turn ${mine ? 'you' : 'agent'}${note ? ' note' : ''}${result ? ` result ${l.went}` : ''}${l.kind === 'text' && l.who === 'server' ? ' strange' : ''}`,
       ...(mine ? [...words(l.text), l.state === 'open' ? el('p', 'wait', 'Waiting for the session') : l.state === 'dropped' ? el('p', 'wait', 'Not sent') : ''] : [rendered(l.text), pictures(l.pictures)]));
     n.dataset.id = l.id;
     if (l.stage === 'moved') n.prepend(el('div', 'end', el('b', '', 'Moved')));

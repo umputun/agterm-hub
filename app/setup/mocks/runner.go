@@ -14,7 +14,7 @@ import (
 //
 //		// make and configure a mocked setup.Runner
 //		mockedRunner := &RunnerMock{
-//			RunFunc: func(ctx context.Context, configDir string, program string, args []string) ([]byte, error) {
+//			RunFunc: func(ctx context.Context, env []string, program string, args []string) ([]byte, error) {
 //				panic("mock out the Run method")
 //			},
 //		}
@@ -25,7 +25,7 @@ import (
 //	}
 type RunnerMock struct {
 	// RunFunc mocks the Run method.
-	RunFunc func(ctx context.Context, configDir string, program string, args []string) ([]byte, error)
+	RunFunc func(ctx context.Context, env []string, program string, args []string) ([]byte, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -33,8 +33,8 @@ type RunnerMock struct {
 		Run []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ConfigDir is the configDir argument value.
-			ConfigDir string
+			// Env is the env argument value.
+			Env []string
 			// Program is the program argument value.
 			Program string
 			// Args is the args argument value.
@@ -45,25 +45,25 @@ type RunnerMock struct {
 }
 
 // Run calls RunFunc.
-func (mock *RunnerMock) Run(ctx context.Context, configDir string, program string, args []string) ([]byte, error) {
+func (mock *RunnerMock) Run(ctx context.Context, env []string, program string, args []string) ([]byte, error) {
 	if mock.RunFunc == nil {
 		panic("RunnerMock.RunFunc: method is nil but Runner.Run was just called")
 	}
 	callInfo := struct {
-		Ctx       context.Context
-		ConfigDir string
-		Program   string
-		Args      []string
+		Ctx     context.Context
+		Env     []string
+		Program string
+		Args    []string
 	}{
-		Ctx:       ctx,
-		ConfigDir: configDir,
-		Program:   program,
-		Args:      args,
+		Ctx:     ctx,
+		Env:     env,
+		Program: program,
+		Args:    args,
 	}
 	mock.lockRun.Lock()
 	mock.calls.Run = append(mock.calls.Run, callInfo)
 	mock.lockRun.Unlock()
-	return mock.RunFunc(ctx, configDir, program, args)
+	return mock.RunFunc(ctx, env, program, args)
 }
 
 // RunCalls gets all the calls that were made to Run.
@@ -71,16 +71,16 @@ func (mock *RunnerMock) Run(ctx context.Context, configDir string, program strin
 //
 //	len(mockedRunner.RunCalls())
 func (mock *RunnerMock) RunCalls() []struct {
-	Ctx       context.Context
-	ConfigDir string
-	Program   string
-	Args      []string
+	Ctx     context.Context
+	Env     []string
+	Program string
+	Args    []string
 } {
 	var calls []struct {
-		Ctx       context.Context
-		ConfigDir string
-		Program   string
-		Args      []string
+		Ctx     context.Context
+		Env     []string
+		Program string
+		Args    []string
 	}
 	mock.lockRun.RLock()
 	calls = mock.calls.Run
