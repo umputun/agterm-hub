@@ -386,6 +386,20 @@ func TestStore_AResultOlderThanARemarkDoesNotEndTheWorkOnIt(t *testing.T) {
 	}
 }
 
+func TestStore_ATurnSettledAfterTheTextOfAProgramLeavesTheNewerWork(t *testing.T) {
+	e := newEnv(t)
+	task := e.working()
+	turn := e.endTurn(task.ID, "All done")
+	e.program(task.ID, "shorten the title")
+	e.mustDeliver(e.waiting())
+	e.report(KindStage, "Shortening it", StageImplementing)
+	e.do(e.SettleTurn(e.ctx(), "W1", turn.ID, Report{Kind: KindResult, Text: "All done"}))
+	now := e.task(task.ID)
+	assert.Zero(t, now.Result)
+	assert.Equal(t, [2]string{"Shortening it", StageImplementing}, [2]string{now.Line, now.Stage})
+	assert.Equal(t, "Before the last message of a program: All done", e.lines(Filter{Kinds: []string{KindStage}, Tasks: []int64{task.ID}})[1].Text)
+}
+
 func TestStore_AReportGoesToTheLastFinishedTaskFiledOrNot(t *testing.T) {
 	for _, last := range []int{1, 0} {
 		e := newEnv(t)

@@ -50,7 +50,7 @@ const (
 	bStateKeys = "tasks events day light window images ready old_rules wish style projects repos found autopilot autopilot_known completed forges older chats talk given said drafts"
 	bRowKeys   = `id session title heading project name place conversation origin link state stage source from flew told added quiet line report steps pace
 		need question free kept held asked result dialog prompt panel review decisions preview aside notes there again why stops parent moved closed now
-		answered snoozed flagged reported created idle idle_since last new blink pilot clock answer unsent sending`
+		answered snoozed flagged reported created idle idle_since last new blink pilot clock answer unsent sending program`
 	bLineKeys = "id who kind stage step went answers took choices about text pictures at state facts"
 )
 

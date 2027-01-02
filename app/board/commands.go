@@ -468,24 +468,28 @@ func (w *Window) open(ctx context.Context, c Call) (string, error) {
 	return fmt.Sprintf("ok, task %d is on the user's page and starts in a session of its own. Go on with yours", t.ID), nil
 }
 
-// windowOf is the other window that has a project open, nil when this one has it too or none does. One where the user
-// opened it comes before one where the hub did.
+// windowOf is the other window that has a project open, nil when this one has it too or none does.
 func (w *Window) windowOf(ctx context.Context, project string) *Window {
 	if w.opened(project) {
 		return nil
 	}
-	var others []*Window
-	for _, o := range w.Others() {
-		if o.opened(project) && o.isThere(ctx) {
-			others = append(others, o)
-		}
-	}
+	to := PickWindow(ctx, project, w.Others())
 	// the home folder and those above it are no project, also with a session in them. It reads folders, which for one that
 	// nobody has open can raise a prompt of macOS
-	if len(others) == 0 || !slices.Contains(w.Sessions.Projects([]string{project}), project) {
+	if to == nil || !slices.Contains(w.Sessions.Projects([]string{project}), project) {
 		return nil
 	}
-	return slices.MinFunc(others, func(a, b *Window) int {
+	return to
+}
+
+// PickWindow is the one of these windows that has a project open, nil when none does. One where the user opened it comes
+// before one where the hub did.
+func PickWindow(ctx context.Context, project string, of []*Window) *Window {
+	having := slices.DeleteFunc(slices.Clone(of), func(w *Window) bool { return !w.opened(project) || !w.isThere(ctx) })
+	if len(having) == 0 {
+		return nil
+	}
+	return slices.MinFunc(having, func(a, b *Window) int {
 		byHub := func(o *Window) int {
 			if o.known.Load().homes[project].workspace == o.Settings().NewProjects {
 				return 1

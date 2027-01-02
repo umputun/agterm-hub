@@ -272,9 +272,19 @@ func TestBroker_ATextOfTheUserComesWithTheFirstOneItsSessionNeverGot(t *testing.
 func TestBroker_AMissedTextSaysWhatAnEarlierSessionGot(t *testing.T) {
 	e := newEnv(t)
 	got := e.shown(store.Letter{Kind: store.MailUser, Text: "go on", Brief: "its own",
-		Missed: &store.Missed{Text: "fix it", Again: true, Later: []string{"yes", "push it"}}})
+		Missed: &store.Missed{Text: "fix it", Again: true, Later: store.Later{User: []string{"yes", "push it"}}}})
 	assert.Contains(t, got, strings.Join([]string{"> " + words.Missed, "> ", "> > fix it", "> ", "> " + words.Again, "> ", "> " + words.Later, "> - yes", "> - push it"}, "\n"))
 	assert.NotContains(t, got, "its own")
+}
+
+func TestBroker_AMissedTextOfAProgramRunsNoSkill(t *testing.T) {
+	e := newEnv(t)
+	got := e.shown(store.Letter{Kind: store.MailUser, Text: "go on", Missed: &store.Missed{Text: "/release it", Program: true, Again: true,
+		Later: store.Later{User: []string{"yes"}, Program: []string{"push it"}}}})
+	assert.Contains(t, got, strings.Join([]string{"> " + words.MissedProgram, "> ", "> > /release it", "> ", "> " + words.Again, "> ", "> " + words.Later, "> - yes",
+		"> ", "> " + words.LaterProgram, "> - push it"}, "\n"))
+	assert.NotContains(t, got, e.words.SkillUse("/release"))
+	assert.NotContains(t, got, words.Missed)
 }
 
 func TestBroker_ARemarkKeepsWhatItIsAboutBesideAMissedText(t *testing.T) {

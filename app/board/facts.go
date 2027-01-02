@@ -149,6 +149,9 @@ func factsOf(t store.Task, result store.Entry, lines []store.Entry, pauses []sto
 	if t.Origin != sourceHere {
 		res.Origin = t.Origin
 	}
+	if len(lines) > 0 && lines[0].Author == store.AuthorProgram {
+		res.Origin = "a program"
+	}
 	var before []store.Entry
 	for _, e := range lines {
 		if e.ID <= result.ID {

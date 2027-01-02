@@ -165,8 +165,8 @@ func (s *Store) KeepSaid(ctx context.Context, t Task, text string, at float64) e
 // completed.
 func (c *conn) passed(task int64, at float64) bool {
 	return c.has(`SELECT 1 FROM log WHERE task = ? AND created >= ? AND kind NOT IN (?)
-		AND NOT ((author = ? OR kind = ?) AND state IN (?))`, task, at, []string{KindTurn, KindDone, KindRenewed, KindLooked},
-		AuthorUser, KindPilot, []string{StateFailed, StateDropped})
+		AND NOT ((author IN (?) OR kind = ?) AND state IN (?))`, task, at, []string{KindTurn, KindDone, KindRenewed, KindLooked},
+		[]string{AuthorUser, AuthorProgram}, KindPilot, []string{StateFailed, StateDropped})
 }
 
 // KeepDone writes once under a task's result that the task is completed, unless it moved, went on or got a text of the

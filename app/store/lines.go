@@ -74,13 +74,22 @@ func Worked(lines []Entry) string {
 	return ""
 }
 
-// since is each line the user sent to the task's earlier session after the text its present work began with, and under
-// a text what it is about.
-func since(lines []Entry, first Entry) []string {
-	res := []string{}
+// Later is each line that the earlier session of a task got after the text its present work began with, by who wrote it.
+// It is a record alone and approves nothing.
+type Later struct {
+	User    []string // under a text what it is about
+	Program []string
+}
+
+func since(lines []Entry, first Entry) Later {
+	res := Later{User: []string{}, Program: []string{}}
 	for _, e := range lines {
-		if e.Author == AuthorUser && e.ID > first.ID && e.State == StateSettled {
-			res = append(res, textLines(e.Explained())...)
+		switch {
+		case e.ID <= first.ID || e.State != StateSettled:
+		case e.Author == AuthorUser:
+			res.User = append(res.User, textLines(e.Explained())...)
+		case e.Author == AuthorProgram:
+			res.Program = append(res.Program, textLines(e.Text)...)
 		}
 	}
 	return res

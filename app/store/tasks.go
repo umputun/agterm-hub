@@ -131,17 +131,33 @@ func (s *Store) Assign(ctx context.Context, a Assignment) (task Task, isNew bool
 		}
 		t.Assignment, t.Pilot = &key, given.Pilot
 		task, isNew = c.addTask(t), true
-		c.giveTask(task, a.Entry, a.Words, a.Brief)
+		c.giveTask(task, firstText{author: AuthorUser, entry: a.Entry, Words: a.Words, Brief: a.Brief})
 		return nil
 	})
 	return task.clone(), isNew, err
 }
 
+// First is what a task begins with.
+type First struct {
+	Words string
+	Brief string // the instructions for its session
+}
+
+type firstText struct {
+	First
+	author string
+	entry  int64 // the text of the user it was made from, 0 for none
+}
+
 // giveTask writes the text a task begins with and the message that brings it to the session.
-func (c *conn) giveTask(t Task, entry int64, words, brief string) {
-	line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorUser, Kind: KindText, Text: words, Task: t.ID,
-		ReplyTo: entry, Context: brief})
-	c.mailTask(t, Message{Kind: MailUser, Text: words, Brief: brief, Log: line})
+func (c *conn) giveTask(t Task, f firstText) {
+	line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: f.author, Kind: KindText, Text: f.Words, Task: t.ID,
+		ReplyTo: f.entry, Context: f.Brief})
+	kind := MailUser
+	if f.author == AuthorProgram {
+		kind = MailProgram
+	}
+	c.mailTask(t, Message{Kind: kind, Text: f.Words, Brief: f.Brief, Log: line})
 }
 
 // Beginning is a task the user starts from an item of a forge.
@@ -167,7 +183,7 @@ func (s *Store) Begin(ctx context.Context, b Beginning) (task Task, isNew bool, 
 			return refused
 		}
 		task, isNew = c.addTask(b.Task), true
-		c.giveTask(task, 0, b.Words, b.Brief)
+		c.giveTask(task, firstText{author: AuthorUser, Words: b.Words, Brief: b.Brief})
 		return nil
 	})
 	return task.clone(), isNew, err
@@ -177,7 +193,17 @@ func (s *Store) Begin(ctx context.Context, b Beginning) (task Task, isNew bool, 
 func (s *Store) Hand(ctx context.Context, t Task, words, brief string) (Task, error) {
 	err := s.tx(ctx, "hand on a task", func(c *conn) error {
 		t = c.addTask(t)
-		c.giveTask(t, 0, words, brief)
+		c.giveTask(t, firstText{author: AuthorUser, Words: words, Brief: brief})
+		return nil
+	})
+	return t.clone(), err
+}
+
+// HandProgram records a task that a program opened with a text of its own.
+func (s *Store) HandProgram(ctx context.Context, t Task, f First) (Task, error) {
+	err := s.tx(ctx, "open a task for a program", func(c *conn) error {
+		t = c.addTask(t)
+		c.giveTask(t, firstText{author: AuthorProgram, First: f})
 		return nil
 	})
 	return t.clone(), err

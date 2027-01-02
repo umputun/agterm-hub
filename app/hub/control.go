@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 
+	log "github.com/go-pkgz/lgr"
 	"github.com/jessevdk/go-flags"
 
+	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/store"
@@ -19,12 +22,17 @@ import (
 // Control is the command that programs control the hub with.
 const Control = "ctl"
 
-// the commands of ctl that only read
+// the commands of ctl beside those that control tasks
 const (
 	ctlTasks    = "tasks"
 	ctlTask     = "task"
 	ctlProjects = "projects"
+	ctlNew      = "new"
+	ctlSend     = "send"
 )
+
+// aText stands for the text of a program while go-flags reads the line.
+const aText = "TEXT"
 
 const errAway = store.RefusedError("agterm does not answer agterm-hub right now, so this is not recorded. Run it again in a minute")
 
@@ -34,6 +42,19 @@ type Controlling struct {
 	Tasks []int64
 	For   string
 	Front bool
+	New   board.NewTask // its text is that of send too
+}
+
+// From is the command line with the folder of a new task in full, as it is from this one.
+func (c Controlling) From(folder string, args []string) []string {
+	if c.Name != ctlNew {
+		return args
+	}
+	// an unset variable of a script must not become this folder
+	if c.New.Project != "" && !filepath.IsAbs(c.New.Project) {
+		c.New.Project = filepath.Join(folder, c.New.Project)
+	}
+	return []string{ctlNew, "--project=" + filepath.Clean(c.New.Project), "--title=" + c.New.Title, c.New.Text}
 }
 
 // outcome is how a command went for one task.
@@ -47,8 +68,14 @@ type outcomes struct {
 	Tasks []outcome `json:"tasks"`
 }
 
-// ParseControl reads the command line of ctl. A call for help is a flags.Error with the usage in it.
+// ParseControl reads the command line of ctl. A call for help is a flags.Error with the usage in it. The last argument of
+// a command that takes a text is that text, whatever it looks like, unless nothing else was given.
 func ParseControl(args []string) (Controlling, error) {
+	text := ""
+	if len(args) > 2 && slices.Contains([]string{ctlNew, ctlSend}, args[0]) {
+		// as a flag it would be lost, and the caller would believe that it was sent
+		text, args = args[len(args)-1], append(slices.Clone(args[:len(args)-1]), aText)
+	}
 	var one struct {
 		Args struct {
 			Task int64 `positional-arg-name:"TASK" description:"the number the page shows beside the title"`
@@ -70,6 +97,19 @@ func ParseControl(args []string) (Controlling, error) {
 			Task int64 `positional-arg-name:"TASK" description:"the number the page shows beside the title"`
 		} `positional-args:"yes" required:"yes"`
 	}
+	var begin struct {
+		Project string `long:"project" value-name:"DIR" required:"yes" description:"the folder to start in, one of those that projects lists"`
+		Title   string `long:"title" required:"yes" description:"up to 80 plain characters, with no words of strangers"`
+		Args    struct {
+			Text string `positional-arg-name:"TEXT" description:"what its session is to do, always the last argument"`
+		} `positional-args:"yes" required:"yes"`
+	}
+	var send struct {
+		Args struct {
+			Task int64  `positional-arg-name:"TASK" description:"the number the page shows beside the title"`
+			Text string `positional-arg-name:"TEXT" description:"up to 8000 characters, always the last argument"`
+		} `positional-args:"yes" required:"yes"`
+	}
 	parser := flags.NewNamedParser("agterm-hub "+Control, flags.HelpFlag|flags.PassDoubleDash)
 	for _, c := range []struct {
 		name, about string
@@ -78,6 +118,8 @@ func ParseControl(args []string) (Controlling, error) {
 		{ctlTasks, "the tasks the page lists, of all windows", &struct{}{}},
 		{ctlTask, "one task with its question, its plan and its result", &one},
 		{ctlProjects, "the folders a task can start in", &struct{}{}},
+		{ctlNew, "open a task with a session of its own", &begin},
+		{ctlSend, "send a text to a task at work", &send},
 		{board.CtlSnooze, "hide tasks at work for some time", &snooze},
 		{board.CtlUnsnooze, "bring snoozed tasks back", &many},
 		{board.CtlPause, "close the sessions of tasks at work, to go on later", &many},
@@ -106,6 +148,10 @@ func ParseControl(args []string) (Controlling, error) {
 	switch res.Name {
 	case ctlTask:
 		res.Tasks = []int64{one.Args.Task}
+	case ctlNew:
+		res.New = board.NewTask{Project: begin.Project, Title: begin.Title, Text: text}
+	case ctlSend:
+		res.Tasks, res.New.Text = []int64{send.Args.Task}, text
 	case board.CtlSnooze:
 		res.Tasks = snooze.Args.Tasks
 	case board.CtlShow:
@@ -143,6 +189,10 @@ func (s *Server) control(ctx context.Context, r ctl.Request) (string, error) {
 		res, err = s.taskDetails(ctx, c.Tasks[0])
 	case ctlProjects:
 		res, err = s.projectInfos()
+	case ctlNew:
+		res, err = s.openTask(ctx, c.New)
+	case ctlSend:
+		res, err = s.sendText(ctx, c)
 	default:
 		res, err = s.act(ctx, c)
 	}
@@ -172,9 +222,7 @@ func (s *Server) readable() (running []*window, missing []string, err error) {
 	if len(running) == 0 && len(missing) > 0 || slices.ContainsFunc(running, func(w *window) bool { return !w.Ready() }) {
 		return nil, nil, ctl.ErrStarting
 	}
-	slices.SortFunc(running, func(a, b *window) int {
-		return cmp.Or(cmp.Compare(a.Name(), b.Name()), cmp.Compare(a.hub.Window, b.hub.Window))
-	})
+	slices.SortFunc(running, byName)
 	slices.Sort(missing)
 	return running, missing, nil
 }
@@ -275,4 +323,74 @@ func (s *Server) act(ctx context.Context, c Controlling) (any, error) {
 		res.Tasks[i] = outcome{Task: id, Error: why[id]}
 	}
 	return res, nil
+}
+
+// openTask puts a new task into the window that has its project open, else into the front one of agterm, else into the
+// first by name. Each window knows other folders, so one that does not take this folder is passed over. While one of them
+// starts there is no choice yet: it can be the one that has the project open.
+func (s *Server) openTask(ctx context.Context, n board.NewTask) (any, error) {
+	running, _, err := s.readable()
+	if err != nil {
+		return nil, err
+	}
+	taking := slices.DeleteFunc(running, func(w *window) bool { return !w.Starts(n.Project) })
+	if len(taking) == 0 {
+		return nil, board.ErrNoProject
+	}
+	boards := make([]*board.Window, len(taking))
+	for i, w := range taking {
+		boards[i] = w.Window
+	}
+	to := board.PickWindow(ctx, n.Project, boards)
+	if to == nil {
+		to = s.front(ctx, taking).Window
+	}
+	task, err := to.OpenTask(ctx, n)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it did
+	}
+	return outcomes{Tasks: []outcome{{Task: task}}}, nil
+}
+
+// front is the one of these windows that is in front in its agterm, else the first.
+func (s *Server) front(ctx context.Context, of []*window) *window {
+	asked := map[string]bool{}
+	for _, w := range of {
+		if asked[w.hub.Socket] {
+			continue
+		}
+		asked[w.hub.Socket] = true
+		all, err := s.agterms.at(w.hub.Socket).Windows(ctx)
+		if err != nil {
+			log.Printf("[WARN] find the front window for a new task: %v", err)
+			continue
+		}
+		at := slices.IndexFunc(of, func(o *window) bool {
+			return o.hub.Socket == w.hub.Socket && slices.ContainsFunc(all, func(a agterm.Window) bool { return a.ID == o.hub.Window && a.Active })
+		})
+		if at >= 0 {
+			return of[at]
+		}
+	}
+	return of[0]
+}
+
+func (s *Server) sendText(ctx context.Context, c Controlling) (any, error) {
+	task := c.Tasks[0]
+	w, err := s.holding(ctx, task)
+	if err == nil {
+		err = w.SendText(ctx, task, c.New.Text)
+	}
+	if errors.Is(err, ctl.ErrStarting) {
+		return nil, err //nolint:wrapcheck // for the client
+	}
+	res := outcome{Task: task}
+	if err != nil {
+		res.Error = err.Error()
+	}
+	return outcomes{Tasks: []outcome{res}}, nil
+}
+
+func byName(a, b *window) int {
+	return cmp.Or(cmp.Compare(a.Name(), b.Name()), cmp.Compare(a.hub.Window, b.hub.Window))
 }

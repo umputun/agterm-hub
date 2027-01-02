@@ -31,9 +31,13 @@ func (w *Window) toldIn(lines []store.Entry, remarks bool) []string {
 		who := ""
 		switch e.Kind {
 		case store.KindText:
-			who = "The user"
-			if e.Author == store.AuthorServer {
+			switch e.Author {
+			case store.AuthorServer:
 				who = "It began as"
+			case store.AuthorProgram:
+				who = "A program, not the user"
+			default:
+				who = "The user"
 			}
 		case store.KindNeed:
 			who = "The session asked"
@@ -296,7 +300,7 @@ func (r Records) Task(ctx context.Context, id int64) (string, error) {
 	if utf8.RuneCountInString(strings.Join(told, "\n\n")) > shownMax {
 		// an agent would see only the start of it, and what came out is at the end
 		kept := slices.DeleteFunc(slices.Clone(all), func(e store.Entry) bool {
-			return e.Author != store.AuthorUser && !slices.Contains([]string{store.KindNeed, store.KindResult, store.KindPilot}, e.Kind)
+			return e.Author != store.AuthorUser && e.Author != store.AuthorProgram && !slices.Contains([]string{store.KindNeed, store.KindResult, store.KindPilot}, e.Kind)
 		})
 		told = append([]string{"Its progress is left out here, since the record is long."}, r.toldIn(kept, false)...)
 	}

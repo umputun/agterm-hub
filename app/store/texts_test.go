@@ -514,7 +514,7 @@ func TestStore_WhatARemarkIsAboutGoesWithIt(t *testing.T) {
 		forward(e, task)
 		read(e, address)
 		for _, brief := range []string{"how to go on", "not taken"} {
-			e.do(e.Restart(e.ctx(), Again{Task: task.ID, Brief: brief, Words: func(_ []string, brief string) string { return brief }}))
+			e.do(e.Restart(e.ctx(), Again{Task: task.ID, Brief: brief, Words: func(_ Later, brief string) string { return brief }}))
 			assert.Equal(t, about+"\n\nhow to go on", e.mail()[0].Brief)
 			assert.Contains(t, began(e.lines(Filter{Tasks: []int64{task.ID}})).Explained(), "“this” is owner/app#7 see chat 3")
 			e.do(e.FailMessage(e.ctx(), e.waiting(), "no"))

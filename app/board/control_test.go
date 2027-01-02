@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 // eDoes runs a command on tasks and gives the reasons of those it was refused for.
@@ -260,4 +262,211 @@ func TestRow_PublicState(t *testing.T) {
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, tt.row.publicState(), tt.row.State)
 	}
+}
+
+// eSends has a program send a text to a task and gives the reason of a refusal.
+func eSends(b *bench, task int64, text string) string {
+	b.t.Helper()
+	if err := b.SendText(b.ctx(), task, text); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// eOpens is a task of a program before anything was done for it.
+func eOpens(b *bench, title, text string) int64 {
+	b.t.Helper()
+	id, err := b.OpenTask(b.ctx(), NewTask{Project: b.project, Title: title, Text: text})
+	require.NoError(b.t, err)
+	return id
+}
+
+func TestWindow_AProgramOpensATask(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		for why, n := range map[string]NewTask{
+			ErrNoProject.Error(): {Project: "/nowhere", Title: "fix it", Text: "fix it"},
+			"TITLE":              {Project: b.project, Title: "fix “it”", Text: "fix it"},
+			"8000":               {Project: b.project, Title: "fix it", Text: strings.Repeat("x", sayMax+1)},
+			"A text of 1 to":     {Project: b.project, Title: "fix it", Text: " \n"},
+		} {
+			_, err := b.OpenTask(b.ctx(), n)
+			require.ErrorContains(t, err, why)
+		}
+		id := eOpens(b, "PR #5", "/release it, see https://github.com/owner/app/pull/5")
+		b.round()
+		b.round()
+		task := cTask(b, id)
+		row := b.rowAt(id)
+		assert.Equal(t, []any{-1, rowAssigning, []Unsent{}}, []any{task.Pilot, row.State, row.Unsent})
+		assert.Contains(t, row.Link, "owner/app/pull/5")
+		assert.Equal(t, []string{"/release it, see https://github.com/owner/app/pull/5"}, b.takes(task))
+		b.works(task)
+		b.round()
+		assert.Equal(t, rowWorking, b.rowAt(id).State)
+		assert.Contains(t, b.says(task, "history"), "A program, not the user, ")
+		assert.NotContains(t, b.says(task, "history"), "The user, ")
+
+		require.Empty(t, eSends(b, id, "and https://github.com/owner/app/pull/6"))
+		b.round()
+		row = b.rowAt(id)
+		assert.Equal(t, []bool{true, true}, []bool{row.Sending, row.Program})
+		assert.Equal(t, []int64{id, 0}, []int64{b.aWorksOn("5", 0), b.aWorksOn("6", 0)})
+		b.takes(task)
+		b.says(task, "finish", "fixed")
+		b.round()
+		b.round()
+		assert.Equal(t, "a program", factsOf(cTask(b, id), store.Entry{}, b.bLines(id), nil).Origin)
+	})
+}
+
+func TestWindow_ATextOfAProgramGoesOnlyWhereASessionReadsIt(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		task func(b *bench) int64
+		want error
+	}{
+		"at work":        {func(b *bench) int64 { return b.task("fix the lexer").ID }, nil},
+		"no session yet": {func(b *bench) int64 { return cAssigned(b, "fix the lexer") }, nil},
+		"hidden":         {func(b *bench) int64 { return b.aAdded("PR 5", true).ID }, errHidden},
+		"paused":         {func(b *bench) int64 { return cPaused(b, "fix the lexer").ID }, errPausedText},
+		"stopped": {func(b *bench) int64 {
+			task := b.task("fix the lexer")
+			require.Empty(b.t, eDoes(b, CtlStop, task.ID)[task.ID])
+			return task.ID
+		}, errStoppedText},
+		"finished": {func(b *bench) int64 { return b.bFinished("fix the lexer", "done").ID }, errFinishedText},
+		"cut off": {func(b *bench) int64 {
+			task := b.task("fix the lexer")
+			time.Sleep(time.Second)
+			b.bStops(task)
+			b.round()
+			return task.ID
+		}, errCutOffText},
+		"closed": {func(b *bench) int64 {
+			task := b.task("fix the lexer")
+			b.aCloses(task)
+			return task.ID
+		}, errNoSession},
+		"of no list": {func(*bench) int64 { return 99 }, errNotListed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				id := tt.task(b)
+				got := eSends(b, id, "and the docs")
+				sent := b.bNewest(store.Filter{Authors: []string{store.AuthorProgram}})
+				if tt.want != nil {
+					assert.Equal(t, tt.want.Error(), got)
+					assert.Zero(t, sent.ID)
+					return
+				}
+				require.Empty(t, got)
+				assert.Equal(t, []any{id, store.StateOpen}, []any{sent.Task, sent.State})
+			})
+		})
+	}
+}
+
+func TestWindow_ATextOfAProgramWaitsForATaskThatGoesOn(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := cPaused(b, "fix the lexer")
+		cReopens(b, "")
+		require.Empty(t, eDoes(b, CtlContinue, task.ID))
+		require.Empty(t, eSends(b, task.ID, "and the docs"))
+		b.round()
+		b.round()
+		b.round()
+		assert.Contains(t, b.takes(cTask(b, task.ID)), "and the docs")
+	})
+}
+
+func TestWindow_ATextOfAProgramThatNobodyReadIsKeptAsThat(t *testing.T) {
+	t.Parallel()
+	for name, leaves := range map[string]func(b *bench, task store.Task){
+		"paused": func(b *bench, task store.Task) {
+			require.NoError(b.t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause))
+		},
+		"closed": func(b *bench, task store.Task) { b.aCloses(task) },
+		"started again": func(b *bench, task store.Task) {
+			b.aCloses(task)
+			b.round()
+			require.NoError(b.t, b.StartAgain(b.ctx(), task.ID))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := b.task("fix the lexer")
+				require.Empty(t, eSends(b, task.ID, "and the docs"))
+				leaves(b, task)
+				b.round()
+				b.round()
+				line := b.bNewest(store.Filter{Authors: []string{store.AuthorProgram}})
+				assert.Equal(t, store.StateFailed, line.State)
+				row := b.rowAt(task.ID)
+				assert.Equal(t, []any{false, []Unsent{}}, []any{row.Program, row.Unsent})
+				_, err := b.TakeBack(b.ctx(), line.ID, false)
+				require.Error(t, err)
+			})
+		})
+	}
+}
+
+func TestWindow_ATaskOfAProgramThatNeverStartedKeepsItsFirstText(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.aOpens("zsh")
+		id := eOpens(b, "fix the lexer", "fix it")
+		b.round()
+		require.Empty(t, eSends(b, id, "and the docs"))
+		b.after(time.Minute)
+		b.round()
+		assert.Equal(t, whyUnstarted, b.rowAt(id).Why)
+		failed := b.bNewest(store.Filter{Tasks: []int64{id}, States: []string{store.StateFailed}})
+		assert.Equal(t, []string{"and the docs", store.ReasonUnstarted}, []string{failed.Text, failed.Reason})
+		assert.Equal(t, errNoSession.Error(), eSends(b, id, "once more"))
+
+		b.sessions.OpenFunc = b.open
+		require.Empty(t, eDoes(b, CtlContinue, id)[id])
+		b.round()
+		b.round()
+		mail := b.bMail(cTask(b, id).Session)
+		require.Len(t, mail, 1)
+		assert.Equal(t, []string{store.MailProgram, "fix it"}, []string{mail[0].Kind, mail[0].Text})
+	})
+}
+
+func TestWindow_StartAgainSaysWhatAProgramSent(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		require.Empty(t, eSends(b, task.ID, "merge it"))
+		require.Equal(t, []string{"merge it"}, b.takes(task))
+		b.aCloses(task)
+		b.round()
+		require.NoError(t, b.StartAgain(b.ctx(), task.ID))
+		b.round()
+		mail := cMail(b, store.MailUser)
+		require.Len(t, mail, 1)
+		assert.Contains(t, mail[0].Brief, "\n\n"+words.LaterProgram+"\n> merge it\n\nthe brief")
+		assert.NotContains(t, mail[0].Brief, words.Later)
+	})
+}
+
+func TestWindow_ATurnBeforeTheTextOfAProgramIsKept(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.reports(task, store.Report{Kind: store.KindStage, Text: "reads", Context: store.StageAnalyzing})
+		time.Sleep(time.Second)
+		b.ends(task, "Delete the branch?")
+		require.Empty(t, eSends(b, task.ID, "and the docs"))
+		b.round()
+		assert.Equal(t, []string{"Delete the branch?"}, b.aLines(task.ID, store.KindTurn))
+
+		b.takes(task)
+		b.works(task)
+		time.Sleep(time.Second)
+		b.ends(task, "Which docs?")
+		b.round()
+		assert.Equal(t, []string{"Delete the branch?", "Delete the branch?\n\nWhich docs?"}, b.aLines(task.ID, store.KindTurn))
+		told := b.takes(b.supervisor())
+		require.NotEmpty(t, told)
+		assert.Contains(t, told[len(told)-1], "What a program, not the user, sent there last:\n\n> and the docs")
+	})
 }

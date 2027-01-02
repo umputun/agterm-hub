@@ -70,6 +70,7 @@ most people never change one.
 | `report.md` | a new task: the commands that say where it stands, how to ask, how to finish |
 | `followed.md` | a session that was at work already and was added to the page |
 | `joined.md` | a session another program opened and added: it is asked for its result alone |
+| `program.md` | a new task that a program opened with `ctl new`. Ends with `report.md` |
 | `continues.md` | a completed task that goes on in a new session. Ends with `report.md` |
 | `passed-on.md` | the same, for a text the supervisor passed on. Ends with `continues.md` |
 | `resumed.md` | a paused task that goes on in the same conversation |

@@ -226,7 +226,7 @@ func TestDelivery_TheFirstTextASessionNeverGotComesOnceWithWhatItReadsNext(t *te
 				}
 			}
 			require.Len(t, missed, 2)
-			assert.Equal(t, &Missed{Text: "fix it", Later: []string{}, Brief: "the hook", line: 2}, missed[0])
+			assert.Equal(t, &Missed{Text: "fix it", Later: Later{User: []string{}, Program: []string{}}, Brief: "the hook", line: 2}, missed[0])
 			assert.Nil(t, missed[1])
 			assert.Empty(t, e.failed())
 		}
@@ -248,7 +248,7 @@ func TestDelivery_AMissedTextSaysWhenAnotherSessionWorkedOnItBefore(t *testing.T
 	require.True(t, ok)
 	letter.Missed.line = 0
 	later := []string{"yes", "and push it", "this too", "(added by agterm-hub, not by the user: “this” is owner/app#7 see chat 3)"}
-	assert.Equal(t, &Missed{Text: "fix it", Again: true, Later: later, Brief: "the hook"}, letter.Missed)
+	assert.Equal(t, &Missed{Text: "fix it", Again: true, Later: Later{User: later, Program: []string{}}, Brief: "the hook"}, letter.Missed)
 }
 
 func TestDelivery_OfSeveralNotesInOneBatchTheFirstOneShownIsWhole(t *testing.T) {
@@ -305,4 +305,20 @@ func TestDelivery_ANoteIsNotShownOnceEitherSideIsDone(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDelivery_AMissedTextOfAProgramIsNotTheUsers(t *testing.T) {
+	e := newEnv(t)
+	task := e.opened()
+	e.do(e.FailMessage(e.ctx(), e.waiting(), "no"))
+	letter := e.mustDeliver(e.reply(textFor(task.ID, 0, "and the docs")))
+	require.NotNil(t, letter.Missed)
+	assert.Equal(t, []any{"fix it", true}, []any{letter.Missed.Text, letter.Missed.Program})
+
+	task = e.opened()
+	e.do(e.FailMessage(e.ctx(), e.waiting(), "no"))
+	e.program(task.ID, "and the docs")
+	letter = e.mustDeliver(e.waiting())
+	require.NotNil(t, letter.Missed, "a later text of a program brings it too")
+	assert.True(t, letter.Missed.Program)
 }

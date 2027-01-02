@@ -124,9 +124,9 @@ func (w *Window) answerDue(session string, turn transcript.Turn) bool {
 	return !math.IsInf(gone, 1) && turn.Ended < gone && w.now() < gone+startSeconds
 }
 
-// lastWork is when the session took the last text of the user, and when it took the last work.
+// lastWork is when the session took the last text of the user or of a program, and when it took the last work.
 func (w *Window) lastWork(ctx context.Context, t store.Task) (users, all float64, err error) {
-	if users, err = w.Store.LastDelivered(ctx, t.ID, store.MailUser, store.MailForward, store.MailPilot); err != nil {
+	if users, err = w.Store.LastDelivered(ctx, t.ID, store.MailUser, store.MailForward, store.MailPilot, store.MailProgram); err != nil {
 		return 0, 0, err //nolint:wrapcheck // the caller says what was read
 	}
 	if t.Source == "" {

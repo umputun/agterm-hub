@@ -106,6 +106,7 @@ type Row struct {
 	Answer    bool              `json:"answer"`
 	Unsent    []Unsent          `json:"unsent"`
 	Sending   bool              `json:"sending"`
+	Program   bool              `json:"program"`         // all that is on its way there is of programs
 	Older     *bool             `json:"older,omitempty"` // only of a completed one that is filed
 
 	unanswered *Said   // a dialog the user closed there
@@ -195,9 +196,8 @@ func (r *Row) read(t store.Task, lines []store.Entry) {
 	for _, e := range lines {
 		users := e.Author == store.AuthorUser
 		r.New = r.New || e.ID > t.Seen && isReport(e)
-		if e.State == store.StateOpen && (users || e.Kind == store.KindPilot && e.ReplyTo > 0) {
-			r.Sending = true
-			r.Answered = r.Answered || t.Need > 0 && e.ReplyTo == t.Need
+		if e.State == store.StateOpen {
+			r.onItsWay(t, e)
 		}
 		if t.Need > 0 && e.ID == t.Need {
 			r.Free = len(e.Choices()) == 0
@@ -209,6 +209,15 @@ func (r *Row) read(t store.Task, lines []store.Entry) {
 	r.Answer = t.Result > t.Seen && !r.Sending && slices.ContainsFunc(lines, func(e store.Entry) bool {
 		return e.ID == t.Result && e.Context == store.KindAnswer
 	})
+}
+
+// onItsWay puts into the row that its session is about to get what an open line says, if it is a text for it.
+func (r *Row) onItsWay(t store.Task, e store.Entry) {
+	program := e.Author == store.AuthorProgram
+	if e.Author == store.AuthorUser || program || e.Kind == store.KindPilot && e.ReplyTo > 0 {
+		r.Sending, r.Program = true, program && (r.Program || !r.Sending)
+		r.Answered = r.Answered || t.Need > 0 && e.ReplyTo == t.Need
+	}
 }
 
 // isReport tells whether a line says where the task stands, by its session or by the supervisor for it.
@@ -246,11 +255,12 @@ func madeFrom(t store.Task) (entry int64, part int) {
 	return entry, part
 }
 
-// typedIn is all that the user wrote in a task, without what is only offered to it.
+// typedIn is all that the user wrote in a task, without what is only offered to it, and the text it began with also when
+// that is of a program. What a program sends later must not change what the task is about.
 func typedIn(lines []store.Entry) string {
 	var res []string
-	for _, e := range lines {
-		if e.Author == store.AuthorUser && e.Reason != store.ReasonOffered {
+	for i, e := range lines {
+		if e.Author == store.AuthorUser && e.Reason != store.ReasonOffered || i == 0 && e.Author == store.AuthorProgram {
 			res = append(res, e.Text)
 		}
 	}
@@ -478,7 +488,7 @@ func (w *Window) settleRow(ctx context.Context, t store.Task, s found, turn tran
 	asked := createdOf(lines, t.Need, 0)
 	if t.Need > 0 && (!turn.Noticed || turn.Started <= asked) {
 		// it went on with a remark or a note since it asked, and can end that turn with another question
-		at, err := w.Store.LastDelivered(ctx, t.ID, store.MailForward)
+		at, err := w.Store.LastDelivered(ctx, t.ID, store.MailForward, store.MailProgram)
 		if err != nil {
 			return fmt.Errorf("read what task %d got: %w", t.ID, err)
 		}

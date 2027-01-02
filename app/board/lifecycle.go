@@ -198,10 +198,13 @@ func (w *Window) StartAgain(ctx context.Context, task int64) error {
 				before += " Its last word: " + lastRunes(t.Reply, replyMax)
 			}
 		}
-		return w.Store.Restart(ctx, store.Again{Task: t.ID, Lost: line, Brief: w.Words.Continues(), Words: func(later []string, brief string) string {
+		return w.Store.Restart(ctx, store.Again{Task: t.ID, Lost: line, Brief: w.Words.Continues(), Words: func(l store.Later, brief string) string {
 			parts := []string{before}
-			if len(later) > 0 {
-				parts = append(parts, words.Later+"\n"+words.Quoted(strings.Join(later, "\n")))
+			if len(l.User) > 0 {
+				parts = append(parts, words.Later+"\n"+words.Quoted(strings.Join(l.User, "\n")))
+			}
+			if len(l.Program) > 0 {
+				parts = append(parts, words.LaterProgram+"\n"+words.Quoted(strings.Join(l.Program, "\n")))
 			}
 			return strings.TrimSpace(strings.Join(append(parts, brief), "\n\n"))
 		}})

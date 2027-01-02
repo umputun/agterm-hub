@@ -36,8 +36,15 @@ const (
 	errNotToClose   = store.RefusedError("The hub may not close its session. Take it off the list with: ctl remove, and its session stays open")
 	errStopFirst    = store.RefusedError("It is at work. Stop it first with: ctl stop")
 	errWorksAlready = store.RefusedError("It is at work already")
+	errFinishedText = store.RefusedError("It is finished, so nothing was sent. Open a new task with: ctl new")
+	errPausedText   = store.RefusedError("It is paused, so nothing was sent. Have it go on first with: ctl continue")
+	errStoppedText  = store.RefusedError("It is stopped, so nothing was sent. Start it again first with: ctl continue")
+	errCutOffText   = store.RefusedError("Its turn was cut off, so nothing was sent. The user has it go on")
 	errUnread       = store.RefusedError("Its session could not be read. The page says why")
 )
+
+// ErrNoProject is a folder that no task can start in.
+const ErrNoProject = store.RefusedError("No task can start in that folder. These can: ctl projects")
 
 // Control is one command for several tasks.
 type Control struct {
@@ -338,6 +345,90 @@ func (w *Window) TaskDetails(ctx context.Context, id int64) (TaskDetails, error)
 		}
 	}
 	return res, nil
+}
+
+// NewTask is a task that a program opens.
+type NewTask struct {
+	Project string // the full folder
+	Title   string
+	Text    string
+}
+
+// Starts tells whether a task can start in this folder from this window.
+func (w *Window) Starts(project string) bool {
+	_, err := w.startsIn(project)
+	return err == nil
+}
+
+// OpenTask puts a task of a program on the page, whose session the next round opens. It is off autopilot until the user
+// turns that on.
+func (w *Window) OpenTask(ctx context.Context, n NewTask) (int64, error) {
+	if err := checkTitle(n.Title); err != nil {
+		return 0, err
+	}
+	text, err := textOf(n.Text, sayMax)
+	if err != nil {
+		return 0, err
+	}
+	if !w.Starts(n.Project) {
+		return 0, ErrNoProject
+	}
+	t, err := w.Store.HandProgram(ctx, store.Task{Window: w.id, Project: n.Project, Title: n.Title, Pilot: -1},
+		store.First{Words: text, Brief: w.Words.FromProgram()})
+	if err != nil {
+		return 0, fmt.Errorf("open a task: %w", err)
+	}
+	w.Wake()
+	return t.ID, nil
+}
+
+// SendText brings the text of a program to a task whose session is at work or still starting.
+func (w *Window) SendText(ctx context.Context, task int64, text string) error {
+	text, err := textOf(text, sayMax)
+	if err != nil {
+		return err
+	}
+	return w.write(ctx, func() error {
+		t, l, err := w.taskNow(ctx, task)
+		if err != nil {
+			return err
+		}
+		r, err := w.rowNow(ctx, t, l, false)
+		if err != nil {
+			return err
+		}
+		if err := w.reads(t, r); err != nil {
+			return err
+		}
+		return w.Store.PostProgram(ctx, store.ProgramText{Window: w.id, Task: t.ID, Text: text})
+	})
+}
+
+// reads refuses a text for a task that has no session to read it.
+func (w *Window) reads(t store.Task, r *Row) error {
+	switch {
+	case t.Quiet:
+		return errHidden
+	case t.Archived > 0 && t.Result == 0:
+		return errNotListed
+	case t.Archived > 0:
+		return errFiled
+	case t.Result > 0:
+		return errFinishedText
+	case t.Stage == store.StagePaused:
+		return errPausedText
+	case t.Stage == store.StageHalted:
+		return errStoppedText
+	case r.Why == whyCut:
+		return errCutOffText
+	case r.Why == whyUnheard:
+		return errUnheard
+	case r.Again && r.Added:
+		return errAddedGone
+	case r.Again:
+		return errNoSession
+	}
+	return nil
 }
 
 // Startable are the folders that a task can start in from this window.

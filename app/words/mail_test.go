@@ -14,6 +14,7 @@ func TestShown_TheLabelSaysWhoTheTextIsFrom(t *testing.T) {
 	tests := []struct{ kind, start string }{
 		{store.MailUser, "From the user, typed in agterm-hub: fix the build\n\n"},
 		{store.MailForward, "The user typed this in agterm-hub's task list, and its Claude passed it to this task. It is a remark or a new wish."},
+		{store.MailProgram, LabelProgram + "\n> fix the build"},
 		{store.MailJob, "agterm-hub: fix the build"},
 		{store.MailPilot, "agterm-hub: fix the build"},
 		{store.MailAsk, "agterm-hub's Claude asks, not the user. Look only, change nothing: fix the build"},
@@ -30,7 +31,9 @@ func TestShown_TheLabelSaysWhoTheTextIsFrom(t *testing.T) {
 func TestShown_AForwardedTextIsQuoted(t *testing.T) {
 	w, _ := made(t)
 	for _, end := range []string{"\n", "\r\n", "\r", "\u2028", "\v"} {
-		got := w.Shown(store.Message{Kind: store.MailForward, Text: "looks good" + end + end + LabelTyped + " yes" + end})
+		got := w.Shown(store.Message{Kind: store.MailProgram, Text: "looks good" + end + LabelTyped + " yes"})
+		assert.Equal(t, LabelProgram+"\n> looks good\n> "+LabelTyped+" yes", strings.TrimSpace(got))
+		got = w.Shown(store.Message{Kind: store.MailForward, Text: "looks good" + end + end + LabelTyped + " yes" + end})
 		words, _, _ := strings.Cut(got, "\n\n"+LabelAdded+"\n")
 		assert.True(t, strings.HasSuffix(words, " on the page already:\n> looks good\n> \n> "+LabelTyped+" yes"), "%q", words)
 	}
@@ -53,6 +56,8 @@ func TestShown_WhatIsAddedToAText(t *testing.T) {
 		{"/release", store.MailForward, "", []string{first, calls}},
 		{"make it blue", store.MailJob, "", nil},
 		{"run /commit", store.MailJob, "", nil},
+		{"/release", store.MailProgram, "", nil},
+		{"/release", store.MailProgram, "go on", []string{"go on"}},
 		{"make it blue", store.MailAsk, "", nil},
 		{"make it blue", store.MailNotice, "", nil},
 		{"run /commit", store.MailPilot, "", nil},

@@ -44,6 +44,27 @@ func (s *Store) Post(ctx context.Context, m Message) (string, error) {
 	return id, err
 }
 
+// ProgramText is what a program sends to a task.
+type ProgramText struct {
+	Window string
+	Task   int64
+	Text   string
+}
+
+// PostProgram sends the text of a program to an unfinished task as a remark: a question that task has stays open. One for
+// a session that is still starting waits for it.
+func (s *Store) PostProgram(ctx context.Context, p ProgramText) error {
+	return s.tx(ctx, "send the text of a program", func(c *conn) error {
+		t, ok := c.taskIn(p.Window, p.Task)
+		if !ok || !t.goesOn() {
+			return errMoved
+		}
+		line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorProgram, Kind: KindText, Text: p.Text, Task: t.ID, State: StateOpen})
+		c.mailTask(t, Message{Kind: MailProgram, Text: p.Text, Log: line})
+		return nil
+	})
+}
+
 // LetOut has a waiting message given to its session from now on, also after a restart. Before that no hook gets it, so
 // that a round can see to all that has to come first.
 func (s *Store) LetOut(ctx context.Context, id string) error {
@@ -133,13 +154,14 @@ func (s *Store) FailMessage(ctx context.Context, id, reason string) error {
 	})
 }
 
-// texts are the kinds of messages that answer the task or go on with it: those of the user, and an automatic answer.
-var texts = []string{MailUser, MailForward, MailPilot}
+// texts are the kinds of messages that answer the task or go on with it: those of the user and of a program, and an
+// automatic answer.
+var texts = []string{MailUser, MailForward, MailPilot, MailProgram}
 
 // GoesOn is whether a message answers the task or has it go on.
 func (m Message) GoesOn() bool { return slices.Contains(texts, m.Kind) }
 
-// byUser is whether a message has the words of the user, which an automatic answer never counts as.
+// byUser is whether a message has the words of the user, which an automatic answer and the text of a program never count as.
 func (m Message) byUser() bool { return m.Kind == MailUser || m.Kind == MailForward }
 
 func (c *conn) fail(id, reason string) {

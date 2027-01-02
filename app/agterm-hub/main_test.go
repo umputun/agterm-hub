@@ -368,6 +368,28 @@ func TestRun_ControlTellsAScriptHowItWent(t *testing.T) {
 	assert.Equal(t, []any{2, ""}, []any{code, out}, failed)
 }
 
+func TestRun_ANewTaskIsForTheFolderAsItIsFromHere(t *testing.T) {
+	state := clean(t)
+	require.NoError(t, os.MkdirAll(state, 0o700))
+	here := t.TempDir()
+	t.Chdir(here)
+	ctx, cancel := context.WithCancel(t.Context())
+	l, err := ctl.Listen(ctx, hub.Socket(state))
+	require.NoError(t, err)
+	served := make(chan error, 1)
+	go func() { served <- ctl.Serve(ctx, l, hears{}) }()
+	code, out, failed := do(t, "", "ctl", "new", "--project", "sub/../app", "--title", "fix it", "--help")
+	assert.Equal(t, []any{0, "--project=" + filepath.Join(here, "app") + " --title=fix it --help\n", ""}, []any{code, strings.TrimPrefix(out, "new "), failed})
+	cancel()
+	require.NoError(t, <-served)
+}
+
+type hears struct{ says }
+
+func (hears) Command(_ context.Context, r ctl.Request) (string, error) {
+	return strings.Join(r.Args, " "), nil
+}
+
 type answers struct {
 	says
 	said string

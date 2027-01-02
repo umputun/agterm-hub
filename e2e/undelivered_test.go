@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/ctl"
+	hubs "github.com/umputun/agterm-hub/app/hub"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -213,4 +215,20 @@ func TestTalk_ATextPassedOnDoesNotMoveWhatIsRead(t *testing.T) {
 	p.types("and this")
 	p.press("Enter")
 	p.until("document.getElementById('lines').textContent.includes('and this') && ((talk) => talk.scrollHeight - talk.scrollTop - talk.clientHeight < 2)(document.getElementById('talk'))")
+}
+
+func TestUndelivered_ATextOfAProgramIsNamedAndHasNothingToPress(t *testing.T) {
+	h := newHub(t)
+	p, _, two, _ := h.three()
+	p.openTask("two")
+	_, err := ctl.Run(t.Context(), h.socket(), ctl.Request{Name: hubs.Control, Args: []string{"send", strconv.FormatInt(two, 10), "and the docs"}})
+	require.NoError(t, err)
+	const line = "document.querySelector('#lines .turn.auto')?.innerText.trim().split(/\\n+/).join(' / ')"
+	p.until(line + " === 'A program / and the docs / Waiting for the session'")
+	assert.Equal(t, []string{"Copy message"}, p.menu("#lines .turn.auto"), "its words can be a stranger's")
+	p.press("Escape")
+	h.undelivers()
+	p.until(line + " === 'A program / and the docs / Not read'")
+	assert.Zero(t, p.count("#lines .turn.auto button, .unsent"))
+	assert.Empty(t, p.box())
 }

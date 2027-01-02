@@ -1768,7 +1768,7 @@ code { font-family:var(--mono); font-size:.92em }
     return !items.length ? '' : done === items.length ? `${done} of ${done} steps done` : `Step ${done + 1} of ${items.length} · ${items[done]}`;
   }
   // his question and what stopped it come before where the work is
-  const about = (t, read = plain) => running(t) ? `${read(toCome(t.clock))}. ${read(t.line, t.name)}` : t.sending && !waits(t) && t.state !== 'stopped' ? 'Handing it your message…' : !quietState(t) && !waits(t) && !t.aside && !['finalizing', 'waiting'].includes(t.state) && read(step(t)) || read(t.line || t.now?.text || '', t.name);
+  const about = (t, read = plain) => running(t) ? `${read(toCome(t.clock))}. ${read(t.line, t.name)}` : t.sending && !waits(t) && t.state !== 'stopped' ? `Handing it ${t.program ? 'the text of a program' : 'your message'}…` : !quietState(t) && !waits(t) && !t.aside && !['finalizing', 'waiting'].includes(t.state) && read(step(t)) || read(t.line || t.now?.text || '', t.name);
 
   // a message's images are the paths on its last lines, the rule of app/images
   const isImage = (line) => line.startsWith(imageDir + '/') && /^[0-9a-f]{32}\.(png|jpg)$/.test(line.slice(imageDir.length + 1));
@@ -2732,6 +2732,9 @@ code { font-family:var(--mono); font-size:.92em }
   const talked = (t) => detail.lines.filter((l, i) => !(l.who === 'user' && l.state === 'failed') && !(i === 0 && l.who === 'server' && [t.heading, t.title].some((own) => l.text.trim().toLowerCase() === own.toLowerCase())))
     // the newest question can be read here before its row knows of it, and as a line it would take the place its block comes to
     .filter((l, i, lines) => !saidAgain(l, lines[i + 1]) && !(l.kind === 'need' && !lines[i + 1] && l.id > t.asked));
+  // what the session was sent, and did not say itself
+  const isGiven = (l) => l.who === 'user' || l.who === 'program';
+  const neverRead = (l) => l.state === 'dropped' || l.who === 'program' && l.state === 'failed';
   // a finished step, a pause or the end of the task stands among the messages and is none: it is not unread, and nobody waits for him to read it
   const isMessage = (l) => !['step', 'done', 'paused', 'continued'].includes(l.kind);
   function drawStep(l, t) {
@@ -2764,6 +2767,12 @@ code { font-family:var(--mono); font-size:.92em }
       n.dataset.id = l.id;
       return n;
     }
+    if (l.who === 'program') {
+      // it can bring the words of a stranger, which never get into his box as his
+      const n = el('div', 'turn you auto strange', el('div', 'label', 'A program'), ...words(l.text), l.state === 'open' ? el('p', 'wait', 'Waiting for the session') : l.state === 'failed' ? el('p', 'wait', 'Not read') : '');
+      n.dataset.id = l.id;
+      return n;
+    }
     const mine = l.who === 'user', result = l.kind === 'result';
     const n = el('div', `turn ${mine ? 'you' : 'claude'}${note ? ' note' : ''}${result ? ` result ${l.went}` : ''}${l.kind === 'text' && l.who === 'server' ? ' strange' : ''}`,
       ...(mine ? [...words(l.text), l.state === 'open' ? el('p', 'wait', 'Waiting for the session') : l.state === 'dropped' ? el('p', 'wait', 'Not sent') : ''] : [rendered(l.text), pictures(l.pictures)]));
@@ -2783,10 +2792,10 @@ code { font-family:var(--mono); font-size:.92em }
     const told = talked(t), all = told.filter((l) => l !== asks);
     const fresh = !visit, last = all.findLast(isMessage)?.id || 0;
     if (fresh) {
-      const unread = all.findIndex((l) => l.who !== 'user' && isMessage(l) && l.id > seenAt);
+      const unread = all.findIndex((l) => !isGiven(l) && isMessage(l) && l.id > seenAt);
       let from = Math.max(0, Math.min(all.length - 8, unread < 0 ? all.length : unread));
       // an answer without the words it answers says little, and one that was not sent has no answer
-      while (from > 0 && (all[from].who !== 'user' || all[from].state === 'dropped')) from--;
+      while (from > 0 && (!isGiven(all[from]) || neverRead(all[from]))) from--;
       visit = { first: all[from]?.id || 0, start: unread >= 0 ? all[unread].id : 0, mark: seenAt && unread > 0 ? all[unread].id : 0, last, more: false };
     }
     // what is hidden over the first line shown would never be found
@@ -2796,8 +2805,8 @@ code { font-family:var(--mono); font-size:.92em }
     if (own) visit.sent = false;
     const lines = all.filter((l) => l.id >= visit.first), hidden = all.length - lines.length;
     // a remark at work is a note, but the first one after a text of his can be the answer to it, also behind a report
-    const answers = (b) => b?.who === 'user' || b?.kind === 'pilot';
-    const isNote = (l) => l.kind === 'said' && !answers(told.slice(0, told.indexOf(l)).findLast((b) => isMessage(b) && b.kind !== 'stage' && b.state !== 'dropped'));
+    const answers = (b) => b && isGiven(b) || b?.kind === 'pilot';
+    const isNote = (l) => l.kind === 'said' && !answers(told.slice(0, told.indexOf(l)).findLast((b) => isMessage(b) && b.kind !== 'stage' && !neverRead(b)));
     // the times beside the lines are of today unless a day is named
     const older = all.some((l) => day(l.at) !== 'Today');
     // a text he did not send comes in over lines that are there already
@@ -4766,7 +4775,7 @@ code { font-family:var(--mono); font-size:.92em }
     const ends = [...$('lines').querySelectorAll('.turn[data-id]')].filter((n) => { const end = n.getBoundingClientRect().bottom; return end > at.top && end <= at.bottom + 1; }).map((n) => Number(n.dataset.id));
     if (ends.includes(detail.result)) visit.read = detail.result;
     const t = current(), answered = !!t && unreadAnswer(t) && visit.read === t.result;
-    const question = askNeed && $('ask').querySelector('.md')?.getBoundingClientRect().bottom, before = Math.max(0, ...talked(current()).filter((l) => l.id < askNeed && l.who !== 'user' && isMessage(l)).map((l) => l.id));
+    const question = askNeed && $('ask').querySelector('.md')?.getBoundingClientRect().bottom, before = Math.max(0, ...talked(current()).filter((l) => l.id < askNeed && !isGiven(l) && isMessage(l)).map((l) => l.id));
     // the older lines can be out of sight over the question, so it counts once those were read
     if (question > at.top && question <= at.bottom + 1 && before <= Math.max(seenTo, ...ends)) ends.push(askNeed);
     const to = Math.max(0, ...ends);

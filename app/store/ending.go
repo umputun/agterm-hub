@@ -97,9 +97,8 @@ type Again struct {
 	Task  int64
 	Lost  int64  // the failed line of the text its session never got, 0 for none
 	Brief string // the instructions for work that was continued in the session that did it, which got none
-	// Words puts together what the new session reads with the text: later is each line the user wrote after that text,
-	// which is a record alone, and brief the instructions of the task
-	Words func(later []string, brief string) string
+	// Words puts together what the new session reads with the text
+	Words func(l Later, brief string) string
 }
 
 // Restart takes a task from its lost session and has the text its present work began with wait for a new one.
@@ -124,7 +123,11 @@ func (s *Store) Restart(ctx context.Context, a Again) error {
 		c.vacate(&t, first.ID)
 		c.saveTask(t)
 		line := c.addEntry(Entry{Window: t.Window, View: ViewTasks, Author: AuthorServer, Kind: KindText, Text: TextRestarted, Task: t.ID, Context: had})
-		c.mailTask(t, Message{Kind: MailUser, Text: first.Text, Brief: a.Words(since(lines, first), joined(about, brief)), Log: line, Need: t.Asked})
+		kind := MailUser
+		if first.Author == AuthorProgram {
+			kind = MailProgram
+		}
+		c.mailTask(t, Message{Kind: kind, Text: first.Text, Brief: a.Words(since(lines, first), joined(about, brief)), Log: line, Need: t.Asked})
 		return nil
 	})
 }
@@ -144,6 +147,12 @@ func (s *Store) DropTask(ctx context.Context, window string, task, lost int64) e
 			return err
 		}
 		c.settleStart(c.lines(task))
+		// those of the user were refused above, and what a program sent would wait for good
+		unread := []string{}
+		c.all(&unread, "SELECT id FROM messages WHERE task = ? AND kind = ? AND delivered IS NULL ORDER BY rowid", t.ID, MailProgram)
+		for _, id := range unread {
+			c.fail(id, ReasonLost)
+		}
 		t.Archived = c.now()
 		c.saveTask(t)
 		return nil
@@ -253,8 +262,8 @@ func (c *conn) leave(task int64, why string) {
 // with, 0 for one still to come. The caller saves the task.
 func (c *conn) vacate(t *Task, start int64) {
 	c.waitForShown(t.ID)
-	c.exec("UPDATE log SET state = ?, reason = ? WHERE task = ? AND (author = ? OR kind = ?) AND state = ? AND id != ?",
-		StateFailed, ReasonLost, t.ID, AuthorUser, KindPilot, StateOpen, start)
+	c.exec("UPDATE log SET state = ?, reason = ? WHERE task = ? AND (author IN (?) OR kind = ?) AND state = ? AND id != ?",
+		StateFailed, ReasonLost, t.ID, []string{AuthorUser, AuthorProgram}, KindPilot, StateOpen, start)
 	c.exec("UPDATE log SET state = ? WHERE task = ? AND kind = ?", StateSettled, t.ID, KindTurn)
 	c.exec("DELETE FROM messages WHERE delivered IS NULL AND (task = ? OR log IN (SELECT id FROM log WHERE task = ?))", t.ID, t.ID)
 	// they name the session it had
@@ -265,7 +274,7 @@ func (c *conn) vacate(t *Task, start int64) {
 
 // settleStart has the text of a task that got no session count as on its way no more.
 func (c *conn) settleStart(lines []Entry) {
-	c.exec("UPDATE log SET state = ? WHERE id = ? AND author = ? AND state = ?", StateSettled, began(lines).ID, AuthorUser, StateOpen)
+	c.exec("UPDATE log SET state = ? WHERE id = ? AND author IN (?) AND state = ?", StateSettled, began(lines).ID, []string{AuthorUser, AuthorProgram}, StateOpen)
 }
 
 // stillLost refuses what was pressed for a session that never got its first text, once a later one brought it.

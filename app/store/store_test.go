@@ -199,6 +199,20 @@ func (e *env) forward(task int64, text string) {
 	e.do(e.Forward(e.ctx(), Forwarding{Window: "W1", Entry: e.typed(text), Task: task}))
 }
 
+// program has a program send a text to a task.
+func (e *env) program(task int64, text string) {
+	e.t.Helper()
+	e.do(e.PostProgram(e.ctx(), ProgramText{Window: "W1", Task: task, Text: text}))
+}
+
+// opened is a new task of a program whose first text still waits for the session of env.
+func (e *env) opened() Task {
+	e.t.Helper()
+	res, err := e.HandProgram(e.ctx(), e.assignment(0, 1, "S1").Task, First{Words: "fix it", Brief: "the hook"})
+	require.NoError(e.t, err)
+	return res
+}
+
 func (e *env) offered(task int64, text string) Entry {
 	e.t.Helper()
 	e.do(e.Offer(e.ctx(), "W1", e.typed(text), task))
@@ -306,7 +320,7 @@ func (e *env) restart(task int64) {
 }
 
 func again(task int64) Again {
-	return Again{Task: task, Words: func(_ []string, brief string) string { return brief }}
+	return Again{Task: task, Words: func(_ Later, brief string) string { return brief }}
 }
 
 func (e *env) file(task int64) bool {

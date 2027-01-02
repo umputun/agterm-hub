@@ -12,6 +12,7 @@ const (
 	AuthorClaude  = "claude" // the supervisor
 	AuthorSession = "session"
 	AuthorServer  = "server"
+	AuthorProgram = "program" // of a text that came through ctl, which is never the user's
 )
 
 // views a line stands in
@@ -79,6 +80,7 @@ const (
 	MailNotice  = "notice"
 	MailPilot   = "pilot"
 	MailTell    = "tell" // what the session of another task wrote to it
+	MailProgram = "program"
 )
 
 // Hub is the session of one agterm window that has the page.

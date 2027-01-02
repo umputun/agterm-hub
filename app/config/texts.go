@@ -43,6 +43,7 @@ var texts = []Text{
 	{Name: "texts/report.md", Group: textsWork, About: "a new task: the commands that say where it stands, how to ask, how to finish"},
 	{Name: "texts/followed.md", Group: textsWork, About: "a session that was at work already and was added to the page"},
 	{Name: "texts/joined.md", Group: textsWork, About: "a session another program opened and added: it is asked for its result alone"},
+	{Name: "texts/program.md", Group: textsWork, About: "a new task that a program opened with `ctl new`. Ends with `report.md`"},
 	{Name: "texts/continues.md", Group: textsWork, About: "a completed task that goes on in a new session. Ends with `report.md`"},
 	{Name: "texts/passed-on.md", Group: textsWork, About: "the same, for a text the supervisor passed on. Ends with `continues.md`"},
 	{Name: "texts/resumed.md", Group: textsWork, About: "a paused task that goes on in the same conversation"},

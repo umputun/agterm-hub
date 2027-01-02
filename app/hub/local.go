@@ -37,7 +37,7 @@ const (
 
 // labels tell the mail of the hub from what the user typed in a session.
 var labels = transcript.Labels{User: words.LabelTyped, Forward: words.LabelForwarded, Brief: words.LabelAdded, Notice: words.LabelNotice,
-	Other: []string{words.LabelHub, words.LabelAsk}}
+	Other: []string{words.LabelHub, words.LabelAsk, words.LabelProgram}}
 
 // zone is the one of this Mac, which changes on a journey while Go keeps that of the start of the program.
 var zone struct {

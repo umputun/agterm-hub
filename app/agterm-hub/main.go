@@ -93,6 +93,7 @@ type place struct {
 	caller              store.Caller
 	slot, entrypoint    string
 	socket              string // of agterm
+	folder              string // the command was run in, "" when that is gone
 }
 
 func placeFrom(env func(string) string) (place, error) {
@@ -118,6 +119,7 @@ func placeFrom(env func(string) string) (place, error) {
 		socket: either("AGT_SOCKET", "AGTERM_SOCKET"),
 		caller: store.Caller{Window: either("AGT_WINDOW_ID", "AGTERM_WINDOW_ID"), Session: either("AGT_SESSION_ID", "AGTERM_SESSION_ID"),
 			Pane: env("AGTERM_PANE_ID"), Conversation: env("CLAUDE_CODE_SESSION_ID")}}
+	p.folder, _ = os.Getwd() // without one only the full folder of a project is taken
 	if p.config == "" {
 		p.config = filepath.Join(home, ".config", "agterm-hub")
 	}
@@ -239,14 +241,15 @@ func (p place) control(ctx context.Context, args []string, out output) int {
 		_, _ = fmt.Fprintln(out.stderr, "agterm-hub:", err)
 		return code
 	}
-	if _, err := hub.ParseControl(args); err != nil {
+	c, err := hub.ParseControl(args)
+	if err != nil {
 		if help, ok := errors.AsType[*flags.Error](err); ok && help.Type == flags.ErrHelp {
 			_, _ = fmt.Fprintln(out.stdout, strings.TrimSpace(help.Message))
 			return 0
 		}
 		return fail(ctlRefused, err)
 	}
-	said, err := p.send(ctx, hub.Control, args...)
+	said, err := p.send(ctx, hub.Control, c.From(p.folder, args)...)
 	switch {
 	case errors.Is(err, ctl.ErrNoServer):
 		return fail(ctlNoAnswer, errors.New("the hub does not run. Its key in agterm starts it"))

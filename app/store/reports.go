@@ -236,12 +236,15 @@ func (s *Store) SettleTurn(ctx context.Context, window string, turn int64, r Rep
 		ended := e.Ended()
 		read := []string{}
 		c.all(&read, "SELECT kind FROM messages WHERE task = ? AND delivered > ?", t.ID, ended)
-		forwarded := slices.Contains(read, MailForward)
+		forwarded, sent := slices.Contains(read, MailForward), slices.Contains(read, MailProgram)
 		// a note alone changes nothing: only a report made since then is newer
-		if r.Kind != KindNeed && (forwarded || (slices.Contains(read, MailNotice) || slices.Contains(read, MailTell)) && t.Reported > ended) {
+		if r.Kind != KindNeed && (forwarded || sent || (slices.Contains(read, MailNotice) || slices.Contains(read, MailTell)) && t.Reported > ended) {
 			when := textEarlier
-			if forwarded {
+			switch {
+			case forwarded:
 				when = textBefore
+			case sent:
+				when = textBeforeProgram
 			}
 			// it went on since, so this says where it stood then: the stage it has is of the newer work
 			c.addEntry(Entry{Window: window, View: ViewTasks, Author: AuthorClaude, Kind: KindStage, Text: when + " " + r.Text, Task: t.ID,
@@ -385,7 +388,7 @@ func (c *conn) wentOn(task, question int64) bool {
 	return c.has(`SELECT 1 FROM log JOIN messages ON messages.task = log.task AND messages.kind IN (?)
 			AND delivered > CASE log.kind WHEN ? THEN CAST(log.context AS REAL) ELSE log.created END
 		WHERE log.task = ? AND (log.id = ? OR log.kind = ? AND log.state IN (?))`,
-		[]string{MailForward, MailNotice, MailTell}, KindTurn, task, question, KindTurn, []string{StateOpen, StateFailed})
+		[]string{MailForward, MailNotice, MailTell, MailProgram}, KindTurn, task, question, KindTurn, []string{StateOpen, StateFailed})
 }
 
 // unfinished refuses a result while a question waits, and that of the session while its plan has open steps. A finished

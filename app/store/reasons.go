@@ -11,6 +11,7 @@ const (
 	ReasonStale     = "The task moved on before this was read. Read it again, then send"
 	ReasonCutOff    = "The page was restarted while this answer was on its way"
 	ReasonUnstarted = "Its Claude did not start"
+	ReasonFinished  = "The task finished before it read this"
 )
 
 // other reasons on a line
@@ -40,6 +41,8 @@ const (
 	// and textEarlier before one that ended before a later report
 	textBefore  = "Before your last message:"
 	textEarlier = "Earlier:"
+	// textBeforeProgram is textBefore for the text of a program
+	textBeforeProgram = "Before the last message of a program:"
 )
 
 // refusals that more than one write gives

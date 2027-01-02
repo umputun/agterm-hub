@@ -20,11 +20,12 @@ type Letter struct {
 
 // Missed is the text a session was to begin with and never got.
 type Missed struct {
-	Text  string
-	Again bool     // another session worked on the task before
-	Later []string // each line the user wrote after it to that session, a record that approves nothing
-	Brief string   // the instructions that went with it
-	line  int64
+	Text    string
+	Program bool   // a program wrote it, not the user
+	Again   bool   // another session worked on the task before
+	Later   Later  // what that session got after it
+	Brief   string // the instructions that went with it
+	line    int64
 }
 
 // Claim takes the messages that wait for a conversation and were let out, oldest first. There are none while another hook of
@@ -120,6 +121,9 @@ func (b *batch) letter(m Message) (Letter, bool) {
 	if m.Kind == MailNotice {
 		return b.notice(res, t)
 	}
+	if m.Kind == MailProgram {
+		return b.program(res, t)
+	}
 	if !m.byUser() {
 		return res, true
 	}
@@ -136,6 +140,16 @@ func (b *batch) letter(m Message) (Letter, bool) {
 	}
 	res.Missed = b.missed(t.ID)
 	return res, true
+}
+
+// program is a text of a program, which opens no finished task again.
+func (b *batch) program(l Letter, t Task) (Letter, bool) {
+	if t.Result != 0 {
+		b.fail(l.ID, ReasonFinished)
+		return Letter{}, false
+	}
+	l.Missed = b.missed(t.ID)
+	return l, true
 }
 
 // notice is a note while both sides are at work. The board takes back one that is not.
@@ -169,14 +183,15 @@ func (b *batch) missed(task int64) *Missed {
 	}
 	b.brought[start.ID] = true
 	first := began(lines)
-	return &Missed{Text: first.Text, Again: start.ID != first.ID, Later: since(lines, first), Brief: joined(first.given()), line: start.ID}
+	return &Missed{Text: first.Text, Program: first.Author == AuthorProgram, Again: start.ID != first.ID, Later: since(lines, first),
+		Brief: joined(first.given()), line: start.ID}
 }
 
 func (c *conn) deliver(l Letter) {
 	if c.exec("UPDATE messages SET delivered = ? WHERE id = ? AND delivered IS NULL", c.now(), l.ID) == 0 {
 		return
 	}
-	if l.byUser() || l.Kind == MailPilot {
+	if l.GoesOn() {
 		c.exec("UPDATE log SET state = ? WHERE id = ? AND state = ?", StateSettled, l.Log, StateOpen)
 	}
 	if l.Task == nil {

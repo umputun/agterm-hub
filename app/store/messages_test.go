@@ -89,3 +89,31 @@ func TestStore_WhenATextWasTypedAndRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.InDelta(t, 5, at, 0)
 }
+
+func TestStore_ATextOfAProgramAnswersNoQuestion(t *testing.T) {
+	e := newEnv(t)
+	task := e.working()
+	asked := e.report(KindNeed, "push it?", "").Need
+	e.program(task.ID, "yes, push it")
+	got := e.mustDeliver(e.waiting())
+	assert.Equal(t, [2]string{MailProgram, "yes, push it"}, [2]string{got.Kind, got.Text})
+	assert.Equal(t, asked, e.task(task.ID).Need)
+	line := e.line(Filter{Authors: []string{AuthorProgram}})
+	assert.Equal(t, StateSettled, line.State)
+	assert.Zero(t, line.ReplyTo)
+}
+
+func TestStore_ATextOfAProgramOpensNoFinishedTaskAgain(t *testing.T) {
+	e := newEnv(t)
+	task := e.working()
+	e.program(task.ID, "and the docs")
+	mid := e.waiting()
+	e.report(KindResult, "fixed", "")
+	_, ok := e.deliver(mid, address)
+	assert.False(t, ok)
+	assert.Equal(t, [][2]string{{"and the docs", ReasonFinished}}, reasons(e.failed()))
+	assert.Positive(t, e.task(task.ID).Result)
+	assert.Empty(t, e.mail())
+	e.refused(e.PostProgram(e.ctx(), ProgramText{Window: "W1", Task: task.ID, Text: "once more"}), "moved on")
+	e.refused(e.PostProgram(e.ctx(), ProgramText{Window: "W2", Task: task.ID, Text: "once more"}), "moved on")
+}

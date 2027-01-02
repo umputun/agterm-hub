@@ -247,15 +247,22 @@ func (b *Broker) shown(l store.Letter) string {
 	if l.Missed == nil {
 		return b.Words.Shown(m)
 	}
-	parts := []string{words.Missed, "> " + strings.ReplaceAll(strings.TrimRight(l.Missed.Text, "\n"), "\n", "\n> ")}
-	if calls := b.Words.SkillUse(l.Missed.Text); calls != "" {
+	before := words.Missed
+	if l.Missed.Program {
+		before = words.MissedProgram
+	}
+	parts := []string{before, "> " + strings.ReplaceAll(strings.TrimRight(l.Missed.Text, "\n"), "\n", "\n> ")}
+	if calls := b.Words.SkillUse(l.Missed.Text); calls != "" && !l.Missed.Program {
 		parts = append(parts, calls)
 	}
 	if l.Missed.Again {
 		parts = append(parts, words.Again)
 	}
-	if len(l.Missed.Later) > 0 {
-		parts = append(parts, words.Later+"\n- "+strings.Join(l.Missed.Later, "\n- "))
+	if later := l.Missed.Later.User; len(later) > 0 {
+		parts = append(parts, words.Later+"\n- "+strings.Join(later, "\n- "))
+	}
+	if later := l.Missed.Later.Program; len(later) > 0 {
+		parts = append(parts, words.LaterProgram+"\n- "+strings.Join(later, "\n- "))
 	}
 	if l.Missed.Brief != "" {
 		parts = append(parts, l.Missed.Brief)

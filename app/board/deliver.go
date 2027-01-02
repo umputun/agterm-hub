@@ -92,7 +92,9 @@ func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, err
 			return false, w.giveUp(ctx, m, why)
 		}
 	}
-	if slices.Contains([]string{store.MailForward, store.MailNotice, store.MailTell}, m.Kind) {
+	// the first text of a task has no turn before it
+	late := m.Kind == store.MailProgram && m.Brief == ""
+	if late || slices.Contains([]string{store.MailForward, store.MailNotice, store.MailTell}, m.Kind) {
 		// once this is read, a question the turn before it ended with is not looked for any more
 		if err := w.recordBefore(ctx, m, l); err != nil {
 			return false, nil //nolint:nilerr // the next round tries again, and other mail does not wait for it
@@ -147,7 +149,8 @@ func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *look) 
 	if err != nil {
 		return fmt.Errorf("read the lines of task %d: %w", *m.Task, err)
 	}
-	if m.Kind != store.MailForward && m.Kind != store.MailJob && (m.Kind != store.MailUser || m.Log == store.Handed(lines).ID) {
+	first := slices.Contains([]string{store.MailUser, store.MailProgram}, m.Kind) && m.Log == store.Handed(lines).ID
+	if first || !slices.Contains([]string{store.MailForward, store.MailJob, store.MailUser, store.MailProgram}, m.Kind) {
 		return nil
 	}
 	t, err := w.task(ctx, *m.Task)
@@ -171,7 +174,7 @@ func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *look) 
 func (w *Window) giveUp(ctx context.Context, m store.Message, why error) error {
 	var err error
 	switch m.Kind {
-	case store.MailUser, store.MailForward, store.MailPilot:
+	case store.MailUser, store.MailForward, store.MailPilot, store.MailProgram:
 		err = w.Store.FailMessage(ctx, m.ID, why.Error())
 	default:
 		err = w.Store.DropMessage(ctx, m.ID)
@@ -188,7 +191,7 @@ func (w *Window) recordBefore(ctx context.Context, m store.Message, l *look) err
 	if err != nil {
 		return err
 	}
-	sending := m.Kind == store.MailForward || t.Need > 0
+	sending := m.Kind == store.MailForward || m.Kind == store.MailProgram || t.Need > 0
 	if !sending {
 		offered, e := w.Store.Entries(ctx, w.id, store.Filter{Tasks: []int64{t.ID}, States: []string{store.StateFailed}, Reason: store.ReasonOffered})
 		if e != nil {

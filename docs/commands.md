@@ -1,8 +1,8 @@
 # Control tasks from a script
 
-`agterm-hub ctl` does from a script what the buttons of the page do: it lists the tasks, pauses, stops and snoozes them, and
-shows one. It makes no difference what runs the script: a key, a scheduler, an agent or you in a terminal. It can run
-outside agterm too.
+`agterm-hub ctl` does from a script what the buttons of the page do: it lists the tasks, opens new ones, sends them texts,
+pauses, stops and snoozes them, and shows one. It makes no difference what runs the script: a key, a scheduler, an agent
+or you in a terminal. It can run outside agterm too.
 
 ```sh
 agterm-hub ctl tasks | jq -r '.tasks[] | select(.state == "needs") | "\(.task) \(.title)"'
@@ -15,6 +15,8 @@ agterm-hub ctl tasks | jq -r '.tasks[] | select(.state == "needs") | "\(.task) \
 | `ctl tasks` | the tasks the pages of all windows list, those in Done too. Hidden ones are left out |
 | `ctl task 12` | one task of any window, older ones too, with its question, its plan and its result |
 | `ctl projects` | the folders a task can start in |
+| `ctl new --project DIR --title 'TITLE' 'TEXT'` | opens a task with a session of its own, which reads the text |
+| `ctl send 12 'TEXT'` | sends a text to a task at work |
 | `ctl snooze 12 --for 4h` | hides a task at work for `1h`, `4h`, `8h`, `1d`, `2d` or `1w` |
 | `ctl unsnooze 12` | brings it back |
 | `ctl pause 12` | closes the session of a task at work, to go on later |
@@ -34,6 +36,29 @@ A command is refused where the page has no button for it, and says why:
 - A task whose session has not begun with it yet cannot be paused, stopped, removed or snoozed. Try again in a moment.
 - The hub closes only sessions that it opened or that were handed to it. Any other one, such as one from `agterm-hub add`, is
   let go with `remove`, and its session stays open. A task at work that the hub may close has to be stopped first.
+
+## Open a task and send it a text
+
+```sh
+agterm-hub ctl new --project ~/app --title 'Fix the nightly build' 'The nightly build failed. Find out why and fix it.'
+```
+
+- The folder is one that `ctl projects` lists, and a relative one counts from where the command is run. The task goes to the
+  window that has the project open, else to the front window of agterm, else to the first one that can take the folder.
+- The title is up to 80 letters, digits, spaces and `. , : # / ( ) + -`. The supervisor and other sessions read it, so never
+  put words of others there, such as the title of an issue.
+- A text has up to 8000 characters and is always the last argument, also one that starts with `-`. In a script, put it in
+  double quotes: `"$text"`.
+- **No text of a program counts as yours.** The session reads it quoted, and that it approves nothing. It asks you on the page
+  before a push, a merge or a post. A `/name` in it runs no skill. The page shows “A program” over it.
+- A new task is off autopilot until you turn it on there. A text sent to a task on autopilot can still steer what that task
+  asks next.
+- `send` takes a task at work, or one whose session is starting, so `ctl continue` and then `ctl send` works. A paused,
+  stopped or finished one is refused, and so is one whose turn was cut off. It does not wake a snoozed task: run `unsnooze`
+  for that.
+- A text that no session could read stands in the task as “Not read”. `send` has ended by then, so it cannot say so.
+- Each `new` starts an agent, and nothing limits how many. A script that runs again and again has to know what it opened
+  before.
 
 ## What it prints
 
@@ -89,6 +114,8 @@ gone.
 | `result` | the text of its result, or `""` |
 
 `ctl projects` prints `{"projects": [{"folder": "/home/user/app", "name": "app"}], "missing": []}`.
+
+`ctl new` prints `{"tasks": [{"task": 12}]}` with the number of the new task.
 
 The other commands print each task they were given, with an `error` for one that was refused. The others still go on, and
 the exit code is 1:

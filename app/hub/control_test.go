@@ -1,9 +1,11 @@
 package hub
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +45,33 @@ func TestParseControl(t *testing.T) {
 		}
 		require.NoError(t, err, tt.line)
 		assert.Equal(t, tt.want, got, tt.line)
+	}
+}
+
+func TestParseControl_ATextIsTheLastArgumentWhateverItLooksLike(t *testing.T) {
+	for _, text := range []string{"fix it", "-x", "--help", "--title=b", "--", "TEXT", ""} {
+		got, err := ParseControl([]string{"send", "12", text})
+		require.NoError(t, err, text)
+		assert.Equal(t, Controlling{Name: "send", Tasks: []int64{12}, Front: true, New: board.NewTask{Text: text}}, got)
+
+		want := Controlling{Name: "new", Front: true, New: board.NewTask{Project: "../app", Title: "a", Text: text}}
+		got, err = ParseControl([]string{"new", "--project", "../app", "--title", "a", text})
+		require.NoError(t, err, text)
+		assert.Equal(t, want, got)
+		want.New.Project = "/home/user/app"
+		got, err = ParseControl(got.From("/home/user/site", nil))
+		require.NoError(t, err, text)
+		assert.Equal(t, want, got)
+	}
+	for _, args := range [][]string{{"send", "--help"}, {"new", "--help"}} {
+		_, err := ParseControl(args)
+		var help *flags.Error
+		require.ErrorAs(t, err, &help)
+		assert.Equal(t, flags.ErrHelp, help.Type)
+	}
+	for _, args := range [][]string{{"send", "12"}, {"send", "12", "13", "fix it"}, {"new", "--title", "a", "fix it"}, {"new", "--project", "/p", "--title", "a"}} {
+		_, err := ParseControl(args)
+		require.Error(t, err, "%v", args)
 	}
 }
 
@@ -110,7 +139,8 @@ func TestServer_ControlNamesTheWindowsItCannotRead(t *testing.T) {
 
 	s = controlled(t, "W1")
 	task := s.taskOf(t, "W1")
-	for _, args := range [][]string{{"tasks"}, {"projects"}, {"task", "1"}, {"stop", "99", "1"}} {
+	for _, args := range [][]string{{"tasks"}, {"projects"}, {"task", "1"}, {"stop", "99", "1"}, {"send", "1", "hi"},
+		{"new", "--project=/p/app", "--title=it", "hi"}} {
 		_, err = ask(s, args...)
 		require.ErrorIs(t, err, ctl.ErrStarting, "%v", args)
 	}
@@ -143,4 +173,40 @@ func TestServer_ControlOfATaskFromNoWindow(t *testing.T) {
 	assert.Contains(t, run("tasks"), `"missing":["W2"]}`)
 	assert.Contains(t, run("task", "1"), `"title":"Fix the lexer"`)
 	assert.Equal(t, []string{"task 1: Its session is gone. Take it off the list with: ctl remove"}, Refusals(run("stop", "1")))
+}
+
+func TestServer_ControlOpensATaskInTheRightWindow(t *testing.T) {
+	r := newRig(t)
+	repo := func(name string) string {
+		at := filepath.Join(r.Home, name)
+		require.NoError(t, os.MkdirAll(filepath.Join(at, ".git"), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(at, ".git", "HEAD"), nil, 0o600))
+		return at
+	}
+	app, site, tool, neighbor, apart := repo("work/app"), repo("work/site"), repo("tools/tool"), repo("work/neighbor"), repo("tools/other")
+	front := r.app.Window()
+	r.app.ChangeWindow(front, func(w *agtermtest.Window) { w.Name = "main" })
+	behind := r.app.AddWindow(agtermtest.Window{Name: "aside"})
+	r.app.AddSession(agtermtest.Session{Name: "app", Workspace: "own", Cwd: app})
+	r.app.AddSession(agtermtest.Session{Window: behind, Name: "site", Workspace: "own", Cwd: site})
+	r.app.AddSession(agtermtest.Session{Window: behind, Name: "tool", Workspace: "own", Cwd: tool})
+	r.serve()
+	r.open("")
+	_, err := r.ask(store.Caller{Window: behind}, Open)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		said, e := r.ask(store.Caller{}, Control, "projects")
+		return e == nil && strings.Contains(said, app) && strings.Contains(said, tool)
+	}, patience, 20*time.Millisecond)
+
+	for i, tt := range []struct{ project, window string }{{app, front}, {site, behind}, {neighbor, front}, {apart, behind}} {
+		said, e := r.ask(store.Caller{}, Control, "new", "--project="+tt.project, "--title=fix it", "fix it")
+		require.NoError(t, e, tt.project)
+		assert.JSONEq(t, fmt.Sprintf(`{"tasks": [{"task": %d}]}`, i+1), said)
+		said, e = r.ask(store.Caller{}, Control, "task", strconv.Itoa(i+1))
+		require.NoError(t, e)
+		assert.Contains(t, said, `"window":"`+tt.window+`"`, tt.project)
+	}
+	_, err = r.ask(store.Caller{}, Control, "new", "--project="+r.Home, "--title=fix it", "fix it")
+	require.EqualError(t, err, board.ErrNoProject.Error())
 }

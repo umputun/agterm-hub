@@ -239,13 +239,17 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *look) (string, 
 		return "", err
 	}
 	res := fmt.Sprintf("turn %d: task %d, %s, ended its turn and did not say where it stands. Its last reply:\n\n%s", e.ID, t.ID, t.Title, words.Quoted(cmp.Or(e.Text, "(none)")))
-	typed, err := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorUser}, Kinds: []string{store.KindText},
+	typed, err := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{t.ID}, Authors: []string{store.AuthorUser, store.AuthorProgram}, Kinds: []string{store.KindText},
 		States: []string{store.StateSettled}, Until: e.Ended()})
 	if err != nil {
-		return "", fmt.Errorf("read what the user typed in task %d: %w", t.ID, err)
+		return "", fmt.Errorf("read what was sent to task %d: %w", t.ID, err)
 	}
 	if len(typed) > 0 {
-		res += "\n\nWhat the user typed there last:\n\n" + words.Quoted(typed[0].Text)
+		who := "the user typed"
+		if typed[0].Author == store.AuthorProgram {
+			who = "a program, not the user, sent"
+		}
+		res += "\n\nWhat " + who + " there last:\n\n" + words.Quoted(typed[0].Text)
 	}
 	s, there := w.live(t, l)
 	switch {
@@ -430,7 +434,7 @@ func (w *Window) woke(ctx context.Context, r *Row, ended float64) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	remark, err := w.Store.LastDelivered(ctx, t.ID, store.MailForward)
+	remark, err := w.Store.LastDelivered(ctx, t.ID, store.MailForward, store.MailProgram)
 	if err != nil {
 		return false, fmt.Errorf("read what task %d got: %w", t.ID, err)
 	}

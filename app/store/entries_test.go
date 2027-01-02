@@ -72,6 +72,8 @@ func TestStore_WhatASessionSaidIsKeptOnceAndNeverUnderALaterLine(t *testing.T) {
 		{KindText, AuthorUser, StateOpen, false},
 		{KindText, AuthorUser, StateFailed, true},
 		{KindText, AuthorUser, StateDropped, true},
+		{KindText, AuthorProgram, StateOpen, false},
+		{KindText, AuthorProgram, StateFailed, true},
 		{KindPilot, AuthorServer, StateFailed, true},
 		{KindTurn, AuthorServer, StateOpen, true},
 		{KindDone, AuthorServer, StateSettled, true},
