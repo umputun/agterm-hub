@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -455,6 +456,84 @@ func TestManager_AJudgeThatIsDownIsNotAskedAboutEachChat(t *testing.T) {
 	d.askErr = errors.New("signed out")
 	d.pass(0)
 	assert.LessOrEqual(t, len(d.judge.AskCalls()), judgeGivesUp+chatsAtOnce-1)
+}
+
+func TestManager_AChangedSettingEndsTheCheckThatRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newDesk(t)
+		chats := make([]string, 20)
+		for i := range chats {
+			chats[i] = conversation(fmt.Sprintf("chat %d", i), d.said("p1", -3, "carol", "fix the export"))
+		}
+		d.output = `{"conversations":[` + strings.Join(chats, ",") + `]}`
+		old := &mocks.AskerMock{AskFunc: func(ctx context.Context, _ agents.Prompt) ([]byte, error) {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Second):
+				return []byte(`{"requests":[` + unfinished(wants(0, "respond", "A question", "p1")) + `]}`), nil
+			}
+		}}
+		now := d.set
+		d.set.Judge = old
+		d.Set(d.set)
+		d.Check(listName, true)
+		d.Tick()
+		synctest.Wait()
+		d.Set(now)
+		d.wg.Wait()
+		assert.Len(t, old.AskCalls(), chatsAtOnce)
+		assert.Empty(t, d.list().Error)
+		for i := range chats {
+			d.answers[fmt.Sprintf("chat %d", i)] = `{"requests":[` + unfinished(wants(0, "respond", "A question", "p1")) + `]}`
+		}
+		d.pass(0)
+		assert.Len(t, old.AskCalls(), chatsAtOnce)
+		assert.Len(t, d.judge.AskCalls(), 20)
+		assert.Len(t, d.shown(), 20, "the press still counts")
+	})
+}
+
+func TestManager_ATaskThatIsOverLeavesItsRequestOnceItsOwnChatWasRead(t *testing.T) {
+	d := newDesk(t)
+	d.says("bob", []string{d.said("p1", -3, "bob", "fix the form")}, wants(0, "work", "Fix the form", "p1"))
+	d.pass(0)
+	d.says("carol", []string{d.said("p1", 5, "carol", "fix the export")}, wants(0, "work", "Fix the export", "p1"))
+	d.pass(10 * time.Minute)
+	ended := seconds(d.at) + 1
+	answer := d.judge.AskFunc
+	d.judge.AskFunc = func(ctx context.Context, p agents.Prompt) ([]byte, error) {
+		if d.asked(p).Chat.Name == "bob" {
+			return nil, errors.New("it refused")
+		}
+		return answer(ctx, p)
+	}
+	d.says("carol", nil, wants(2, "work", "Fix the export again", "p2"))
+	d.output = `{"conversations":[` + conversation("bob", d.said("p2", 15, "bob", "and the page")) + "," +
+		conversation("carol", d.said("p2", 15, "carol", "it is back")) + `]}`
+	works := func() map[string]bool {
+		res := map[string]bool{}
+		d.State(t.Context(), "w1", nil, func(ref string, checked float64) int64 { res[ref] = ended > checked; return 0 })
+		return res
+	}
+	assert.Equal(t, map[string]bool{"messages/1": true, "messages/2": true}, works())
+	d.pass(10 * time.Minute)
+	assert.Equal(t, map[string]bool{"messages/1": true, "messages/2": false}, works(), "only the chat of the first has news nobody read")
+	d.says("carol", nil)
+	d.judge.AskFunc = answer
+	d.pass(10 * time.Minute)
+	assert.Equal(t, map[string]bool{"messages/1": false, "messages/2": false}, works())
+}
+
+func TestManager_OfALongMessageTheJudgeGetsItsStartAndItsEnd(t *testing.T) {
+	d := newDesk(t)
+	d.says("carol", []string{d.said("p1", -3, "carol", "a log "+strings.Repeat("é", 2*textMost)+" can you look?")})
+	d.pass(0)
+	text := d.last().Posts[0].Text
+	assert.Equal(t, textMost, utf8.RuneCountInString(text))
+	assert.True(t, strings.HasPrefix(text, "a log é"))
+	assert.Contains(t, text, "é\n[… left out …]\né")
+	assert.True(t, strings.HasSuffix(text, "é can you look?"))
 }
 
 func TestManager_AnEditCanAddARequestToTheMessageOfAnother(t *testing.T) {

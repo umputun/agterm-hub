@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/umputun/agterm-hub/app/agents"
 )
@@ -118,7 +119,7 @@ func (s *sorter) question(c chat) (agents.Prompt, error) {
 			Author:  one.Author,
 			Mine:    one.Mine,
 			At:      moment(one.At).Format("2006-01-02 15:04"),
-			Text:    cut(one.Text, textMost),
+			Text:    ends(one.Text),
 			Settled: belongs && !own,
 			Deleted: one.Deleted,
 		}
@@ -132,6 +133,20 @@ func (s *sorter) question(c chat) (agents.Prompt, error) {
 		return agents.Prompt{}, fmt.Errorf("write a chat for its judge: %w", err)
 	}
 	return agents.Prompt{Text: s.rules, Input: data, Schema: answerSchema, Model: s.model, Limit: judgeLimit}, nil
+}
+
+// leftOut stands in a long text for what the judge does not get of it, see judge-messages.md.
+const leftOut = "\n[… left out …]\n"
+
+// ends is a text as the judge gets it: of a long one its start and its end, where a question about a pasted log stands.
+func ends(text string) string {
+	all := []rune(text)
+	if len(all) <= textMost {
+		return text
+	}
+	half := (textMost - utf8.RuneCountInString(leftOut)) / 2
+	rest := textMost - utf8.RuneCountInString(leftOut) - half
+	return string(all[:half]) + leftOut + string(all[len(all)-rest:])
 }
 
 // verdict is what the judge says of one request.

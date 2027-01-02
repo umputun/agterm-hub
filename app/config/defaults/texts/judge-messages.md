@@ -6,7 +6,7 @@ The input:
 - chat: its kind (direct, group or channel) and its name.
 - projects: the names of the projects the user works on.
 - open: the requests found earlier that are still open, each with its number, title, action and the ids of its posts.
-- posts: the messages, oldest first, each with its id, the post it answers ("thread"), author, time, text and names of files. One with "settled": true belonged to a request that is over. One with "deleted": true was taken back by who wrote it.
+- posts: the messages, oldest first, each with its id, the post it answers ("thread"), author, time, text and names of files. One with "settled": true belonged to a request that is over. One with "deleted": true was taken back by who wrote it. “[… left out …]” stands where the middle of a long text was cut out.
 
 What is a request: somebody wants an answer, a decision, a review, a fix or other work from the user. Not a request: small talk, thanks, an announcement, news for all, what others settle among themselves, or what the user asks of others with nobody waiting for the user.
 

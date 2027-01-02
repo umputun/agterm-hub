@@ -126,8 +126,9 @@ type clock struct {
 	running bool
 	pressed bool // the next check is one the user asked for, which holds nothing back
 	next    time.Time
-	again   bool      // right after the check that runs
-	prune   time.Time // when old messages are deleted next
+	again   bool               // right after the check that runs
+	stop    context.CancelFunc // of the check that runs
+	prune   time.Time          // when old messages are deleted next
 }
 
 type window struct {
@@ -135,6 +136,7 @@ type window struct {
 	rev     uint64
 	drafted []int64
 	list    *inbox.List // nil until it was read
+	read    []float64   // for each row, up to when the judge knows its chat
 }
 
 // New opens the list. Nothing is read from a chat before the first Tick after the list was opened, see Check.
@@ -168,10 +170,14 @@ func (m *Manager) Close() error {
 	return nil
 }
 
-// Set takes changed settings, and has the chats read again.
+// Set takes changed settings, and has the chats read again. A check that runs ends, since it would go on to give the chats
+// to a judge the user took them from.
 func (m *Manager) Set(set Settings) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.clock.running {
+		m.clock.stop()
+	}
 	m.set = set
 	m.clock.next, m.clock.again = time.Time{}, m.clock.running
 }
@@ -244,17 +250,21 @@ func (m *Manager) Tick() {
 		m.clock.pressed, m.clock.next = false, at.Add(time.Duration(max(1, m.set.Minutes))*time.Minute)
 	}
 	set := m.set
+	ctx, stop := context.WithCancel(m.ctx)
+	m.clock.stop = stop
 	m.wg.Go(func() {
+		defer stop()
 		var held time.Time
 		if prune {
 			m.prune(at)
 		}
 		if check {
-			held = m.checked(set, at, pressed)
+			held = m.checked(ctx, set, at, pressed)
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.clock.running = false
+		m.clock.pressed = m.clock.pressed || pressed && ctx.Err() != nil
 		if !held.IsZero() && held.Before(m.clock.next) {
 			m.clock.next = held
 		}
@@ -280,15 +290,15 @@ func (m *Manager) prune(at time.Time) {
 
 // checked is one check, with how it went in the list. It tells when the wait of a request that is held is over, the zero
 // time for none.
-func (m *Manager) checked(set Settings, began time.Time, pressed bool) time.Time {
+func (m *Manager) checked(ctx context.Context, set Settings, began time.Time, pressed bool) time.Time {
 	until := began
 	own := round{set: set, at: seconds(began), hold: seconds(began.Add(time.Duration(set.Wait) * time.Minute)), pressed: pressed}
 	if pressed || set.Wait <= 0 {
 		// nothing is held that long
 		until, own.hold = began.AddDate(1, 0, 0), 0
 	}
-	err := parallel.Safely(func() error { return m.check(m.ctx, own) })
-	if m.ctx.Err() != nil {
+	err := parallel.Safely(func() error { return m.check(ctx, own) })
+	if ctx.Err() != nil {
 		return time.Time{}
 	}
 	failure := ""
@@ -466,69 +476,70 @@ func (m *Manager) projects() map[string]string {
 
 // State is the list of a window, none while no program is set. worksOn gives the unfinished task a request has there.
 func (m *Manager) State(ctx context.Context, name string, drafted []int64, worksOn func(ref string, checked float64) int64) []inbox.List {
-	list := m.list(ctx, name, drafted)
+	list, read := m.list(ctx, name, drafted)
 	if list == nil {
 		return []inbox.List{}
 	}
 	// what the lock guards is never changed: another request can be reading it
 	list.Rows = slices.Clone(list.Rows)
 	for i, one := range list.Rows {
-		list.Rows[i].Task = worksOn(one.Ref, list.Checked)
+		// by its own chat: the check can have failed at another one
+		list.Rows[i].Task = worksOn(one.Ref, read[i])
 	}
 	return []inbox.List{*list}
 }
 
-func (m *Manager) list(ctx context.Context, name string, drafted []int64) *inbox.List {
+func (m *Manager) list(ctx context.Context, name string, drafted []int64) (list *inbox.List, read []float64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	own := m.windows[name]
 	if own == nil || m.set.Command == "" {
-		return nil
+		return nil, nil
 	}
 	rev := m.book.Rev()
 	if own.list == nil || own.rev != rev || !slices.Equal(own.drafted, drafted) {
-		list, err := m.read(ctx, name, own.folders, drafted)
+		now, times, err := m.read(ctx, name, own.folders, drafted)
 		if err != nil {
 			// the tasks must show all the same
 			log.Printf("[WARN] %v", err)
-			return &inbox.List{Labels: labels, Error: errNoList.Error(), Unread: []inbox.Unread{}, Rows: []inbox.Item{}}
+			return &inbox.List{Labels: labels, Error: errNoList.Error(), Unread: []inbox.Unread{}, Rows: []inbox.Item{}}, nil
 		}
-		own.list, own.rev, own.drafted = &list, rev, slices.Clone(drafted)
+		own.list, own.read, own.rev, own.drafted = &now, times, rev, slices.Clone(drafted)
 	}
 	res := *own.list
 	res.Checking, res.Opened, res.Judge = m.clock.running, m.clock.opened, m.set.JudgeName
-	return &res
+	return &res, own.read
 }
 
-func (m *Manager) read(ctx context.Context, name string, folders []string, drafted []int64) (inbox.List, error) {
+func (m *Manager) read(ctx context.Context, name string, folders []string, drafted []int64) (list inbox.List, read []float64, err error) {
 	res := inbox.List{Labels: labels, Unread: []inbox.Unread{}, Rows: []inbox.Item{}}
 	last, err := m.book.state(ctx)
 	if err != nil {
-		return inbox.List{}, err
+		return inbox.List{}, nil, err
 	}
 	res.Checked, res.Error = last.Checked, last.Error
 	if res.Watched, err = m.book.watched(ctx); err != nil {
-		return inbox.List{}, err
+		return inbox.List{}, nil, err
 	}
 	unread, err := m.book.unread(ctx)
 	if err != nil {
-		return inbox.List{}, err
+		return inbox.List{}, nil, err
 	}
 	for _, chat := range unread {
 		res.Unread = append(res.Unread, inbox.Unread{Repo: chat, Error: errUnread.Error()})
 	}
 	rows, err := m.book.rows(ctx, name, drafted)
 	if err != nil {
-		return inbox.List{}, err
+		return inbox.List{}, nil, err
 	}
 	for _, one := range rows {
 		item := one.item()
 		if !slices.Contains(folders, item.Cwd) {
 			item.Cwd = ""
 		}
-		res.Rows = append(res.Rows, item)
+		res.Rows, read = append(res.Rows, item), append(read, one.Read)
 	}
-	return res, nil
+	return res, read, nil
 }
 
 // item is a request as all lists show their items.

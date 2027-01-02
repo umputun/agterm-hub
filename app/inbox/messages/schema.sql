@@ -16,7 +16,8 @@ CREATE TABLE chats (
     name   TEXT NOT NULL,
     kind   TEXT NOT NULL,
     failed INTEGER NOT NULL DEFAULT 0, -- answers of the judge in a row that could not be used
-    tried  REAL NOT NULL DEFAULT 0 -- when the judge was last asked
+    tried  REAL NOT NULL DEFAULT 0, -- when the judge was last asked
+    read   REAL NOT NULL DEFAULT 0 -- up to when the judge knows all of it
 );
 
 CREATE TABLE posts (

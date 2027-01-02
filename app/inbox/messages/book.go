@@ -83,6 +83,7 @@ type row struct {
 	At     float64 `db:"at"`     // of the newest one
 	New    bool    `db:"new"`
 	Hidden bool    `db:"hidden"`
+	Read   float64 `db:"read"` // up to when the judge knows its chat
 }
 
 func openBook(ctx context.Context, path string) (*book, error) {
@@ -238,7 +239,7 @@ func (b *book) judged(ctx context.Context, c chat, changes []change, r round) er
 	}
 	_, err = b.Tx(ctx, "keep the requests of a chat", func(tx *sqlite.Tx) {
 		tx.Exec("UPDATE posts SET news = 0 WHERE chat = ? AND news = 1 AND id IN (SELECT value FROM json_each(?))", c.ID, string(given))
-		tx.Exec("UPDATE chats SET failed = 0, tried = ? WHERE id = ?", r.at, c.ID)
+		tx.Exec("UPDATE chats SET failed = 0, tried = ?1, read = CASE WHEN ?2 THEN read ELSE ?1 END WHERE id = ?3", r.at, c.more, c.ID)
 		for _, one := range changes {
 			number := one.number
 			if number == 0 {
@@ -295,6 +296,7 @@ func (b *book) end(ctx context.Context, failure string, began, until float64) (f
 	var next float64
 	_, err := b.Tx(ctx, "keep how the check went", func(tx *sqlite.Tx) {
 		tx.Exec("UPDATE feed SET error = ?1, checked = CASE WHEN ?1 = '' THEN ?2 ELSE checked END", failure, began)
+		tx.Exec("UPDATE chats SET read = (SELECT brought FROM feed) WHERE id NOT IN (SELECT chat FROM posts WHERE news = 1)")
 		tx.Exec("UPDATE requests SET held = 0 WHERE held > 0 AND held <= ?", until)
 		tx.Get(&next, "SELECT ifnull(min(held), 0) FROM requests WHERE held > 0")
 	})
@@ -348,7 +350,7 @@ func (b *book) row(ctx context.Context, number int64) (row, bool, error) {
 
 // rowsQuery takes a window first, for what was seen there.
 const rowsQuery = `
-	SELECT requests.*, chats.name, chats.kind,
+	SELECT requests.*, chats.name, chats.kind, chats.read,
 		ifnull((SELECT author FROM request_posts JOIN posts ON posts.chat = requests.chat AND posts.id = post
 			WHERE request = number AND mine = 0 ORDER BY posts.at, posts.id LIMIT 1), '') AS author,
 		ifnull((SELECT link FROM request_posts JOIN posts ON posts.chat = requests.chat AND posts.id = post

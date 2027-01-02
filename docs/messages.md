@@ -29,7 +29,7 @@ are under Needs you when you owe an answer or work, and under Waiting when the n
   rest is there, after `messages-wait-minutes` at the latest. A press on “Checked” shows it at once.
 - The judge names the project when the chat makes it clear. You can pick another one, and yours stays.
 - Of a chat with a lot of news the judge reads the oldest first, 100 messages at a time, until it has read them all. What is
-  older than a week by then is not read.
+  older than a week by then is not read. Of a message with more than 4000 characters it gets the start and the end.
 - A chat for which the judge gave no usable answer three times is named under “Not read” until somebody writes there again,
   or you press “Checked”.
 
