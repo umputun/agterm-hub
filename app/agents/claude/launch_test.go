@@ -172,6 +172,16 @@ func TestAgent_KnowsAnAccountByTheArgumentsOfItsProcess(t *testing.T) {
 			assert.Equal(t, []string{tt.want, tt.want}, []string{start, a.Again("", tt.args)})
 		})
 	}
+	homes := with(config.Settings{Claude: []string{"work first", "work --config /home/user/a", "work --config ~/b/", "work ~"}, PermissionMode: "own"})
+	for want, args := range map[string][]string{
+		"work --config /home/user/a": {"zsh", "-c", "exec work --config ~/a"},
+		"work --config ~/b/":         {"/bin/sh", "/opt/work", "--config", "/home/user/b/", "--resume", "x"},
+		"work ~":                     {"work", "/home/user"},
+	} {
+		start, err := homes.Launcher(t.Context(), args, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []string{want, want}, []string{start, homes.Again("", args)})
+	}
 	bare := with(config.Settings{Claude: []string{"work one", "work"}, PermissionMode: "own"})
 	assert.Equal(t, "work", bare.Again("", []string{"work", "--resume", "x"}))
 	assert.Equal(t, "work one", bare.Again("", []string{"claude", "--resume", "x"}))

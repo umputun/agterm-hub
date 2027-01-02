@@ -5,9 +5,10 @@ added: 2027-01-02
 ---
 # start agents by a named profile and stop guessing from the command line
 
-The hub tells which agent and which account runs in a pane by the name of the program there, and by the side of the pane
-where one command starts two agents. Two accounts that differ only in their options or their environment look the same,
-and so do Claude Code and Codex behind one wrapper in the same pane.
+The hub tells which agent runs in a pane by the name of the program there, and by the side of the pane where one command
+starts two agents. Of two accounts with one program it takes the one whose arguments the process begins with. By the
+command line alone they look the same when they differ only in their environment, or when the process does not show these
+arguments, and so do Claude Code and Codex behind one wrapper in the same pane.
 
 A shell or a runtime such as node is known by the script it runs. The list of these is in `app/config/program.go`. Behind
 any other program Claude Code is only known once its hooks report, and Codex and agy are not known at all.

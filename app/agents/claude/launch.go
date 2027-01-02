@@ -87,7 +87,7 @@ func (a *Agent) known(args []string) (own config.Account, ok bool) {
 			own, ok = one, true
 		}
 		words := config.Started(config.Command(one.Line))
-		if len(words) > most && len(words) <= len(runs) && slices.Equal(words[1:], runs[1:len(words)]) {
+		if len(words) > most && len(words) <= len(runs) && slices.EqualFunc(words[1:], runs[1:len(words)], a.same) {
 			own, most = one, len(words)
 		}
 	}
@@ -95,6 +95,17 @@ func (a *Agent) known(args []string) (own config.Account, ok bool) {
 		return accounts[0], true
 	}
 	return own, ok
+}
+
+// same compares two arguments. A shell puts the home folder in place of a ~ before the program gets it.
+func (a *Agent) same(one, other string) bool {
+	full := func(word string) string {
+		if word == "~" || strings.HasPrefix(word, "~/") {
+			return a.p.Home + word[1:]
+		}
+		return word
+	}
+	return full(one) == full(other)
 }
 
 // Launcher is the account of the process beside the new work, else the first one. Once the week of that is full, it is the
