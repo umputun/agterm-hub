@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -222,21 +223,46 @@ type Approval struct {
 
 // Place is where the user was on the page.
 type Place struct {
-	Window       string  `db:"window" json:"window"`
-	View         string  `db:"view" json:"view"`
-	Task         int64   `db:"task" json:"task"`
-	Chat         int64   `db:"chat" json:"chat"`
-	Sorted       bool    `db:"sorted" json:"sorted"`
-	TasksSorted  bool    `db:"tasks_sorted" json:"tasks_sorted"`
-	FullNames    bool    `db:"full_names" json:"full_names"`
-	GithubSorted bool    `db:"github_sorted" json:"github_sorted"`
-	GitlabSorted bool    `db:"gitlab_sorted" json:"gitlab_sorted"`
-	Split        float64 `db:"split" json:"split"`
+	Window      string  `db:"window" json:"window"`
+	View        string  `db:"view" json:"view"`
+	Task        int64   `db:"task" json:"task"`
+	Chat        int64   `db:"chat" json:"chat"`
+	Sorted      bool    `db:"sorted" json:"sorted"`
+	TasksSorted bool    `db:"tasks_sorted" json:"tasks_sorted"`
+	FullNames   bool    `db:"full_names" json:"full_names"`
+	SortedLists Names   `db:"sorted_lists" json:"sorted_lists"` // the lists of items that stand by project
+	Split       float64 `db:"split" json:"split"`
+}
+
+// Names are names in one column.
+type Names []string
+
+// Scan reads them from their column.
+func (n *Names) Scan(from any) error {
+	text, ok := from.(string)
+	if !ok {
+		return fmt.Errorf("names of the type %T", from)
+	}
+	res := Names{}
+	if err := json.Unmarshal([]byte(text), &res); err != nil {
+		return fmt.Errorf("read names: %w", err)
+	}
+	*n = res
+	return nil
+}
+
+// Value is their text in the column.
+func (n Names) Value() (driver.Value, error) {
+	text, err := json.Marshal(append([]string{}, n...))
+	if err != nil {
+		return nil, fmt.Errorf("write names: %w", err)
+	}
+	return string(text), nil
 }
 
 // NewPlace is the place in a window where the page was never open.
 func NewPlace(window string) Place {
-	return Place{Window: window, View: ViewTasks, TasksSorted: true, FullNames: true, Split: 0.5}
+	return Place{Window: window, View: ViewTasks, TasksSorted: true, FullNames: true, SortedLists: Names{}, Split: 0.5}
 }
 
 // Message is one text for the agent in one pane.

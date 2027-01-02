@@ -214,7 +214,7 @@ func TestWindow_ItemsOfTwoListsWithOneNumberStayApart(t *testing.T) {
 		state := func(list string, ref string) func(context.Context, string, []int64, func(string, float64) int64) []inbox.List {
 			return func(_ context.Context, _ string, texts []int64, worksOn func(string, float64) int64) []inbox.List {
 				drafted[list] = texts
-				return []inbox.List{{Forge: list, Rows: []inbox.Item{{ID: inbox.NewID(list, 5), Task: worksOn(ref, 0)}}}}
+				return []inbox.List{{ID: list, Rows: []inbox.Item{{ID: inbox.NewID(list, 5), Task: worksOn(ref, 0)}}}}
 			}
 		}
 		done := []string{}

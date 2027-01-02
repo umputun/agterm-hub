@@ -120,6 +120,31 @@ type window struct {
 	boards  map[string]board
 }
 
+// labels are what the page calls the list of each forge.
+var labels = map[string]inbox.Labels{
+	GitHub: {
+		ID:      GitHub,
+		Name:    "GitHub",
+		Short:   "GH",
+		Setting: "Judge for public repos",
+		Opens:   "Open on GitHub",
+		Start:   "Review",
+		Work:    "review",
+		Thing:   "project",
+		Kinds:   true,
+	},
+	GitLab: {
+		ID:      GitLab,
+		Name:    "GitLab",
+		Short:   "GL",
+		Setting: "Judge for GitLab",
+		Opens:   "Open on GitLab",
+		Start:   "Review",
+		Work:    "review",
+		Thing:   "ticket",
+	},
+}
+
 // board is a list with what it was read at.
 type board struct {
 	rev     uint64
@@ -686,7 +711,7 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 				// the tasks must show all the same
 				log.Printf("[WARN] %v", err)
 				res = append(res, inbox.List{
-					Forge:  forge,
+					Labels: labels[forge],
 					Error:  errNoList.Error(),
 					Unread: []inbox.Unread{},
 					Rows:   []inbox.Item{},
@@ -695,6 +720,10 @@ func (m *Manager) lists(ctx context.Context, name string, drafted []int64) []inb
 			}
 			for i := range list.Rows {
 				m.describe(&list.Rows[i], forge)
+			}
+			if forge == GitLab {
+				// its reports are of hosts, which say nothing to the user
+				list.Watched = len(list.Rows)
 			}
 			last = board{rev: rev, drafted: slices.Clone(drafted), list: list}
 			own.boards[forge] = last
@@ -713,6 +742,8 @@ func (m *Manager) describe(item *inbox.Item, forge string) {
 		kind = "PR"
 	}
 	about := fmt.Sprintf("%s %s %d", path.Base(item.Repo), kind, item.Number)
+	item.About = strings.ToUpper(kind[:1]) + kind[1:] + " " + strconv.Itoa(item.Number)
+	item.Tag = "#" + strconv.Itoa(item.Number)
 	item.ID = inbox.NewID(m.Name(), item.Row)
 	item.Begin = inbox.Begin{
 		Title:    "Work on " + about,

@@ -223,9 +223,9 @@ Projects with the same folder name are given as `parent/name`. The names come fr
 
 `inbox.List` gets what the page has in constants today, so that a new one needs no change there:
 
-- `ID` (“github”, for the tab, its place and the check), `Name` (“GitHub”), `Short` (“GH”), `Setting` (the one that says who judges) and `Opens` (“Open on GitHub”)
-- an `Item` has `About` (“PR 12”, “Message 17”) and `Tag`, which stands in its row before the title is explained (“#12”, “dave in #design”)
-- `Start` is the word on the button (“Review”, “Start”), for one and for several picks
+- `inbox.Labels`, which a list embeds: `ID` (“github”, for the tab, its place and the check), `Name` (“GitHub”), `Short` (“GH”), `Setting` (the one that says who judges), `Opens` (“Open on GitHub”), `Start` (“Review”, the button for one and for several picks), `Work` (“review”, for the menus), `Thing` (“project”, what `Watched` counts) and `Kinds` (its items are of several kinds)
+- an `Item` has `About` (“PR 12”, “dave in #design”), which names it everywhere, and `Tag` (“#12”), the same beside its repo. An item can have no repo and no link
+- the tabs stand by the names of the lists, since the board gives the list with the most sessions first
 - what the open item shows goes by what `Details` has: a `Thread` or a `Talk`
 
 A row of `places` keeps the lists sorted by project as names in one column. `POST /place` takes any name of the form `[a-z]+`; the page goes to Tasks for one it does not have.
@@ -336,16 +336,16 @@ Nothing changes for the user.
 
 Type:
 - `inbox.List` and `inbox.Item` get the fields under “What a list says of itself”; `List.Forge` becomes `List.ID`
-- `store.Place`: `SortedLists []string` in place of a field for each
+- `store.Place`: `SortedLists Names`, a list of names in one column, in place of a field for each
 
 Standalone helpers planned (justification why NOT a method):
 - none
 
-- [ ] what a list says of itself, filled by `forge`
-- [ ] the record: one column for the sorted lists, filled from the two there are
-- [ ] the page makes its tabs, names, buttons and places from the lists it gets; no name of a forge is left in it but for links to them and the month
-- [ ] tests: an older record keeps how the lists were sorted; the page with a third list that is made up
-- [ ] `make test`, `make lint` and `make e2e` pass before task 4
+- [x] what a list says of itself, filled by `forge`
+- [x] the record: one column for the sorted lists, filled from the two there are
+- [x] the page makes its tabs, names, buttons and places from the lists it gets; no name of a forge is left in it but for links to them and the month
+- [x] tests: an older record keeps how the lists were sorted; the page with a third list that is made up
+- [x] `make test`, `make lint` and `make e2e` pass before task 4
 
 ### Task 4: app/inbox/messages
 

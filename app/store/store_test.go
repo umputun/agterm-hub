@@ -432,13 +432,15 @@ func TestUpgrade_GivesTheOldRecordsTheirAgent(t *testing.T) {
 	assert.Equal(t, map[string]string{"by user": AuthorUser, "by claude": AuthorSupervisor, "by session": AuthorSession, "by server": AuthorServer}, authors)
 }
 
-func TestUpgrade_KeepsTheUnsentTextsOfTheItems(t *testing.T) {
+func TestUpgrade_KeepsTheUnsentTextsOfTheItemsAndHowTheListsWereSorted(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	db, err := connect(path, "")
 	require.NoError(t, err)
 	for _, script := range append(slices.Clone(versions[:5]), "PRAGMA user_version=5",
 		`INSERT INTO drafts (window, view, chat, task, text) VALUES ('W1', 'attention', 12, 0, 'of 12'), ('W1', 'attention', 13, 0, 'of 13'),
-			('W1', 'attention', 0, 0, 'over the list'), ('W1', 'chat', 12, 0, 'in a chat'), ('W1', 'tasks', 0, 12, 'at a task')`) {
+			('W1', 'attention', 0, 0, 'over the list'), ('W1', 'chat', 12, 0, 'in a chat'), ('W1', 'tasks', 0, 12, 'at a task')`,
+		`INSERT INTO places (window, view, task, chat, sorted, github_sorted, gitlab_sorted) VALUES ('W0', 'tasks', 0, 0, 0, 0, 0), ('W1', 'github', 0, 0, 0, 1, 0),
+			('W2', 'tasks', 0, 0, 0, 0, 1), ('W3', 'tasks', 0, 0, 0, 1, 1)`) {
 		_, err = db.Exec(script)
 		require.NoError(t, err, script)
 	}
@@ -455,6 +457,11 @@ func TestUpgrade_KeepsTheUnsentTextsOfTheItems(t *testing.T) {
 		{Window: "W1", View: ViewChat, Text: "in a chat", Chat: 12},
 		{Window: "W1", View: ViewTasks, Text: "at a task", Task: 12},
 	}, got)
+	for window, want := range map[string]Names{"W0": {}, "W1": {"github"}, "W2": {"gitlab"}, "W3": {"github", "gitlab"}} {
+		place, err := s.Place(t.Context(), window)
+		require.NoError(t, err)
+		assert.Equal(t, want, place.SortedLists, window)
+	}
 }
 
 func TestUpgrade_FindsTheTasksOfASessionByAnIndex(t *testing.T) {

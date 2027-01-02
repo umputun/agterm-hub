@@ -42,7 +42,12 @@ var versions = []string{schema,
 	);
 	INSERT INTO drafts SELECT window, view, CASE view WHEN 'attention' THEN 0 ELSE chat END, text, task, conversation, need,
 		CASE WHEN view = 'attention' AND chat > 0 THEN 'forge/' || chat ELSE '' END FROM old_drafts;
-	DROP TABLE old_drafts`}
+	DROP TABLE old_drafts;
+	ALTER TABLE places ADD COLUMN sorted_lists TEXT NOT NULL DEFAULT '[]';
+	UPDATE places SET sorted_lists = (SELECT json_group_array(name) FROM
+		(SELECT 'github' AS name WHERE github_sorted UNION ALL SELECT 'gitlab' WHERE gitlab_sorted));
+	ALTER TABLE places DROP COLUMN github_sorted;
+	ALTER TABLE places DROP COLUMN gitlab_sorted`}
 
 // lockWait is how long a statement waits for another process, which can only be a reader or a backup.
 const lockWait = 5 * time.Second

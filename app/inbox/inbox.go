@@ -40,12 +40,25 @@ type Begin struct {
 	NoFolder string // why no task can start while the folder is not known, for the user
 }
 
-// List is one forge as the page shows it.
+// Labels is what the page calls a list and its items. It knows no list by name, so a new one needs no change there.
+type Labels struct {
+	ID      string `json:"id"`      // of its tab, lowercase letters alone
+	Name    string `json:"name"`    // GitHub
+	Short   string `json:"short"`   // GH, for a narrow window
+	Setting string `json:"setting"` // the title of the setting with its judge
+	Opens   string `json:"opens"`   // the button that leads to an item in its own place: Open on GitHub
+	Start   string `json:"start"`   // the button that starts a task: Review
+	Work    string `json:"work"`    // what is started then, for a menu: review
+	Thing   string `json:"thing"`   // what Watched counts: project
+	Kinds   bool   `json:"kinds"`   // its items are of several kinds
+}
+
+// List is one list as the page shows it, such as that of GitHub.
 type List struct {
-	Forge    string   `json:"forge"`
+	Labels
 	Checked  float64  `json:"checked"` // when the last check that worked began, 0 for none yet
 	Error    string   `json:"error"`
-	Watched  int      `json:"watched"` // how many repos are read, at GitLab hosts
+	Watched  int      `json:"watched"` // how many are read, see Labels.Thing
 	Tried    float64  `json:"tried,omitempty"`
 	Month    *Month   `json:"month"` // nil until it was counted
 	Unread   []Unread `json:"unread"`
@@ -66,6 +79,8 @@ type Item struct {
 	ID      ID      `json:"id" db:"-"`
 	Row     int64   `json:"-" db:"id"` // its number in the package of the list
 	Begin   Begin   `json:"-" db:"-"`
+	About   string  `json:"about" db:"-"` // what it is called, such as “PR 5”
+	Tag     string  `json:"tag" db:"-"`   // the same in short, beside its repo: “#5”
 	Kind    string  `json:"kind" db:"kind"`
 	Number  int     `json:"number" db:"number"`
 	Title   string  `json:"title" db:"title"`

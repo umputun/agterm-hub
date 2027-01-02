@@ -141,7 +141,7 @@ func (m *managerTest) state(drafted ...int64) []inbox.List {
 func forgesOf(lists []inbox.List) []string {
 	res := make([]string, 0, len(lists))
 	for _, one := range lists {
-		res = append(res, one.Forge)
+		res = append(res, one.ID)
 	}
 	return res
 }
@@ -577,7 +577,7 @@ func TestManager_TheTaskOfAnItemIsSaidByTheCaller(t *testing.T) {
 	assert.Zero(t, second[0].Rows[0].Task)
 	require.NoError(t, m.items.read.Close())
 	require.NoError(t, m.Look(t.Context(), "w1", 1, day1))
-	assert.Equal(t, inbox.List{Forge: GitHub, Error: "The list could not be read", Unread: []inbox.Unread{}, Rows: []inbox.Item{}}, m.state()[0])
+	assert.Equal(t, inbox.List{Labels: labels[GitHub], Error: "The list could not be read", Unread: []inbox.Unread{}, Rows: []inbox.Item{}}, m.state()[0])
 }
 
 func TestManager_TitlesAndCodeAreReadInTheBackground(t *testing.T) {
@@ -657,7 +657,7 @@ func TestManager_OnlyAnItemAtGitHubAsksForAReview(t *testing.T) {
 		one, err := m.Item(t.Context(), list.Rows[0].Row)
 		require.NoError(t, err)
 		want := inbox.Begin{Title: "Work on app issue 5", About: "app issue 5", Text: "work-item", Typed: "typed-item", NoFolder: one.Begin.NoFolder}
-		if list.Forge == GitHub {
+		if list.ID == GitHub {
 			want.Title, want.About, want.Text = "Review app PR 5", "app PR 5", "review-item"
 		}
 		assert.Equal(t, want, one.Begin)

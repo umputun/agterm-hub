@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -135,8 +136,8 @@ func newHub(t *testing.T, more ...setup) *hub {
 	h.serve()
 	h.items = h.sqlite("items.db")
 	if !s.unopened {
-		h.post("/api/check", map[string]any{"forge": forge.GitHub})
-		h.post("/api/check", map[string]any{"forge": forge.GitLab})
+		h.post("/api/check", map[string]any{"list": forge.GitHub})
+		h.post("/api/check", map[string]any{"list": forge.GitLab})
 	}
 	h.boss = h.claude("HUB")
 	h.boss.listen()
@@ -534,7 +535,7 @@ func (p *page) savesPlace(change func(*store.Place)) {
 			p.t.Logf("the place is %+v, not %+v", last, want)
 		}
 	}()
-	p.untilHere("the place is saved", func() bool { last = p.h.savedPlace(); return last == want })
+	p.untilHere("the place is saved", func() bool { last = p.h.savedPlace(); return reflect.DeepEqual(last, want) })
 }
 
 // png is the smallest picture there is.

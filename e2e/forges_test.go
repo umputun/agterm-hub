@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -325,9 +326,43 @@ func TestForge_APageOpenedBeforeTheFirstLookStaysInItsList(t *testing.T) {
 	p.savesPlace(func(at *store.Place) { at.View = "github" })
 	h.front.edits("/api/state", func(state map[string]any) { state["ready"], state["forges"] = false, []any{} })
 	p.reload()
-	p.until("document.getElementById('to-github').hidden")
+	p.until("!document.getElementById('to-github')?.checkVisibility()")
 	p.quiet()
 	assert.Equal(t, []string{"github", "Search ⌃F"}, []string{h.savedPlace().View, p.attr("#query", "placeholder")})
 	h.front.edits("/api/state", nil)
 	p.until("document.querySelector('#item-list h3')?.textContent === 'add a flag'")
+}
+
+// the page named each forge, so a list of another kind had no tab
+func TestForge_AListThePageDoesNotKnowHasItsTabAndItsWords(t *testing.T) {
+	h := newHub(t)
+	h.itemOf(5, "one")
+	row := func(number int, title, cwd string) map[string]any {
+		return map[string]any{"id": fmt.Sprintf("chats/%d", number), "about": "ted in #design", "tag": "ted in #design", "kind": "message", "title": title, "author": "ted", "reason": "He asks for it",
+			"url": "", "repo": "", "cwd": cwd, "action": "", "owes": "", "at": number, "changed": "1", "new": true, "section": "needs", "refused": "", "ref": "", "task": 0}
+	}
+	h.front.edits("/api/state", func(state map[string]any) {
+		state["forges"] = append(state["forges"].([]any), map[string]any{"id": "chats", "name": "Chats", "short": "CH", "setting": "Judge for chats", "opens": "Open the chat", "start": "Start", "work": "task",
+			"thing": "chat", "kinds": false, "checked": 1, "error": "", "watched": 2, "month": nil, "unread": []any{}, "checking": false, "opened": true, "judge": "claude", "quiet": []any{},
+			"rows": []any{row(2, "fix the form", "/home/user/app"), row(1, "what is it?", "")}})
+	})
+	h.front.stand("/api/begin", answer(http.StatusOK, map[string]any{"refused": []any{map[string]any{"item": "chats/2", "error": "Not now"}}}))
+	p := h.attention()
+	assert.Equal(t, []string{"to-tasks", "to-done", "to-chats", "to-github", "to-chat"}, get[[]string](p, "[...document.querySelectorAll('.tab:not([hidden])')].map((n) => n.id)"))
+	assert.Equal(t, map[string]any{"list": "chats"}, p.asks("/api/check", func() { p.click("#to-chats") }))
+	assert.Equal(t, []string{"what is it?", "fix the form"}, p.items())
+	assert.Equal(t, []string{"2", "Search Chats ⌃F", "ted in #design"}, []string{p.text("#chats-count"), p.attr("#query", "placeholder"), p.text("#item-list .item .number")})
+	p.press("Control+s")
+	p.savesPlace(func(at *store.Place) { at.View, at.SortedLists = "chats", store.Names{"chats"} })
+	assert.Subset(t, p.menu("#item-list >> text=fix the form"), []string{"Open the chat", "Start a task", "Start a task on autopilot"})
+	p.press("Escape")
+	p.check("fix the form")
+	assert.Equal(t, "Start it ⌃R", p.text("#picks .send"))
+	assert.Equal(t, "Autopilot for the task", p.attr("#picks .pilot", "aria-label"))
+	assert.Equal(t, []any{"chats/2"}, p.asks("/api/begin", func() { p.click("#picks .send") })["items"])
+	assert.Equal(t, "ted in #design was not started. Not now", p.said())
+	p.press("Escape")
+	p.reload()
+	p.until("document.querySelector('#to-chats.on') && document.querySelectorAll('#item-list .item').length === 2")
+	assert.Equal(t, "true", p.attr("#sort", "aria-pressed"))
 }

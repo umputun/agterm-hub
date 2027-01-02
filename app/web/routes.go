@@ -351,11 +351,16 @@ var webAddress = regexp.MustCompile(`^((?i:https?))(://[^/?#:].*)$`)
 // It comes from the words of a session, so nothing else is opened.
 var revmuxPage = regexp.MustCompile(`^http://127\.0\.0\.1:\d{1,5}/[A-Z2-7]{26}/$`)
 
+// viewName is a view of the page, or a list by its id, such as completed or github.
+var viewName = regexp.MustCompile(`^[a-z]+$`)
+
 func (s *Server) placeRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /place", act(s, func(ctx context.Context, win Window, req store.Place) error {
-		views := []string{store.ViewTasks, "completed", store.ViewAttention, "github", "gitlab", store.ViewChat}
-		if !slices.Contains(views, req.View) {
-			return malformedError("no such view")
+		// the view is one of the page, or a list by its name
+		for _, name := range append(req.SortedLists, req.View) {
+			if !viewName.MatchString(name) {
+				return malformedError("no such view")
+			}
 		}
 		return win.SavePlace(ctx, req)
 	}))
@@ -400,10 +405,10 @@ var repoName = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 
 func (s *Server) itemRoutes(r *routegroup.Bundle) {
 	type forge struct {
-		Forge string `json:"forge"`
+		List string `json:"list"`
 	}
 	r.HandleFunc("POST /check", act(s, func(_ context.Context, win Window, req forge) error {
-		win.CheckList(req.Forge)
+		win.CheckList(req.List)
 		return nil
 	}))
 	r.HandleFunc("POST /begin", post(s, func(ctx context.Context, win Window, req itemArgs) (any, error) {

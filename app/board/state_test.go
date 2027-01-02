@@ -94,7 +94,7 @@ func TestWindow_StateBeforeTheFirstRoundSaysThatItIsNotReady(t *testing.T) {
 func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, _ func(string, float64) int64) []inbox.List {
-			return []inbox.List{{Forge: forge.GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{{ID: "forge/5", Kind: "pr"}}}}
+			return []inbox.List{{ID: forge.GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{{ID: "forge/5", Kind: "pr"}}}}
 		}
 		b.bGone("fix the parser", "done")
 		b.after(6 * time.Minute)
@@ -121,8 +121,8 @@ func TestWindow_StateAndDetailsHaveTheFieldsThePageReads(t *testing.T) {
 		bKeys(t, bRowKeys+" older", got["completed"].([]any)[0], "completed row")
 		assert.Equal(t, []any{}, got["completed"].([]any)[0].(map[string]any)["unsent"])
 		bKeys(t, "id task kind at text new", got["events"].([]any)[0], "event")
-		bKeys(t, "forge checked error watched month unread rows checking opened judge quiet", got["forges"].([]any)[0], "forge")
-		bKeys(t, "id kind number title author reason url repo cwd action owes at changed new pressed section refused ref task",
+		bKeys(t, "id name short setting opens start work thing kinds checked error watched month unread rows checking opened judge quiet", got["forges"].([]any)[0], "forge")
+		bKeys(t, "id about tag kind number title author reason url repo cwd action owes at changed new pressed section refused ref task",
 			got["forges"].([]any)[0].(map[string]any)["rows"].([]any)[0], "item")
 		row = got["chats"].([]any)[0].(map[string]any)
 		bKeys(t, "id title last unsent at looking asked new answer found", row, "chat")
@@ -425,7 +425,7 @@ func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 		yes := true
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), quiet.ID, store.Change{Quiet: &yes}))
 		b.lists.StateFunc = func(_ context.Context, _ string, _ []int64, worksOn func(string, float64) int64) []inbox.List {
-			return []inbox.List{{Forge: forge.GitHub, Rows: []inbox.Item{{ID: "forge/5", Task: worksOn("github.com/owner/app#5", 0)}}}, {Forge: forge.GitLab}}
+			return []inbox.List{{ID: forge.GitHub, Rows: []inbox.Item{{ID: "forge/5", Task: worksOn("github.com/owner/app#5", 0)}}}, {ID: forge.GitLab}}
 		}
 		b.round()
 		shown := b.shows(StateQuery{})

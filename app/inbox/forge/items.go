@@ -242,7 +242,7 @@ func (s *items) reports(ctx context.Context, forge string) (map[string]report, e
 
 // board is what a window's list shows. An item that is gone is in it only while drafted has its id.
 func (s *items) board(ctx context.Context, forge, window string, drafted []int64) (inbox.List, error) {
-	res := inbox.List{Forge: forge, Unread: []inbox.Unread{}, Rows: []inbox.Item{}}
+	res := inbox.List{Labels: labels[forge], Unread: []inbox.Unread{}, Rows: []inbox.Item{}}
 	tx, err := s.read.BeginTxx(ctx, nil)
 	if err != nil {
 		return inbox.List{}, fmt.Errorf("read the list: %w", err)

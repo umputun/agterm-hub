@@ -110,7 +110,7 @@ func TestItems_AnItemThatIsGoneIsDeletedOnceNoTextWaitsInItsBox(t *testing.T) {
 
 func TestItems_ACheckThatFailedKeepsWhenTheLastGoodOneBegan(t *testing.T) {
 	s := testItems(t)
-	assert.Equal(t, inbox.List{Forge: GitHub, Unread: []inbox.Unread{}, Rows: []inbox.Item{}}, boardOf(t, s, "w1"))
+	assert.Equal(t, inbox.List{Labels: labels[GitHub], Unread: []inbox.Unread{}, Rows: []inbox.Item{}}, boardOf(t, s, "w1"))
 	require.NoError(t, s.end(t.Context(), GitHub, "", 100))
 	require.NoError(t, s.end(t.Context(), GitHub, "The check failed", 200))
 	got := boardOf(t, s, "w1")
