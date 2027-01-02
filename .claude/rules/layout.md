@@ -18,7 +18,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/board/supervisor` | what the supervisor is told, what it may do, and what goes back to the user when it did nothing |
 | `app/review` | what an agterm review says, and which of its questions a card can take |
 | `app/inbox` | the types of a list of what needs the user elsewhere. Each place with such a list has a package under it |
-| `app/inbox/forge` | GitHub, GitLab and Gitea: what needs the user there, and the names of the items a task is about |
+| `app/inbox/forge` | what needs the user at GitHub and GitLab, and the names of the items a task is about, at Gitea too |
 | `app/inbox/forge/activity` | counts what was done: the month and the year of a forge, and the code of a day |
 | `app/summary` | short texts an agent writes for a card |
 | `app/web` | the HTTP server, the page |
