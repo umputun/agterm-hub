@@ -61,11 +61,10 @@ func TestSpared_LeavesTimeForTheOtherAgent(t *testing.T) {
 		require.NoError(t, cfg.Set(name, &value))
 	}
 	p := Params{Folder: t.TempDir(), Home: t.TempDir(), Config: cfg, Run: tickets{}}
-	const limit = 400 * time.Millisecond
-	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
 	defer cancel()
 	judge := p.forgeSettings().Agent("local")
-	said, err := judge.Asker.Ask(ctx, agents.Prompt{Text: "the rules", Schema: "{}", Model: judge.Model, Limit: limit})
+	said, err := judge.Asker.Ask(ctx, agents.Prompt{Text: "the rules", Schema: "{}", Model: judge.Model, Limit: time.Second})
 	require.NoError(t, err)
 	assert.Contains(t, string(said), "Fix it")
 }

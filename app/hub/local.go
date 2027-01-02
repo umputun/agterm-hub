@@ -257,8 +257,8 @@ type spared struct {
 func (s spared) Ask(ctx context.Context, p agents.Prompt) ([]byte, error) {
 	first := p
 	// a caller that stops by itself, as for a repo, would leave the agent no time
-	if _, ends := ctx.Deadline(); ends {
-		first.Limit /= 2
+	if at, ends := ctx.Deadline(); ends {
+		first.Limit = min(p.Limit, time.Until(at)) / 2
 	}
 	said, err := s.Headless.Ask(ctx, first)
 	if !errors.Is(err, local.ErrDown) {
