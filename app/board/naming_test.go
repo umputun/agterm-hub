@@ -188,7 +188,7 @@ func (b *bench) aWorksOn(number string, checked float64) int64 {
 func TestWindow_AnItemStaysWithItsFinishedTaskUntilItsListIsReadAgain(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.onPR5("PR #5")
-		assert.Equal(t, []int64{task.ID, 0}, []int64{b.aWorksOn("5", b.now()+1e6), b.aWorksOn("6", 0)})
+		assert.Equal(t, []int64{task.ID, 0}, []int64{b.aWorksOn("5", b.live.Now()+1e6), b.aWorksOn("6", 0)})
 		time.Sleep(time.Second)
 		b.aFinishes(task, store.Report{Text: "merged"})
 		b.round()
@@ -220,20 +220,20 @@ func TestWindow_TheItemOfAForgottenTaskIsHeldAsLongAsAnyOther(t *testing.T) {
 		b.aFinishes(older, store.Report{Text: "read"})
 		b.round()
 		time.Sleep(time.Minute)
-		before := b.now()
+		before := b.live.Now()
 
 		id := b.app.AddSession(agtermtest.Session{Name: "PR #5", Cwd: b.project, Workspace: "flows", Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 		flow := b.aJoins(id, "PR #5", true)
 		b.works(flow)
 		b.round()
-		require.Equal(t, flow.ID, b.aWorksOn("5", b.now()))
+		require.Equal(t, flow.ID, b.aWorksOn("5", b.live.Now()))
 		time.Sleep(time.Second)
 		b.aFinishes(flow, store.Report{Text: "merged"})
 		b.round()
 		_, err := b.Store.Task(b.ctx(), b.id, flow.ID)
 		require.ErrorIs(t, err, store.ErrNotFound)
 		b.after(time.Minute)
-		assert.Equal(t, []int64{flow.ID, 0}, []int64{b.aWorksOn("5", before), b.aWorksOn("5", b.now())})
+		assert.Equal(t, []int64{flow.ID, 0}, []int64{b.aWorksOn("5", before), b.aWorksOn("5", b.live.Now())})
 		b.after(25 * time.Hour)
 		assert.Zero(t, b.aWorksOn("5", before))
 	})
@@ -247,7 +247,7 @@ func TestWindow_APRThatASessionOpenedIsItsItem(t *testing.T) {
 		b.round()
 		b.round()
 		assert.Equal(t, task.ID, b.aWorksOn("5", 0))
-		b.turns[b.talks[task.Pane]] = &agents.Turn{State: agents.Running, Started: b.now()}
+		b.turns[b.claudes[task.Pane]] = &agents.Turn{State: agents.Running, Started: b.live.Now()}
 		b.round()
 		b.round()
 		assert.Equal(t, task.ID, b.aWorksOn("5", 0), "a restarted server reads only the end of a transcript")

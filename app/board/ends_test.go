@@ -163,7 +163,7 @@ func TestWindow_ATurnThatAnswersTheSupervisorIsNotTheTasks(t *testing.T) {
 			}
 			b.works(task)
 			if tt.typed {
-				b.aTurn(task).Typed = []agents.Text{{Text: "and?", At: b.now()}}
+				b.aTurn(task).Typed = []agents.Text{{Text: "and?", At: b.live.Now()}}
 			}
 			time.Sleep(10 * time.Second)
 			b.ends(task, "Half way.")
@@ -248,7 +248,7 @@ func TestWindow_ASessionStaysOpenWhileSomethingInItIsLeft(t *testing.T) {
 			assert.Equal(t, []string{store.StageFinalizing, why}, []string{r.State, r.Kept}, name)
 		}
 		stays("the turn of the report is not over", keptWork)
-		b.aTurn(task).Ended = b.now()
+		b.aTurn(task).Ended = b.live.Now()
 
 		b.aSession(task, func(s *agtermtest.Session) { s.Selected = true })
 		stays("the user looks at it", keptOnScreen)
@@ -276,14 +276,14 @@ func TestWindow_ASessionStaysOpenWhileSomethingInItIsLeft(t *testing.T) {
 		stays("a message of its other agent", keptMail)
 		b.aSession(task, func(s *agtermtest.Session) { s.Left.Mail = nil })
 
-		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
+		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
 		stays("agterm forgets a snooze with the session", keptSnoozed)
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = 0 })
 
-		log := b.talks[task.Pane]
-		b.talks[task.Pane] = ""
+		log := b.claudes[task.Pane]
+		b.claudes[task.Pane] = ""
 		stays("its conversation cannot be read", keptOpen)
-		b.talks[task.Pane] = log
+		b.claudes[task.Pane] = log
 
 		b.dialogs.TypingFunc = func(_ context.Context, p screen.Pane, _ screen.Agent) (bool, error) {
 			return p.Session == task.Session, nil
@@ -326,9 +326,9 @@ func TestWindow_OnlyASessionTheHubOpenedForTheTaskIsClosed(t *testing.T) {
 			},
 			"the user went on there": func(t store.Task) {
 				time.Sleep(time.Second)
-				b.aTurn(t).Typed = []agents.Text{{Text: "one more thing", At: b.now()}}
+				b.aTurn(t).Typed = []agents.Text{{Text: "one more thing", At: b.live.Now()}}
 			},
-			"what was read does not reach back": func(t store.Task) { b.aTurn(t).Since = b.now() + 1 },
+			"what was read does not reach back": func(t store.Task) { b.aTurn(t).Since = b.live.Now() + 1 },
 			"cut off after the result": func(t store.Task) {
 				b.aTurn(t).State, b.aTurn(t).Cut = agents.Stopped, agents.Interrupted
 			},
@@ -352,10 +352,10 @@ func TestWindow_ASessionTheUserWentOnWithStaysTheirs(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		b.aFinishes(task, store.Report{Text: "fixed"})
-		b.aTurn(task).Typed = []agents.Text{{Text: "one more thing", At: b.now() + 1}}
+		b.aTurn(task).Typed = []agents.Text{{Text: "one more thing", At: b.live.Now() + 1}}
 		b.round()
 		b.aTurn(task).Typed = nil
-		b.aTurn(task).Ended = b.now() + 5
+		b.aTurn(task).Ended = b.live.Now() + 5
 		b.after(time.Minute)
 		assert.False(t, b.aGone(task), "a longer log pushed these words out of sight")
 	})
@@ -560,7 +560,7 @@ func TestWindow_HowATaskAtWorkCanEnd(t *testing.T) {
 		assert.Equal(t, rows.StopsRemove, b.aRow(task).Stops)
 		unread := b.aGives("fix the parser")
 		assert.Empty(t, b.aRow(unread).Stops, "its session has not taken its words")
-		b.talks[task.Pane] = "another"
+		b.claudes[task.Pane] = "another"
 		assert.Empty(t, b.aRow(task).Stops)
 	})
 }
@@ -568,7 +568,7 @@ func TestWindow_HowATaskAtWorkCanEnd(t *testing.T) {
 func TestWindow_OnlyATaskWhoseOwnSessionIsSnoozedIs(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		until := b.now() + 3600
+		until := b.live.Now() + 3600
 		b.app.ChangeSession(b.home, func(s *agtermtest.Session) { s.SnoozedUntil = until })
 		assert.Zero(t, b.aRow(task).Snoozed)
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = until })
@@ -576,7 +576,7 @@ func TestWindow_OnlyATaskWhoseOwnSessionIsSnoozedIs(t *testing.T) {
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozeShowing = true })
 		assert.Zero(t, b.aRow(task).Snoozed, "agterm shows it in the sidebar while it is blocked")
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozeShowing = false })
-		b.talks[task.Pane] = "another"
+		b.claudes[task.Pane] = "another"
 		assert.Zero(t, b.aRow(task).Snoozed)
 	})
 }

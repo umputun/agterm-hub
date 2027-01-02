@@ -76,7 +76,7 @@ func newPilot(w *Window) *pilot {
 func (p *pilot) on(ctx context.Context, task int64) (bool, error) {
 	t, err := p.w.Store.Task(ctx, p.w.id, task)
 	if err != nil {
-		return false, ignoreMissing(err)
+		return false, store.IgnoreMissing(err)
 	}
 	if t.Pilot != 0 {
 		return t.Pilot > 0, nil
@@ -119,7 +119,7 @@ func (p *pilot) clock(ctx context.Context, t store.Task, r *rows.Row, l *live.Lo
 		p.clocks.Drop(t.ID)
 		return nil, nil //nolint:nilnil // no clock is no error
 	}
-	key, now := p.key(t, r, *q, lines), p.w.now()
+	key, now := p.key(t, r, *q, lines), p.w.live.Now()
 	given, failed := givenTo(q.id, lines)
 	failed = failed || p.wasRefused(q.id)
 	// one that has its answer never gets another one from here, also after a restart in the middle of the first
@@ -310,12 +310,12 @@ func (p *pilot) answer(ctx context.Context, task int64, key string, q question) 
 	}
 	if err == nil {
 		if line > 0 {
-			err = p.w.stored(p.w.Store.EndAnswer(ctx, line, ""))
+			err = store.IgnoreLate(p.w.Store.EndAnswer(ctx, line, ""))
 		}
 		if err != nil {
 			log.Printf("[WARN] the answer of autopilot to task %d stays open in the record: %v", task, err)
 		}
-		p.clocks.Sent(task, p.w.now())
+		p.clocks.Sent(task, p.w.live.Now())
 		return
 	}
 	if errors.Is(err, errLate) {
@@ -329,7 +329,7 @@ func (p *pilot) answer(ctx context.Context, task int64, key string, q question) 
 		} else {
 			err = p.w.Store.EndAnswer(ctx, line, err.Error())
 		}
-		if err = p.w.stored(err); err != nil {
+		if err = store.IgnoreLate(err); err != nil {
 			log.Printf("[WARN] the answer of autopilot to task %d stays open in the record: %v", task, err)
 		}
 	}
@@ -342,7 +342,7 @@ func (p *pilot) answer(ctx context.Context, task int64, key string, q question) 
 // ready is a fresh look in which the question still stands as it was, with nothing of the user there. It is called with
 // busy held.
 func (p *pilot) ready(ctx context.Context, task int64, key string, q question) (store.Task, *live.Look, error) {
-	t, l, err := p.w.taskNow(ctx, task)
+	t, l, err := p.w.maker.TaskNow(ctx, task)
 	if err != nil {
 		return t, nil, err
 	}
@@ -374,7 +374,7 @@ func (p *pilot) send(ctx context.Context, task int64, key string) error {
 		if err != nil {
 			return err
 		}
-		if !on || !turn.Send(task, key, p.w.now()) {
+		if !on || !turn.Send(task, key, p.w.live.Now()) {
 			return errLate
 		}
 		return nil
@@ -391,12 +391,12 @@ func (p *pilot) begin(ctx context.Context, t store.Task, l *live.Look, key strin
 		if err != nil {
 			return 0, err
 		}
-		if err := p.w.keepSaid(ctx, t, &rows.Row{Now: rows.WordsNow(t, turn)}); err != nil {
+		if err := p.w.delivery.KeepSaid(ctx, t, &rows.Row{Now: rows.WordsNow(t, turn)}); err != nil {
 			return 0, err
 		}
 	}
 	line, err := p.w.Store.BeginAnswer(ctx, t.ID, store.AutoAnswer{ID: q.id, Asked: q.title, Choice: q.choice})
-	return line, p.w.replied(err)
+	return line, store.ForUser(err)
 }
 
 // submit gives the answer to a review, which agterm refuses once anybody did something on it after this look.
@@ -448,7 +448,7 @@ func (p *pilot) type_(ctx context.Context, task int64, key string, q question) (
 func (p *pilot) beginTyping(ctx context.Context, task int64, key string, q question) (line int64, at screen.Look, prompt string, err error) {
 	p.w.busy.Lock()
 	defer p.w.busy.Unlock()
-	t, l, err := p.w.taskNow(ctx, task)
+	t, l, err := p.w.maker.TaskNow(ctx, task)
 	if err != nil {
 		return 0, at, "", err
 	}
@@ -493,20 +493,20 @@ func (p *pilot) reply(ctx context.Context, task int64, key string, q question) e
 	if err != nil {
 		return err
 	}
-	some, err := p.w.recordEnded(ctx, t, l, true)
+	some, err := p.w.delivery.RecordEnded(ctx, t, l, true)
 	switch {
 	case err != nil:
 		return err
 	case some:
 		return errLate // it asked something else since
 	}
-	if err = p.w.uncovered(ctx, t, l); err != nil {
+	if err = p.w.delivery.Uncovered(ctx, t, l); err != nil {
 		return err
 	}
 	if err = p.w.live.Accept(ctx, t, l, false); err != nil {
 		return err
 	}
-	if err = p.w.keepWords(ctx, t, l); err != nil {
+	if err = p.w.delivery.KeepWords(ctx, t, l); err != nil {
 		return err
 	}
 	if err = p.send(ctx, task, key); err != nil {
@@ -518,7 +518,7 @@ func (p *pilot) reply(ctx context.Context, task int64, key string, q question) e
 	}
 	// the round that answer wakes delivers it
 	_, err = p.w.Store.TakeAnswer(ctx, t, store.AutoAnswer{Asked: q.title, Choice: q.choice, Text: text})
-	return p.w.replied(err)
+	return store.ForUser(err)
 }
 
 // letGo ends the clock over the question a task has, whose answer somebody else gives. The switch of autopilot stays.
@@ -563,7 +563,7 @@ func (p *pilot) choose(ctx context.Context, task int64, on bool) (late bool, err
 func (p *pilot) fresh(ctx context.Context, r *rows.Row) (*rows.Row, error) {
 	t, err := p.w.Store.Task(ctx, p.w.id, r.ID)
 	if err != nil {
-		return r, ignoreMissing(err)
+		return r, store.IgnoreMissing(err)
 	}
 	clock := r.Clock
 	if clock != nil && clock.State == string(autopilot.Running) {
@@ -658,5 +658,5 @@ func (w *Window) TakeOver(task int64) {
 
 // RestartClock gives the question of a task the user opened its full time.
 func (w *Window) RestartClock(task int64) {
-	w.pilot.clocks.Again(task, w.now())
+	w.pilot.clocks.Again(task, w.live.Now())
 }

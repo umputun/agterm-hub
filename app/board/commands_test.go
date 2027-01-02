@@ -68,7 +68,7 @@ func TestWindow_CommandKnowsWhoMayRunWhat(t *testing.T) {
 
 		stranger := store.Task{Window: b.id, Agent: "claude", Session: task.Session, Pane: task.Pane, Conversation: "another"}
 		assert.Equal(t, "refused: "+errReplaced.Error(), b.says(stranger, "stage", "planning", "x"))
-		b.talks[task.Pane] = "another"
+		b.claudes[task.Pane] = "another"
 		assert.Equal(t, "refused: This conversation has no task from agterm-hub", b.says(stranger, "stage", "planning", "x"))
 		assert.NotContains(t, Commands(false), "look")
 	})
@@ -121,22 +121,22 @@ func TestWindow_OnlyTheConversationInThePaneCounts(t *testing.T) {
 		assert.NotContains(t, look("boss"), "refused", "its subagents call with its conversation too")
 		assert.Equal(t, refused, look(""))
 		assert.Equal(t, "refused: "+errReplaced.Error(), look("boss-before"))
-		b.talks[b.Hub.Pane] = "after a clear"
+		b.claudes[b.Hub.Pane] = "after a clear"
 		assert.Equal(t, "refused: "+errReplaced.Error(), look("boss"))
 		headless := Call{Name: "look", Agent: "claude", Entrypoint: "sdk-cli", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: "boss"}}
 		assert.Equal(t, refused, b.runCommand(headless))
-		b.talks[b.Hub.Pane] = "boss"
+		b.claudes[b.Hub.Pane] = "boss"
 
 		task := b.task("fix the lexer")
 		report := []string{"stage", "planning", "looks at it"}
-		b.talks[task.Pane] = "after a clear"
+		b.claudes[task.Pane] = "after a clear"
 		assert.Equal(t, "refused: "+errReplaced.Error(), b.says(task, report...))
 		_, err := b.Asks(b.ctx(), "claude", callerOf(task))
 		require.ErrorIs(t, err, errReplaced)
 		_, _, err = b.Add(b.ctx(), Adding{Title: "x", Caller: callerOf(task), Agent: "claude"})
 		require.ErrorIs(t, err, errReplaced)
 
-		b.talks[task.Pane], b.talks[b.Hub.Pane] = "", ""
+		b.claudes[task.Pane], b.claudes[b.Hub.Pane] = "", ""
 		assert.Equal(t, "ok", b.says(task, report...), "no hook has found the new server yet")
 		assert.NotContains(t, look("boss"), "refused")
 		assert.Equal(t, refused, look(""))
@@ -217,9 +217,9 @@ func TestWindow_AQuestionWaitsOnThePage(t *testing.T) {
 func TestWindow_NothingIsAskedInTwoPlaces(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.turns[b.talks[task.Pane]].Ask = &agents.Ask{ID: "q1", Questions: []agents.Question{{Text: "Merge?"}}}
+		b.turns[b.claudes[task.Pane]].Ask = &agents.Ask{ID: "q1", Questions: []agents.Question{{Text: "Merge?"}}}
 		assert.Contains(t, b.says(task, "need", "Merge?"), "refused: The dialog is already on the user's page")
-		b.turns[b.talks[task.Pane]].Ask = nil
+		b.turns[b.claudes[task.Pane]].Ask = nil
 		b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft"})
 		assert.Contains(t, b.says(task, "need", "Merge?"), "refused: The review is already on the user's page")
 	})
@@ -424,11 +424,11 @@ func TestWindow_HistoryIsAllThatWasSaidOnTheTask(t *testing.T) {
 		b.says(task, "stage", "planning", "reads it")
 		b.says(task, "need", "Which one?", "a (Recommended)", "b")
 		said := b.says(task, "history")
-		assert.Contains(t, said, "The user, "+history.Stamp(b.now(), b.Now().Location())+":\n> fix the lexer\n\n")
+		assert.Contains(t, said, "The user, "+history.Stamp(b.live.Now(), b.Now().Location())+":\n> fix the lexer\n\n")
 		assert.Contains(t, said, "\n\nProgress, ")
 		assert.Contains(t, said, ":\n> Which one?\n> - a (Recommended)\n> - b")
 		assert.Contains(t, said, "No log of an earlier conversation is left.")
-		long := b.wholly(string(make([]rune, history.ShownMax+1)))
+		long := history.Whole(string(make([]rune, history.ShownMax+1)), b.Words.ReadAll())
 		assert.Contains(t, long, b.wordsFor("claude").ReadAll()+"\n\n")
 		assert.NotEmpty(t, b.wordsFor("claude").Tell(words.From{Task: 1}))
 	})

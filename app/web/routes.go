@@ -15,6 +15,7 @@ import (
 	"github.com/go-pkgz/routegroup"
 
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -165,7 +166,7 @@ func (s *Server) textRoutes(r *routegroup.Bundle) {
 		}
 		s.json(w, http.StatusOK, map[string]string{"path": path})
 	})
-	r.HandleFunc("POST /send", post(s, func(ctx context.Context, win Window, req board.Send) (any, error) {
+	r.HandleFunc("POST /send", post(s, func(ctx context.Context, win Window, req mail.Send) (any, error) {
 		if err := checkBox(req.Draft); err != nil {
 			return nil, err
 		}

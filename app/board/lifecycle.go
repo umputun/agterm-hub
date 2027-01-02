@@ -58,7 +58,7 @@ func (w *Window) openAssigned(ctx context.Context) error {
 	w.small.Lock()
 	free := true
 	for _, began := range w.opening {
-		free = free && w.now() > began+rows.StartSeconds
+		free = free && w.live.Now() > began+rows.StartSeconds
 	}
 	w.small.Unlock()
 	tasks, err := w.Store.Tasks(ctx, w.id)
@@ -75,7 +75,7 @@ func (w *Window) openAssigned(ctx context.Context) error {
 				return err
 			}
 			if t.Session == "" && t.Stage == store.StageOpening && !w.isOpening(t.ID) {
-				if err := w.stored(w.Store.Unopened(ctx, t.ID, unsure)); err != nil {
+				if err := store.IgnoreLate(w.Store.Unopened(ctx, t.ID, unsure)); err != nil {
 					return err
 				}
 			}
@@ -90,7 +90,7 @@ func (w *Window) openAssigned(ctx context.Context) error {
 			return fmt.Errorf("open a session for task %d: %w", t.ID, err)
 		}
 		w.small.Lock()
-		w.opening[t.ID] = w.now()
+		w.opening[t.ID] = w.live.Now()
 		w.small.Unlock()
 		w.job(func() { w.openTask(context.WithoutCancel(ctx), t) })
 	}
@@ -110,7 +110,7 @@ func (w *Window) openTask(ctx context.Context, t store.Task) {
 		return
 	}
 	log.Printf("[WARN] no session was opened for task %d: %v", t.ID, err)
-	if err = w.stored(w.Store.Unopened(ctx, t.ID, "No session was opened: "+err.Error())); err != nil {
+	if err = store.IgnoreLate(w.Store.Unopened(ctx, t.ID, "No session was opened: "+err.Error())); err != nil {
 		log.Printf("[ERROR] task %d stays without a session: %v", t.ID, err)
 	}
 }
@@ -153,14 +153,14 @@ func (w *Window) openIt(ctx context.Context, t store.Task) error {
 // lost is a task that can be started again or taken off the list, with the line of the text its session never got, 0 for
 // none.
 func (w *Window) lost(ctx context.Context, id int64) (t store.Task, line int64, err error) {
-	t, l, err := w.taskNow(ctx, id)
+	t, l, err := w.maker.TaskNow(ctx, id)
 	if err != nil {
 		return t, 0, err
 	}
 	if t.Archived > 0 {
 		return t, 0, store.ErrNotListed
 	}
-	r, err := w.rowNow(ctx, t, l, false)
+	r, err := w.maker.RowNow(ctx, t, l, false)
 	if err != nil {
 		return t, 0, err
 	}
@@ -284,7 +284,7 @@ func (w *Window) end(ctx context.Context, seen Stop, pick string) error {
 	if !slices.Contains([]string{pickPause, pickStop, pickStopRemove, pickRemove}, pick) {
 		return fmt.Errorf("%w: %s", ErrValue, pick)
 	}
-	t, l, err := w.taskNow(ctx, seen.Task)
+	t, l, err := w.maker.TaskNow(ctx, seen.Task)
 	if err != nil {
 		return err
 	}
@@ -297,9 +297,9 @@ func (w *Window) end(ctx context.Context, seen Stop, pick string) error {
 	}
 	remove := pick == pickRemove || pick == pickStopRemove
 	// one saved from here on would have the task refuse its end once its session is closed
-	defer w.holdDrafts()()
+	defer w.Hold()()
 	if err = w.Store.CanEnd(ctx, t, remove); err != nil {
-		return w.replied(err)
+		return store.ForUser(err)
 	}
 	stops, s := w.maker.Stops(t, l, briefed), l.Sessions[t.Session]
 	if stops == "" || pick != pickRemove && stops != rows.StopsClose || t.Session != seen.Session || t.Conversation != seen.Conversation || s.Parent != seen.Parent {
@@ -322,15 +322,9 @@ func (w *Window) end(ctx context.Context, seen Stop, pick string) error {
 		}
 	}
 	if pick == pickPause {
-		return w.replied(w.Store.Pause(ctx, t, how))
+		return store.ForUser(w.Store.Pause(ctx, t, how))
 	}
-	return w.replied(w.Store.Halt(ctx, t, remove))
-}
-
-// holdDrafts keeps every unsent text from being saved until its result is called.
-func (w *Window) holdDrafts() (release func()) {
-	w.saving <- struct{}{}
-	return func() { <-w.saving }
+	return store.ForUser(w.Store.Halt(ctx, t, remove))
 }
 
 // closeNow closes a session without undo, with which its shell would run on and could still push while the row says that
@@ -473,7 +467,7 @@ func (w *Window) Flag(ctx context.Context, task int64, on bool) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
 	defer w.again(ctx)
-	t, l, err := w.taskNow(ctx, task)
+	t, l, err := w.maker.TaskNow(ctx, task)
 	if err != nil {
 		return err
 	}
@@ -492,7 +486,7 @@ func (w *Window) Flag(ctx context.Context, task int64, on bool) error {
 func (w *Window) Answered(ctx context.Context, task int64) {
 	w.busy.Lock()
 	defer w.busy.Unlock()
-	if w.wakeTask(ctx, task, w.last.Load().look) {
+	if w.delivery.WakeTask(ctx, task, w.last.Load().look) {
 		w.again(ctx)
 	}
 }

@@ -7,8 +7,10 @@
 package rows
 
 import (
+	"cmp"
 	"context"
 	"math"
+	"path/filepath"
 	"sync/atomic"
 
 	"github.com/umputun/agterm-hub/app/agents/screen"
@@ -89,6 +91,8 @@ type Params struct {
 	Summaries Summaries
 	Settings  func() config.Settings
 	Home      string // the home folder of the user
+	// Checkout is the main checkout that holds a folder, "" outside of git
+	Checkout func(folder string) string
 	// AdvanceStart takes the start of a task on whose conversation is not known yet. It can bind that conversation, and close
 	// the session when it did not come up
 	AdvanceStart func(ctx context.Context, t store.Task, l *live.Look) (StartState, error)
@@ -122,6 +126,23 @@ func (m *Maker) Know(homes map[string]Home, told map[int64]bool) {
 func (m *Maker) HomeOf(project string) (Home, bool) {
 	res, ok := m.known.Load().homes[project]
 	return res, ok
+}
+
+// ProjectOf is the checkout of a folder, or the folder itself: a project need not be a checkout.
+func (m *Maker) ProjectOf(folder string) string {
+	folder = cmp.Or(folder, "/")
+	return cmp.Or(m.p.Checkout(folder), folder)
+}
+
+// Called are the names on the page of the projects whose folder has another, each with its workspace.
+func (m *Maker) Called(projects []string) map[string]string {
+	res := map[string]string{}
+	for _, project := range projects {
+		if m.NameOf(project) != filepath.Base(project) {
+			res[project] = m.PlaceOf(project)
+		}
+	}
+	return res
 }
 
 // Holder is the task that works on an item, and when it finished.

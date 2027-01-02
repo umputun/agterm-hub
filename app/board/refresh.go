@@ -13,12 +13,8 @@ import (
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/inbox/forge"
-	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
-
-// errNoHub ends a window: the hub's own session is not in agterm any more.
-var errNoHub = errors.New("the session of the hub is gone")
 
 // refresh makes the rows anew from a fresh tree, and publishes them. It is called with busy held.
 func (w *Window) refresh(ctx context.Context) error {
@@ -32,13 +28,13 @@ func (w *Window) refresh(ctx context.Context) error {
 		return err
 	}
 	if l.Sessions[w.Hub.Session] == nil {
-		return errNoHub
+		return live.ErrNoHub
 	}
 	// the user can have cleared it in agterm, which forgets it over a restart too
 	w.lit.shown = l.Light
 	homes, projects, found := w.settleProjects(ctx, l)
 
-	now := w.now()
+	now := w.live.Now()
 	sorted := w.sorted(tasks, filed, now)
 	lines, err := w.Store.LinesOf(ctx, w.id, store.Filter{Tasks: store.IDs(slices.Concat(tasks, sorted.done, sorted.ran))})
 	if err != nil {
@@ -112,14 +108,14 @@ func (w *Window) settleProjects(ctx context.Context, l *live.Look) (homes map[st
 	for _, s := range w.live.TopLevel(l) {
 		// flows open the sessions of every project in such a workspace, which says nothing about the window
 		if slices.Contains(w.Settings().SkipWorkspaces, s.Workspace) {
-			if at := sessions.Checkout(cmp.Or(s.Cwd, "/")); at != "" {
+			if at := w.Sessions.Checkout(cmp.Or(s.Cwd, "/")); at != "" {
 				open[at] = true
 			}
 			continue
 		}
 		folder := cmp.Or(s.Cwd, "/")
 		folders = append(folders, folder)
-		project := projectOf(folder)
+		project := w.maker.ProjectOf(folder)
 		open[project] = true
 		folderName, at := filepath.Base(project), rows.Home{Workspace: s.Workspace, Name: s.Name}
 		if s.Workspace == w.Settings().NewProjects {
@@ -159,7 +155,7 @@ func (w *Window) makeRows(ctx context.Context, tasks, filed []store.Task, lines 
 	if err != nil {
 		return err
 	}
-	w.pilot.clocks.Tick(w.now())
+	w.pilot.clocks.Tick(w.live.Now())
 	// a session can go on with a task the user removed
 	w.atWork = map[conversation]bool{}
 	for _, t := range slices.Concat(tasks, filed) {

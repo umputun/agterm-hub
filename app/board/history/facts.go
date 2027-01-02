@@ -124,7 +124,7 @@ func (f *Facts) tell(ctx context.Context, t store.Task) (err error) {
 	if err != nil {
 		return fmt.Errorf("write them: %w", err)
 	}
-	return f.store.KeepFacts(ctx, store.Facts{Result: t.Result, Task: t.ID, Data: string(data)}) //nolint:wrapcheck // it says what it did
+	return f.store.KeepFacts(ctx, store.Facts{Result: t.Result, Task: t.ID, Data: string(data)})
 }
 
 // spansOf is when a task was worked on up to a result: after an earlier one its session can have had other work until the

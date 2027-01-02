@@ -109,7 +109,7 @@ func (w *Window) Command(ctx context.Context, c Call) (string, error) {
 		return "", store.Refuse("%s is for the supervisor of agterm-hub", c.Name)
 	}
 	if err := w.speaksFor(ctx, c.Agent, c.Caller); err != nil {
-		return "", w.replied(err)
+		return "", store.ForUser(err)
 	}
 	said, err := "", errUsage
 	if len(c.Args) >= cmd.low && len(c.Args) <= cmd.high && !slices.Contains(c.Args, "-h") && !slices.Contains(c.Args, "--help") {
@@ -121,7 +121,7 @@ func (w *Window) Command(ctx context.Context, c Call) (string, error) {
 	case errors.Is(err, store.ErrLetGo):
 		return "", store.Refuse("%s. Go on in this session, and ask them here what you need from them", store.ErrLetGo)
 	case err != nil:
-		return "", w.replied(err)
+		return "", store.ForUser(err)
 	case said == "":
 		return "ok", nil
 	}
@@ -288,7 +288,7 @@ func (w *Window) answersReport(t store.Task, minutes int) string {
 	if said == "" {
 		said = "ok."
 	}
-	return said + "\n" + fmt.Sprintf(leftOut, minutes, pace.Guess(), pace.Ran(w.now())/60)
+	return said + "\n" + fmt.Sprintf(leftOut, minutes, pace.Guess(), pace.Ran(w.live.Now())/60)
 }
 
 func (w *Window) stage(ctx context.Context, c Call) (string, error) {
@@ -477,15 +477,7 @@ func (w *Window) history(ctx context.Context, c Call) (string, error) {
 	if logs == "" {
 		logs = "No log of an earlier conversation is left."
 	}
-	return w.wholly(strings.Join(append(history.Told(lines, true, w.Now().Location()), logs), "\n\n")), nil
-}
-
-// wholly has a long record read to its end, since an agent may see only its start.
-func (w *Window) wholly(record string) string {
-	if utf8.RuneCountInString(record) <= history.ShownMax {
-		return record
-	}
-	return w.Words.ReadAll() + "\n\n" + record
+	return history.Whole(strings.Join(append(history.Told(lines, true, w.Now().Location()), logs), "\n\n"), w.Words.ReadAll()), nil
 }
 
 // open starts a task that the user asked a session for and that is none of its own work.
@@ -634,7 +626,7 @@ func (w *Window) typedTo(ctx context.Context, c Call, copied string) (string, er
 func (w *Window) startsIn(folder string) (string, error) {
 	all := w.Sessions.Projects(w.last.Load().projects)
 	if !slices.Contains(all, folder) {
-		called, listed := w.called(all), slices.Clone(all)
+		called, listed := w.maker.Called(all), slices.Clone(all)
 		for i, project := range listed {
 			if name := called[project]; name != "" {
 				listed[i] += " (called " + name + ")"
@@ -662,7 +654,7 @@ func (w *Window) tellTask(ctx context.Context, c Call) (string, error) {
 	if id == from.ID {
 		return "", store.Refuse("Task %d is your own", id)
 	}
-	to, l, err := w.taskNow(ctx, id)
+	to, l, err := w.maker.TaskNow(ctx, id)
 	if err != nil {
 		return "", err
 	}

@@ -27,7 +27,7 @@ func (b *bench) bBossReads() {
 	b.t.Helper()
 	b.bRead(b.bBoss())
 	time.Sleep(time.Second)
-	b.turns[b.talks[b.pane(b.hub)]] = &agents.Turn{State: agents.Ended, Started: b.now() - 1, Ended: b.now()}
+	b.turns[b.claudes[b.pane(b.hub)]] = &agents.Turn{State: agents.Ended, Started: b.live.Now() - 1, Ended: b.live.Now()}
 }
 
 // bUnreported is a task whose turn ended with these words and no report.
@@ -42,7 +42,7 @@ func (b *bench) bUnreported(title, said string) store.Task {
 
 func (b *bench) bEntry(id int64) store.Entry {
 	b.t.Helper()
-	res, err := b.entry(b.ctx(), id)
+	res, err := b.talks.Entry(b.ctx(), id)
 	require.NoError(b.t, err)
 	return res
 }
@@ -238,7 +238,7 @@ func TestWindow_QuestionIsNotToldAgainWhileASubagentWorksOnIt(t *testing.T) {
 		b.turns["boss"].State = agents.Stopped
 		require.NoError(t, b.Store.KeepAgent(b.ctx(), store.ChatAgent{Window: b.id, Chat: chat, ID: "a17", Conversation: "boss"}, 8))
 		time.Sleep(time.Second)
-		seen := b.now()
+		seen := b.live.Now()
 		b.coder.SubagentSeenFunc = func(conversation, subagent string) float64 {
 			assert.Equal(t, []string{"boss", "a17"}, []string{conversation, subagent})
 			return seen
@@ -382,7 +382,7 @@ func TestWindow_TurnTheUserAnsweredInItsSessionIsNoQuestion(t *testing.T) {
 		task := b.bUnreported("fix the lexer", "Shall I merge it?")
 		time.Sleep(time.Second)
 		b.works(task)
-		b.bTurn(task.Pane).Typed = []agents.Text{{Text: "yes", At: b.now()}}
+		b.bTurn(task.Pane).Typed = []agents.Text{{Text: "yes", At: b.live.Now()}}
 		b.after(time.Minute)
 		b.after(time.Minute)
 		assert.Zero(t, b.bTask(task.ID).Need)

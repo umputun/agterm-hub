@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/web/mocks"
@@ -315,7 +316,7 @@ func TestServer_WhatIsDoneInATaskTakesItOverFirst(t *testing.T) {
 			return "sent", nil
 		},
 		AnsweredFunc: func(_ context.Context, task int64) { order = append(order, fmt.Sprintf("answered %d", task)) },
-		SendFunc:     func(context.Context, board.Send) (store.Entry, error) { return store.Entry{ID: 9, Chat: 4}, nil },
+		SendFunc:     func(context.Context, mail.Send) (store.Entry, error) { return store.Entry{ID: 9, Chat: 4}, nil },
 		OpenFilesFunc: func(_ context.Context, task int64) error {
 			order = append(order, fmt.Sprintf("files of %d", task))
 			return nil

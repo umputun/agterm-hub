@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/store"
@@ -103,4 +104,12 @@ func Logs(a agents.Agent, conversations []string) string {
 		return ""
 	}
 	return "Logs of the earlier conversations, long, so search them and never read one whole:\n" + strings.Join(paths, "\n")
+}
+
+// Whole puts a request to read all of it before a long record, since an agent may see only its start.
+func Whole(record, request string) string {
+	if utf8.RuneCountInString(record) <= ShownMax {
+		return record
+	}
+	return request + "\n\n" + record
 }

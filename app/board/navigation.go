@@ -19,7 +19,6 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
-	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -87,7 +86,7 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 		return fmt.Errorf("show the session over the page: %w", err)
 	}
 	// agterm does this by itself only for a session it selects
-	w.wakeTask(ctx, task, l)
+	w.delivery.WakeTask(ctx, task, l)
 	return nil
 }
 
@@ -95,7 +94,7 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 func (w *Window) OpenFiles(ctx context.Context, task int64) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
-	t, l, err := w.taskNow(ctx, task)
+	t, l, err := w.maker.TaskNow(ctx, task)
 	if err != nil {
 		return err
 	}
@@ -120,7 +119,7 @@ func (w *Window) Jump(ctx context.Context, task int64) error {
 
 // sessionOf is the open session of a task, and the look it was found in.
 func (w *Window) sessionOf(ctx context.Context, task int64) (*agterm.Session, *live.Look, error) {
-	t, l, err := w.taskNow(ctx, task)
+	t, l, err := w.maker.TaskNow(ctx, task)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -241,7 +240,7 @@ func (w *Window) BringUp(ctx context.Context, task int64, front bool) error {
 	own := l.Sessions[w.Hub.Session]
 	switch {
 	case own == nil:
-		return errNoHub
+		return live.ErrNoHub
 	case l.Tree.PageCovered(*own):
 		return errCovered
 	case front:
@@ -252,7 +251,7 @@ func (w *Window) BringUp(ctx context.Context, task int64, front bool) error {
 		return errNotInFront
 	}
 	// the page does it only for a task that was not open, and up to a second from here
-	w.pilot.clocks.Again(task, w.now())
+	w.pilot.clocks.Again(task, w.live.Now())
 	asked := &wish{id: w.wishes.Add(1), task: task, done: make(chan struct{}, 1)}
 	w.wish.Store(asked)
 	defer w.wish.CompareAndSwap(asked, nil)
@@ -320,17 +319,11 @@ func (w *Window) OpenProject(ctx context.Context, project string) error {
 		return err
 	}
 	for _, s := range w.live.TopLevel(l) {
-		if !slices.Contains(w.Settings().SkipWorkspaces, s.Workspace) && projectOf(s.Cwd) == project {
+		if !slices.Contains(w.Settings().SkipWorkspaces, s.Workspace) && w.maker.ProjectOf(s.Cwd) == project {
 			return w.selectSession(ctx, s.ID)
 		}
 	}
 	return store.RefusedError("No session of this project is open")
-}
-
-// projectOf is the checkout of a folder, or the folder itself: a project need not be a checkout.
-func projectOf(folder string) string {
-	folder = cmp.Or(folder, "/")
-	return cmp.Or(sessions.Checkout(folder), folder)
 }
 
 // Reveal shows a file in Finder, which opens and runs nothing of it. A bare name is a picture of this page.

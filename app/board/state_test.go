@@ -483,7 +483,7 @@ func TestWindow_BoxOffersTheSkillsOfTheOpenTask(t *testing.T) {
 		assert.Equal(t, []string{"own"}, names(99))
 		b.skills[task.Conversation] = []agents.Skill{{Name: "app"}}
 		assert.Equal(t, []string{"app"}, names(task.ID))
-		b.talks[b.pane(b.hub)] = ""
+		b.claudes[b.pane(b.hub)] = ""
 		assert.Empty(t, names(0))
 	})
 }

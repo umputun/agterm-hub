@@ -21,7 +21,7 @@ func TestRecords_FindsTasks(t *testing.T) {
 		lexer, parser := b.task("fix the lexer"), b.task("Review app PR 5")
 		b.says(lexer, "stage", "planning", "the numbers of commit 1234 first")
 		b.says(parser, "finish", "Approved, see https://github.com/owner/app/pull/5#comment and MR notes")
-		require.NoError(t, b.Store.KeepSaid(b.ctx(), b.taskAt(lexer.ID), "a remark nobody finds", b.now()))
+		require.NoError(t, b.Store.KeepSaid(b.ctx(), b.taskAt(lexer.ID), "a remark nobody finds", b.live.Now()))
 		r := b.records(lexer.Session)
 
 		tests := []struct {
@@ -62,7 +62,7 @@ func TestRecords_ShowsOneTask(t *testing.T) {
 		said, err := r.Task(b.ctx(), task.ID)
 		require.NoError(t, err)
 		assert.True(t, strings.HasPrefix(said, b.wordsFor("claude").Past()+"\n\ntask 1: fix the lexer\n"+b.project+", begun "), said)
-		assert.Contains(t, said, "Result, "+history.Stamp(b.now(), b.Now().Location())+":\n> fixed")
+		assert.Contains(t, said, "Result, "+history.Stamp(b.live.Now(), b.Now().Location())+":\n> fixed")
 		assert.Contains(t, said, "read one whole:\n/logs/"+task.Conversation+".jsonl")
 
 		for range 200 {

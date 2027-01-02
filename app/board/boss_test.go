@@ -162,10 +162,10 @@ func TestWindow_TheSupervisorForwards(t *testing.T) {
 		assert.Contains(t, b.boss("forward", num(e.ID), num(task.ID)), "is not open")
 
 		gone := b.types(store.ViewTasks, "one more thing")
-		log := b.talks[task.Pane]
-		b.talks[task.Pane] = ""
+		log := b.claudes[task.Pane]
+		b.claudes[task.Pane] = ""
 		assert.Equal(t, "refused: "+live.ErrUnheard.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
-		b.talks[task.Pane] = log
+		b.claudes[task.Pane] = log
 		b.app.Close(task.Session)
 		assert.Equal(t, "refused: "+errGone.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
 	})

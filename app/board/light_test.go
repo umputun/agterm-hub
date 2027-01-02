@@ -13,6 +13,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
@@ -34,7 +35,7 @@ func (b *bench) aLight() string {
 // aTypes has the user send a text to the supervisor, which reads it, and gives its number.
 func (b *bench) aTypes(view string) int64 {
 	b.t.Helper()
-	_, err := b.Send(b.ctx(), Send{View: view, Text: "what runs?"})
+	_, err := b.Send(b.ctx(), mail.Send{View: view, Text: "what runs?"})
 	require.NoError(b.t, err)
 	b.takes(b.live.Supervisor())
 	lines, err := b.Store.Newest(b.ctx(), b.id, 1, store.Filter{NoTask: true, Authors: []string{store.AuthorUser}})
@@ -46,7 +47,7 @@ func (b *bench) aTypes(view string) int64 {
 // aSaysBack has the supervisor say something about a text, in answer to it or as an open question.
 func (b *bench) aSaysBack(entry int64, kind, text string) {
 	b.t.Helper()
-	e, err := b.entry(b.ctx(), entry)
+	e, err := b.talks.Entry(b.ctx(), entry)
 	require.NoError(b.t, err)
 	b.aLine(store.Entry{View: e.View, Chat: e.Chat, Author: store.AuthorSupervisor, Kind: store.KindText, Text: text, ReplyTo: entry, Context: kind})
 }
@@ -68,7 +69,7 @@ func TestWindow_TheLightSaysHowTheTasksStand(t *testing.T) {
 		assert.Equal(t, agterm.StatusBlocked, b.aLight())
 		b.aFinishes(two, store.Report{Text: "fixed"})
 		assert.Equal(t, agterm.StatusBlocked, b.aLight())
-		_, err := b.Send(b.ctx(), Send{View: store.ViewTasks, Task: one.ID, Conversation: one.Conversation, Need: asked, Text: "the first"})
+		_, err := b.Send(b.ctx(), mail.Send{View: store.ViewTasks, Task: one.ID, Conversation: one.Conversation, Need: asked, Text: "the first"})
 		require.NoError(t, err)
 		assert.Equal(t, agterm.StatusActive, b.aLight())
 		b.takes(one)
@@ -166,7 +167,7 @@ func TestWindow_WhatIsPutAsideAsksForNothingAndIsNotGreen(t *testing.T) {
 		task := b.task("fix the lexer")
 		id := b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft", Content: "text"})
 		require.Equal(t, agterm.StatusBlocked, b.aLight())
-		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.Later = b.now() })
+		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.Later = b.live.Now() })
 		assert.Equal(t, agterm.StatusIdle, b.aLight())
 		other := b.aAdded("PR #7", false)
 		b.aFinishes(other, store.Report{Text: "read"})
@@ -182,7 +183,7 @@ func TestWindow_AQuietTaskLightsNothingUntilItStops(t *testing.T) {
 		b.aFinishes(task, store.Report{Text: "read"})
 		require.Equal(t, agterm.StatusCompleted, b.aLight())
 		turn := b.aTurn(quiet)
-		turn.State, turn.Cut, turn.Ended = agents.Stopped, agents.APIError, b.now()
+		turn.State, turn.Cut, turn.Ended = agents.Stopped, agents.APIError, b.live.Now()
 		b.aRests(quiet)
 		b.round()
 		assert.Equal(t, agterm.StatusIdle, b.aLight())
@@ -264,7 +265,7 @@ func TestWindow_AChatThatWasClearedIsNoWorkThatEnded(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		id := b.aTypes(store.ViewChat)
 		require.Equal(t, agterm.StatusActive, b.aLight())
-		e, err := b.entry(b.ctx(), id)
+		e, err := b.talks.Entry(b.ctx(), id)
 		require.NoError(t, err)
 		require.NoError(t, b.ClearChat(b.ctx(), e.Chat))
 		assert.Equal(t, agterm.StatusIdle, b.aLight())
@@ -278,7 +279,7 @@ func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		boss, status := b.live.Supervisor(), agterm.StatusActive
 		b.coder.StatusFunc = func(string) string { return status }
-		b.turns[b.talks[boss.Pane]] = &agents.Turn{State: agents.Running, Started: b.now()}
+		b.turns[b.claudes[boss.Pane]] = &agents.Turn{State: agents.Running, Started: b.live.Now()}
 		assert.Equal(t, agterm.StatusActive, b.aLight())
 		status = agterm.StatusBlocked
 		assert.Equal(t, agterm.StatusBlocked, b.aLight())
@@ -288,10 +289,10 @@ func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 		assert.Equal(t, agterm.StatusBlocked, b.aLight(), "a prompt under the page that no hook tells of")
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return false }
 		status = agterm.StatusIdle
-		b.aTurn(boss).State, b.aTurn(boss).Ended = agents.Ended, b.now()
+		b.aTurn(boss).State, b.aTurn(boss).Ended = agents.Ended, b.live.Now()
 		assert.Equal(t, agterm.StatusIdle, b.aLight())
 
-		b.talks[boss.Pane] = ""
+		b.claudes[boss.Pane] = ""
 		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, _, session string) (bool, error) {
 			return session == b.hub, nil
 		}
@@ -332,7 +333,7 @@ func TestWindow_SnoozingOrPausingTheLastWorkLightsNoEarlierResultGreen(t *testin
 	t.Parallel()
 	put := map[string]func(b *bench, t store.Task){
 		"snooze": func(b *bench, t store.Task) {
-			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
+			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
 		},
 		"pause": func(b *bench, t store.Task) {
 			require.NoError(b.t, b.StopOne(b.ctx(), Stop{Task: t.ID, Session: t.Session, Conversation: t.Conversation, Parent: b.home}, pickPause))
@@ -354,7 +355,7 @@ func TestWindow_SnoozingOrPausingTheLastWorkLightsNoEarlierResultGreen(t *testin
 func TestWindow_ASnoozedTaskAsksForNothing(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
+		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
 		b.aNeeds(task, "Red?")
 		assert.Equal(t, agterm.StatusIdle, b.aLight())
 		assert.Equal(t, rows.Needs, b.rowAt(task.ID).State)

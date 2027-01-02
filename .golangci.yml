@@ -166,17 +166,18 @@ linters:
     unparam:
       check-exported: true
     wrapcheck:
+      ignore-package-globs:
+        - github.com/umputun/agterm-hub/app/board/* # the parts of the board say themselves what they did
       extra-ignore-sigs:
         - store.RefusedError # words for the user, which nothing may stand before
         - app/store.Refuse(
+        - app/store.ForUser( # these three wrap what they pass on
+        - app/store.IgnoreLate(
+        - app/store.IgnoreMissing(
         - context.Context).Err()
         - context.Cause(
         - parallel.Do( # the error of the caller itself
-        # the parts of the board say themselves what they did, and so do these two of the store
-        - app/board/live.Reader)
-        - app/board/rows.Maker)
-        - app/board/history.Days)
-        - Store).Listed(
+        - Store).Listed( # says itself what it did
         - Store).LinesOf(
     revive:
       rules:

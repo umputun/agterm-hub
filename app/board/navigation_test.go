@@ -18,6 +18,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/mocks"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -299,7 +300,7 @@ func TestWindow_OpenSessionStaysOnAPageOfAnotherMac(t *testing.T) {
 func TestWindow_OpenSessionEndsItsSnooze(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
 		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
 		s, _ := b.app.Session(task.Session)
 		assert.Zero(t, s.SnoozedUntil)
@@ -388,7 +389,7 @@ func TestWindow_TaskThatCannotTakeATextIsNotBroughtUp(t *testing.T) {
 		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "HIS", Kind: "text"}} })
 		require.ErrorIs(t, b.BringUp(b.ctx(), task.ID, true), errCovered)
 		b.app.Close(b.hub)
-		require.ErrorIs(t, b.BringUp(b.ctx(), task.ID, true), errNoHub)
+		require.ErrorIs(t, b.BringUp(b.ctx(), task.ID, true), live.ErrNoHub)
 		b.last.Store(&snapshot{})
 		require.ErrorIs(t, b.BringUp(b.ctx(), task.ID, true), errNotReady)
 	})

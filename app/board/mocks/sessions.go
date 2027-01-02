@@ -18,6 +18,9 @@ import (
 //
 //		// make and configure a mocked board.Sessions
 //		mockedSessions := &SessionsMock{
+//			CheckoutFunc: func(folder string) string {
+//				panic("mock out the Checkout method")
+//			},
 //			LimitsFunc: func(ctx context.Context) (sessions.Limits, error) {
 //				panic("mock out the Limits method")
 //			},
@@ -43,6 +46,9 @@ import (
 //
 //	}
 type SessionsMock struct {
+	// CheckoutFunc mocks the Checkout method.
+	CheckoutFunc func(folder string) string
+
 	// LimitsFunc mocks the Limits method.
 	LimitsFunc func(ctx context.Context) (sessions.Limits, error)
 
@@ -63,6 +69,11 @@ type SessionsMock struct {
 
 	// calls tracks calls to the methods.
 	calls struct {
+		// Checkout holds details about calls to the Checkout method.
+		Checkout []struct {
+			// Folder is the folder argument value.
+			Folder string
+		}
 		// Limits holds details about calls to the Limits method.
 		Limits []struct {
 			// Ctx is the ctx argument value.
@@ -106,12 +117,45 @@ type SessionsMock struct {
 			Task store.Task
 		}
 	}
+	lockCheckout   sync.RWMutex
 	lockLimits     sync.RWMutex
 	lockOpen       sync.RWMutex
 	lockProjects   sync.RWMutex
 	lockReopen     sync.RWMutex
 	lockTrust      sync.RWMutex
 	lockWorkFolder sync.RWMutex
+}
+
+// Checkout calls CheckoutFunc.
+func (mock *SessionsMock) Checkout(folder string) string {
+	if mock.CheckoutFunc == nil {
+		panic("SessionsMock.CheckoutFunc: method is nil but Sessions.Checkout was just called")
+	}
+	callInfo := struct {
+		Folder string
+	}{
+		Folder: folder,
+	}
+	mock.lockCheckout.Lock()
+	mock.calls.Checkout = append(mock.calls.Checkout, callInfo)
+	mock.lockCheckout.Unlock()
+	return mock.CheckoutFunc(folder)
+}
+
+// CheckoutCalls gets all the calls that were made to Checkout.
+// Check the length with:
+//
+//	len(mockedSessions.CheckoutCalls())
+func (mock *SessionsMock) CheckoutCalls() []struct {
+	Folder string
+} {
+	var calls []struct {
+		Folder string
+	}
+	mock.lockCheckout.RLock()
+	calls = mock.calls.Checkout
+	mock.lockCheckout.RUnlock()
+	return calls
 }
 
 // Limits calls LimitsFunc.

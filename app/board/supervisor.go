@@ -76,7 +76,7 @@ func (w *Window) tell(ctx context.Context, e store.Entry, b bossNow, l *live.Loo
 		return m.Kind != store.MailJob || m.Conversation != b.Conversation
 	})
 	// the supervisor could not take a text for so long that it goes back
-	late := e.Author == store.AuthorUser && b.why != nil && !errors.Is(b.why, live.ErrReturning) && w.now() > e.Created+rows.StartSeconds
+	late := e.Author == store.AuthorUser && b.why != nil && !errors.Is(b.why, live.ErrReturning) && w.live.Now() > e.Created+rows.StartSeconds
 	if len(mail) > 0 {
 		if done, err := w.toldBefore(ctx, e, mail[len(mail)-1], b, late); err != nil || done {
 			return err
@@ -92,12 +92,12 @@ func (w *Window) tell(ctx context.Context, e store.Entry, b bossNow, l *live.Loo
 		}
 		if _, err := w.Store.Post(ctx, store.Message{Kind: store.MailJob, Text: text, Session: b.Session, Pane: b.Pane, Conversation: b.Conversation, Log: e.ID,
 			Out: true}); err != nil {
-			return w.stored(err)
+			return store.IgnoreLate(err)
 		}
 		w.live.Boss().Notify(b.Pane, false)
 	case late:
 		_, err := w.Store.FailEntry(ctx, w.id, e.ID, supervisorDown+": "+b.why.Error())
-		return w.stored(err)
+		return store.IgnoreLate(err)
 	}
 	return nil
 }
@@ -105,26 +105,19 @@ func (w *Window) tell(ctx context.Context, e store.Entry, b bossNow, l *live.Loo
 // toldBefore tells whether the last mail about a line still stands, and ends what came of it.
 func (w *Window) toldBefore(ctx context.Context, e store.Entry, last store.Message, b bossNow, late bool) (bool, error) {
 	switch {
-	case last.Delivered == nil || !workEnded(b.turn) || b.turn.Ended <= *last.Delivered:
+	case last.Delivered == nil || !live.WorkEnded(b.turn) || b.turn.Ended <= *last.Delivered:
 		if late {
 			// this fails the line only when the supervisor has not picked the mail up at this moment
-			return true, w.stored(w.Store.FailMessage(ctx, last.ID, supervisorDown+": "+b.why.Error()))
+			return true, store.IgnoreLate(w.Store.FailMessage(ctx, last.ID, supervisorDown+": "+b.why.Error()))
 		}
 		return true, nil
 	case e.Kind == store.KindText && e.View == store.ViewChat && w.subagentWorks(ctx, e.Chat, *last.Delivered, b):
 		return true, nil
 	case e.Kind == store.KindAnswer && b.turn.State == agents.Ended:
 		_, err := w.Store.SettleEntry(ctx, w.id, e.ID)
-		return true, w.stored(err)
+		return true, store.IgnoreLate(err)
 	}
 	return false, nil
-}
-
-func (w *Window) stored(err error) error {
-	if err == nil || errors.Is(err, store.ErrNotFound) || store.IsRefused(err) {
-		return nil
-	}
-	return fmt.Errorf("write the record: %w", err)
 }
 
 // subagentWorks tells whether a subagent works on a text of a chat that the supervisor got at since, or asks the user for a
@@ -139,7 +132,7 @@ func (w *Window) subagentWorks(ctx context.Context, chat int64, since float64, b
 		return false
 	}
 	seen := w.live.Boss().SubagentSeen(b.found.Conversation, subagent)
-	return seen > since && w.now() < seen+rows.RunsSeconds
+	return seen > since && w.live.Now() < seen+rows.RunsSeconds
 }
 
 // waitsForAnswer tells whether a session still owes an answer for a text, or the supervisor has one to read.
@@ -171,12 +164,12 @@ func (w *Window) letGo(ctx context.Context, e store.Entry, failure string) error
 	if e.Kind == store.KindTurn {
 		t, err := w.Store.Listed(ctx, w.id, e.Task)
 		if err != nil {
-			return w.stored(err)
+			return store.IgnoreLate(err)
 		}
 		if e.Reason == store.ReasonRuns && t.Need == 0 {
-			return w.stored(w.Store.DropTurn(ctx, e.Task))
+			return store.IgnoreLate(w.Store.DropTurn(ctx, e.Task))
 		}
-		return w.stored(w.Store.Surface(ctx, e, cmp.Or(e.Text, turnUnknown)))
+		return store.IgnoreLate(w.Store.Surface(ctx, e, cmp.Or(e.Text, turnUnknown)))
 	}
 	about, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: e.ID})
 	if err != nil {
@@ -192,7 +185,7 @@ func (w *Window) letGo(ctx context.Context, e store.Entry, failure string) error
 		reason = partly
 	}
 	_, err = w.Store.FailEntry(ctx, w.id, e.ID, reason)
-	return w.stored(err)
+	return store.IgnoreLate(err)
 }
 
 // told is what the supervisor reads about an open line.
@@ -201,11 +194,11 @@ func (w *Window) told(ctx context.Context, e store.Entry, again bool, l *live.Lo
 	case store.KindTurn:
 		return w.toldTurn(ctx, e, l)
 	case store.KindAnswer:
-		ask, err := w.entry(ctx, e.ReplyTo)
+		ask, err := w.talks.Entry(ctx, e.ReplyTo)
 		if err != nil {
 			return "", err
 		}
-		about, err := w.entry(ctx, ask.ReplyTo)
+		about, err := w.talks.Entry(ctx, ask.ReplyTo)
 		if err != nil {
 			return "", err
 		}
@@ -271,7 +264,7 @@ func (w *Window) toldTurn(ctx context.Context, e store.Entry, l *live.Look) (str
 			res += "\n\nIt reported before that it is finalizing:\n\n" + words.Quoted(said[0].Text)
 		}
 	}
-	asked, err := w.entry(ctx, t.Need)
+	asked, err := w.talks.Entry(ctx, t.Need)
 	if err != nil || asked.ID == 0 {
 		return res, err
 	}
@@ -380,10 +373,10 @@ func (w *Window) surfaceUnheard(ctx context.Context, l *live.Look) error {
 	case why == nil:
 		w.deafSince = 0
 	case w.deafSince == 0:
-		w.deafSince = w.now()
+		w.deafSince = w.live.Now()
 	}
 	// one that just started, or is between two turns, takes no mail for a moment
-	deaf := why != nil && w.now() > w.deafSince+rows.StartSeconds
+	deaf := why != nil && w.live.Now() > w.deafSince+rows.StartSeconds
 	for _, r := range w.rows {
 		turns, err := w.Store.Newest(ctx, w.id, 1, store.Filter{Tasks: []int64{r.ID}, Kinds: []string{store.KindTurn}, States: []string{store.StateOpen, store.StateFailed}})
 		if err != nil {
@@ -413,7 +406,7 @@ func (w *Window) surfaceUnheard(ctx context.Context, l *live.Look) error {
 		case shows && (deaf || failed):
 			err = w.Store.Surface(ctx, turn, cmp.Or(turn.Text, turnUnknown))
 		}
-		if err = w.stored(err); err != nil {
+		if err = store.IgnoreLate(err); err != nil {
 			return err
 		}
 	}

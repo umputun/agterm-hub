@@ -131,3 +131,29 @@ func (r *Reader) Asks(ctx context.Context, t store.Task, s Found, turn agents.Tu
 	_, asks := r.Stands(s.Session, turn)
 	return asks && !r.p.Dialogs.LeftOver(ctx, st) && !r.PanelWaits(s, turn, true)
 }
+
+// WorkEnded tells whether the last turn of a session is over.
+func WorkEnded(t agents.Turn) bool {
+	return t.State == agents.Ended || t.State == agents.Stopped
+}
+
+// WentOn tells whether the user typed in a finished task's session since its result, or can have.
+func (r *Reader) WentOn(t store.Task) (bool, error) {
+	if t.Result == 0 {
+		return false, nil
+	}
+	turn, err := r.TurnNow(t, true)
+	if err != nil {
+		return false, err
+	}
+	return r.WentOnIn(t, turn), nil
+}
+
+// WentOnIn tells it from a turn that was read already, with what the user typed. What was read need not reach back to the
+// result. Once true it stays so.
+func (r *Reader) WentOnIn(t store.Task, turn agents.Turn) bool {
+	if max(turn.LastTyped().At, turn.Since) > t.Reported {
+		r.went[t.Result] = true
+	}
+	return r.went[t.Result]
+}

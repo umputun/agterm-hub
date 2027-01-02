@@ -15,6 +15,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -84,7 +85,7 @@ func TestWindow_WhatShowsOverAResultBeginsTheFiveMinutesAgain(t *testing.T) {
 			return func() {}
 		},
 		"a snooze": func(b *bench, t store.Task) func() {
-			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 1e6 })
+			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 1e6 })
 			return func() { b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = 0 }) }
 		},
 	} {
@@ -201,12 +202,12 @@ func TestWindow_ATaskTheUserLeftStaysWhileItsSessionWaits(t *testing.T) {
 			return func() { b.aTurn(t).Ask = nil }
 		},
 		"a snooze": func(b *bench, t store.Task) func() {
-			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 1e6 })
+			b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 1e6 })
 			return func() { b.aSession(t, func(s *agtermtest.Session) { s.SnoozedUntil = 0 }) }
 		},
 		"a row that cannot be read": func(b *bench, t store.Task) func() {
 			b.aReads(func(conversation string, typed bool) (agents.Turn, error) {
-				if conversation == b.talks[t.Pane] {
+				if conversation == b.claudes[t.Pane] {
 					return agents.Turn{}, errors.New("no log")
 				}
 				return b.turnOf(conversation, typed)
@@ -424,7 +425,7 @@ func TestWindow_ARoundWithoutItsHubTellsNobody(t *testing.T) {
 		b.dialogs.DrawnFunc = func(context.Context, screen.Status) bool { return true }
 		rung := len(b.rung)
 		b.app.Close(b.hub)
-		require.ErrorIs(t, b.Round(b.ctx()), errNoHub)
+		require.ErrorIs(t, b.Round(b.ctx()), live.ErrNoHub)
 		assert.Len(t, b.rung, rung)
 	})
 }

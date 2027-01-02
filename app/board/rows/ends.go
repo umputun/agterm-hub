@@ -28,11 +28,11 @@ func (m *Maker) answerDue(session string, turn agents.Turn) bool {
 // lastWork is when the session took the last text of the user or of a program, and when it took the last work.
 func (m *Maker) lastWork(ctx context.Context, t store.Task) (users, all float64, err error) {
 	if users, err = m.p.Store.LastDelivered(ctx, t.ID, store.MailUser, store.MailForward, store.MailPilot, store.MailProgram); err != nil {
-		return 0, 0, err //nolint:wrapcheck // the caller says what was read
+		return 0, 0, err
 	}
 	if t.Source == "" {
 		all, err = m.p.Store.LastDelivered(ctx, t.ID)
-		return users, all, err //nolint:wrapcheck // the caller says what was read
+		return users, all, err
 	}
 	// a session that was added had its work before anything was sent to it, and how to finish is no work
 	return users, cmp.Or(users, t.Created), nil
@@ -139,4 +139,14 @@ func (m *Maker) Briefed(ctx context.Context) (map[int64]bool, error) {
 		}
 	}
 	return res, nil
+}
+
+// Alive tells whether a task is unfinished work in a session the hub opened, which other ones may write to. One whose turn
+// was cut off is not: a line typed into its box would start it again.
+func (m *Maker) Alive(t store.Task, lines []store.Entry, l *live.Look) bool {
+	if t.ID == 0 || t.Archived > 0 || m.Stops(t, l, nil) != StopsClose {
+		return false
+	}
+	turn, err := m.p.Live.TurnNow(t, false)
+	return err == nil && turn.State != agents.Stopped && store.Handed(lines).State != store.StateFailed
 }

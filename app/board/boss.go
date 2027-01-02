@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -84,7 +83,7 @@ func (w *Window) lookAround(ctx context.Context, _ Call) (string, error) {
 		return "", err
 	}
 	res := overview{Projects: w.Sessions.Projects(w.last.Load().projects)}
-	res.Called = w.called(res.Projects)
+	res.Called = w.maker.Called(res.Projects)
 	if err := w.seeTasks(ctx, &res); err != nil {
 		return "", err
 	}
@@ -99,17 +98,6 @@ func (w *Window) lookAround(ctx context.Context, _ Call) (string, error) {
 		return "", fmt.Errorf("write what there is: %w", err)
 	}
 	return strings.TrimSpace(out.String()), nil
-}
-
-// called are the names on the page of the projects whose folder has another, each with its workspace.
-func (w *Window) called(projects []string) map[string]string {
-	res := map[string]string{}
-	for _, project := range projects {
-		if w.maker.NameOf(project) != filepath.Base(project) {
-			res[project] = w.maker.PlaceOf(project)
-		}
-	}
-	return res
 }
 
 func (w *Window) seeTasks(ctx context.Context, res *overview) error {
@@ -219,7 +207,7 @@ func (w *Window) other(s *agterm.Session) (store.Task, bool) {
 	if conversation == "" {
 		return store.Task{}, false
 	}
-	res := store.Task{Window: w.id, Session: s.ID, Pane: s.PaneID(agterm.Left), Conversation: conversation, Agent: a.Name(), Project: projectOf(s.Cwd), Title: s.Context}
+	res := store.Task{Window: w.id, Session: s.ID, Pane: s.PaneID(agterm.Left), Conversation: conversation, Agent: a.Name(), Project: w.maker.ProjectOf(s.Cwd), Title: s.Context}
 	// a conversation that cannot be read leaves out what stands in it
 	turn, err := w.live.Turn(a, conversation, res.Title == "")
 	if err == nil {
@@ -236,7 +224,7 @@ func (w *Window) seeTalk(ctx context.Context, res *overview) error {
 	if err != nil {
 		return err
 	}
-	chats, err := w.chats(ctx)
+	chats, err := w.talks.Chats(ctx)
 	if err != nil {
 		return err
 	}
@@ -245,7 +233,7 @@ func (w *Window) seeTalk(ctx context.Context, res *overview) error {
 	for i, c := range chats {
 		shown[c.ID] = true
 		if i < recentMax {
-			res.Chats = append(res.Chats, chatSeen{Chat: c.ID, Talk: talkSeen(c.lines[max(0, len(c.lines)-toldLines):])})
+			res.Chats = append(res.Chats, chatSeen{Chat: c.ID, Talk: talkSeen(c.Lines[max(0, len(c.Lines)-toldLines):])})
 		}
 	}
 	open, err := w.Store.Entries(ctx, w.id, store.Filter{States: []string{store.StateOpen}, Authors: []string{store.AuthorUser}, NoTask: true})
@@ -304,7 +292,7 @@ func (w *Window) chat(ctx context.Context, c Call) (string, error) {
 	for i, e := range lines {
 		said[i] = fmt.Sprintf("entry %d, %s, %s:\n%s", e.ID, history.Stamp(e.Created, w.Now().Location()), who[i], words.Quoted(e.Text))
 	}
-	return w.wholly(strings.Join(said, "\n\n")), nil
+	return history.Whole(strings.Join(said, "\n\n"), w.Words.ReadAll()), nil
 }
 
 var agentID = regexp.MustCompile(`^[\w-]+$`)
@@ -439,7 +427,7 @@ func (w *Window) takes(ctx context.Context, t store.Task) (brief string, err err
 	closed := w.live.Closed(t, l)
 	gone := t.Stage == store.StageStopped || t.Moved() || t.Conversation != "" && !there && t.Result == 0
 	if t.Result > 0 && there && !gone {
-		if gone, err = w.wentOn(t); err != nil {
+		if gone, err = w.live.WentOn(t); err != nil {
 			return "", err
 		}
 	}
@@ -453,7 +441,7 @@ func (w *Window) takes(ctx context.Context, t store.Task) (brief string, err err
 	case t.Result > 0 && !there:
 		return "", live.ErrUnreadable
 	}
-	return "", w.keepWords(ctx, t, l)
+	return "", w.delivery.KeepWords(ctx, t, l)
 }
 
 // asked is the session a command names, when it can take a question or work now.

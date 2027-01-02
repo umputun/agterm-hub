@@ -760,3 +760,28 @@ func (r *Row) Public() string {
 	}
 	return "working"
 }
+
+// TaskNow is a task and the sessions as they are now.
+func (m *Maker) TaskNow(ctx context.Context, id int64) (store.Task, *live.Look, error) {
+	t, err := m.p.Store.Listed(ctx, m.p.Window, id)
+	if err != nil {
+		return t, nil, err
+	}
+	l, err := m.p.Live.Read(ctx)
+	if err != nil {
+		return t, nil, err
+	}
+	if m.p.Live.Own(l) == nil {
+		return t, nil, live.ErrNoHub
+	}
+	return t, l, nil
+}
+
+// RowNow is the row of a task with its lines as they are.
+func (m *Maker) RowNow(ctx context.Context, t store.Task, l *live.Look, sending bool) (*Row, error) {
+	lines, err := m.p.Store.Lines(ctx, m.p.Window, t.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read the lines of task %d: %w", t.ID, err)
+	}
+	return m.Row(ctx, t, l, lines, sending)
+}

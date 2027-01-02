@@ -22,7 +22,7 @@ import (
 func (b *bench) bPlain(name string) store.Caller {
 	id := b.app.AddSession(agtermtest.Session{Name: name, Workspace: "work", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 	b.runs(id, name)
-	b.turns[b.talks[b.pane(id)]] = &agents.Turn{State: agents.Ended, Started: b.now() - 60, Ended: b.now() - 50}
+	b.turns[b.claudes[b.pane(id)]] = &agents.Turn{State: agents.Ended, Started: b.live.Now() - 60, Ended: b.live.Now() - 50}
 	return store.Caller{Window: b.id, Session: id, Pane: b.pane(id), Conversation: name}
 }
 
@@ -42,12 +42,12 @@ func (b *bench) bAnswerOf(ask int64) string {
 	return b.bNewest(store.Filter{ReplyTo: ask, Kinds: []string{store.KindAnswer}}).Text
 }
 
-func (b *bench) bTurn(pane string) *agents.Turn { return b.turns[b.talks[pane]] }
+func (b *bench) bTurn(pane string) *agents.Turn { return b.turns[b.claudes[pane]] }
 
 // bStops has the turn of a session cut off.
 func (b *bench) bStops(t store.Task) {
 	turn := b.bTurn(t.Pane)
-	turn.State, turn.Ended, turn.Cut = agents.Stopped, b.now(), agents.Interrupted
+	turn.State, turn.Ended, turn.Cut = agents.Stopped, b.live.Now(), agents.Interrupted
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = "", nil })
 }
 
@@ -69,7 +69,7 @@ func TestWindow_MailIsOutOnlyOnceWhatComesFirstIsDone(t *testing.T) {
 		task := b.task("fix the lexer")
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "reads", Context: store.StageAnalyzing})
 		time.Sleep(time.Second)
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
 		b.round()
 		b.bForward(task.ID, "and the footer")
 		b.ends(task, "Delete the branch?")
@@ -80,7 +80,7 @@ func TestWindow_MailIsOutOnlyOnceWhatComesFirstIsDone(t *testing.T) {
 		s, _ := b.app.Session(task.Session)
 		assert.Zero(t, s.SnoozedUntil)
 
-		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
 		b.round()
 		s, _ = b.app.Session(task.Session)
 		assert.NotZero(t, s.SnoozedUntil, "snoozed again since")
@@ -150,7 +150,7 @@ func TestWindow_NoteStaysWhenItsCompanionsCannotBeReadAndHoldsUpNoOtherMail(t *t
 		l, err := b.live.Read(b.ctx())
 		require.NoError(t, err)
 		b.busy.Lock()
-		err = b.deliver(b.ctx(), l)
+		err = b.delivery.Deliver(b.ctx(), l)
 		b.busy.Unlock()
 		require.Error(t, err)
 		assert.Equal(t, []string{"and the footer"}, b.bGets(third))
@@ -195,7 +195,7 @@ func TestWindow_TextForASessionNoHookToldOfComesBackWithTheReason(t *testing.T) 
 		b.ends(task, "ok")
 		b.deaf[task.Pane] = true
 		b.bForward(task.ID, "make the title shorter")
-		b.talks[task.Pane] = ""
+		b.claudes[task.Pane] = ""
 		b.after(29 * time.Second)
 		assert.Empty(t, b.rowAt(task.ID).Unsent, "its Claude may only be starting again")
 		b.after(2 * time.Second)
@@ -238,11 +238,11 @@ func TestWindow_TextWaitsUntilTheHooksFoundTheNewServer(t *testing.T) {
 
 		b.ends(task, "ok")
 		b.restarts()
-		back := b.now() + 5
-		b.coder.TakesFunc = func(string, agents.Turn) bool { return b.now() > back }
+		back := b.live.Now() + 5
+		b.coder.TakesFunc = func(string, agents.Turn) bool { return b.live.Now() > back }
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "and the text too")))
 		b.after(20 * time.Second)
-		back = b.now() + 60
+		back = b.live.Now() + 60
 		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "and more")), live.ErrNotListening)
 	})
 }
@@ -278,7 +278,7 @@ func TestWindow_OnlyTheUsersOwnWordsWakeASessionThatWasCutOff(t *testing.T) {
 		task := b.task("fix the lexer")
 		other := b.bPlain("other")
 		entry := b.bTyped("and the footer")
-		typed := b.now()
+		typed := b.live.Now()
 		time.Sleep(time.Second)
 		b.bStops(task)
 		asked := map[string]float64{}
@@ -334,7 +334,7 @@ func TestWindow_QuestionSaidWhileTheOtherAgentWorksIsKeptBeforeATextGoes(t *test
 			turns := store.Filter{Tasks: []int64{task.ID}, Kinds: []string{store.KindTurn}, States: []string{store.StateOpen}}
 			assert.Zero(t, b.bNewest(turns).ID)
 			if way == "reply" {
-				require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "yes")), errUnseen)
+				require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "yes")), store.RefusedError("It said something that is not on the page yet. Press again once you see it"))
 				assert.Empty(t, b.bMail(task.Session))
 			} else {
 				b.bForward(task.ID, "and the footer")
@@ -399,7 +399,7 @@ func TestWindow_QuestionASessionAskedBeforeANoteIsKeptOnlyWhenTheUserCanAnswerIt
 			l, err := b.live.Read(b.ctx())
 			require.NoError(t, err)
 			b.busy.Lock()
-			err = b.deliver(b.ctx(), l)
+			err = b.delivery.Deliver(b.ctx(), l)
 			b.busy.Unlock()
 			require.NoError(t, err)
 			turn := b.bNewest(store.Filter{Tasks: []int64{task.ID}, Kinds: []string{store.KindTurn}})
@@ -412,16 +412,16 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 	const unclear = "(it was asked several things and ended its turn without an answer that can be told apart)"
 	inWindow(t, func(b *bench) {
 		saysFrom := func(to store.Caller, started float64, text string) {
-			turn := &agents.Turn{State: agents.Ended, Started: started, Ended: b.now() + 1, Reply: text}
+			turn := &agents.Turn{State: agents.Ended, Started: started, Ended: b.live.Now() + 1, Reply: text}
 			if text != "" {
-				turn.Said, turn.SaidAt = text, b.now()
+				turn.Said, turn.SaidAt = text, b.live.Now()
 			}
-			b.turns[b.talks[to.Pane]] = turn
+			b.turns[b.claudes[to.Pane]] = turn
 			b.after(2 * time.Second)
 		}
 		says := func(to store.Caller, text string) {
 			time.Sleep(time.Second)
-			saysFrom(to, b.now(), text)
+			saysFrom(to, b.live.Now(), text)
 		}
 		one := b.bPlain("one")
 		ask := b.bAsk(one, "done?")
@@ -436,7 +436,7 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 		b.bRead(one)
 		time.Sleep(time.Second)
 		turn := b.bTurn(one.Pane)
-		turn.Started, turn.Ended = b.now(), b.now()
+		turn.Started, turn.Ended = b.live.Now(), b.live.Now()
 		b.round()
 		assert.Equal(t, "(it ended its turn without an answer)", b.bAnswerOf(ask), "older words are no answer")
 
@@ -450,7 +450,7 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 		ask = b.bAsk(cut, "stuck?")
 		b.bRead(cut)
 		time.Sleep(time.Second)
-		b.turns[b.talks[cut.Pane]] = &agents.Turn{State: agents.Stopped, Started: b.now(), Ended: b.now()}
+		b.turns[b.claudes[cut.Pane]] = &agents.Turn{State: agents.Stopped, Started: b.live.Now(), Ended: b.live.Now()}
 		b.round()
 		assert.Equal(t, "(its turn was cut off before it answered)", b.bAnswerOf(ask))
 
@@ -462,7 +462,7 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 
 		unheard := b.bPlain("unheard")
 		ask = b.bAsk(unheard, "done?")
-		b.talks[unheard.Pane] = ""
+		b.claudes[unheard.Pane] = ""
 		b.after(29 * time.Second)
 		assert.Empty(t, b.bAnswerOf(ask))
 		b.after(2 * time.Second)
@@ -488,8 +488,8 @@ func TestWindow_SessionThatEndsItsTurnHasAnswered(t *testing.T) {
 		first = b.bAsk(goesOn, "done?")
 		b.bRead(goesOn)
 		time.Sleep(time.Second)
-		started := b.now()
-		b.turns[b.talks[goesOn.Pane]] = &agents.Turn{State: agents.Running, Started: started}
+		started := b.live.Now()
+		b.turns[b.claudes[goesOn.Pane]] = &agents.Turn{State: agents.Running, Started: started}
 		time.Sleep(time.Second)
 		_, err = b.Store.Answer(b.ctx(), goesOn, first, "yes")
 		require.NoError(t, err)

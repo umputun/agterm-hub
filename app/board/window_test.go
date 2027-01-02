@@ -52,8 +52,8 @@ type bench struct {
 	home    string // the session there, which gets the companions
 	others  []*Window
 
-	mu      sync.Mutex              // for talks, since a session opens beside a round
-	talks   map[string]string       // the conversation of the Claude in each pane
+	mu      sync.Mutex              // for claudes and robots, since a session opens beside a round
+	claudes map[string]string       // the conversation of the Claude in each pane
 	robots  map[string]string       // that of the robot in each pane
 	turns   map[string]*agents.Turn // by conversation
 	skills  map[string][]agents.Skill
@@ -90,7 +90,7 @@ func newBench(t testing.TB, app *agtermtest.App) *bench {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	b := &bench{t: t, app: app, dir: dir, project: filepath.Join(dir, "app"), drawn: true,
-		talks: map[string]string{}, robots: map[string]string{}, turns: map[string]*agents.Turn{}, deaf: map[string]bool{},
+		claudes: map[string]string{}, robots: map[string]string{}, turns: map[string]*agents.Turn{}, deaf: map[string]bool{},
 		prompts: map[string]screen.Prompt{}}
 	b.running, b.stop = context.WithCancel(t.Context())
 	require.NoError(t, os.MkdirAll(filepath.Join(b.project, ".git"), 0o700))
@@ -120,7 +120,7 @@ func (b *bench) restarts() {
 	b.t.Helper()
 	b.jobs.Wait()
 	p := b.Params
-	p.Since = b.now()
+	p.Since = b.live.Now()
 	b.Window = New(p)
 	b.round()
 }
@@ -196,7 +196,7 @@ func (b *bench) anAgent(name string, talks map[string]string) *agentmocks.AgentM
 }
 
 func (b *bench) stub() {
-	b.coder = b.anAgent("claude", b.talks)
+	b.coder = b.anAgent("claude", b.claudes)
 	b.coder.RecordFunc = func(conversation string) string { return "/logs/" + conversation + ".jsonl" }
 	b.coder.RunsFunc = func(args []string) bool {
 		name := config.Program(args)
@@ -231,6 +231,7 @@ func (b *bench) stub() {
 		TrustFunc:      func(context.Context, sessions.Place, string, string) (bool, error) { return false, nil },
 		LimitsFunc:     func(context.Context) (sessions.Limits, error) { return sessions.Limits{}, nil },
 		ProjectsFunc:   func(open []string) []string { return open },
+		CheckoutFunc:   new(sessions.Sessions).Checkout,
 	}
 	b.center = &mocks.CenterMock{
 		ShowingFunc:   func() bool { return false },
@@ -273,13 +274,13 @@ func (b *bench) runs(session, conversation string) {
 	pane := b.pane(session)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.talks[pane] = conversation
+	b.claudes[pane] = conversation
 }
 
 func (b *bench) talk(pane string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.talks[pane]
+	return b.claudes[pane]
 }
 
 func (b *bench) pane(session string) string {
@@ -391,15 +392,15 @@ func (b *bench) takes(t store.Task) []string {
 
 // works has the Claude of a task in the middle of a turn, and ends has it over with these words.
 func (b *bench) works(t store.Task) {
-	b.turns[t.Conversation] = &agents.Turn{State: agents.Running, Started: b.now()}
+	b.turns[t.Conversation] = &agents.Turn{State: agents.Running, Started: b.live.Now()}
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) {
 		s.Status, s.StatusPane, s.ActivePanes = agterm.StatusActive, agterm.Left, []string{agterm.Left}
 	})
 }
 
 func (b *bench) ends(t store.Task, said string) {
-	turn := b.turns[b.talks[t.Pane]]
-	turn.State, turn.Ended, turn.Said, turn.SaidAt, turn.Reply = agents.Ended, b.now(), said, b.now(), said
+	turn := b.turns[b.claudes[t.Pane]]
+	turn.State, turn.Ended, turn.Said, turn.SaidAt, turn.Reply = agents.Ended, b.live.Now(), said, b.live.Now(), said
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = agterm.StatusCompleted, nil })
 }
 

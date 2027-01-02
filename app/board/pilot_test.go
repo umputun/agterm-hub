@@ -16,6 +16,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/autopilot"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -56,7 +57,7 @@ func cAsks(b *bench, t store.Task, text string, choices ...string) int64 {
 func cDialog(b *bench, t store.Task, questions ...agents.Question) {
 	b.t.Helper()
 	time.Sleep(time.Second)
-	turn := b.turns[b.talks[t.Pane]]
+	turn := b.turns[b.claudes[t.Pane]]
 	turn.State, turn.Ended, turn.Ask = agents.Running, 0, &agents.Ask{ID: "ask1", Questions: questions}
 	b.prompts[t.Pane] = screen.Prompt{Ask: &screen.Ask{Key: "dialog1"}}
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) {
@@ -208,20 +209,20 @@ func TestPilot_ReportedQuestionIsAnsweredByMailOnce(t *testing.T) {
 				assert.True(t, row.Sending && row.Answered)
 				assert.Nil(t, row.Clock)
 
-				mail := cMail(b, store.MailPilot)
-				require.Len(t, mail, 1)
-				assert.Equal(t, need, mail[0].Need)
+				texts := cMail(b, store.MailPilot)
+				require.Len(t, texts, 1)
+				assert.Equal(t, need, texts[0].Need)
 				want := b.wordsFor("claude").Decide()
 				if tt.choice == "Yes" {
 					want = strings.Replace(tookText, "%s", "Yes", 1)
 				}
-				assert.Equal(t, want, mail[0].Text)
+				assert.Equal(t, want, texts[0].Text)
 				late, err := b.ChoosePilot(b.ctx(), task.ID, false)
 				require.NoError(t, err)
 				assert.True(t, late)
 				picked := cDraft(b, cTask(b, task.ID), "No")
 				picked.Picked = true
-				_, err = b.Send(b.ctx(), Send{Draft: picked})
+				_, err = b.Send(b.ctx(), mail.Send{Draft: picked})
 				require.Error(t, err, "it has its answer already")
 
 				require.Len(t, b.takes(task), 1)
@@ -239,8 +240,8 @@ func TestPilot_ReportedQuestionIsAnsweredByMailOnce(t *testing.T) {
 func TestPilot_DialogIsAnsweredInItsSessionOnce(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		turn := b.turns[b.talks[task.Pane]]
-		turn.Said, turn.SaidAt = "Both are ripe.", b.now()+0.5
+		turn := b.turns[b.claudes[task.Pane]]
+		turn.Said, turn.SaidAt = "Both are ripe.", b.live.Now()+0.5
 		several := cQuestion("Which sizes?", "S (Recommended)", "M", "L (recommended)")
 		several.Multi = true
 		cDialog(b, task, cQuestion("Which fruit?", "Pear", "Apple (Recommended)"), several, cQuestion("Which color?", "Red", "Blue"))
@@ -375,7 +376,7 @@ func TestPilot_WhatTheUserIsAtHasNoClock(t *testing.T) {
 func TestPilot_PermissionsAndOtherPromptsWait(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		b.turns[b.talks[task.Pane]].Calls = []agents.Call{{ID: "c1", Command: "make release"}}
+		b.turns[b.claudes[task.Pane]].Calls = []agents.Call{{ID: "c1", Command: "make release"}}
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
 			s.Status, s.StatusPane, s.ActivePanes = agterm.StatusBlocked, agterm.Left, nil
 		})
@@ -407,7 +408,7 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 		{"a closed session", need, func(b *bench, t store.Task) { b.app.Close(t.Session) }},
 		{"new words of the user", need, func(b *bench, t store.Task) { cWrote(b, t.ID, "ask me") }},
 		{"words in the session", need, func(b *bench, t store.Task) {
-			b.turns[b.talks[t.Pane]].Typed = []agents.Text{{Text: "no", At: b.now()}}
+			b.turns[b.claudes[t.Pane]].Typed = []agents.Text{{Text: "no", At: b.live.Now()}}
 		}},
 		{"the task is opened", need, func(b *bench, t store.Task) { b.RestartClock(t.ID) }},
 		{"the task asks the user again", need, func(b *bench, t store.Task) {
@@ -415,7 +416,7 @@ func TestPilot_WhatChangedRightBeforeTheAnswerStopsIt(t *testing.T) {
 			require.NoError(b.t, b.Store.ChangeTask(b.ctx(), t.ID, store.Change{Pilot: &asks}))
 		}},
 		{"another dialog", dialog, func(b *bench, t store.Task) {
-			b.turns[b.talks[t.Pane]].Ask = &agents.Ask{ID: "ask2", Questions: []agents.Question{cQuestion("Else?", "a (Recommended)")}}
+			b.turns[b.claudes[t.Pane]].Ask = &agents.Ask{ID: "ask2", Questions: []agents.Question{cQuestion("Else?", "a (Recommended)")}}
 		}},
 		{"a dialog the user answered", dialog, func(b *bench, t store.Task) { b.works(t) }},
 		{"a review with a new answer", plan, func(b *bench, _ store.Task) { b.app.ChangeReview("R1", func(*agtermtest.Review) {}) }},
@@ -688,7 +689,7 @@ func TestPilot_ReviewTakenUpAgainStaysTheUsers(t *testing.T) {
 	// agterm forgets that a review was put aside as it opens, and it was approved once the user closed it
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		id := cReview(b, task, agtermtest.Review{Cards: []agtermtest.Card{cYes}, Later: b.now()})
+		id := cReview(b, task, agtermtest.Review{Cards: []agtermtest.Card{cYes}, Later: b.live.Now()})
 		assert.Empty(t, cClock(b, task.ID))
 		require.NoError(t, b.OpenReview(b.ctx(), OnReview{Task: task.ID, Review: id}))
 		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.ShownOver, r.Later, r.Revision = "", 0, -1 })

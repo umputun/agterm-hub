@@ -133,7 +133,7 @@ func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				id := b.app.AddSession(agtermtest.Session{Name: "side", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{tt.agent}}})
-				map[string]map[string]string{"claude": b.talks, "robot": b.robots}[tt.agent][b.pane(id)] = tt.conversation
+				map[string]map[string]string{"claude": b.claudes, "robot": b.robots}[tt.agent][b.pane(id)] = tt.conversation
 				a := Adding{Title: "x", Session: id}
 				_, _, err := b.Add(b.ctx(), a)
 				require.NoError(t, err)

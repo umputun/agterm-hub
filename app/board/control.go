@@ -398,18 +398,18 @@ func (w *Window) SendText(ctx context.Context, task int64, text string) error {
 		return err
 	}
 	return w.write(ctx, func() error {
-		t, l, err := w.taskNow(ctx, task)
+		t, l, err := w.maker.TaskNow(ctx, task)
 		if err != nil {
 			return err
 		}
-		r, err := w.rowNow(ctx, t, l, false)
+		r, err := w.maker.RowNow(ctx, t, l, false)
 		if err != nil {
 			return err
 		}
 		if err := w.reads(t, r); err != nil {
 			return err
 		}
-		if err := w.keepSaid(ctx, t, r); err != nil {
+		if err := w.delivery.KeepSaid(ctx, t, r); err != nil {
 			return err
 		}
 		return w.Store.PostProgram(ctx, store.ProgramText{Window: w.id, Task: t.ID, Text: text})
@@ -432,11 +432,11 @@ func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
 	}
 	// a round in between could start the clock of autopilot again
 	return w.write(ctx, func() error {
-		t, l, err := w.taskNow(ctx, a.Task)
+		t, l, err := w.maker.TaskNow(ctx, a.Task)
 		if err != nil {
 			return err
 		}
-		r, err := w.rowNow(ctx, t, l, true)
+		r, err := w.maker.RowNow(ctx, t, l, true)
 		if err != nil {
 			return err
 		}
@@ -445,18 +445,18 @@ func (w *Window) AnswerNeed(ctx context.Context, a ProgramAnswer) error {
 		}
 		if r.Turn.End != nil {
 			// a round waits for what still runs there before it does this
-			if err := w.recordTurn(ctx, r); err != nil {
+			if err := w.delivery.RecordTurn(ctx, r); err != nil {
 				return err
 			}
 			return errSaidMore
 		}
-		if err := w.uncovered(ctx, t, l); err != nil {
+		if err := w.delivery.Uncovered(ctx, t, l); err != nil {
 			return err
 		}
 		if err := w.live.Accept(ctx, t, l, false); err != nil {
 			return err
 		}
-		if err := w.keepSaid(ctx, t, r); err != nil {
+		if err := w.delivery.KeepSaid(ctx, t, r); err != nil {
 			return err
 		}
 		if err := w.pilot.letGo(t.ID); err != nil {
@@ -482,7 +482,7 @@ func (w *Window) waitsWith(ctx context.Context, t store.Task, r *rows.Row, quest
 	case r.Need != question:
 		return errOthersFirst
 	}
-	asked, err := w.entry(ctx, question)
+	asked, err := w.talks.Entry(ctx, question)
 	if err != nil {
 		return err
 	}

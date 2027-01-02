@@ -284,5 +284,29 @@ func IsRefused(err error) bool {
 	return errors.As(err, &refused)
 }
 
+// IgnoreLate takes a write that came too late for no failure: what it was about is gone or went on meanwhile.
+func IgnoreLate(err error) error {
+	if err == nil || errors.Is(err, ErrNotFound) || IsRefused(err) {
+		return nil
+	}
+	return fmt.Errorf("write the record: %w", err)
+}
+
+// IgnoreMissing takes what is not in the record for no failure.
+func IgnoreMissing(err error) error {
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return fmt.Errorf("read the record: %w", err)
+}
+
+// ForUser passes on what the record refused in words for the user as it is.
+func ForUser(err error) error {
+	if err == nil || IsRefused(err) {
+		return err
+	}
+	return fmt.Errorf("record the text: %w", err)
+}
+
 // IsStage tells whether a word is one of the five stages of work.
 func IsStage(s string) bool { return slices.Contains(Stages, s) }

@@ -30,7 +30,7 @@ func (w *Window) waiting(t store.Task, id string, l *live.Look) (review.Listed, 
 // OpenReview shows the review a task waits for over the hub, with the answers given on its card.
 func (w *Window) OpenReview(ctx context.Context, req OnReview) error {
 	return w.onReview(ctx, func() error {
-		t, l, err := w.taskNow(ctx, req.Task)
+		t, l, err := w.maker.TaskNow(ctx, req.Task)
 		if err != nil {
 			return err
 		}
@@ -131,7 +131,7 @@ func (r OnReview) given() map[string]review.Answer {
 
 // toAnswer is the review with what is on it, refused while it is open here.
 func (w *Window) toAnswer(ctx context.Context, req OnReview) (review.Open, error) {
-	t, l, err := w.taskNow(ctx, req.Task)
+	t, l, err := w.maker.TaskNow(ctx, req.Task)
 	if err != nil {
 		return review.Open{}, err
 	}
@@ -191,9 +191,9 @@ func (w *Window) act(ctx context.Context, open review.Open, what review.Command,
 			return nil
 		}
 		if after.State != review.StateSubmitted {
-			return w.stored(w.Store.LoseApproval(ctx, open.ID))
+			return store.IgnoreLate(w.Store.LoseApproval(ctx, open.ID))
 		}
-		return w.stored(w.Store.EndApproval(ctx, open.ID, after.Revision))
+		return store.IgnoreLate(w.Store.EndApproval(ctx, open.ID, after.Revision))
 	}
 	if refused, ok := errors.AsType[*agterm.RefusedError](err); ok {
 		if by != "" {
@@ -215,20 +215,4 @@ func (w *Window) act(ctx context.Context, open review.Open, what review.Command,
 		return review.Unconfirmed("", by != "")
 	}
 	return review.Unconfirmed(now.State, by != "")
-}
-
-// taskNow is a task and the sessions as they are now.
-func (w *Window) taskNow(ctx context.Context, id int64) (store.Task, *live.Look, error) {
-	t, err := w.Store.Listed(ctx, w.id, id)
-	if err != nil {
-		return t, nil, err
-	}
-	l, err := w.live.Read(ctx)
-	if err != nil {
-		return t, nil, err
-	}
-	if l.Sessions[w.Hub.Session] == nil {
-		return t, nil, errNoHub
-	}
-	return t, l, nil
 }

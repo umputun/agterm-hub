@@ -1,9 +1,5 @@
 package board
 
-import (
-	"github.com/umputun/agterm-hub/app/store"
-)
-
 // StateQuery is what of the state a page wants beside what every page gets.
 type StateQuery struct {
 	Chat  int64  // the open chat, whose lines come along
@@ -11,13 +7,6 @@ type StateQuery struct {
 	Whole int64  // the chat whose lines are all wanted
 	Every bool   // the completed tasks of all days
 	Task  int64  // the open task, whose row comes also when it is an older one
-}
-
-// Send is a text the user sends from a box.
-type Send struct {
-	store.Draft
-	After    int64 `json:"after"`    // the result of moved work the text goes on from
-	Separate bool  `json:"separate"` // a new task, whatever is open
 }
 
 // Stop is a task to end, as its row was when the user chose to.

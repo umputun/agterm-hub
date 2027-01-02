@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -85,7 +86,7 @@ func (w *Window) BeginAll(ctx context.Context, items []int64, text string, pilot
 // beginOne records the task of one item. box is the item whose box the text was typed in, 0 for that over the list.
 func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot int) error {
 	if text != "" {
-		if err := checkText(text); err != nil {
+		if err := mail.CheckText(text); err != nil {
 			return err
 		}
 	}
@@ -106,7 +107,7 @@ func (w *Window) beginOne(ctx context.Context, id, box int64, text string, pilot
 	_, isNew, err := w.Store.Begin(ctx, b)
 	switch {
 	case err != nil:
-		return w.replied(err)
+		return store.ForUser(err)
 	case text != "" && !isNew:
 		return errHasTask
 	}
@@ -173,7 +174,7 @@ func (w *Window) ReviewLink(ctx context.Context, item Linked) error {
 		if strings.TrimSpace(d.Text) != "" {
 			return store.RefusedError("Send or clear the text in the box for a new task first")
 		}
-		_, err = w.toSupervisor(ctx, store.Entry{Window: w.id, View: store.ViewTasks, Text: w.Words.ReviewItem(words.Item{Link: link, About: about}),
+		_, err = w.ToSupervisor(ctx, store.Entry{Window: w.id, View: store.ViewTasks, Text: w.Words.ReviewItem(words.Item{Link: link, About: about}),
 			Context: store.ContextSeparate}, store.Draft{Window: w.id, View: store.ViewTasks})
 		return err
 	})

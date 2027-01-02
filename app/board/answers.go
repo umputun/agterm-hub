@@ -216,7 +216,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 		if err != nil {
 			return err
 		}
-		if err := w.keepSaid(ctx, t, &rows.Row{Now: rows.WordsNow(t, turn)}); err != nil {
+		if err := w.delivery.KeepSaid(ctx, t, &rows.Row{Now: rows.WordsNow(t, turn)}); err != nil {
 			return err
 		}
 		return w.Store.AskAgain(ctx, t, closedPrompt(turn, line), turn.Ended)

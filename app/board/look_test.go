@@ -13,12 +13,13 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
 // aTurn is what the log of a task's Claude says.
-func (b *bench) aTurn(t store.Task) *agents.Turn { return b.turns[b.talks[t.Pane]] }
+func (b *bench) aTurn(t store.Task) *agents.Turn { return b.turns[b.claudes[t.Pane]] }
 
 // aSession changes the session of a task.
 func (b *bench) aSession(t store.Task, change func(s *agtermtest.Session)) {
@@ -40,7 +41,7 @@ func (b *bench) aRuns(t store.Task) {
 // aSays has the Claude of a task say something in its turn.
 func (b *bench) aSays(t store.Task, text string) {
 	turn := b.aTurn(t)
-	turn.Said, turn.SaidAt = text, b.now()
+	turn.Said, turn.SaidAt = text, b.live.Now()
 }
 
 // aAsks opens a question dialog there.
@@ -125,7 +126,7 @@ func (b *bench) aJoins(session, title string, quiet bool) store.Task {
 	t, _, err := b.Store.Join(b.ctx(), store.Joining{About: title, Task: store.Task{Window: b.id, Agent: "claude", Session: session, Pane: b.pane(session),
 		Conversation: "talk of " + title, Project: s.Cwd, Title: title, Source: "flow", Quiet: quiet}})
 	require.NoError(b.t, err)
-	b.turns[b.talks[t.Pane]] = &agents.Turn{State: agents.Running, Started: b.now()}
+	b.turns[b.claudes[t.Pane]] = &agents.Turn{State: agents.Running, Started: b.live.Now()}
 	return t
 }
 
@@ -237,7 +238,7 @@ func TestWindow_AClaudeUnderAnUnknownNameIsKnownByItsHooks(t *testing.T) {
 		pane := func(id string) []agterm.Surface { return []agterm.Surface{{PaneID: id, Kind: agterm.Left}} }
 		s := agterm.Session{Foreground: []string{"/bin/sh", "/usr/local/bin/mine"}, Surfaces: pane("P9")}
 		assert.Empty(t, b.live.Agent(&s, agterm.Left))
-		b.talks["P9"] = "C9"
+		b.claudes["P9"] = "C9"
 		assert.Equal(t, screen.Claude, b.live.Agent(&s, agterm.Left))
 		assert.Empty(t, b.live.Agent(&agterm.Session{LeftShell: "zsh", Surfaces: pane("P9")}, agterm.Left))
 	})
@@ -271,7 +272,7 @@ func TestWindow_ARoundReadsTheTreeOnceUntilSomethingHasToGoOut(t *testing.T) {
 			return len(b.app.Requests("tree"))
 		}
 		assert.Equal(t, 1, reads())
-		_, err := b.Send(b.ctx(), Send{View: store.ViewTasks, Task: task.ID, Conversation: task.Conversation, Text: "and the parser"})
+		_, err := b.Send(b.ctx(), mail.Send{View: store.ViewTasks, Task: task.ID, Conversation: task.Conversation, Text: "and the parser"})
 		require.NoError(t, err)
 		assert.Equal(t, 2, reads(), "a text is on its way")
 		b.takes(task)
@@ -300,7 +301,7 @@ func TestWindow_WhyASessionTakesNoText(t *testing.T) {
 		b.app.EndReview(id, false)
 		id = b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft", Content: "text"})
 		assert.Equal(t, live.ErrWaitsThere, obstacle(task))
-		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.Later = b.now() })
+		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.Later = b.live.Now() })
 		require.NoError(t, obstacle(task), "one put aside")
 		b.app.EndReview(id, false)
 
@@ -311,22 +312,22 @@ func TestWindow_WhyASessionTakesNoText(t *testing.T) {
 		assert.Equal(t, live.ErrWaitsThere, obstacle(task), "a prompt no hook tells of")
 		b.dialogs.UnsaidFunc = func(context.Context, screen.Status) bool { return false }
 
-		log := b.talks[task.Pane]
-		b.talks[task.Pane] = ""
+		log := b.claudes[task.Pane]
+		b.claudes[task.Pane] = ""
 		assert.Equal(t, live.ErrUnheard, obstacle(task), "no hook told of it yet")
 		for _, conversation := range []string{"", store.NeverStarted} {
 			other := task
 			other.Conversation = conversation
 			assert.False(t, b.live.Unheard(other, b.aLook()), "a Claude that starts, or never did")
 		}
-		b.talks[task.Pane] = log
+		b.claudes[task.Pane] = log
 
-		log = b.talks[done.Pane]
-		b.talks[done.Pane] = ""
+		log = b.claudes[done.Pane]
+		b.claudes[done.Pane] = ""
 		assert.Equal(t, live.ErrUnreadable, obstacle(b.aTask(done.ID)), "its status line rewrites the file that names the conversation")
-		b.talks[done.Pane] = "another"
+		b.claudes[done.Pane] = "another"
 		assert.Equal(t, live.ErrEnded, obstacle(b.aTask(done.ID)))
-		b.talks[done.Pane] = log
+		b.claudes[done.Pane] = log
 		b.aCloses(task)
 		assert.Equal(t, live.ErrEnded, obstacle(task))
 	})
@@ -365,9 +366,9 @@ func TestWindow_AHeldQuestionThatIsOverIsLetGoByTheRound(t *testing.T) {
 	t.Parallel()
 	// its hook hung on until somebody looked at the prompt
 	for name, end := range map[string]func(b *bench, turn *agents.Turn){
-		"the turn ended":    func(b *bench, turn *agents.Turn) { turn.State, turn.Ended = agents.Ended, b.now() },
-		"it was closed":     func(b *bench, turn *agents.Turn) { turn.State, turn.Ended = agents.Stopped, b.now() },
-		"the next one runs": func(b *bench, turn *agents.Turn) { turn.Started = b.now() },
+		"the turn ended":    func(b *bench, turn *agents.Turn) { turn.State, turn.Ended = agents.Ended, b.live.Now() },
+		"it was closed":     func(b *bench, turn *agents.Turn) { turn.State, turn.Ended = agents.Stopped, b.live.Now() },
+		"the next one runs": func(b *bench, turn *agents.Turn) { turn.Started = b.live.Now() },
 	} {
 		t.Run(name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {

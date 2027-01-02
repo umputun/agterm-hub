@@ -28,7 +28,7 @@ func TestCheckout(t *testing.T) {
 		filepath.Join(root, "beside"): app, filepath.Join(root, "odd"): filepath.Join(root, "odd"),
 		filepath.Join(root, "plain"): "", "/": "",
 	} {
-		assert.Equal(t, want, Checkout(folder), folder)
+		assert.Equal(t, want, checkout(folder), folder)
 	}
 }
 
@@ -36,7 +36,7 @@ func TestCheckout_UnreadableLinkIsACheckoutOfItsOwn(t *testing.T) {
 	at := t.TempDir()
 	file(t, filepath.Join(at, ".git"), "gitdir: /home/user/app/.git/worktrees/fix")
 	require.NoError(t, os.Chmod(filepath.Join(at, ".git"), 0))
-	assert.Equal(t, at, Checkout(at))
+	assert.Equal(t, at, checkout(at))
 }
 
 func TestSessions_WorkFolderIsTheProjectOrOneOfItsWorktrees(t *testing.T) {

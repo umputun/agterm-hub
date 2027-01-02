@@ -191,9 +191,9 @@ func TestWindow_ClosedPromptBecomesAQuestionOnlyWhenItEndedTheTurn(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
-				turn := b.turns[b.talks[task.Pane]]
+				turn := b.turns[b.claudes[task.Pane]]
 				time.Sleep(time.Second)
-				turn.Said, turn.SaidAt = "Both are ripe.", b.now()
+				turn.Said, turn.SaidAt = "Both are ripe.", b.live.Now()
 				if tt.unanswered == nil {
 					turn.Calls = []agents.Call{{ID: "c1", Command: "make *all*\nnow"}}
 				}
@@ -208,7 +208,7 @@ func TestWindow_ClosedPromptBecomesAQuestionOnlyWhenItEndedTheTurn(t *testing.T)
 				b.dialogs.CloseFunc = func(context.Context, screen.Look, string) (bool, error) {
 					turn.Ask, turn.Calls, turn.Unanswered = nil, nil, tt.unanswered
 					if tt.ended {
-						turn.State, turn.Ended = agents.Stopped, b.now()
+						turn.State, turn.Ended = agents.Stopped, b.live.Now()
 					}
 					b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status = agterm.StatusIdle })
 					return tt.ended, nil
@@ -274,8 +274,8 @@ func TestWindow_ClosedPromptStaysAQuestionWhenThePageGoesAway(t *testing.T) {
 		ctx, cancel := context.WithCancel(b.ctx())
 		b.dialogs.CloseFunc = func(context.Context, screen.Look, string) (bool, error) {
 			cancel()
-			turn := b.turns[b.talks[task.Pane]]
-			turn.State, turn.Ended, turn.Unanswered, turn.Ask = agents.Stopped, b.now(), turn.Ask.Questions, nil
+			turn := b.turns[b.claudes[task.Pane]]
+			turn.State, turn.Ended, turn.Unanswered, turn.Ask = agents.Stopped, b.live.Now(), turn.Ask.Questions, nil
 			return true, nil
 		}
 		require.NoError(t, b.CloseCard(ctx, Close{Task: task.ID, Key: "dialog1"}))

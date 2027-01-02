@@ -9,6 +9,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/live"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
@@ -293,8 +294,8 @@ func TestWindow_ReviewThatCannotOpenOverTheHubSaysWhy(t *testing.T) {
 		id := cReview(b, task, agtermtest.Review{Cards: cAsked})
 		b.app.Fail(agtermtest.Fault{Cmd: "review.move", Refuse: "overlay already open"})
 		require.EqualError(t, b.OpenReview(b.ctx(), OnReview{Task: task.ID, Review: id}), "The review cannot open here: overlay already open")
-		b.center.CloseViewFunc = func(context.Context, agterm.Session) error { return errNoHub }
-		require.ErrorIs(t, b.OpenReview(b.ctx(), OnReview{Task: task.ID, Review: id}), errNoHub)
+		b.center.CloseViewFunc = func(context.Context, agterm.Session) error { return live.ErrNoHub }
+		require.ErrorIs(t, b.OpenReview(b.ctx(), OnReview{Task: task.ID, Review: id}), live.ErrNoHub)
 		assert.Zero(t, cTask(b, task.ID).Pilot)
 		assert.Len(t, b.app.Requests("review.move"), 1)
 	})

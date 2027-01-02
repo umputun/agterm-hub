@@ -122,7 +122,7 @@ func TestWindow_AQuietTaskThatEndedIsForgotten(t *testing.T) {
 		}
 		done, closed, unread := b.aAdded("PR #7", true), b.aAdded("PR #8", true), b.aAdded("PR #9", true)
 		b.aFinishes(done, store.Report{Text: "read"})
-		b.talks[unread.Pane] = ""
+		b.claudes[unread.Pane] = ""
 		b.aCloses(closed)
 		b.round()
 		assert.Equal(t, []bool{true, true, false}, []bool{forgotten(done), forgotten(closed), forgotten(unread)}, "one that cannot be read for a moment stays")
@@ -135,7 +135,7 @@ func TestWindow_AQuietTaskThatEndedIsForgotten(t *testing.T) {
 		assert.False(t, forgotten(kept), "a text of the user is under it")
 
 		unheard := b.aAdded("PR #11", true)
-		b.talks[unheard.Pane] = ""
+		b.claudes[unheard.Pane] = ""
 		b.round()
 		assert.True(t, b.taskAt(unheard.ID).Quiet, "no hook told of it, so nothing is known that needs the user")
 	})
@@ -144,7 +144,7 @@ func TestWindow_AQuietTaskThatEndedIsForgotten(t *testing.T) {
 func TestWindow_ASnoozedTaskComesBackAfterItsReviewWasOverTheHub(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.now() + 3600 })
+		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = b.live.Now() + 3600 })
 		id := b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft", Content: "text"})
 		b.round()
 		b.app.EndReview(id, true)
@@ -214,7 +214,7 @@ func seedRound(b *testing.B, w *bench, active, filed, pending int) {
 	tx, err := db.Begin()
 	require.NoError(b, err)
 	defer func() { _ = tx.Rollback() }()
-	now := w.now()
+	now := w.live.Now()
 	archived := now - 365*24*60*60
 	for id := 1; id <= active; id++ {
 		title := fmt.Sprintf("Implement feature %d", id)

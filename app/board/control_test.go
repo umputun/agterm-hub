@@ -103,7 +103,7 @@ func TestWindow_ControlSaysWhyATaskDoesNotFit(t *testing.T) {
 		}, map[string]error{CtlPause: errNoSession, CtlStop: errNoSession}, "", true},
 		{"no hook told of its session", func(b *bench) int64 {
 			task := b.task("fix the lexer")
-			b.talks[task.Pane] = ""
+			b.claudes[task.Pane] = ""
 			b.round()
 			return task.ID
 		}, map[string]error{CtlPause: live.ErrUnheard, CtlStop: live.ErrUnheard, CtlRemove: live.ErrUnheard, CtlContinue: live.ErrUnheard}, "", true},
@@ -524,7 +524,7 @@ func TestWindow_AProgramAnswersNothingElse(t *testing.T) {
 		"answered there": {func(b *bench, task store.Task) {
 			time.Sleep(time.Second)
 			b.works(task)
-			b.aTurn(task).Typed = []agents.Text{{Text: "no", At: b.now()}}
+			b.aTurn(task).Typed = []agents.Text{{Text: "no", At: b.live.Now()}}
 		}, errOtherAsk},
 		"starting again": {func(b *bench, task store.Task) {
 			require.Empty(b.t, eDoes(b, CtlPause, task.ID)[task.ID])
@@ -560,7 +560,7 @@ func TestWindow_AProgramAnswersOnlyWhatTheSessionAskedWithNeed(t *testing.T) {
 		task := b.task("fix the lexer")
 		b.ends(task, "ok")
 		b.round()
-		require.NoError(t, b.Store.AskAgain(b.ctx(), cTask(b, task.ID), "Push it?", b.now()))
+		require.NoError(t, b.Store.AskAgain(b.ctx(), cTask(b, task.ID), "Push it?", b.live.Now()))
 		b.round()
 		asked := cTask(b, task.ID).Need
 		require.NotZero(t, asked)

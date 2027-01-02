@@ -11,6 +11,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board/history"
 	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/images"
@@ -95,6 +96,8 @@ type Sessions interface {
 	Limits(ctx context.Context) (sessions.Limits, error)
 	// Projects are the given ones, then the other checkouts that work can start in.
 	Projects(open []string) []string
+	// Checkout is the main checkout that holds a folder, "" outside of git.
+	Checkout(folder string) string
 }
 
 // Lists are what needs the user elsewhere, in a list for each place. A window is named by its id.
@@ -155,6 +158,12 @@ type Window struct {
 	maker *rows.Maker
 	facts *history.Facts
 	days  *history.Days
+
+	*mail.Box
+	*mail.Unsent
+	talks    *mail.Talk
+	delivery *mail.Delivery
+
 	pilot *pilot
 	last  atomic.Pointer[snapshot]
 	wish  atomic.Pointer[wish] // what a request from outside waits for
@@ -174,24 +183,17 @@ type Window struct {
 	leftOpen   map[int64]string   // why the last look at a finished task's input box left its session open
 	leaving    map[int64]int64    // the results of the tasks the user read and left
 	filing     map[filing]float64
-	his        map[filing]bool        // finished tasks whose session the user went on with
 	atWork     map[conversation]bool  // what works on an unfinished task
 	working    map[string]rows.Holder // the task of each item that has one
 	visits     map[string]string      // the reviews that were over the hub in the last round, with their sessions
 	lit        light
 	deafSince  float64
 
-	picturing sync.Mutex
-	pictured  int64 // the last line whose pictures were looked for
-
 	// small is held for a moment, also inside a round
 	small    sync.Mutex
 	opening  map[int64]float64 // the tasks whose session is being opened, by when that began
 	answered map[int64]int     // the tasks an answer of the user is being typed into
 	given    map[string]string // the call of the last question that was answered through its hook, by conversation
-
-	// saving has room for one: who saves a draft, or ends a task with nothing unsent in its box
-	saving chan struct{}
 }
 
 // filing is a completed task with its result, or one whose session closed with 0.
@@ -219,8 +221,7 @@ type snapshot struct {
 }
 
 const (
-	textMax   = 64 << 10 // bytes of one text of the user
-	closedMax = 60       // how many filed tasks are looked at for a session to close
+	closedMax = 60 // how many filed tasks are looked at for a session to close
 )
 
 // why a session cannot take a text now, in words for the user
@@ -236,16 +237,23 @@ const (
 func New(p Params) *Window {
 	w := &Window{Params: p, id: p.Hub.Window, wake: make(chan struct{}, 1),
 		reviewGone: map[string]float64{}, began: map[int64]float64{}, leftOpen: map[int64]string{},
-		leaving: map[int64]int64{}, filing: map[filing]float64{}, his: map[filing]bool{}, atWork: map[conversation]bool{},
+		leaving: map[int64]int64{}, filing: map[filing]float64{}, atWork: map[conversation]bool{},
 		working: map[string]rows.Holder{}, visits: map[string]string{},
-		opening: map[int64]float64{}, answered: map[int64]int{}, given: map[string]string{}, saving: make(chan struct{}, 1), lit: newLight()}
+		opening: map[int64]float64{}, answered: map[int64]int{}, given: map[string]string{}, lit: newLight()}
 	w.first = time.Now()
 	w.live = live.New(live.Params{Hub: p.Hub, Agterm: p.Agterm, Agents: p.Agents, Dialogs: p.Dialogs, Settings: p.Settings, Now: p.Now,
 		Since: p.Since, Shown: w.shownPrompt})
 	w.maker = rows.New(rows.Params{Window: w.id, Store: p.Store, Live: w.live, Agterm: p.Agterm, Dialogs: p.Dialogs, Forges: p.Forges,
-		Summaries: p.Summaries, Settings: p.Settings, Home: p.Home, AdvanceStart: w.starting, Answered: w.isAnswered})
+		Summaries: p.Summaries, Settings: p.Settings, Home: p.Home, Checkout: func(folder string) string { return p.Sessions.Checkout(folder) }, AdvanceStart: w.starting, Answered: w.isAnswered})
 	w.facts = history.NewFacts(w.id, p.Store, w.live)
 	w.days = history.NewDays(history.DaysParams{Window: w.id, Store: p.Store, Rows: w.maker, Forges: p.Forges, Now: p.Now})
+	parts := shared{w}
+	w.talks = mail.NewTalk(w.id, p.Store)
+	w.delivery = mail.NewDelivery(mail.DeliveryParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Agterm: p.Agterm, Center: p.Center,
+		Board: parts, Since: p.Since})
+	w.Box = mail.NewBox(mail.BoxParams{Hub: p.Hub, Store: p.Store, Live: w.live, Rows: w.maker, Delivery: w.delivery, Talk: w.talks,
+		Board: parts, Words: w.wordsFor})
+	w.Unsent = mail.NewUnsent(mail.UnsentParams{Window: w.id, Store: p.Store, Images: p.Images, Board: parts})
 	w.pilot = newPilot(w)
 	w.last.Store(&snapshot{look: &live.Look{Sessions: map[string]*agterm.Session{}}, light: lightIdle, style: styleIn(p.AgtermSettings)})
 	return w
@@ -262,13 +270,11 @@ func (w *Window) Wake() {
 // TellFacts keeps how the work went on finished tasks that nobody looked at yet, and tells whether there were any. It runs
 // beside the rounds.
 func (w *Window) TellFacts(ctx context.Context) (bool, error) {
-	return w.facts.Tell(ctx) //nolint:wrapcheck // it says what it did
+	return w.facts.Tell(ctx)
 }
 
 // place is where the sessions of this window are.
 func (w *Window) place() sessions.Place { return sessions.Place{Window: w.id, Socket: w.Hub.Socket} }
-
-func (w *Window) now() float64 { return float64(w.Now().UnixNano()) / 1e9 }
 
 // awake is the time since the start without what the Mac slept, never 0. Nobody sees a page meanwhile. Only a time right
 // from time.Now has the clock that stops then.

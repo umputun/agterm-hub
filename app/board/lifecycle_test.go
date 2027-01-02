@@ -15,6 +15,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
@@ -75,7 +76,7 @@ func cSends(b *bench, id int64, text string) {
 	b.t.Helper()
 	d := cDraft(b, cTask(b, id), text)
 	d.Conversation = b.rowAt(id).Conversation
-	_, err := b.Send(b.ctx(), Send{Draft: d})
+	_, err := b.Send(b.ctx(), mail.Send{Draft: d})
 	require.NoError(b.t, err)
 }
 
@@ -173,9 +174,9 @@ func TestWindow_TaskWithoutASessionSaysWhyAndStartsAgain(t *testing.T) {
 		b.round()
 		b.round()
 		require.ErrorIs(t, b.StartAgain(b.ctx(), id), errHasSession)
-		mail := cMail(b, store.MailUser)
-		require.Len(t, mail, 1)
-		assert.Equal(t, []string{"fix the lexer", "the brief"}, []string{mail[0].Text, mail[0].Brief}, "no earlier session worked on it")
+		texts := cMail(b, store.MailUser)
+		require.Len(t, texts, 1)
+		assert.Equal(t, []string{"fix the lexer", "the brief"}, []string{texts[0].Text, texts[0].Brief}, "no earlier session worked on it")
 	})
 }
 
@@ -240,10 +241,10 @@ func TestWindow_StartAgainTellsTheNewSessionOfTheLostOne(t *testing.T) {
 
 		require.NoError(t, b.StartAgain(b.ctx(), task.ID))
 		b.round()
-		mail := cMail(b, store.MailUser)
-		require.Len(t, mail, 1)
-		assert.Equal(t, "fix the lexer", mail[0].Text)
-		assert.Equal(t, startedBefore+" Its last word: The parser is done.\n\n"+words.Later+"\n> merge it"+added+"\n\nthe brief", mail[0].Brief)
+		texts := cMail(b, store.MailUser)
+		require.Len(t, texts, 1)
+		assert.Equal(t, "fix the lexer", texts[0].Text)
+		assert.Equal(t, startedBefore+" Its last word: The parser is done.\n\n"+words.Later+"\n> merge it"+added+"\n\nthe brief", texts[0].Brief)
 	})
 }
 
@@ -538,7 +539,7 @@ func TestWindow_EachRoleKeepsItsAgentOverAnAnswerAndARestart(t *testing.T) {
 		require.Equal(t, []string{"claude", "robot"}, []string{b.Hub.Agent, task.Agent})
 
 		questions := []agents.Question{cQuestion("Which?", "a", "b")}
-		held, answered := agents.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.now()}, []agents.Answer(nil)
+		held, answered := agents.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.live.Now()}, []agents.Answer(nil)
 		b.robot.PendingFunc = func(conversation string) (agents.Pending, bool) {
 			return held, conversation == task.Conversation && held.ID != ""
 		}
@@ -646,7 +647,7 @@ func TestWindow_WhatATextIsAboutWaitsWithItUnderAPausedTask(t *testing.T) {
 	reads := func(b *bench, task store.Task) [3]string {
 		b.round() // opens the session
 		b.round() // finds its conversation
-		b.round() // lets its mail out
+		b.round() // lets its texts out
 		now := cTask(b, task.ID)
 		d, err := b.Store.Claim(b.ctx(), store.Address{Session: now.Session, Pane: now.Pane, Conversation: now.Conversation})
 		require.NoError(b.t, err)
@@ -809,7 +810,7 @@ func TestWindow_FlagOfATaskIsThatOfItsSession(t *testing.T) {
 		assert.Nil(t, b.rowAt(done.ID).Flagged)
 		require.ErrorIs(t, b.Flag(b.ctx(), done.ID, true), errNoFlag)
 		require.ErrorIs(t, b.Flag(b.ctx(), 999, true), store.ErrNotListed)
-		b.talks[task.Pane] = "another"
+		b.claudes[task.Pane] = "another"
 		assert.Nil(t, b.aRow(task).Flagged, "its session is on another conversation")
 	})
 }

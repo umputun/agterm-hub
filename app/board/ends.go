@@ -50,9 +50,9 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *live.Look) (rows
 	}
 	// from the first sight of its agent, since its terminal can appear hours after the session
 	if w.began[t.ID] == 0 {
-		w.began[t.ID] = w.now()
+		w.began[t.ID] = w.live.Now()
 	}
-	switch late := w.now() > w.began[t.ID]+rows.StartSeconds; {
+	switch late := w.live.Now() > w.began[t.ID]+rows.StartSeconds; {
 	case late && other:
 		// the agent's own dialog can start a new one, which must not get what the user wrote for this one
 		return rows.StartFailed, w.notReopened(ctx, t)
@@ -82,7 +82,7 @@ func (w *Window) noAgent(ctx context.Context, t store.Task, there, again, added 
 	}
 	switch {
 	// a session that a job opens while the display sleeps gets its shell only when the display wakes
-	case there && (added || w.now() < max(t.Created, t.Reported, sent)+rows.StartSeconds):
+	case there && (added || w.live.Now() < max(t.Created, t.Reported, sent)+rows.StartSeconds):
 		return rows.StartWaits, nil
 	case again && there:
 		err = w.notReopened(ctx, t)
@@ -142,11 +142,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *live.Look) (why stri
 		w.leaveOpen(t.ID, keptUnread, err)
 		return keptUnread, true
 	}
-	// the user went on with it there, or can have: what was read does not reach back to the result
-	if max(turn.LastTyped().At, turn.Since) > t.Reported {
-		w.his[filing{t.ID, t.Result}] = true
-	}
-	if w.his[filing{t.ID, t.Result}] || turn.State == agents.Stopped {
+	if w.live.WentOnIn(t, turn) || turn.State == agents.Stopped {
 		return "", false
 	}
 	if why := w.inUse(t, s, turn, l); why != "" {
@@ -165,7 +161,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *live.Look) (why stri
 
 // inUse is what the session of a finished task still shows or does.
 func (w *Window) inUse(t store.Task, s *agterm.Session, turn agents.Turn, l *live.Look) string {
-	now := w.now()
+	now := w.live.Now()
 	rows.SeenGone(w.reviewGone, s.ID, len(s.Reviews) > 0, now)
 	gone := w.reviewGone[s.ID]
 	switch {
@@ -272,11 +268,11 @@ func (w *Window) companions(ctx context.Context, t store.Task, conversation stri
 		if err != nil {
 			return store.Companions{}, fmt.Errorf("read the lines of task %d: %w", other.ID, err)
 		}
-		alive[other.ID] = w.alive(other, lines, l)
+		alive[other.ID] = w.maker.Alive(other, lines, l)
 	}
 	joins := t
 	joins.ID, joins.Conversation = math.MaxInt64, conversation
-	fresh := t.ID == 0 && w.alive(joins, nil, l)
+	fresh := t.ID == 0 && w.maker.Alive(joins, nil, l)
 	return store.Companions{
 		Alive: func(t store.Task) bool {
 			known, ok := alive[t.ID]
@@ -293,14 +289,4 @@ func (w *Window) companions(ctx context.Context, t store.Task, conversation stri
 			return text, own.NeighborAgain(text)
 		},
 	}, nil
-}
-
-// alive tells whether a task is unfinished work in a session the hub opened, which other ones may write to. One whose turn
-// was cut off is not: a line typed into its box would start it again.
-func (w *Window) alive(t store.Task, lines []store.Entry, l *live.Look) bool {
-	if t.ID == 0 || t.Archived > 0 || w.maker.Stops(t, l, nil) != rows.StopsClose {
-		return false
-	}
-	turn, err := w.live.TurnNow(t, false)
-	return err == nil && turn.State != agents.Stopped && store.Handed(lines).State != store.StateFailed
 }

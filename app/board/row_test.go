@@ -205,7 +205,7 @@ func TestWindow_APageOverABlockedSessionNeedsTheUser(t *testing.T) {
 func TestWindow_ATextGoesToATaskUnderAPanel(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Left, Kind: "document", Title: "Plan", Later: b.now()})
+		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Left, Kind: "document", Title: "Plan", Later: b.live.Now()})
 		b.aSession(task, func(s *agtermtest.Session) {
 			s.Overlays = append(s.Overlays, agtermtest.Overlay{ID: "O1"})
 			s.Status, s.StatusPane = agterm.StatusBlocked, agterm.Left
@@ -224,7 +224,7 @@ func TestWindow_AQuestionOfAClaudeComesBeforeAPanel(t *testing.T) {
 		b.aSession(task, func(s *agtermtest.Session) { s.Overlays = []agtermtest.Overlay{{ID: "O1"}} })
 		b.round()
 		time.Sleep(6 * time.Second)
-		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Left, Kind: "document", Title: "Plan", Later: b.now()})
+		b.app.AddReview(agtermtest.Review{Session: task.Session, Pane: agterm.Left, Kind: "document", Title: "Plan", Later: b.live.Now()})
 		assert.True(t, b.aRow(task).Panel, "a review put aside waits for nobody")
 		b.aAsks(task, "Which size?")
 		r := b.aRow(task)
@@ -233,7 +233,7 @@ func TestWindow_AQuestionOfAClaudeComesBeforeAPanel(t *testing.T) {
 		asked := b.aNeeds(task, "commit it?")
 		r = b.aRow(task)
 		assert.Equal(t, []any{true, int64(0), asked}, []any{r.Panel, r.Need, r.Question})
-		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "yes")), errPanelOpen)
+		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "yes")), store.RefusedError("A panel open in its session waits for you there"))
 		b.aSession(task, func(s *agtermtest.Session) {
 			s.Overlays = slices.DeleteFunc(s.Overlays, func(o agtermtest.Overlay) bool { return o.ID == "O1" })
 		})
@@ -280,7 +280,7 @@ func TestWindow_APromptOfTheOtherAgentIsReadWithItsOwnLog(t *testing.T) {
 		s, ok := b.app.Session(task.Session)
 		require.True(t, ok)
 		b.mu.Lock()
-		b.talks[s.Right.ID] = "other"
+		b.claudes[s.Right.ID] = "other"
 		b.mu.Unlock()
 		b.coder.PermissionsFunc = func(conversation string) []agents.Permission {
 			return []agents.Permission{{At: map[string]float64{"other": 7, task.Conversation: 5}[conversation]}}
@@ -353,11 +353,11 @@ func TestWindow_ASessionThatWentOnAfterItsPromptWaitsForNobody(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		b.aSession(task, func(s *agtermtest.Session) { s.Status, s.StatusPane = agterm.StatusBlocked, agterm.Left })
-		b.aTurn(task).Calls = []agents.Call{{ID: "c", Command: "ls", At: b.now() + 2}}
-		b.aTurn(task).ResultAt = b.now() + 1
+		b.aTurn(task).Calls = []agents.Call{{ID: "c", Command: "ls", At: b.live.Now() + 2}}
+		b.aTurn(task).ResultAt = b.live.Now() + 1
 		b.dialogs.LeftOverFunc = func(_ context.Context, st screen.Status) bool { return st.WentOn }
 		assert.Equal(t, rows.Needs, b.aRow(task).State)
-		asked := b.now()
+		asked := b.live.Now()
 		b.coder.PromptedFunc = func(string) float64 { return asked }
 		assert.Equal(t, rows.Working, b.aRow(task).State)
 		b.aSession(task, func(s *agtermtest.Session) { s.StatusPane = "scratch" })
@@ -375,7 +375,7 @@ func TestWindow_AReviewComesBeforeAQuestion(t *testing.T) {
 		}
 		id := b.app.AddReview(agtermtest.Review{Session: task.Session, Title: "a draft", Content: "text"})
 		assert.Equal(t, []any{rows.Needs, id, "a draft", false, true}, shown())
-		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.Later = b.now() })
+		b.app.ChangeReview(id, func(r *agtermtest.Review) { r.Later = b.live.Now() })
 		assert.Equal(t, []any{rows.Needs, "", "the draft is open, look at it", false, false}, shown(), "one put aside comes after all else")
 		require.NoError(t, b.Store.Answered(b.ctx(), task.ID, b.aTask(task.ID).Need))
 		assert.Equal(t, []any{rows.Needs, id, "a draft", true, false}, shown())
@@ -438,7 +438,7 @@ func TestWindow_ATurnThatWasCutOff(t *testing.T) {
 			b.aSays(task, "Reads it.")
 			time.Sleep(time.Second)
 			turn := b.aTurn(task)
-			turn.State, turn.Cut, turn.Ended, turn.Unanswered = agents.Stopped, tt.cut, b.now(), tt.unanswered
+			turn.State, turn.Cut, turn.Ended, turn.Unanswered = agents.Stopped, tt.cut, b.live.Now(), tt.unanswered
 			if tt.cut == agents.APIError {
 				turn.Failure = "Not logged in · Please run /login"
 			}
@@ -459,7 +459,7 @@ func TestWindow_AClosedQuestionStaysBesideAnotherOneAndAfterAResult(t *testing.T
 			b.reports(task, store.Report{Kind: kind, Text: "look"})
 			time.Sleep(time.Second)
 			turn := b.aTurn(task)
-			turn.State, turn.Cut, turn.Ended, turn.Unanswered = agents.Stopped, agents.Interrupted, b.now(), []agents.Question{{Text: "How is it?"}}
+			turn.State, turn.Cut, turn.Ended, turn.Unanswered = agents.Stopped, agents.Interrupted, b.live.Now(), []agents.Question{{Text: "How is it?"}}
 			b.aRests(task)
 			b.round()
 			b.round()
@@ -473,14 +473,14 @@ func TestWindow_AClosedQuestionStaysBesideAnotherOneAndAfterAResult(t *testing.T
 func TestWindow_OnlyTheUsersOwnWordsInTheSessionAnswerAQuestion(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.aTurn(task).Typed = []agents.Text{{Text: "go", At: b.now()}}
+		b.aTurn(task).Typed = []agents.Text{{Text: "go", At: b.live.Now()}}
 		time.Sleep(time.Second)
 		asked := b.aNeeds(task, "merge it?")
 		b.ends(task, "merge it?")
 		assert.Equal(t, asked, b.aRow(task).Need)
 
 		time.Sleep(time.Minute)
-		b.aTurn(task).Typed = append(b.aTurn(task).Typed, agents.Text{Text: "yes", At: b.now()})
+		b.aTurn(task).Typed = append(b.aTurn(task).Typed, agents.Text{Text: "yes", At: b.live.Now()})
 		time.Sleep(time.Second)
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "merges it", Context: store.StageFinalizing})
 		r := b.aRow(task)
@@ -529,8 +529,8 @@ func TestWindow_ATaskWhoseSessionIsGoneSaysWhy(t *testing.T) {
 		b.aSession(done, func(s *agtermtest.Session) { s.Selected = true })
 		b.aFinishes(done, store.Report{Text: "fixed"})
 		b.aCloses(closed)
-		b.talks[other.Pane] = "another"
-		b.talks[done.Pane] = ""
+		b.claudes[other.Pane] = "another"
+		b.claudes[done.Pane] = ""
 		b.round()
 		shown := func(t store.Task) []any {
 			r := b.rowAt(t.ID)
@@ -550,7 +550,7 @@ func TestWindow_AnOpenSessionNoHookToldOfHasNotEnded(t *testing.T) {
 	// it said that another conversation runs there and offered to start the task again, beside the session it had
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.talks[task.Pane] = ""
+		b.claudes[task.Pane] = ""
 		b.round()
 		r := b.rowAt(task.ID)
 		assert.Equal(t, []any{store.StageStopped, rows.WhyUnheard, false, true}, []any{r.State, r.Why, r.Again, r.There})
@@ -592,13 +592,13 @@ func TestWindow_ATurnWhoseStartIsOutOfSightIsReadFurtherBackForAWait(t *testing.
 		task := b.task("fix the lexer")
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "the nightly run", Context: store.StageWaiting})
 		looks := 0
-		full := agents.Turn{State: agents.Ended, Started: b.now() - 5, Ended: b.now()}
+		full := agents.Turn{State: agents.Ended, Started: b.live.Now() - 5, Ended: b.live.Now()}
 		b.aReads(func(conversation string, typed bool) (agents.Turn, error) {
-			if conversation != b.talks[task.Pane] {
+			if conversation != b.claudes[task.Pane] {
 				return b.turnOf(conversation, typed)
 			}
 			if !typed {
-				return agents.Turn{State: agents.Ended, Ended: b.now(), Since: b.now()}, nil
+				return agents.Turn{State: agents.Ended, Ended: b.live.Now(), Since: b.live.Now()}, nil
 			}
 			looks++
 			return full, nil
@@ -613,7 +613,7 @@ func TestWindow_AFailureInOneRowLeavesTheOthers(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		first, second := b.task("fix the lexer"), b.task("fix the parser")
 		b.aReads(func(conversation string, typed bool) (agents.Turn, error) {
-			if conversation == b.talks[first.Pane] {
+			if conversation == b.claudes[first.Pane] {
 				return agents.Turn{}, errors.New("no such permission")
 			}
 			return b.turnOf(conversation, typed)

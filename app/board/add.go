@@ -60,7 +60,7 @@ func (w *Window) Add(ctx context.Context, a Adding) (said string, here bool, err
 	}
 	t, isNew, err := w.Store.Join(ctx, j)
 	if err != nil {
-		return "", true, w.replied(err)
+		return "", true, store.ForUser(err)
 	}
 	said = fmt.Sprintf("task %d", t.ID)
 	if !isNew {
@@ -97,7 +97,7 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *li
 		name = with.Name()
 	}
 	early := slices.Contains(w.Settings().ShownSources, a.Source)
-	t := store.Task{Window: w.id, Session: s.ID, Pane: pane, Conversation: conversation, Agent: name, Project: projectOf(s.Cwd), Title: a.Title,
+	t := store.Task{Window: w.id, Session: s.ID, Pane: pane, Conversation: conversation, Agent: name, Project: w.maker.ProjectOf(s.Cwd), Title: a.Title,
 		Source: a.Source, Quiet: a.Source != "" && !early}
 	if a.Source == "" {
 		t.Source = rows.SourceSession
@@ -156,7 +156,7 @@ func (w *Window) Asks(ctx context.Context, name string, by store.Caller) (string
 		return "", nil
 	}
 	if err != nil {
-		return "", w.replied(err)
+		return "", store.ForUser(err)
 	}
 	return fmt.Sprintf("%d\n%s", t.Need, t.Line), nil
 }

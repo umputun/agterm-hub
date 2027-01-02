@@ -7,7 +7,6 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
-	"github.com/umputun/agterm-hub/app/agents"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/board/rows"
@@ -222,7 +221,7 @@ func (w *Window) chatIDs(ctx context.Context) (map[int64]bool, error) {
 
 // cleared tells whether a text stands in a chat that was cleared.
 func (w *Window) cleared(ctx context.Context, entry int64) (bool, error) {
-	e, err := w.entry(ctx, entry)
+	e, err := w.talks.Entry(ctx, entry)
 	if err != nil || e.Chat == 0 {
 		return false, err
 	}
@@ -267,15 +266,15 @@ func (w *Window) succeeded(ctx context.Context, at work) (bool, error) {
 	if !at.text {
 		t, err := w.Store.Task(ctx, w.id, at.id)
 		if err != nil {
-			return false, ignoreMissing(err)
+			return false, store.IgnoreMissing(err)
 		}
 		if t.Result == 0 {
 			return false, nil
 		}
-		e, err := w.entry(ctx, t.Result)
+		e, err := w.talks.Entry(ctx, t.Result)
 		return e.ID > 0 && e.Context != store.StageMoved && e.Context != store.KindAnswer, err
 	}
-	e, err := w.entry(ctx, at.id)
+	e, err := w.talks.Entry(ctx, at.id)
 	if err != nil || e.State != store.StateSettled {
 		return false, err
 	}
@@ -291,25 +290,25 @@ func (w *Window) looseEnds(ctx context.Context, shown []*rows.Row) (bool, error)
 	if slices.ContainsFunc(shown, func(r *rows.Row) bool { return r.State == rows.Unknown || r.Aside }) {
 		return true, nil
 	}
-	chats, err := w.chats(ctx)
+	chats, err := w.talks.Chats(ctx)
 	if err != nil {
 		return false, err
 	}
-	given, latest, err := w.talk(ctx, chats)
+	given, latest, err := w.talks.Said(ctx, chats)
 	if err != nil {
 		return false, err
 	}
 	texts := given
 	for _, c := range chats {
-		texts = append(texts, c.lines...)
+		texts = append(texts, c.Lines...)
 		// one typed in Tasks is no reason to think that the user read what was asked in its chat
 		newest := int64(0)
-		for _, e := range c.lines {
+		for _, e := range c.Lines {
 			if e.View == store.ViewChat && e.Author == store.AuthorUser {
 				newest = e.ID
 			}
 		}
-		for _, e := range c.lines {
+		for _, e := range c.Lines {
 			if e.View == store.ViewChat && e.Author == store.AuthorSupervisor && e.ID > newest {
 				latest = append(latest, e)
 			}
@@ -317,9 +316,4 @@ func (w *Window) looseEnds(ctx context.Context, shown []*rows.Row) (bool, error)
 	}
 	return slices.ContainsFunc(texts, func(e store.Entry) bool { return e.Author == store.AuthorUser && e.State == store.StateFailed }) ||
 		slices.ContainsFunc(latest, func(e store.Entry) bool { return e.Context == store.KindOpen }), nil
-}
-
-// workEnded tells whether the last turn of a session is over.
-func workEnded(t agents.Turn) bool {
-	return t.State == agents.Ended || t.State == agents.Stopped
 }

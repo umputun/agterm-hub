@@ -17,7 +17,9 @@ import (
 )
 
 // Checkout is the main checkout that holds a folder, also for one of its worktrees, "" outside of git.
-func Checkout(folder string) string {
+func (s *Sessions) Checkout(folder string) string { return checkout(folder) }
+
+func checkout(folder string) string {
 	for at := filepath.Clean(folder); ; at = filepath.Dir(at) {
 		git := filepath.Join(at, ".git")
 		if isDir(git) {
@@ -55,7 +57,7 @@ func projectOf(node agterm.Session) string {
 	if cwd == "" {
 		cwd = "/"
 	}
-	if at := Checkout(cwd); at != "" {
+	if at := checkout(cwd); at != "" {
 		return at
 	}
 	return cwd
@@ -70,7 +72,7 @@ func (s *Sessions) WorkFolder(node agterm.Session, task store.Task) string {
 	}
 	top := topOf(cmp.Or(cwd, node.Cwd, task.Project), task.Project)
 	// a session can go to any folder by itself, and agterm runs git in what it opens
-	if resolved(Checkout(top)) != resolved(task.Project) {
+	if resolved(checkout(top)) != resolved(task.Project) {
 		return task.Project
 	}
 	return top
@@ -106,7 +108,7 @@ func (s *Sessions) Projects(open []string) []string {
 		}
 		add(at)
 		// beside a plain folder, such as one of the downloads, there are no projects to look for
-		if Checkout(at) == at {
+		if checkout(at) == at {
 			folders[filepath.Dir(at)] = true
 		}
 	}

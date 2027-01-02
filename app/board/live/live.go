@@ -8,6 +8,7 @@ package live
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -55,10 +56,17 @@ type Reader struct {
 	p Params
 	// panels is when a program was first seen over a session the user does not look at. One round or request at a time uses it
 	panels map[string]float64
+	// went is the results whose session the user went on with. It is used as panels is
+	went map[int64]bool
 }
 
+// ErrNoHub ends a window: the hub's own session is not in agterm any more.
+var ErrNoHub = errors.New("the session of the hub is gone")
+
 // New makes a Reader.
-func New(p Params) *Reader { return &Reader{p: p, panels: map[string]float64{}} }
+func New(p Params) *Reader {
+	return &Reader{p: p, panels: map[string]float64{}, went: map[int64]bool{}}
+}
 
 // Now is the time in seconds since 1970.
 func (r *Reader) Now() float64 { return float64(r.p.Now().UnixNano()) / 1e9 }
@@ -90,6 +98,9 @@ func (r *Reader) Read(ctx context.Context) (*Look, error) {
 	}
 	return res, nil
 }
+
+// Own is the hub's session in a look, nil when it is gone.
+func (r *Reader) Own(l *Look) *agterm.Session { return l.Sessions[r.p.Hub.Session] }
 
 // OnScreen tells whether the user has a session before them, by itself or in the panel over the page.
 func (r *Reader) OnScreen(s *agterm.Session, l *Look) bool {

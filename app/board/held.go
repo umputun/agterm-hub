@@ -14,6 +14,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board/live"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -176,7 +177,7 @@ func (h *held) answers(picks []screen.Pick) ([]agents.Answer, error) {
 			return nil, errOnePick
 		}
 		if a.Text != "" {
-			if err := checkText(a.Text); err != nil {
+			if err := mail.CheckText(a.Text); err != nil {
 				return nil, err
 			}
 		}

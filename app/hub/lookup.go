@@ -67,13 +67,13 @@ func Look(ctx context.Context, p Params, by store.Caller, name string, args []st
 	records := history.Records{Window: h.Window, Session: by.Session, Store: st, Live: sessions, Words: texts, Now: now,
 		Rows: rows.New(rows.Params{Window: h.Window, Store: st, Live: sessions, Forges: origins{run: p.Run}, Settings: set, Home: p.Home})}
 	if name == "tasks" {
-		return records.Tasks(ctx, strings.Join(args, " ")) //nolint:wrapcheck // it says what it did
+		return records.Tasks(ctx, strings.Join(args, " "))
 	}
 	if len(args) != 1 || !taskNumber.MatchString(args[0]) {
 		return "", store.RefusedError("Usage: " + usages[name])
 	}
 	id, _ := strconv.ParseInt(args[0], 10, 64)
-	return records.Task(ctx, id) //nolint:wrapcheck // it says what it did
+	return records.Task(ctx, id)
 }
 
 // approval is who approved a draft with the submit of the hub, and which revision of it.

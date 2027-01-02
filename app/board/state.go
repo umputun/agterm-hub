@@ -15,6 +15,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agents/screen"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board/history"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/board/rows"
 	"github.com/umputun/agterm-hub/app/inbox"
 	"github.com/umputun/agterm-hub/app/store"
@@ -139,16 +140,16 @@ func (w *Window) State(ctx context.Context, q StateQuery) (any, error) {
 			asked = nil
 		}
 	}
-	chats, err := w.chats(ctx)
+	chats, err := w.talks.Chats(ctx)
 	if err != nil {
 		return nil, err
 	}
-	given, said, err := w.talk(ctx, chats)
+	given, said, err := w.talks.Said(ctx, chats)
 	if err != nil {
 		return nil, err
 	}
 	// after the lines are read, or the pictures of a new one would come in under it a moment later
-	if err = w.keepPictures(ctx); err != nil {
+	if err = w.KeepPictures(ctx); err != nil {
 		return nil, err
 	}
 	on, err := w.Store.Autopilot(ctx, w.id)
@@ -279,7 +280,7 @@ func (w *Window) olderRows(ctx context.Context, last *snapshot, tasks []store.Ta
 }
 
 // chatRows puts the list of chats into the state, with the newest line of each that has the words to find.
-func (w *Window) chatRows(ctx context.Context, res *state, last *snapshot, chats []chat, find string) error {
+func (w *Window) chatRows(ctx context.Context, res *state, last *snapshot, chats []mail.Chat, find string) error {
 	asks, err := w.Store.Entries(ctx, w.id, store.Filter{Kinds: []string{store.KindAsk}, States: []string{store.StateOpen}})
 	if err != nil {
 		return fmt.Errorf("read the open questions: %w", err)
@@ -287,13 +288,13 @@ func (w *Window) chatRows(ctx context.Context, res *state, last *snapshot, chats
 	words := strings.Fields(strings.ToLower(find))
 	res.Chats = make([]chatRow, len(chats))
 	for i, c := range chats {
-		newest := c.lines[len(c.lines)-1]
-		row := chatRow{ID: c.ID, Title: c.lines[0].Text, Last: newest.Text, At: newest.Created, Asked: []string{}, Answer: w.answerIn(c), Found: w.found(c.lines, words)}
-		if first := slices.IndexFunc(c.lines, func(e store.Entry) bool { return e.Author == store.AuthorUser }); first >= 0 {
-			row.Title = c.lines[first].Text
+		newest := c.Lines[len(c.Lines)-1]
+		row := chatRow{ID: c.ID, Title: c.Lines[0].Text, Last: newest.Text, At: newest.Created, Asked: []string{}, Answer: w.answerIn(c), Found: w.found(c.Lines, words)}
+		if first := slices.IndexFunc(c.Lines, func(e store.Entry) bool { return e.Author == store.AuthorUser }); first >= 0 {
+			row.Title = c.Lines[first].Text
 		}
 		open := map[int64]bool{}
-		for _, e := range c.lines {
+		for _, e := range c.Lines {
 			switch {
 			case e.State == store.StateOpen:
 				row.Looking, open[e.ID] = true, true
@@ -330,9 +331,9 @@ func (w *Window) found(lines []store.Entry, words []string) *foundLine {
 }
 
 // answerIn is the newest answer with all that was said to the same question, nil while there is none.
-func (w *Window) answerIn(c chat) *chatAnswer {
+func (w *Window) answerIn(c mail.Chat) *chatAnswer {
 	var told []store.Entry
-	for _, e := range c.lines {
+	for _, e := range c.Lines {
 		if e.Author == store.AuthorSupervisor {
 			told = append(told, e)
 		}
@@ -354,8 +355,8 @@ func (w *Window) answerIn(c chat) *chatAnswer {
 	}
 	res.Text = strings.Join(texts, "\n\n")
 	// the user can have taken the question back
-	if at := slices.IndexFunc(c.lines, func(e store.Entry) bool { return e.ID == asked }); at >= 0 {
-		res.Question = c.lines[at].Text
+	if at := slices.IndexFunc(c.Lines, func(e store.Entry) bool { return e.ID == asked }); at >= 0 {
+		res.Question = c.Lines[at].Text
 	}
 	return res
 }
@@ -369,17 +370,17 @@ func (w *Window) askedOf(last *snapshot, ask store.Entry) string {
 	case s.Cwd == "":
 		return firstOf(s.Name, "a session")
 	}
-	return w.maker.PlaceOf(projectOf(s.Cwd))
+	return w.maker.PlaceOf(w.maker.ProjectOf(s.Cwd))
 }
 
 // talkOf is the last lines of the open chat, or all of them, and the tasks they started.
-func (w *Window) talkOf(ctx context.Context, last *snapshot, chats []chat, q StateQuery) (talkOf, error) {
+func (w *Window) talkOf(ctx context.Context, last *snapshot, chats []mail.Chat, q StateQuery) (talkOf, error) {
 	res := talkOf{Chat: q.Chat, Older: []*rows.Row{}, Lines: []talkLine{}}
-	at := slices.IndexFunc(chats, func(c chat) bool { return c.ID == q.Chat })
+	at := slices.IndexFunc(chats, func(c mail.Chat) bool { return c.ID == q.Chat })
 	if at < 0 {
 		return res, nil
 	}
-	lines, begin := chats[at].lines, 0
+	lines, begin := chats[at].Lines, 0
 	if q.Whole != q.Chat {
 		begin = max(0, len(lines)-chatLines)
 	}
@@ -449,7 +450,7 @@ func (w *Window) Details(ctx context.Context, task int64) (any, error) {
 		return e.Kind == store.KindTurn || e.Kind == store.KindRenewed || e.Kind == store.KindLooked || e.Kind == store.KindPilot && e.State != store.StateSettled
 	})
 	// before the first look at a new line, or its pictures would come in under it a moment later
-	if err = w.keepPictures(ctx); err != nil {
+	if err = w.KeepPictures(ctx); err != nil {
 		return nil, err
 	}
 	told, err := w.factsOf(ctx, t, lines)

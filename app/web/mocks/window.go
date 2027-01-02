@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/board/mail"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -161,7 +162,7 @@ import (
 //			SeeItemFunc: func(ctx context.Context, item int64, changed string) error {
 //				panic("mock out the SeeItem method")
 //			},
-//			SendFunc: func(ctx context.Context, req board.Send) (store.Entry, error) {
+//			SendFunc: func(ctx context.Context, req mail.Send) (store.Entry, error) {
 //				panic("mock out the Send method")
 //			},
 //			SendOfferedFunc: func(ctx context.Context, entry int64, conversation string, need int64) error {
@@ -361,7 +362,7 @@ type WindowMock struct {
 	SeeItemFunc func(ctx context.Context, item int64, changed string) error
 
 	// SendFunc mocks the Send method.
-	SendFunc func(ctx context.Context, req board.Send) (store.Entry, error)
+	SendFunc func(ctx context.Context, req mail.Send) (store.Entry, error)
 
 	// SendOfferedFunc mocks the SendOffered method.
 	SendOfferedFunc func(ctx context.Context, entry int64, conversation string, need int64) error
@@ -771,7 +772,7 @@ type WindowMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Req is the req argument value.
-			Req board.Send
+			Req mail.Send
 		}
 		// SendOffered holds details about calls to the SendOffered method.
 		SendOffered []struct {
@@ -2724,13 +2725,13 @@ func (mock *WindowMock) SeeItemCalls() []struct {
 }
 
 // Send calls SendFunc.
-func (mock *WindowMock) Send(ctx context.Context, req board.Send) (store.Entry, error) {
+func (mock *WindowMock) Send(ctx context.Context, req mail.Send) (store.Entry, error) {
 	if mock.SendFunc == nil {
 		panic("WindowMock.SendFunc: method is nil but Window.Send was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		Req board.Send
+		Req mail.Send
 	}{
 		Ctx: ctx,
 		Req: req,
@@ -2747,11 +2748,11 @@ func (mock *WindowMock) Send(ctx context.Context, req board.Send) (store.Entry, 
 //	len(mockedWindow.SendCalls())
 func (mock *WindowMock) SendCalls() []struct {
 	Ctx context.Context
-	Req board.Send
+	Req mail.Send
 } {
 	var calls []struct {
 		Ctx context.Context
-		Req board.Send
+		Req mail.Send
 	}
 	mock.lockSend.RLock()
 	calls = mock.calls.Send
